@@ -90,3 +90,40 @@ test("shutdown stops a service and its process group", async () => {
   await terminate(child, 1000);
   assert.notEqual(child.signalCode, null);
 });
+
+test("build cleanup removes generated private files without following symlinks or changing original configuration", async () => {
+  const {
+    mkdtempSync,
+    mkdirSync,
+    writeFileSync,
+    readFileSync,
+    existsSync,
+    symlinkSync,
+    rmSync,
+  } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { removeBuildSecrets } =
+    await import("../../web/scripts/build-artifacts.mjs");
+  const root = mkdtempSync(join(tmpdir(), "soloq-build-"));
+  try {
+    const dist = join(root, "dist"),
+      server = join(dist, "server"),
+      original = join(root, ".dev.vars");
+    mkdirSync(server, { recursive: true });
+    writeFileSync(original, "private-placeholder");
+    if (process.platform === "win32")
+      writeFileSync(join(server, ".dev.vars"), "private-placeholder");
+    else symlinkSync(original, join(server, ".dev.vars"));
+    writeFileSync(join(server, ".env.local"), "private-placeholder");
+    writeFileSync(join(server, "index.js"), "export default {};\n");
+    assert.equal(removeBuildSecrets(dist), 2);
+    assert.equal(readFileSync(original, "utf8"), "private-placeholder");
+    assert.equal(existsSync(join(server, ".dev.vars")), false);
+    assert.equal(existsSync(join(server, ".env.local")), false);
+    assert.equal(existsSync(join(server, "index.js")), true);
+    assert.equal(removeBuildSecrets(dist), 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -41,7 +41,6 @@ def configure(path: Path, app_url: str | None = None, bridge_url: str | None = N
     if len(token) < 32 or any(character.isspace() for character in token):
         raise ValueError("El secreto del puente requiere 32 caracteres sin espacios.")
     updates = {
-        "APP_ENCRYPTION_KEY": settings.get("APP_ENCRYPTION_KEY") or secrets.token_urlsafe(48),
         "SOLOQ_COACH_BRIDGE_TOKEN": token,
         "SOLOQ_COACH_BRIDGE_URL": local_url(
             bridge_url or settings.get("SOLOQ_COACH_BRIDGE_URL") or "http://127.0.0.1:8767"

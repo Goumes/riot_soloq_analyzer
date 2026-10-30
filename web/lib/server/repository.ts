@@ -5,6 +5,11 @@ import {
   type TrainingRole,
 } from "../domain/profiles.ts";
 import { profileStatement } from "./profile-sql.ts";
+import {
+  workspaceSchema,
+  type Workspace,
+  type WorkspaceKey,
+} from "../domain/workspace.ts";
 import type {
   Annotation,
   CoachSession,
@@ -39,7 +44,11 @@ export class Repository {
     return profileStatement(this.db, this.profileId, sql, ...values);
   }
   private metaQuery(key: string, sql: string, ...values: unknown[]) {
-    const shared = ["riot_key", "riot_not_before", "static_data"].includes(key);
+    const shared = [
+      "riot_not_before",
+      "static_data",
+      "selected_profile",
+    ].includes(key);
     return profileStatement(
       this.db,
       shared ? GLOBAL_PROFILE_ID : this.profileId,
@@ -74,6 +83,45 @@ export class Repository {
   }
   async player() {
     return this.meta<Player>("player");
+  }
+  async rebindPlayer(next: Player, fingerprint: string) {
+    const duplicate = await this.db
+      .prepare("SELECT id FROM profiles WHERE puuid=? AND platform=? AND id<>?")
+      .bind(next.puuid, next.platform, this.profileId)
+      .first();
+    if (duplicate)
+      throw new ValidationError(
+        "La cuenta ya está vinculada a otro entrenamiento. Selecciónalo para conservar la separación de datos.",
+      );
+    const timestamp = now();
+    await this.db.batch([
+      this.db
+        .prepare("UPDATE profiles SET puuid=? WHERE id=?")
+        .bind(next.puuid, this.profileId),
+      this.query(
+        "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),'player',?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+        JSON.stringify(next),
+        timestamp,
+      ),
+      this.query(
+        "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),'riot_identity_key_hash',?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+        JSON.stringify(fingerprint),
+        timestamp,
+      ),
+    ]);
+  }
+  async workspace(): Promise<Workspace> {
+    const rows = await this.query(
+      "SELECT key,value FROM app_meta WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND key LIKE 'workspace:%'",
+    ).all<{ key: string; value: string }>();
+    return workspaceSchema.parse(
+      Object.fromEntries(
+        rows.results.map((row) => [row.key.slice(10), JSON.parse(row.value)]),
+      ),
+    );
+  }
+  async saveWorkspace(key: WorkspaceKey, value: unknown) {
+    await this.setMeta(`workspace:${key}`, value);
   }
   async context() {
     return this.meta<CoachingContext>("context");
@@ -165,6 +213,34 @@ export class Repository {
     }
     const existing = await this.player();
     if (
+      existing?.platform === doc.player.platform &&
+      existing.previous_puuids?.includes(doc.player.puuid)
+    )
+      doc = {
+        ...doc,
+        player: {
+          ...doc.player,
+          puuid: existing.puuid,
+          previous_puuids: existing.previous_puuids,
+        },
+      };
+    else if (
+      existing?.puuid === doc.player.puuid &&
+      existing.previous_puuids?.length
+    )
+      doc = {
+        ...doc,
+        player: {
+          ...doc.player,
+          previous_puuids: [
+            ...new Set([
+              ...existing.previous_puuids,
+              ...(doc.player.previous_puuids || []),
+            ]),
+          ].slice(-32),
+        },
+      };
+    if (
       existing &&
       (existing.puuid !== doc.player.puuid ||
         existing.platform !== doc.player.platform)
@@ -173,8 +249,15 @@ export class Repository {
         "Este perfil ya pertenece a otra cuenta. Añade o selecciona su perfil para importar sin mezclar jugadores.",
       );
     const duplicate = await this.db
-      .prepare("SELECT id FROM profiles WHERE puuid=? AND platform=? AND id<>?")
-      .bind(doc.player.puuid, doc.player.platform, this.profileId)
+      .prepare(
+        "SELECT p.id FROM profiles p WHERE p.platform=? AND p.id<>? AND (p.puuid=? OR EXISTS (SELECT 1 FROM app_meta m,json_each(m.value,'$.previous_puuids') a WHERE m.profile_id=p.id AND m.key='player' AND a.value=?))",
+      )
+      .bind(
+        doc.player.platform,
+        this.profileId,
+        doc.player.puuid,
+        doc.player.puuid,
+      )
       .first();
     if (duplicate)
       throw new ValidationError(
@@ -277,6 +360,11 @@ export class Repository {
         now(),
       );
     statements.push(meta("player", doc.player), meta("updated_at", now()));
+    if (doc.workspace) {
+      const current = await this.workspace();
+      for (const [key, value] of Object.entries(doc.workspace))
+        if (!(key in current)) statements.push(meta(`workspace:${key}`, value));
+    }
     const currentContext = contextForNotes || null;
     if (!existingContext)
       statements.push(

@@ -1,5 +1,7 @@
 "use client";
 import { trainingRole, roleLabel } from "@/lib/domain/profiles";
+import { championArtwork } from "@/lib/client/assets";
+import { useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -48,6 +50,10 @@ export function Dashboard(props: ViewProps) {
   const { data, navigate, openMatch } = props;
   const matches = eligible(data.matches, trainingRole(data.context));
   const recent = matches.slice(0, 10);
+  const artwork =
+    championArtwork(data.context?.player_profile.primary_champion) ||
+    championArtwork(recent[0]?.champion);
+  const [failedArtwork, setFailedArtwork] = useState<string | null>(null);
   const goals =
     data.context?.active_goals.filter((g) => g.status === "active") || [];
   const winrate = recent.length
@@ -112,11 +118,14 @@ export function Dashboard(props: ViewProps) {
         </div>
         <div className="hero-art" aria-hidden="true">
           {/* Riot hosts this decorative artwork; the local app has no image optimization service. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Xayah_0.jpg"
-            alt=""
-          />
+          {artwork && failedArtwork !== artwork && (
+            // eslint-disable-next-line @next/next/no-img-element -- Riot hosts this artwork directly.
+            <img
+              src={artwork}
+              alt=""
+              onError={() => setFailedArtwork(artwork)}
+            />
+          )}
           <div className="hero-art-overlay" />
           <div className="hero-rank">
             <div className="rank-orbit">

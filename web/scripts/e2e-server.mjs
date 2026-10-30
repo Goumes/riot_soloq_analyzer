@@ -2,13 +2,13 @@ import "./runtime-env.mjs";
 import {
   existsSync,
   mkdtempSync,
+  mkdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import {
   childProcess,
@@ -66,11 +66,16 @@ parseDocument(document);
 
 // Every run owns a disposable database, object store and configuration.
 const temporary = mkdtempSync(join(web, ".runtime", "e2e-"));
+// Keep test workers out of the running installation's local service registry.
+const registry = join(temporary, "registry");
+mkdirSync(registry);
+process.env.WRANGLER_REGISTRY_PATH = registry;
+process.env.MINIFLARE_REGISTRY_PATH = registry;
 const state = join(temporary, "state");
 const secrets = join(temporary, ".dev.vars");
 writeFileSync(
   secrets,
-  `APP_ENCRYPTION_KEY=${randomBytes(32).toString("base64")}\n`,
+  `RIOT_API_KEY=""\n`,
   { mode: 0o600 },
 );
 let app;

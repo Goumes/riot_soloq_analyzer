@@ -1,10 +1,10 @@
 "use client";
-import { trainingRole, roleLabel } from "@/lib/domain/profiles";
 import { ProfileSwitcher } from "./profile-switcher";
+import { WorkspaceProvider, WorkspaceStatus } from "@/lib/client/workspace";
+import { AssetProvider } from "@/lib/client/assets";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BarChart3,
-  ChevronDown,
   CircleHelp,
   Database,
   LayoutDashboard,
@@ -19,7 +19,12 @@ import {
   AlertCircle,
   Sparkles,
 } from "lucide-react";
-import { api } from "@/lib/client/api";
+import {
+  api,
+  ApiError,
+  adoptTrainingProfile,
+  clearTrainingProfile,
+} from "@/lib/client/api";
 import type { AppBootstrap, RefreshJob } from "@/lib/domain/types";
 import { Button, Empty, type Section } from "./shared";
 import { Dashboard } from "./overview";
@@ -72,7 +77,15 @@ export function LabApp() {
     [],
   );
   const reload = useCallback(async () => {
-    const next = await api<AppBootstrap>("/api/bootstrap");
+    let next: AppBootstrap;
+    try {
+      next = await api<AppBootstrap>("/api/bootstrap");
+    } catch (cause) {
+      if (!(cause instanceof ApiError) || cause.status !== 404) throw cause;
+      clearTrainingProfile();
+      next = await api<AppBootstrap>("/api/bootstrap");
+    }
+    adoptTrainingProfile(next.active_profile_id);
     if (mounted.current) {
       setData(next);
       setError("");
@@ -98,6 +111,19 @@ export function LabApp() {
       mounted.current = false;
     };
   }, [reload]);
+  useEffect(() => {
+    const restore = () => {
+      const next = window.location.hash.slice(1) as Section;
+      setSection(next in sectionLabels ? next : "home");
+      setMatchId(null);
+    };
+    window.addEventListener("hashchange", restore);
+    window.addEventListener("popstate", restore);
+    return () => {
+      window.removeEventListener("hashchange", restore);
+      window.removeEventListener("popstate", restore);
+    };
+  }, []);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 5500);
@@ -168,7 +194,9 @@ export function LabApp() {
     if (refreshLock.current || refreshing) return;
     if (!data?.settings.riot_key_configured) {
       navigate("data");
-      notify("Conecta tu clave de Riot para actualizar las partidas.");
+      notify(
+        "Configura RIOT_API_KEY en el servidor para actualizar las partidas.",
+      );
       return;
     }
     setRefreshing(true);
@@ -185,187 +213,180 @@ export function LabApp() {
   }
   const SectionView = sectionViews[section];
   return (
-    <div className="app-shell">
-      <aside className={`sidebar ${menu ? "open" : ""}`}>
-        <a
-          href="#home"
-          className="brand"
-          onClick={(e) => {
-            e.preventDefault();
-            navigate("home");
-          }}
-        >
-          <div className="brand-mark">
-            <Swords size={23} />
-          </div>
-          <span>
-            SOLOQ<span className="brand-slash">/</span>
-            <b>LAB</b>
-            <small>EL PROGRESO SE ENTRENA</small>
-          </span>
-        </a>
-        <div className="workspace-label">TU ESPACIO DE MEJORA</div>
-        <nav aria-label="Navegación principal">
-          {navigation.map((item) => (
-            <button
-              key={item.id}
-              className={`nav-link ${section === item.id ? "active" : ""}`}
-              onClick={() => navigate(item.id)}
-            >
-              <item.icon size={18} />
-              <span>{item.label}</span>
-              {section === item.id && <span className="nav-dot" />}
-              {item.id === "coach" && <span className="nav-new">AI</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="sidebar-intent">
-            <Sparkles size={18} />
-            <strong>Cada partida, un paso.</strong>
-            <p>
-              Construye hábitos.
-              <br />
-              El rango vendrá después.
-            </p>
-          </div>
-          <button
-            className={`nav-link ${section === "data" ? "active" : ""}`}
-            onClick={() => navigate("data")}
-          >
-            <Database size={18} />
-            <span>Datos y conexiones</span>
-          </button>
-          <div className="profile">
-            <div className="profile-avatar">
-              G<span />
-            </div>
-            <div>
-              <strong>
-                {data?.player?.riot_id?.split("#")[0] || "Tu jugador"}
-              </strong>
-              <small>
-                {data?.player?.platform?.toUpperCase() || "EUW1"} <span>·</span>{" "}
-                {roleLabel(trainingRole(data?.context))}
-              </small>
-            </div>
-            <ChevronDown size={15} />
-          </div>
-        </div>
-      </aside>
-      {menu && (
-        <div className="sidebar-overlay" onClick={() => setMenu(false)} />
-      )}
-      <div className="main-wrap">
-        <header className="topbar">
-          <div className="breadcrumb">
-            <button
-              className="icon-btn mobile-menu"
-              aria-label="Abrir menú"
-              onClick={() => setMenu(true)}
-            >
-              <Menu size={20} />
-            </button>
-            <span>Mi espacio</span>
-            <span className="breadcrumb-divider">/</span>
-            <strong>{sectionLabels[section]}</strong>
-          </div>
-          <div className="topbar-right">
-            <span className="sync-status">
-              <span />
-              {data?.updated_at ? "Historial guardado" : "Conectando"}
-            </span>
-            <button
-              className="refresh-button"
-              onClick={refresh}
-              disabled={refreshing || loading}
-            >
-              <RefreshCw size={14} className={refreshing ? "spin" : ""} />
-              <span>
-                {refreshing
-                  ? `Actualizando ${job?.processed || 0}/${job?.total || "…"}`
-                  : "Refrescar partidas"}
-              </span>
-            </button>
-            <button
-              className="help-button"
-              onClick={() => {
-                navigate("data");
+    <WorkspaceProvider
+      key={`${data?.active_profile_id || "loading"}`}
+      profileId={data?.active_profile_id || "default"}
+      initial={data?.workspace}
+    >
+      <AssetProvider patch={data?.matches[0]?.patch}>
+        <div className="app-shell">
+          <aside className={`sidebar ${menu ? "open" : ""}`}>
+            <a
+              href="#home"
+              className="brand"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate("home");
               }}
-              aria-label="Ayuda y configuración"
             >
-              <CircleHelp size={18} />
-            </button>
-          </div>
-        </header>
-        <main className="main-content">
-          {data && !loading && <ProfileSwitcher data={data} />}
-          {loading ? (
-            <div className="loading-screen">
-              <LoaderCircle size={28} className="spin" />
-              <h2>Preparando tu espacio de entrenamiento</h2>
-              <p>Recuperando partidas, objetivos y revisiones.</p>
-            </div>
-          ) : error ? (
-            <Empty
-              icon={<AlertCircle />}
-              title="No pudimos cargar tus datos"
-              description={error}
-              action={
-                <Button
-                  onClick={() => {
-                    setLoading(true);
-                    reload()
-                      .catch((e) => setError(e.message))
-                      .finally(() => setLoading(false));
-                  }}
+              <div className="brand-mark">
+                <Swords size={23} />
+              </div>
+              <span>
+                SOLOQ<span className="brand-slash">/</span>
+                <b>LAB</b>
+                <small>EL PROGRESO SE ENTRENA</small>
+              </span>
+            </a>
+            <div className="workspace-label">TU ESPACIO DE MEJORA</div>
+            <nav aria-label="Navegación principal">
+              {navigation.map((item) => (
+                <button
+                  key={item.id}
+                  className={`nav-link ${section === item.id ? "active" : ""}`}
+                  onClick={() => navigate(item.id)}
                 >
-                  Volver a intentar
-                </Button>
-              }
-            />
-          ) : (
-            data && (
-              <SectionView
-                data={data}
-                reload={reload}
-                notify={notify}
-                navigate={navigate}
-                openMatch={setMatchId}
-              />
-            )
+                  <item.icon size={18} />
+                  <span>{item.label}</span>
+                  {section === item.id && <span className="nav-dot" />}
+                  {item.id === "coach" && <span className="nav-new">AI</span>}
+                </button>
+              ))}
+            </nav>
+            <div className="sidebar-bottom">
+              <div className="sidebar-intent">
+                <Sparkles size={18} />
+                <strong>Cada partida, un paso.</strong>
+                <p>
+                  Construye hábitos.
+                  <br />
+                  El rango vendrá después.
+                </p>
+              </div>
+              <button
+                className={`nav-link ${section === "data" ? "active" : ""}`}
+                onClick={() => navigate("data")}
+              >
+                <Database size={18} />
+                <span>Datos y conexiones</span>
+              </button>
+              {data && !loading && <ProfileSwitcher data={data} />}
+            </div>
+          </aside>
+          {menu && (
+            <div className="sidebar-overlay" onClick={() => setMenu(false)} />
           )}
-        </main>
-        <footer className="app-footer">
-          <span>
-            SOLOQ / LAB <i>·</i> Tu progreso, con contexto.
-          </span>
-          <span>
-            Datos de Riot Games <i>·</i> Entrena con intención
-          </span>
-        </footer>
-      </div>
-      {toast && (
-        <div className={`toast ${toast.error ? "error" : ""}`} role="status">
-          {toast.error ? <AlertCircle size={18} /> : <Check size={18} />}
-          <span>{toast.text}</span>
-          <button onClick={() => setToast(null)} aria-label="Cerrar aviso">
-            <X size={15} />
-          </button>
+          <div className="main-wrap">
+            <header className="topbar">
+              <div className="breadcrumb">
+                <button
+                  className="icon-btn mobile-menu"
+                  aria-label="Abrir menú"
+                  onClick={() => setMenu(true)}
+                >
+                  <Menu size={20} />
+                </button>
+                <span>Mi espacio</span>
+                <span className="breadcrumb-divider">/</span>
+                <strong>{sectionLabels[section]}</strong>
+              </div>
+              <div className="topbar-right">
+                {data && <WorkspaceStatus />}
+                <button
+                  className="refresh-button"
+                  onClick={refresh}
+                  disabled={refreshing || loading || !data?.player}
+                >
+                  <RefreshCw size={14} className={refreshing ? "spin" : ""} />
+                  <span>
+                    {refreshing
+                      ? `Actualizando ${job?.processed || 0}/${job?.total || "…"}`
+                      : "Refrescar partidas"}
+                  </span>
+                </button>
+                <button
+                  className="help-button"
+                  onClick={() => {
+                    navigate("data");
+                  }}
+                  aria-label="Ayuda y configuración"
+                >
+                  <CircleHelp size={18} />
+                </button>
+              </div>
+            </header>
+            <main className="main-content">
+              {loading ? (
+                <div className="loading-screen">
+                  <LoaderCircle size={28} className="spin" />
+                  <h2>Preparando tu espacio de entrenamiento</h2>
+                  <p>Recuperando partidas, objetivos y revisiones.</p>
+                </div>
+              ) : error ? (
+                <Empty
+                  icon={<AlertCircle />}
+                  title="No pudimos cargar tus datos"
+                  description={error}
+                  action={
+                    <Button
+                      onClick={() => {
+                        setLoading(true);
+                        reload()
+                          .catch((e) => setError(e.message))
+                          .finally(() => setLoading(false));
+                      }}
+                    >
+                      Volver a intentar
+                    </Button>
+                  }
+                />
+              ) : (
+                data && (
+                  <SectionView
+                    data={data}
+                    reload={reload}
+                    notify={notify}
+                    navigate={navigate}
+                    openMatch={setMatchId}
+                  />
+                )
+              )}
+            </main>
+            <footer className="app-footer">
+              <span>
+                SOLOQ / LAB <i>·</i> Tu progreso, con contexto.
+              </span>
+              <span>
+                Datos de Riot Games <i>·</i> Entrena con intención
+              </span>
+            </footer>
+          </div>
+          {toast && (
+            <div
+              className={`toast ${toast.error ? "error" : ""}`}
+              role="status"
+            >
+              {toast.error ? <AlertCircle size={18} /> : <Check size={18} />}
+              <span>{toast.text}</span>
+              <button onClick={() => setToast(null)} aria-label="Cerrar aviso">
+                <X size={15} />
+              </button>
+            </div>
+          )}
+          {matchId && data && (
+            <MatchDetailView
+              key={matchId}
+              data={data}
+              reload={reload}
+              notify={notify}
+              navigate={navigate}
+              openMatch={setMatchId}
+              matchId={matchId}
+              onClose={() => setMatchId(null)}
+            />
+          )}
         </div>
-      )}
-      {matchId && data && (
-        <MatchDetailView
-          key={matchId}
-          data={data}
-          reload={reload}
-          notify={notify}
-          navigate={navigate}
-          openMatch={setMatchId}
-          matchId={matchId}
-          onClose={() => setMatchId(null)}
-        />
-      )}
-    </div>
+      </AssetProvider>
+    </WorkspaceProvider>
   );
 }

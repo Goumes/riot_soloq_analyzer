@@ -1,6 +1,16 @@
 "use client";
 import { roleLabel, type TrainingRole } from "@/lib/domain/profiles";
-import { useState, type ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useRef,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { createPortal } from "react-dom";
+import { useAssetVersion } from "@/lib/client/assets";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -19,7 +29,6 @@ export interface ViewProps {
   navigate: (section: Section) => void;
   openMatch: (id: string) => void;
 }
-export const DD = "https://ddragon.leagueoflegends.com/cdn/16.21.1";
 export const number = (n: unknown, digits = 1): string =>
   typeof n === "number" && Number.isFinite(n)
     ? n.toLocaleString("es-ES", {
@@ -54,19 +63,24 @@ export const average = (
   return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
 };
 export function Champion({ name, size = 40 }: { name: string; size?: number }) {
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const version = useAssetVersion();
+  const url =
+    version && /^[A-Za-z0-9]+$/.test(name)
+      ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${name}.png`
+      : null;
   return (
     <span className="champion-avatar" style={{ width: size, height: size }}>
-      {failed ? (
+      {!url || failed === url ? (
         <span>{name.slice(0, 2)}</span>
       ) : (
         // Data Dragon already provides compact champion icons; the local app needs no image optimizer.
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={`${DD}/img/champion/${name}.png`}
+          src={url}
           alt={name}
           loading="lazy"
-          onError={() => setFailed(true)}
+          onError={() => setFailed(url)}
         />
       )}
     </span>
@@ -233,9 +247,57 @@ export function Modal({
   onClose: () => void;
   wide?: boolean;
 }) {
-  return (
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const controls = () =>
+      Array.from(
+        panel.current?.querySelectorAll<HTMLElement>(
+          'button:not(:disabled),input:not(:disabled):not([type=hidden]),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex="0"]',
+        ) || [],
+      );
+    (
+      panel.current?.querySelector<HTMLElement>("[autofocus]") ||
+      controls()[0] ||
+      panel.current
+    )?.focus();
+    const keys = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close.current();
+      }
+      if (event.key === "Tab") {
+        const list = controls(),
+          first = list[0],
+          last = list.at(-1);
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", keys, true);
+    return () => {
+      document.removeEventListener("keydown", keys, true);
+      document.body.style.overflow = overflow;
+      previous?.focus();
+    };
+  }, []);
+  return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <div
+        ref={panel}
+        tabIndex={-1}
         className={`modal ${wide ? "wide" : ""}`}
         role="dialog"
         aria-modal="true"
@@ -250,7 +312,8 @@ export function Modal({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 export function Field({
@@ -265,7 +328,13 @@ export function Field({
   return (
     <label className="field">
       <span>{label}</span>
-      {children}
+      {isValidElement(children) &&
+      typeof children.type === "string" &&
+      ["input", "select", "textarea"].includes(children.type)
+        ? cloneElement(children as ReactElement<{ "aria-label"?: string }>, {
+            "aria-label": label,
+          })
+        : children}
       {hint && <small>{hint}</small>}
     </label>
   );

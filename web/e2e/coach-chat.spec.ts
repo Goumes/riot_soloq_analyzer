@@ -1,6 +1,17 @@
 import { expect, test } from "@playwright/test";
 import type { ChatMessage, ChatThread } from "../lib/domain/chat";
 
+test.beforeEach(async ({ request }) => {
+  await request.patch("/api/workspace", {
+    headers: { "X-SoloQ-Profile": "default" },
+    data: { key: "coach.mode", value: "chat" },
+  });
+  await request.patch("/api/workspace", {
+    headers: { "X-SoloQ-Profile": "default" },
+    data: { key: "coach.chatDraft", value: "" },
+  });
+});
+
 test("el coach conserva la conversación y el contexto al recargar", async ({
   page,
 }) => {
@@ -119,6 +130,9 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
       ),
     )
     .toBeTruthy();
+  await expect(
+    page.getByText("Cambios guardados", { exact: true }),
+  ).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("Tu mensaje", { exact: true })).toContainText(
     "Revisa cómo protejo mis ventajas.",

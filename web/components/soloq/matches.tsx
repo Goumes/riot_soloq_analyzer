@@ -1,4 +1,7 @@
 "use client";
+import { ItemIcon } from "@/lib/client/assets";
+import { useFormDraft } from "@/lib/client/form-drafts";
+import { useWorkspaceState } from "@/lib/client/workspace";
 import { trainingRole, roleLabel } from "@/lib/domain/profiles";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -43,7 +46,6 @@ import {
   chartTooltip,
   clock,
   date,
-  DD,
   eligible,
   Empty,
   Field,
@@ -94,13 +96,26 @@ function eventLabel(event: TimelineEvent) {
   return eventLabels[event.type] || event.type;
 }
 export function MatchesView({ data, openMatch }: ViewProps) {
-  const [champion, setChampion] = useState("all");
-  const [patch, setPatch] = useState("all");
-  const [result, setResult] = useState("all");
-  const [review, setReview] = useState("all");
-  const [query, setQuery] = useState("");
+  const [filters, setFilters] = useWorkspaceState("matches.filters", {
+    champion: "all",
+    patch: "all",
+    result: "all",
+    review: "all",
+    query: "",
+    onlyEligible: true,
+  });
+  const { champion, patch, result, review, query, onlyEligible } = filters;
+  const setChampion = (champion: string) =>
+    setFilters((old) => ({ ...old, champion }));
+  const setPatch = (patch: string) => setFilters((old) => ({ ...old, patch }));
+  const setResult = (result: string) =>
+    setFilters((old) => ({ ...old, result: result as typeof old.result }));
+  const setReview = (review: string) =>
+    setFilters((old) => ({ ...old, review: review as typeof old.review }));
+  const setQuery = (query: string) => setFilters((old) => ({ ...old, query }));
+  const setOnlyEligible = (onlyEligible: boolean) =>
+    setFilters((old) => ({ ...old, onlyEligible }));
   const [page, setPage] = useState(1);
-  const [onlyEligible, setOnlyEligible] = useState(true);
   const matches = onlyEligible
     ? eligible(data.matches, trainingRole(data.context))
     : data.matches
@@ -654,15 +669,7 @@ function MatchSummaryPanel({
             {match.items
               .filter((n) => n > 0)
               .map((id, i) => (
-                // Data Dragon supplies these small icons directly; no local image optimizer is required.
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={`${DD}/img/item/${id}.png`}
-                  key={`${id}-${i}`}
-                  title={`Objeto ${id}`}
-                  alt={`Objeto ${id}`}
-                  loading="lazy"
-                />
+                <ItemIcon id={id} key={`${id}-${i}`} />
               ))}
           </div>
           <div className="bot-matchup">
@@ -874,9 +881,14 @@ function ReviewPanel(
   const { data, match, reload, notify, selectedTime, onSelect } = props;
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<Annotation | null>(null);
+  const { draft, capture, clear } = useFormDraft(
+    `note:${match.match_id}:${editing?.id || "new"}`,
+  );
   const [formKey, setFormKey] = useState(0);
-  const [kind, setKind] = useState<Annotation["kind"]>("reflection");
-  const [eventId, setEventId] = useState<string | null>(null);
+  const [kind, setKind] = useState<Annotation["kind"]>(
+    (draft.kind as Annotation["kind"]) || "reflection",
+  );
+  const [eventId, setEventId] = useState<string | null>(draft.event_id || null);
   const notes = data.annotations.filter((a) => a.match_id === match.match_id);
   const deaths = match.timeline?.player_deaths || [];
   const sequences = match.timeline?.review_sequences || [];
@@ -912,6 +924,7 @@ function ReviewPanel(
         { method: editing ? "PATCH" : "POST", body: JSON.stringify(payload) },
       );
       await reload();
+      clear();
       setEditing(null);
       setFormKey((k) => k + 1);
       setEventId(null);
@@ -1062,18 +1075,21 @@ function ReviewPanel(
               ref={formRef}
               className="form-stack"
               onSubmit={save}
+              onChange={capture}
             >
+              <input type="hidden" name="event_id" value={eventId || ""} />
               <div className="form-columns">
                 <Field label="Minuto (mm:ss)">
                   <input
                     name="timestamp"
                     defaultValue={
-                      editing?.timestamp_seconds !== null &&
+                      draft.timestamp ??
+                      (editing?.timestamp_seconds !== null &&
                       editing?.timestamp_seconds !== undefined
                         ? clock(editing.timestamp_seconds)
                         : selectedTime !== null
                           ? clock(selectedTime)
-                          : ""
+                          : "")
                     }
                     placeholder="12:30"
                     pattern="[0-9]+(:[0-5][0-9])?"
@@ -1081,6 +1097,7 @@ function ReviewPanel(
                 </Field>
                 <Field label="Tipo de nota">
                   <select
+                    name="kind"
                     value={kind}
                     onChange={(e) =>
                       setKind(e.target.value as Annotation["kind"])
@@ -1096,7 +1113,7 @@ function ReviewPanel(
               <Field label="¿Qué ocurrió y qué información tenías?">
                 <textarea
                   name="body"
-                  defaultValue={editing?.body}
+                  defaultValue={draft.body ?? editing?.body}
                   rows={4}
                   placeholder="Describe la situación sin juzgar solo por el resultado…"
                   required
@@ -1106,7 +1123,7 @@ function ReviewPanel(
               <Field label="¿Qué intentabas conseguir?">
                 <textarea
                   name="decision"
-                  defaultValue={editing?.decision}
+                  defaultValue={draft.decision ?? editing?.decision}
                   rows={2}
                   placeholder="Mi intención era…"
                 />
@@ -1114,13 +1131,16 @@ function ReviewPanel(
               <Field label="¿Qué alternativa encuentras?">
                 <textarea
                   name="alternative"
-                  defaultValue={editing?.alternative}
+                  defaultValue={draft.alternative ?? editing?.alternative}
                   rows={2}
                   placeholder="Podría haber…"
                 />
               </Field>
               <Field label="Vincular a un objetivo">
-                <select name="goal" defaultValue={editing?.goal_id || ""}>
+                <select
+                  name="goal"
+                  defaultValue={draft.goal ?? editing?.goal_id ?? ""}
+                >
                   <option value="">Sin objetivo vinculado</option>
                   {goals.map((g) => (
                     <option key={g.id} value={g.id}>
@@ -1133,11 +1153,12 @@ function ReviewPanel(
                 <select
                   name="applied"
                   defaultValue={
-                    editing?.exercise_applied === true
+                    draft.applied ??
+                    (editing?.exercise_applied === true
                       ? "yes"
                       : editing?.exercise_applied === false
                         ? "no"
-                        : ""
+                        : "")
                   }
                 >
                   <option value="">Sin evaluar</option>

@@ -11,12 +11,13 @@ class CoachSetupTests(unittest.TestCase):
     def test_setup_preserves_existing_keys_and_reuses_pairing_secret(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / ".dev.vars"
-            existing = 'RIOT_API_KEY="synthetic-riot"\nAPP_ENCRYPTION_KEY="synthetic-encryption"\n'
+            existing = 'RIOT_API_KEY="synthetic-riot"\nUNRELATED_SETTING="preserved"\n'
             path.write_text(existing)
             self.assertTrue(configure(path))
             first = dotenv_values(path)
             self.assertEqual(first["RIOT_API_KEY"], "synthetic-riot")
-            self.assertEqual(first["APP_ENCRYPTION_KEY"], "synthetic-encryption")
+            self.assertEqual(first["UNRELATED_SETTING"], "preserved")
+            self.assertNotIn("APP_ENCRYPTION_KEY", first)
             self.assertGreaterEqual(len(first["SOLOQ_COACH_BRIDGE_TOKEN"]), 32)
             self.assertFalse(configure(path))
             self.assertEqual(first, dotenv_values(path))

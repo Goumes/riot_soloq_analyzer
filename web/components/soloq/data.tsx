@@ -1,4 +1,5 @@
 "use client";
+import { useFormDraft } from "@/lib/client/form-drafts";
 import { trainingRole, roleLabel, ROLE_LABELS } from "@/lib/domain/profiles";
 import { useRef, useState } from "react";
 import {
@@ -11,7 +12,6 @@ import {
   Info,
   KeyRound,
   Link2,
-  LockKeyhole,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
@@ -20,7 +20,6 @@ import type { CoachingContext } from "@/lib/domain/types";
 import {
   Badge,
   Button,
-  date,
   Field,
   Heading,
   Panel,
@@ -30,11 +29,11 @@ import {
 import { CompanionSetup } from "./replay";
 
 export function DataView({ data, reload, notify }: ViewProps) {
+  const { draft, capture, clear } = useFormDraft("training-profile");
   const [importing, setImporting] = useState(false);
   const [report, setReport] = useState<string[]>([]);
   const [drag, setDrag] = useState(false);
-  const [key, setKey] = useState("");
-  const [savingKey, setSavingKey] = useState(false);
+  const [checkingRiot, setCheckingRiot] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   async function importFiles(files: FileList | File[] | null) {
@@ -76,23 +75,15 @@ export function DataView({ data, reload, notify }: ViewProps) {
     if (input.current) input.current.value = "";
     notify("Importación terminada. Consulta el resultado de cada archivo.");
   }
-  async function saveKey(e: React.FormEvent) {
-    e.preventDefault();
-    setSavingKey(true);
+  async function checkRiot() {
+    setCheckingRiot(true);
     try {
-      await api("/api/settings/riot-key", {
-        method: "POST",
-        body: JSON.stringify({ key: key.trim() }),
-      });
-      setKey("");
-      await reload();
-      notify(
-        "Clave de Riot guardada de forma cifrada. Ya puedes refrescar partidas.",
-      );
-    } catch (e) {
-      notify((e as Error).message, true);
+      await api("/api/settings/riot-check", { method: "POST", body: "{}" });
+      notify("Conexión con Riot comprobada para la cuenta seleccionada.");
+    } catch (cause) {
+      notify((cause as Error).message, true);
     } finally {
-      setSavingKey(false);
+      setCheckingRiot(false);
     }
   }
   async function saveProfile(e: React.FormEvent<HTMLFormElement>) {
@@ -127,6 +118,7 @@ export function DataView({ data, reload, notify }: ViewProps) {
         }),
       });
       await reload();
+      clear();
       notify("Perfil y preferencias de entrenamiento guardados.");
     } catch (e) {
       notify((e as Error).message, true);
@@ -161,7 +153,7 @@ export function DataView({ data, reload, notify }: ViewProps) {
         <div>
           <CheckCircle2 size={22} />
           <strong>
-            {data.settings.riot_key_configured ? "Activa" : "Pendiente"}
+            {data.settings.riot_key_configured ? "Configurada" : "Pendiente"}
           </strong>
           <span>conexión con Riot</span>
         </div>
@@ -249,58 +241,27 @@ export function DataView({ data, reload, notify }: ViewProps) {
                 {data.player?.riot_id || "Importa tu perfil primero"}
               </strong>
               <span>
-                {data.player?.platform?.toUpperCase() || "EUW1"} · SoloQ ·{" "}
+                {data.player?.platform?.toUpperCase() || "Sin región"} · SoloQ ·{" "}
                 {roleLabel(trainingRole(data.context))}
               </span>
             </div>
           </div>
-          <form onSubmit={saveKey} className="form-stack">
-            <Field
-              label="Clave de API de Riot"
-              hint="La clave se cifra en el servidor y nunca se devuelve al navegador."
-            >
-              <input
-                type="password"
-                value={key}
-                onChange={(e) => setKey(e.target.value)}
-                autoComplete="off"
-                placeholder={
-                  data.settings.riot_key_configured
-                    ? "Introduce una nueva clave para reemplazarla"
-                    : "RGAPI-…"
-                }
-                required
-              />
-            </Field>
-            <Button loading={savingKey} type="submit" variant="secondary">
-              <LockKeyhole size={15} />
-              {data.settings.riot_key_configured
-                ? "Actualizar clave"
-                : "Guardar clave de Riot"}
-            </Button>
-          </form>
-          {data.settings.riot_key_updated_at && (
-            <p className="settings-footnote">
-              Última actualización: {date(data.settings.riot_key_updated_at)}
-            </p>
-          )}
           <div className="inline-note">
             <KeyRound size={14} />
             <p>
-              Las claves personales de desarrollo pueden caducar. Si Riot
-              rechaza una actualización, renueva la clave en el portal de
-              desarrolladores e introdúcela aquí.
+              {data.settings.riot_key_configured
+                ? "La clave personal está configurada en el servidor y se comparte entre tus cuentas de entrenamiento."
+                : "Configura RIOT_API_KEY en web/.dev.vars y reinicia la aplicación para conectar Riot."}
             </p>
           </div>
-          <a
-            href="https://developer.riotgames.com/"
-            target="_blank"
-            rel="noreferrer"
-            className="text-link"
+          <Button
+            variant="secondary"
+            loading={checkingRiot}
+            disabled={!data.settings.riot_key_configured || !data.player}
+            onClick={checkRiot}
           >
-            Abrir portal de Riot
-            <RefreshCw size={13} />
-          </a>
+            <RefreshCw size={15} /> Comprobar conexión con Riot
+          </Button>
         </Panel>
       </div>
       <Panel>
@@ -308,7 +269,7 @@ export function DataView({ data, reload, notify }: ViewProps) {
           title="Repeticiones en tu ordenador"
           subtitle="Conecta la aplicación con el cliente local de League of Legends."
         />
-        <CompanionSetup notify={notify} />
+        <CompanionSetup notify={notify} url={data.settings.companion_url} />
       </Panel>
       <div className="detail-two-columns">
         <Panel>
@@ -316,9 +277,16 @@ export function DataView({ data, reload, notify }: ViewProps) {
             title="Tu perfil de entrenamiento"
             subtitle="Lo que quieres conseguir y cómo prefieres aprender."
           />
-          <form onSubmit={saveProfile} className="form-stack">
+          <form
+            onSubmit={saveProfile}
+            onChange={capture}
+            className="form-stack"
+          >
             <Field label="Rol de entrenamiento">
-              <select name="role" defaultValue={trainingRole(data.context)}>
+              <select
+                name="role"
+                defaultValue={draft.role ?? trainingRole(data.context)}
+              >
                 {Object.entries(ROLE_LABELS).map(([value, label]) => (
                   <option key={value} value={value}>
                     {label}
@@ -330,7 +298,9 @@ export function DataView({ data, reload, notify }: ViewProps) {
               <Field label="Rango objetivo">
                 <input
                   name="rank"
-                  defaultValue={data.context?.player_profile.target_rank || ""}
+                  defaultValue={
+                    draft.rank ?? data.context?.player_profile.target_rank ?? ""
+                  }
                   placeholder="Master"
                 />
               </Field>
@@ -338,9 +308,11 @@ export function DataView({ data, reload, notify }: ViewProps) {
                 <input
                   name="champion"
                   defaultValue={
-                    data.context?.player_profile.primary_champion || ""
+                    draft.champion ??
+                    data.context?.player_profile.primary_champion ??
+                    ""
                   }
-                  placeholder="Xayah"
+                  placeholder="Tu campeón habitual"
                 />
               </Field>
             </div>
@@ -348,7 +320,9 @@ export function DataView({ data, reload, notify }: ViewProps) {
               <input
                 name="time"
                 defaultValue={String(
-                  data.context?.player_profile.available_time || "",
+                  draft.time ??
+                    data.context?.player_profile.available_time ??
+                    "",
                 )}
                 placeholder="Ej. 5 partidas y una revisión cada semana"
               />
@@ -358,12 +332,19 @@ export function DataView({ data, reload, notify }: ViewProps) {
                 name="preferences"
                 rows={3}
                 defaultValue={String(
-                  data.context?.player_profile.learning_preferences || "",
+                  draft.preferences ??
+                    data.context?.player_profile.learning_preferences ??
+                    "",
                 )}
                 placeholder="Ej. Un ejercicio concreto, ejemplos con timestamps y preguntas para revisar el VOD."
               />
             </Field>
-            <Button variant="secondary" type="submit" loading={savingProfile}>
+            <Button
+              variant="secondary"
+              type="submit"
+              loading={savingProfile}
+              disabled={!data.player}
+            >
               <Check size={15} />
               Guardar perfil
             </Button>

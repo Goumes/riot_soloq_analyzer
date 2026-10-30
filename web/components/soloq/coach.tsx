@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceState } from "@/lib/client/workspace";
 import { trainingRole } from "@/lib/domain/profiles";
 import { useState } from "react";
 import {
@@ -35,7 +36,7 @@ import {
 import { CoachChat } from "./coach-chat";
 
 export function CoachView(props: ViewProps) {
-  const [tab, setTab] = useState<"chat" | "manual">("chat");
+  const [tab, setTab] = useWorkspaceState("coach.mode", "chat");
   return (
     <>
       <div
@@ -105,13 +106,16 @@ function ManualCoachView({
   const matches = eligible(data.matches, trainingRole(data.context));
   const goals =
     data.context?.active_goals.filter((g) => g.status === "active") || [];
-  const [selectedMatches, setSelectedMatches] = useState<string[]>(
+  const [selectedMatches, setSelectedMatches] = useWorkspaceState(
+    "coach.manualMatches",
     matches.slice(0, 5).map((m) => m.match_id),
   );
-  const [selectedGoals, setSelectedGoals] = useState<string[]>(
+  const [selectedGoals, setSelectedGoals] = useWorkspaceState(
+    "coach.manualGoals",
     goals.map((g) => g.id),
   );
-  const [question, setQuestion] = useState(
+  const [question, setQuestion] = useWorkspaceState(
+    "coach.manualQuestion",
     "¿Qué decisiones debería revisar en estas partidas para avanzar en mis objetivos activos? Señala evidencias favorables y contradictorias y propone un ejercicio concreto.",
   );
   const [packet, setPacket] = useState<unknown>(null);
@@ -120,10 +124,11 @@ function ManualCoachView({
   const [showSave, setShowSave] = useState(false);
   const [session, setSession] = useState<CoachSession | null>(null);
   const [expanded, setExpanded] = useState(false);
-  const [title, setTitle] = useState(
+  const [title, setTitle] = useWorkspaceState(
+    "coach.manualTitle",
     `Revisión del ${new Date().toLocaleDateString("es-ES", { timeZone: "Europe/Madrid" })}`,
   );
-  const [response, setResponse] = useState("");
+  const [response, setResponse] = useWorkspaceState("coach.manualResponse", "");
   const [showPacket, setShowPacket] = useState(false);
   function toggle(
     value: string,
@@ -341,6 +346,7 @@ function ManualCoachView({
           <div className="subsection-label">3. TU PREGUNTA AL COACH</div>
           <textarea
             className="coach-question"
+            aria-label="Pregunta para el coach"
             rows={4}
             value={question}
             onChange={(e) => {

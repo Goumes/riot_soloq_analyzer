@@ -24,18 +24,19 @@ import {
   storage,
   runtimeSecret,
 } from "./resources.ts";
-import { keyStatus, saveRiotKey } from "./crypto.ts";
+import { keyStatus } from "./riot-credentials.ts";
 import { publicJob, startRefresh, stepRefresh } from "./refresh.ts";
 import { coachPacket } from "./coach.ts";
 import type { Repository } from "./repository.ts";
 import { chatDependencies, chatRepository } from "./chat-resources.ts";
 import { handleChatApi, validCoachToken } from "./chat-api.ts";
-import {
-  DEFAULT_PROFILE_ID,
-  PROFILE_HEADER,
-  profileIdSchema,
-} from "../domain/profiles.ts";
+import { PROFILE_HEADER, profileIdSchema } from "../domain/profiles.ts";
 import { callbackProfile, resolveProfilePlayer } from "./profiles.ts";
+import { workspaceEntrySchema } from "../domain/workspace.ts";
+import {
+  companionUrlSchema,
+  DEFAULT_COMPANION_URL,
+} from "../domain/companion.ts";
 const id = z.string().min(1).max(150);
 const noteSchema = annotationInputSchema;
 const sessionSchema = sessionInputSchema;
@@ -99,14 +100,26 @@ export const handler = route(async (request, ctx) => {
     : String(routeParams.path || "").split("/");
   const [resource, identifier, action] = path;
   const method = request.method;
+  const profiles = profilesRepository();
   let profileId = parse(
     profileIdSchema,
-    request.headers.get(PROFILE_HEADER) || DEFAULT_PROFILE_ID,
+    request.headers.get(PROFILE_HEADER) || (await profiles.preferred()),
   );
-  const profiles = profilesRepository();
-  if (resource === "profiles" && method === "GET")
+  if (resource === "profiles" && !identifier && method === "GET")
     return json(await profiles.list());
-  if (resource === "profiles" && method === "POST") {
+  if (
+    resource === "profiles" &&
+    identifier === "selection" &&
+    method === "POST"
+  ) {
+    const input = parse(
+      z.object({ id: profileIdSchema }).strict(),
+      await body(request),
+    );
+    await profiles.select(input.id);
+    return json({ ok: true });
+  }
+  if (resource === "profiles" && !identifier && method === "POST") {
     const input = await body(request, 30 * 1024 * 1024);
     const created = await profiles.create(input, (riotId, platform) =>
       resolveProfilePlayer(repository(), riotId, platform),
@@ -145,6 +158,13 @@ export const handler = route(async (request, ctx) => {
   if (resource === "profiles" && method === "PATCH" && identifier === profileId)
     return json(await profiles.update(profileId, await body(request)));
   const repo = repository(profileId);
+  if (resource === "workspace" && method === "PATCH") {
+    const value = parse(workspaceEntrySchema, await body(request));
+    await repo.saveWorkspace(value.key, value.value);
+    return json({ ok: true });
+  }
+  if (resource === "workspace" && method === "GET")
+    return json(await repo.workspace());
   if (resource === "coach" && identifier !== "packet")
     return handleChatApi(request, path, chatDependencies(profileId));
   if (resource === "bootstrap" && method === "GET") {
@@ -167,7 +187,7 @@ export const handler = route(async (request, ctx) => {
       repo.listSessions(),
       repo.meta<JsonRecord[]>("rank_history"),
       repo.meta<Record<string, JsonRecord>>("static_data"),
-      keyStatus(repo),
+      keyStatus(runtimeSecret("RIOT_API_KEY")),
       repo.activeJob(),
       repo.meta<string>("updated_at"),
     ]);
@@ -178,6 +198,7 @@ export const handler = route(async (request, ctx) => {
     const value: AppBootstrap = {
       profiles: await profiles.list(),
       active_profile_id: profileId,
+      workspace: await repo.workspace(),
       player,
       context,
       matches: matches.map((m) => ({
@@ -188,7 +209,12 @@ export const handler = route(async (request, ctx) => {
       sessions,
       rank_history: ranks || [],
       static_data: staticData || {},
-      settings: { ...settings, companion_port: 8766 },
+      settings: {
+        ...settings,
+        companion_url: companionUrlSchema.parse(
+          runtimeSecret("SOLOQ_COMPANION_URL") || DEFAULT_COMPANION_URL,
+        ),
+      },
       active_refresh: active ? publicJob(active) : null,
       updated_at: updated,
     };
@@ -301,15 +327,15 @@ export const handler = route(async (request, ctx) => {
   }
   if (
     resource === "settings" &&
-    identifier === "riot-key" &&
+    identifier === "riot-check" &&
     method === "POST"
   ) {
-    const value = parse(
-      z.object({ key: z.string() }).strict(),
-      await body(request),
-    );
-    await saveRiotKey(repo, value.key.trim());
-    return json({ ok: true, ...(await keyStatus(repo)) });
+    parse(z.object({}).strict(), await body(request));
+    const player = await repo.player();
+    if (!player)
+      throw new HttpError(400, "Añade una cuenta para comprobar la conexión.");
+    await resolveProfilePlayer(repo, player.riot_id, player.platform);
+    return json({ ok: true, checked_at: new Date().toISOString() });
   }
   if (resource === "refresh" && method === "POST" && !identifier)
     return json(publicJob(await startRefresh(repo)));
@@ -343,6 +369,7 @@ export const handler = route(async (request, ctx) => {
       web_annotations: await repo.listAnnotations(),
       web_sessions: await repo.listSessions(),
       web_coaching: await chatRepository(profileId).backup(),
+      web_workspace: await repo.workspace(),
     });
   }
   throw new HttpError(404, "Esta operación no existe.");

@@ -1,4 +1,6 @@
 "use client";
+import { useFormDraft } from "@/lib/client/form-drafts";
+import { useWorkspaceState } from "@/lib/client/workspace";
 import { trainingRole, roleLabel } from "@/lib/domain/profiles";
 import { useState } from "react";
 import {
@@ -30,9 +32,15 @@ import { goalCount } from "./overview";
 
 export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
   const [editing, setEditing] = useState<Goal | null | undefined>(undefined);
+  const { draft, capture, clear } = useFormDraft(
+    `goal:${editing?.id || "new"}`,
+  );
   const [defaultStartedAt, setDefaultStartedAt] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [showArchived, setShowArchived] = useState(false);
+  const [showArchived, setShowArchived] = useWorkspaceState(
+    "goals.showArchived",
+    false,
+  );
   const goals = data.context?.active_goals || [];
   const matches = eligible(data.matches, trainingRole(data.context));
   const visible = goals.filter(
@@ -67,6 +75,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
         body: JSON.stringify(body),
       });
       await reload();
+      clear();
       setEditing(undefined);
       notify(
         editing
@@ -289,11 +298,11 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
           title={editing ? "Editar objetivo" : "Nuevo foco de entrenamiento"}
           onClose={() => setEditing(undefined)}
         >
-          <form onSubmit={save} className="form-stack">
+          <form onSubmit={save} onChange={capture} className="form-stack">
             <Field label="¿Qué habilidad quieres trabajar?">
               <input
                 name="focus"
-                defaultValue={editing?.focus}
+                defaultValue={draft.focus ?? editing?.focus}
                 placeholder="Ej. Conservar la ventaja después de una pelea"
                 maxLength={180}
                 required
@@ -304,7 +313,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
               <textarea
                 name="exercise"
                 rows={3}
-                defaultValue={editing?.exercise}
+                defaultValue={draft.exercise ?? editing?.exercise}
                 placeholder="Cuando ganemos una pelea, revisaré el siguiente objetivo y mi vía de salida antes de seguir avanzando."
                 required
               />
@@ -313,28 +322,28 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
               <Field label="Campeón" hint="Vacío para todos los campeones.">
                 <input
                   name="champion"
-                  defaultValue={editing?.champion}
-                  placeholder="Ej. Xayah"
+                  defaultValue={draft.champion ?? editing?.champion}
+                  placeholder="Vacío para cualquier campeón"
                 />
               </Field>
               <Field label="Revisar después de">
-                <select
+                <input
                   name="horizon"
-                  defaultValue={editing?.review_after_games || 5}
-                >
-                  {[3, 5, 10, 15, 20].map((n) => (
-                    <option key={n} value={n}>
-                      {n} partidas
-                    </option>
-                  ))}
-                </select>
+                  type="number"
+                  min={1}
+                  step={1}
+                  required
+                  defaultValue={
+                    draft.horizon ?? editing?.review_after_games ?? 5
+                  }
+                />
               </Field>
             </div>
             <Field label="¿Qué revisarás al terminar?">
               <textarea
                 name="criterion"
                 rows={2}
-                defaultValue={editing?.success_criterion}
+                defaultValue={draft.criterion ?? editing?.success_criterion}
                 placeholder="Revisar una decisión por partida y explicar una alternativa."
               />
             </Field>
@@ -345,13 +354,16 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
               <input
                 name="started"
                 type="datetime-local"
-                defaultValue={new Date(
-                  (editing?.after_game_start_timestamp as number) ||
-                    defaultStartedAt,
-                )
-                  .toLocaleString("sv-SE")
-                  .slice(0, 16)
-                  .replace(" ", "T")}
+                defaultValue={
+                  draft.started ??
+                  new Date(
+                    (editing?.after_game_start_timestamp as number) ||
+                      defaultStartedAt,
+                  )
+                    .toLocaleString("sv-SE")
+                    .slice(0, 16)
+                    .replace(" ", "T")
+                }
               />
             </Field>
             <div className="form-actions">

@@ -1,4 +1,5 @@
 import { type TrainingRole, trainingRoleSchema } from "./profiles.ts";
+import { workspaceSchema, type Workspace } from "./workspace.ts";
 import { annotationRecordSchema, sessionRecordSchema } from "./records.ts";
 import { chatBackupSchema, type ChatBackup } from "./chat.ts";
 import type {
@@ -57,6 +58,18 @@ function ensureFinite(value: unknown, depth = 0): void {
 export function validatePlayer(value: unknown): Player {
   const p = record(value, "player");
   if (
+    p.previous_puuids !== undefined &&
+    (!Array.isArray(p.previous_puuids) ||
+      p.previous_puuids.length > 32 ||
+      p.previous_puuids.some(
+        (value) =>
+          typeof value !== "string" || value.length < 4 || value.length > 256,
+      ))
+  )
+    throw new ValidationError(
+      "El historial de identificadores del jugador no es válido.",
+    );
+  if (
     typeof p.riot_id !== "string" ||
     !p.riot_id.includes("#") ||
     typeof p.puuid !== "string" ||
@@ -70,6 +83,9 @@ export function validatePlayer(value: unknown): Player {
   return {
     riot_id: p.riot_id,
     puuid: p.puuid,
+    ...(Array.isArray(p.previous_puuids)
+      ? { previous_puuids: p.previous_puuids as string[] }
+      : {}),
     platform: p.platform,
     regional_routing: PLATFORMS[p.platform],
     game_name:
@@ -151,10 +167,10 @@ export function defaultContext(
     schema_version: 1,
     player: { riot_id: player.riot_id, platform: player.platform },
     player_profile: {
-      target_rank: "MASTER",
+      target_rank: "",
       main_role: role,
       champion_pool: [],
-      primary_champion: role === "BOTTOM" ? "Xayah" : "",
+      primary_champion: "",
     },
     active_goals: [],
     hypotheses: [],
@@ -348,6 +364,7 @@ export function normalizeMatch(value: unknown, player: Player): MatchDetail {
   return { ...detail, ...summarizeMatch(detail), timeline };
 }
 export interface ImportDocument {
+  workspace?: Workspace;
   player: Player;
   matches: MatchDetail[];
   context?: CoachingContext;
@@ -412,6 +429,14 @@ export function parseDocument(value: unknown): ImportDocument {
     throw new ValidationError(
       "Las conversaciones de la copia no tienen un formato válido.",
     );
+  const workspace =
+    input.web_workspace === undefined
+      ? undefined
+      : workspaceSchema.safeParse(input.web_workspace);
+  if (workspace && !workspace.success)
+    throw new ValidationError(
+      "Las preferencias de la copia no tienen un formato válido.",
+    );
   return {
     player,
     matches: [...unique.values()],
@@ -419,6 +444,7 @@ export function parseDocument(value: unknown): ImportDocument {
     annotations: backupNotes.data as Annotation[],
     sessions: backupSessions.data as CoachSession[],
     ...(chat?.success ? { chat: chat.data } : {}),
+    ...(workspace?.success ? { workspace: workspace.data } : {}),
     rank_history: Array.isArray(input.rank_history)
       ? input.rank_history.map((v) => record(v))
       : [],

@@ -2,6 +2,7 @@ import {
   newProfileSchema,
   profileDetailsSchema,
   DEFAULT_PROFILE_ID,
+  profileIdSchema,
   type TrainingProfile,
 } from "../domain/profiles.ts";
 import {
@@ -45,6 +46,20 @@ export class ProfilesRepository {
       .prepare("SELECT id FROM profiles WHERE id=?")
       .bind(id)
       .first());
+  }
+  async preferred() {
+    const saved = await new Repository(this.db, this.bucket).meta<string>(
+      "selected_profile",
+    );
+    const parsed = profileIdSchema.safeParse(saved);
+    return parsed.success && (await this.exists(parsed.data))
+      ? parsed.data
+      : DEFAULT_PROFILE_ID;
+  }
+  async select(id: string) {
+    if (!(await this.exists(id)))
+      throw new HttpError(404, "Esta cuenta no está disponible.");
+    await new Repository(this.db, this.bucket).setMeta("selected_profile", id);
   }
   async update(id: string, input: unknown) {
     const value = profileDetailsSchema.safeParse(input);
@@ -116,8 +131,9 @@ export async function resolveProfilePlayer(
   riotId: string,
   platform: string,
 ) {
-  const { riotKey } = await import("./crypto.ts");
-  const client = new RiotGateway(await riotKey(repo), {
+  const { riotKey } = await import("./riot-credentials.ts");
+  const { runtimeSecret } = await import("./resources.ts");
+  const client = new RiotGateway(riotKey(runtimeSecret("RIOT_API_KEY")), {
     beforeRequest: async () => {
       const until = await repo.meta<number>("riot_not_before");
       if (until && until > Date.now())

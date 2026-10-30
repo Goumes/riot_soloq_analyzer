@@ -5,6 +5,7 @@ import { normalizeRiotMatch } from "../domain/riot-normalizer.ts";
 import type { Repository, StoredJob } from "./repository.ts";
 import { RiotGateway, type RiotGatewayOptions } from "./riot.ts";
 import { HttpError } from "./http.ts";
+import { synchronizeRiotIdentity } from "./riot-identity.ts";
 
 const PAGE_SIZE = 100;
 const MAX_HISTORY_MATCHES = 1000;
@@ -18,11 +19,16 @@ interface RefreshCoverage {
 type CoveredJob = StoredJob & { coverage?: RefreshCoverage };
 type MatchGateway = Pick<
   RiotGateway,
-  "recent" | "detail" | "timeline" | "rank"
+  "recent" | "detail" | "timeline" | "rank" | "resolveAccount"
 >;
 export interface RefreshDependencies {
   readKey: (repo: Repository) => Promise<string>;
   gateway: (key: string, options: RiotGatewayOptions) => MatchGateway;
+  synchronizeIdentity: (
+    repo: Repository,
+    client: MatchGateway,
+    key: string,
+  ) => Promise<void>;
   now: () => number;
   uuid: () => string;
 }
@@ -37,8 +43,13 @@ export function createRefreshService(
   overrides: Partial<RefreshDependencies> = {},
 ) {
   const dependencies: RefreshDependencies = {
-    readKey: async (repo) => (await import("./crypto.ts")).riotKey(repo),
+    readKey: async () => {
+      const { runtimeSecret } = await import("./resources.ts");
+      const { riotKey } = await import("./riot-credentials.ts");
+      return riotKey(runtimeSecret("RIOT_API_KEY"));
+    },
     gateway: (key, options) => new RiotGateway(key, options),
+    synchronizeIdentity: synchronizeRiotIdentity,
     now: Date.now,
     uuid: () => crypto.randomUUID(),
     ...overrides,
@@ -65,23 +76,24 @@ export function createRefreshService(
     };
   }
   async function gateway(repo: Repository) {
-    return dependencies.gateway(
-      await dependencies.readKey(repo),
-      requestOptions(repo),
-    );
+    const key = await dependencies.readKey(repo);
+    const client = dependencies.gateway(key, requestOptions(repo));
+    await dependencies.synchronizeIdentity(repo, client, key);
+    return client;
   }
 
   async function startRefresh(repo: Repository) {
     const active = await repo.activeJob();
     if (active) return active;
     const role = trainingRole(await repo.context());
-    const player = await repo.player();
+    let player = await repo.player();
     if (!player)
       throw new HttpError(
         400,
         "Importa tu historial antes de actualizar las partidas.",
       );
     const client = await gateway(repo);
+    player = (await repo.player())!;
     const known = new Map(
       (await repo.listMatches()).map((match) => [match.match_id, match]),
     );
@@ -158,9 +170,10 @@ export function createRefreshService(
     const role = trainingRole(await repo.context());
     let ranks: JsonRecord[] | null = null;
     try {
-      // Key decryption/configuration can fail. It belongs inside this try so a
+      // Key configuration and account synchronization can fail. Keep them here so a
       // claimed lease is always released through the persisted failed job.
       const client = await gateway(repo);
+      job.player = (await repo.player()) || job.player;
       for (let count = 0; count < 2 && job.cursor < job.ids.length; count++) {
         const matchId = job.ids[job.cursor];
         try {

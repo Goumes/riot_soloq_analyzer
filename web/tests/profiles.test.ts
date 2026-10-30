@@ -126,9 +126,9 @@ test("accounts isolate the same match, note, session and goal identifiers while 
   await middle.deleteAnnotation("same-note");
   assert.ok(await main.annotation("same-note"));
   assert.equal(await middle.annotation("same-note"), null);
-  await main.setMeta("riot_key", { cipher: "synthetic-cipher" });
-  assert.deepEqual(await middle.meta("riot_key"), {
-    cipher: "synthetic-cipher",
+  await main.setMeta("static_data", { catalog: { version: "synthetic" } });
+  assert.deepEqual(await middle.meta("static_data"), {
+    catalog: { version: "synthetic" },
   });
   await main.extendRiotCooldown(5000);
   await middle.extendRiotCooldown(3000);
@@ -254,9 +254,11 @@ test("refresh leases are per account and a mid training requests and repairs mid
   await middle.saveMatch(match);
   let timelines = 0;
   const service = createRefreshService({
+    synchronizeIdentity: async () => {},
     readKey: async () => "synthetic",
     uuid: () => "same-job",
     gateway: () => ({
+      resolveAccount: async () => mid,
       recent: async () => [matchId],
       detail: async () => fixture.raw_match,
       timeline: async () => {

@@ -1,4 +1,5 @@
 "use client";
+import { useFormDraft } from "@/lib/client/form-drafts";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Download,
@@ -9,6 +10,10 @@ import {
   RefreshCw,
   Video,
 } from "lucide-react";
+import {
+  DEFAULT_COMPANION_URL,
+  companionUrlSchema,
+} from "@/lib/domain/companion";
 import { api } from "@/lib/client/api";
 import type { JsonRecord, MatchDetail } from "@/lib/domain/types";
 import {
@@ -21,7 +26,6 @@ import {
   type ViewProps,
 } from "./shared";
 
-export const COMPANION_URL = "http://127.0.0.1:8766";
 export const tokenKey = "soloq-companion-token";
 const serverValue = () => "";
 const browserOrigin = () => window.location.origin;
@@ -31,13 +35,14 @@ function subscribeToStorage(onChange: () => void) {
   return () => window.removeEventListener("storage", onChange);
 }
 export async function companion<T = JsonRecord>(
+  url: string,
   path: string,
   init?: RequestInit,
 ): Promise<T> {
   const token = window.sessionStorage.getItem(tokenKey) || "";
   let response: Response;
   try {
-    response = await fetch(`${COMPANION_URL}${path}`, {
+    response = await fetch(`${companionUrlSchema.parse(url)}${path}`, {
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -70,7 +75,13 @@ export async function companion<T = JsonRecord>(
   }
   return value as T;
 }
-export function CompanionSetup({ notify }: { notify: ViewProps["notify"] }) {
+export function CompanionSetup({
+  notify,
+  url = DEFAULT_COMPANION_URL,
+}: {
+  notify: ViewProps["notify"];
+  url?: string;
+}) {
   const existingToken = useSyncExternalStore(
     subscribeToStorage,
     storedToken,
@@ -90,8 +101,8 @@ export function CompanionSetup({ notify }: { notify: ViewProps["notify"] }) {
     setChecking(true);
     sessionStorage.setItem(tokenKey, token.trim());
     try {
-      await companion("/health");
-      const status = await companion("/status");
+      await companion(url, "/health");
+      const status = await companion(url, "/status");
       setConnected(true);
       notify(
         status.connected === false
@@ -183,12 +194,15 @@ export function ReplayPanel({
   const saved = data.annotations.find(
     (a) => a.match_id === match.match_id && a.vod_url,
   );
+  const { draft, capture, clear } = useFormDraft(`vod:${match.match_id}`);
   const [status, setStatus] = useState<JsonRecord | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
-  const [url, setUrl] = useState(saved?.vod_url || "");
+  const [url, setUrl] = useState(draft.vod_url ?? saved?.vod_url ?? "");
   const [localUrl, setLocalUrl] = useState("");
-  const [offset, setOffset] = useState(saved?.vod_offset_seconds || 0);
+  const [offset, setOffset] = useState(
+    Number(draft.vod_offset_seconds ?? saved?.vod_offset_seconds ?? 0),
+  );
   const [saving, setSaving] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const localRef = useRef("");
@@ -203,6 +217,7 @@ export function ReplayPanel({
     setError("");
     try {
       const s = await companion(
+        data.settings.companion_url,
         `/replays/${encodeURIComponent(match.match_id)}`,
       );
       setStatus(s);
@@ -220,6 +235,7 @@ export function ReplayPanel({
     const tick = async () => {
       try {
         const next = await companion(
+          data.settings.companion_url,
           `/replays/${encodeURIComponent(match.match_id)}`,
         );
         if (!active) return;
@@ -252,12 +268,13 @@ export function ReplayPanel({
       active = false;
       clearTimeout(timer);
     };
-  }, [polling, match.match_id, notify]);
+  }, [polling, match.match_id, notify, data.settings.companion_url]);
   async function action(type: "download" | "watch") {
     setBusy(type);
     setError("");
     try {
       const result = await companion(
+        data.settings.companion_url,
         `/replays/${encodeURIComponent(match.match_id)}/${type}`,
         {
           method: "POST",
@@ -311,6 +328,7 @@ export function ReplayPanel({
         }),
       });
       await reload();
+      clear();
       notify("Enlace del VOD guardado.");
     } catch (e) {
       notify((e as Error).message, true);
@@ -411,7 +429,7 @@ export function ReplayPanel({
             title="Conecta tu cliente"
             subtitle="Un puente local entre tu navegador y League."
           />
-          <CompanionSetup notify={notify} />
+          <CompanionSetup notify={notify} url={data.settings.companion_url} />
         </Panel>
       </div>
       <Panel>
@@ -419,9 +437,11 @@ export function ReplayPanel({
           title="Tu vídeo de la partida"
           subtitle="Vincula un VOD o abre un vídeo local para revisar y tomar notas."
         />
-        <form onSubmit={save} className="vod-form">
+        <form onSubmit={save} onChange={capture} className="vod-form">
           <Field label="URL del VOD">
             <input
+              name="vod_url"
+              maxLength={2048}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               type="url"
@@ -433,6 +453,7 @@ export function ReplayPanel({
             hint="Tiempo del vídeo cuando empieza la partida."
           >
             <input
+              name="vod_offset_seconds"
               type="number"
               value={offset}
               onChange={(e) => setOffset(Number(e.target.value))}

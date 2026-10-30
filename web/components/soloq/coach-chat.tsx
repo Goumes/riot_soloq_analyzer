@@ -1,4 +1,5 @@
 "use client";
+import { useWorkspaceState } from "@/lib/client/workspace";
 import { trainingRole } from "@/lib/domain/profiles";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -48,7 +49,6 @@ interface ThreadDetail {
   messages: ChatMessage[];
   proposals?: ChatProposal[];
 }
-const THREAD_STORAGE_KEY = "soloq.coach.thread";
 const SETUP_COMMAND = "npm start";
 const QUICK_QUESTIONS = [
   {
@@ -130,7 +130,12 @@ export function CoachChat({
   openMatch,
   navigate,
 }: ViewProps) {
-  const threadStorageKey = `${THREAD_STORAGE_KEY}.${data.active_profile_id}`;
+  const [rememberedThread, setRememberedThread] = useWorkspaceState(
+    "coach.selectedThread",
+    "",
+  );
+  const initialRememberedThread = useRef(rememberedThread);
+  const initialHasSelection = useRef("coach.matchIds" in data.workspace);
   const matches = eligible(data.matches, trainingRole(data.context));
   const goals =
     data.context?.active_goals.filter((goal) => goal.status === "active") ?? [];
@@ -147,13 +152,15 @@ export function CoachChat({
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useWorkspaceState("coach.chatDraft", "");
   const [error, setError] = useState("");
   const [tool, setTool] = useState("");
-  const [selectedMatches, setSelectedMatches] = useState<string[]>(
+  const [selectedMatches, setSelectedMatches] = useWorkspaceState(
+    "coach.matchIds",
     matches.slice(0, 5).map((match) => match.match_id),
   );
-  const [selectedGoals, setSelectedGoals] = useState<string[]>(
+  const [selectedGoals, setSelectedGoals] = useWorkspaceState(
+    "coach.goalIds",
     goals.map((goal) => goal.id),
   );
   const [contextOpen, setContextOpen] = useState(false);
@@ -169,15 +176,8 @@ export function CoachChat({
   const nearBottom = useRef(true);
 
   const remember = useCallback(
-    (id: string | null) => {
-      try {
-        if (id) localStorage.setItem(threadStorageKey, id);
-        else localStorage.removeItem(threadStorageKey);
-      } catch {
-        /* Storage is optional. */
-      }
-    },
-    [threadStorageKey],
+    (id: string | null) => setRememberedThread(id || ""),
+    [setRememberedThread],
   );
 
   const updateThread = useCallback(
@@ -253,14 +253,10 @@ export function CoachChat({
       .then(async (list) => {
         if (disposed) return;
         setThreads(list);
-        let remembered: string | null = null;
-        try {
-          remembered = localStorage.getItem(threadStorageKey);
-        } catch {
-          /* Storage is optional. */
-        }
+        const remembered = initialRememberedThread.current;
         const selected = list.find((item) => item.id === remembered) ?? list[0];
-        if (selected) await loadThread(selected.id);
+        if (selected)
+          await loadThread(selected.id, !initialHasSelection.current);
         else setLoading(false);
       })
       .catch((cause) => {
@@ -275,7 +271,7 @@ export function CoachChat({
       generation.current++;
       controller.current?.abort();
     };
-  }, [checkStatus, loadThread, threadStorageKey]);
+  }, [checkStatus, loadThread]);
 
   useEffect(() => {
     if (!loginPending) return;

@@ -35,14 +35,15 @@ automáticamente los ejecutables del entorno virtual.
 ## Configuración y datos
 
 Importa un JSON desde la pestaña de datos o restaura una exportación de SoloQ Lab.
-Para traer partidas nuevas, configura tu clave de Riot en la interfaz y pulsa
-**Refrescar** en el historial. La clave también puede configurarse como
-`RIOT_API_KEY` en `web/.dev.vars`.
+Para traer partidas nuevas, configura tu **Personal API Key de Riot** como
+`RIOT_API_KEY` en `web/.dev.vars`, reinicia la aplicación y pulsa **Refrescar**.
+La clave sólo se lee en el servidor: no se almacena en la base de datos ni se
+devuelve al navegador. En Datos y conexiones puedes comprobar la conexión.
 
 ### Cuentas y entrenamientos
 
-El selector **Cuenta y entrenamiento**, en la parte superior de la aplicación,
-permite cambiar entre cuentas. Pulsa **Añadir cuenta**, elige un nombre y un rol
+Abre el menú de tu cuenta en la **esquina inferior izquierda de la barra lateral**
+para cambiar entre entrenamientos. Pulsa **Añadir cuenta**, elige un nombre y un rol
 (Top, Jungla, Mid, ADC o Support) e introduce el Riot ID y la región. Necesitas una
 clave de Riot configurada; también puedes añadir la cuenta importando su JSON
 completo. Después, usa **Refrescar** para traer sus partidas.
@@ -52,21 +53,33 @@ conversaciones. El rol determina las partidas que se usan en las métricas y en 
 selección automática del coach. **Editar entrenamiento** permite cambiar el nombre
 y el rol. Una misma cuenta de Riot se registra una sola vez por región.
 
-La selección se conserva al recargar y es independiente en cada pestaña. La clave
-de Riot y la sesión y cuota de ChatGPT se comparten entre todos los entrenamientos.
+La selección es independiente en cada pestaña. La última cuenta elegida también se
+guarda en la base de datos para nuevas pestañas y sesiones. La clave de Riot y la
+sesión y cuota de ChatGPT se comparten entre todos los entrenamientos.
 Al actualizar una instalación, sus datos pasan al entrenamiento inicial sin perder
 el historial. Para importar otra cuenta, utiliza **Añadir cuenta**; la pestaña Datos
 restaura o actualiza únicamente la cuenta seleccionada.
 
-El asistente genera `APP_ENCRYPTION_KEY`, el secreto del puente y sus URLs en
-`web/.dev.vars`. No publiques ese archivo. Conserva la clave de cifrado al migrar la
-instalación para poder leer credenciales guardadas en la base de datos.
+El asistente genera el secreto del puente y sus URLs en `web/.dev.vars`, conservando
+tu clave de Riot. No publiques ese archivo. No hay renovaciones diarias de claves ni
+formularios que puedan sustituir la clave personal por otra antigua. La migración
+retira las credenciales de Riot que se hubieran guardado con versiones anteriores.
+Si el cambio de proyecto de Riot cambia el PUUID, el primer refresco verifica la
+identidad contra una partida histórica y actualiza la vinculación de esa misma
+cuenta. Conserva los identificadores anteriores para aceptar respaldos antiguos;
+las partidas, objetivos, conversaciones y notas permanecen intactos.
+
+Los filtros de historial y evolución, las preferencias y los borradores del coach,
+objetivos y notas se guardan por cuenta. Antes de cambiar de entrenamiento se espera
+al guardado; si falla, se conserva la cuenta actual y se permite reintentar. La
+exportación completa incluye estas preferencias y borradores. Los archivos de vídeo
+locales y el token del Companion pertenecen al navegador y al equipo con League.
 
 | Ubicación | Contenido |
 | --- | --- |
 | `web/.wrangler/state/` | Base SQL local y objetos con JSON, contexto y evidencias |
 | `.coach_runtime/` | Diario privado para recuperar turnos interrumpidos del coach |
-| `web/.dev.vars` | Configuración privada y clave de cifrado |
+| `web/.dev.vars` | Clave personal de Riot y conexión privada con el coach |
 | `web/drizzle/` | Migraciones SQL versionadas; nunca datos del jugador |
 
 La exportación desde la aplicación incluye partidas, objetivos, anotaciones,
@@ -83,6 +96,13 @@ Por defecto se usan los puertos `5173` (web) y `8767` (puente privado). Puedes
 establecer `SOLOQ_PORT` y `SOLOQ_COACH_PORT` antes del arranque; el configurador guarda
 las URLs correspondientes para que ambos servicios coincidan. `SOLOQ_PYTHON`
 selecciona el Python de instalación y `SOLOQ_CODEX` un ejecutable alternativo de Codex.
+`SOLOQ_COMPANION_URL` en `web/.dev.vars` permite configurar el puerto del Companion;
+por defecto es `http://127.0.0.1:8766`. Debe ser una URL HTTP de loopback.
+
+Si trabajas dentro de un Dev Container de VS Code, abre la web desde la pestaña
+**Puertos**, en la fila **5173 → Abrir en el navegador**. Puedes ejecutar también
+`code --openExternal http://127.0.0.1:5173/` desde la terminal del contenedor para
+abrirla mediante la redirección de VS Code.
 
 ## Coach y uso de ChatGPT
 

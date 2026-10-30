@@ -29,7 +29,11 @@ const base: CoachUsage = {
   ],
 };
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(async ({ page, request }) => {
+  await request.patch("/api/workspace", {
+    headers: { "X-SoloQ-Profile": "default" },
+    data: { key: "coach.mode", value: "chat" },
+  });
   await page.route("**/api/coach/status", (route) =>
     route.fulfill({
       json: {

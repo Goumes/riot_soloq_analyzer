@@ -63,9 +63,22 @@ export class RiotGateway {
       );
     }
     if (response.status === 401 || response.status === 403) {
+      if (response.status === 403) {
+        const error = (await response.json().catch(() => null)) as {
+          detail?: unknown;
+        } | null;
+        if (
+          typeof error?.detail === "string" &&
+          /blocked access|browser.*signature/i.test(error.detail)
+        )
+          throw new HttpError(
+            502,
+            "El acceso a Riot está bloqueado desde este servidor. Esta respuesta no permite comprobar la clave personal.",
+          );
+      }
       throw new HttpError(
         403,
-        "La API key de Riot ha caducado o no está autorizada. Actualízala en Datos.",
+        "Riot ha rechazado RIOT_API_KEY. Revisa la autorización de la clave personal en el servidor.",
       );
     }
     if (response.status === 404)

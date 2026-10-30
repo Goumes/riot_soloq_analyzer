@@ -32,7 +32,7 @@ incremental y normalizador; la importación y el refresco producen el mismo domi
 Cada cuenta de Riot tiene un perfil de entrenamiento, identificado por UUID (el
 perfil original usa `default`) y único por PUUID y plataforma. `profiles` conserva
 su nombre y rol; el contexto del jugador mantiene ese rol sincronizado. El cliente
-guarda la selección en `sessionStorage` y envía `X-SoloQ-Profile` en cada solicitud,
+guarda la selección de cada pestaña en `sessionStorage` y envía `X-SoloQ-Profile` en cada solicitud,
 incluido el streaming. Cambiar de cuenta recarga la interfaz para renovar todo su
 estado. La selección es independiente en cada pestaña.
 
@@ -44,15 +44,44 @@ los objetos nuevos se guardan bajo `profiles/<id>/`. Los objetos anteriores se
 siguen leyendo a través de sus claves originales. El alta de cuenta y su
 importación se confirman en una misma transacción SQL.
 
-Las credenciales de Riot, su espera por límite de peticiones y el catálogo estático
-se guardan en el ámbito compartido `global`. ChatGPT mantiene una autenticación y
+La clave personal de Riot procede exclusivamente de `RIOT_API_KEY` en el servidor;
+no hay almacenamiento SQL, cifrado ni renovación de claves. La espera por límite de
+peticiones y el catálogo estático se guardan en el ámbito compartido `global`.
+ChatGPT mantiene una autenticación y
 cuota comunes. Los callbacks autenticados del puente resuelven el perfil mediante
 el hilo y turno persistidos, aunque el navegador ya haya seleccionado otra cuenta.
 Los identificadores ambiguos se rechazan antes de acceder al contexto.
 
+El PUUID de Riot está cifrado por proyecto y puede cambiar al sustituir una clave
+de desarrollo por la clave personal de otro proyecto. Antes de refrescar con una
+clave nueva se resuelve el Riot ID y se verifica el nuevo PUUID contra la posición
+del jugador en una partida histórica. La vinculación de `profiles`, el jugador y
+una huella SHA-256 de la clave se confirman en una transacción. La huella evita
+consultas repetidas y no permite autenticarse en Riot. `previous_puuids` conserva
+la trazabilidad para importar respaldos anteriores y detectar cuentas duplicadas.
+Los JSON históricos y las instantáneas del coach mantienen sus evidencias originales;
+no se reescriben partidas, conversaciones, notas ni objetivos para cambiar la clave.
+
 El rol del contexto determina las métricas, la selección automática de partidas
 para coaching y la recuperación de timelines. No se presupone el rol ADC en esos
 flujos.
+
+El menú de cuentas forma parte del perfil de la barra lateral y permite añadir,
+editar y seleccionar entrenamientos con ratón o teclado. La selección más reciente
+se guarda en `global` para nuevas sesiones; las pestañas existentes mantienen su
+propia cuenta. Los callbacks del coach siguen resolviendo el propietario del turno.
+
+`WorkspaceStore` conserva filtros, preferencias y borradores, con validación por
+campo y entradas SQL `workspace:<campo>` separadas para cada perfil. Las escrituras
+se agrupan con espera corta y conservan los cambios más nuevos durante peticiones
+en curso. El cambio de cuenta espera el guardado y se cancela ante un error. La
+interfaz muestra el estado y permite reintentar. Las exportaciones completas incluyen
+`web_workspace`; restaurar respeta los cambios que ya existan en el destino.
+
+Las imágenes de campeón dependen del perfil o de sus partidas. La versión de Data
+Dragon se consulta al catálogo público de Riot, eligiendo la correspondiente al
+parche cuando está disponible. Sin conexión se muestran iniciales e identificadores
+de objetos en lugar de depender de una versión fija.
 
 ## Coaching consistente
 
@@ -112,6 +141,9 @@ arranca su propia web en el puerto 5174, aplica las migraciones a un estado temp
 e importa cinco partidas sintéticas con evidencias válidas. El proveedor se simula;
 la configuración y los datos personales de la instalación no se usan en esas pruebas.
 El proceso de pruebas detiene su web y elimina su estado al terminar.
+También usa su propio registro de servicios locales para convivir con la
+instalación activa. Al compilar se retiran las copias de `.dev.vars` o `.env` que
+genere el empaquetador: el arranque lee únicamente la configuración privada original.
 
 Las llamadas reales de inferencia o descargas LCU se reservan para comprobar una
 integración concreta; la suite habitual no consume la cuota de ChatGPT ni necesita

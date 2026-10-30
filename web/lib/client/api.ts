@@ -1,17 +1,52 @@
-import { DEFAULT_PROFILE_ID, PROFILE_HEADER } from "../domain/profiles.ts";
+import { PROFILE_HEADER } from "../domain/profiles.ts";
 const PROFILE_STORAGE_KEY = "soloq.training.profile";
-export function currentProfileId(): string {
-  if (typeof window === "undefined") return DEFAULT_PROFILE_ID;
-  return (
-    window.sessionStorage.getItem(PROFILE_STORAGE_KEY) || DEFAULT_PROFILE_ID
-  );
+let memoryProfile: string | null = null;
+let flushWorkspace: (() => Promise<void>) | null = null;
+export async function flushPendingWorkspace() {
+  await flushWorkspace?.();
 }
-export function switchTrainingProfile(id: string) {
-  window.sessionStorage.setItem(PROFILE_STORAGE_KEY, id);
+export function registerWorkspaceFlusher(flush: () => Promise<void>) {
+  flushWorkspace = flush;
+  return () => {
+    if (flushWorkspace === flush) flushWorkspace = null;
+  };
+}
+export function currentProfileId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage.getItem(PROFILE_STORAGE_KEY) || memoryProfile;
+  } catch {
+    return memoryProfile;
+  }
+}
+export function adoptTrainingProfile(id: string) {
+  memoryProfile = id;
+  try {
+    window.sessionStorage.setItem(PROFILE_STORAGE_KEY, id);
+  } catch {
+    /* Memory remains available. */
+  }
+}
+export function clearTrainingProfile() {
+  memoryProfile = null;
+  try {
+    window.sessionStorage.removeItem(PROFILE_STORAGE_KEY);
+  } catch {
+    /* Memory remains available. */
+  }
+}
+export async function switchTrainingProfile(id: string) {
+  await flushPendingWorkspace();
+  await api("/api/profiles/selection", {
+    method: "POST",
+    body: JSON.stringify({ id }),
+  });
+  adoptTrainingProfile(id);
   window.location.reload();
 }
 export function profileHeaders(): Record<string, string> {
-  return { [PROFILE_HEADER]: currentProfileId() };
+  const profile = currentProfileId();
+  return profile ? { [PROFILE_HEADER]: profile } : {};
 }
 
 export class ApiError extends Error {
@@ -23,11 +58,16 @@ export class ApiError extends Error {
     this.name = "ApiError";
   }
 }
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+export async function api<T>(
+  path: string,
+  init?: RequestInit,
+  profileId?: string,
+): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has("Content-Type"))
     headers.set("Content-Type", "application/json");
-  headers.set(PROFILE_HEADER, currentProfileId());
+  const selected = profileId || currentProfileId();
+  if (selected) headers.set(PROFILE_HEADER, selected);
   const response = await fetch(path, {
     ...init,
     headers,

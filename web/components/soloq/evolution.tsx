@@ -1,6 +1,6 @@
 "use client";
 import { trainingRole, roleLabel } from "@/lib/domain/profiles";
-import { useState } from "react";
+import { useWorkspaceState } from "@/lib/client/workspace";
 import { BarChart3, Info, Layers3 } from "lucide-react";
 import {
   CartesianGrid,
@@ -55,11 +55,23 @@ const metrics = [
   },
 ];
 export function EvolutionView({ data, openMatch }: ViewProps) {
-  const [champion, setChampion] = useState("all");
-  const [patch, setPatch] = useState("all");
-  const [size, setSize] = useState(10);
-  const [metric, setMetric] = useState("cs_per_min");
-  const [mode, setMode] = useState<"mean" | "median">("median");
+  const [filters, setFilters] = useWorkspaceState("evolution.filters", {
+    champion: "all",
+    patch: "all",
+    size: 10,
+    metric: "cs_per_min",
+    mode: "median",
+  });
+  const { champion, patch, size, metric, mode } = filters;
+  const setChampion = (champion: string) =>
+    setFilters((old) => ({ ...old, champion }));
+  const setPatch = (patch: string) => setFilters((old) => ({ ...old, patch }));
+  const setSize = (size: number) =>
+    setFilters((old) => ({ ...old, size: size as typeof old.size }));
+  const setMetric = (metric: string) =>
+    setFilters((old) => ({ ...old, metric: metric as typeof old.metric }));
+  const setMode = (mode: "mean" | "median") =>
+    setFilters((old) => ({ ...old, mode }));
   const all = eligible(data.matches, trainingRole(data.context));
   const matches = all.filter(
     (m) =>

@@ -6,6 +6,7 @@ export interface Player {
   regional_routing: string;
   game_name?: string;
   tag_line?: string;
+  previous_puuids?: string[];
 }
 export interface SampleState {
   snapshot_id: string;
@@ -225,6 +226,7 @@ export interface RefreshJob {
   message?: string;
 }
 export interface AppBootstrap {
+  workspace: import("./workspace.ts").Workspace;
   profiles: import("./profiles.ts").TrainingProfile[];
   active_profile_id: string;
   player: Player | null;
@@ -236,8 +238,7 @@ export interface AppBootstrap {
   static_data: Record<string, JsonRecord>;
   settings: {
     riot_key_configured: boolean;
-    riot_key_updated_at: string | null;
-    companion_port: number;
+    companion_url: string;
   };
   active_refresh: RefreshJob | null;
   updated_at: string | null;

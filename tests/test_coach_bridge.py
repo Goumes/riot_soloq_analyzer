@@ -1,0 +1,432 @@
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from coach_bridge.config import Config
+from coach_bridge.protocol import CodexRpc
+from coach_bridge.server import BridgeServer, make_handler
+from coach_bridge.service import BridgeError, CoachService
+from coach_bridge.store import RunStore
+from coach_bridge.tools import validate_arguments
+
+TOKEN = "test_private_coaching_token_abcdefghijklmnopqrstuvwxyz"
+
+
+class FakeRpc:
+    def __init__(self, command, cwd, env, handler):
+        self.command, self.cwd, self.env, self.handler = command, cwd, env, handler
+        self.connected = True
+        self.calls, self.sent = [], []
+
+    def request(self, method, params, timeout=40):
+        self.calls.append((method, params))
+        if method == "account/read":
+            return {
+                "account": {
+                    "type": "chatgpt",
+                    "planType": "plus",
+                    "email": "private@example.org",
+                    "access_token": "private",
+                }
+            }
+        if method == "model/list":
+            return {
+                "data": [
+                    {
+                        "id": "gpt-6.1-sol",
+                        "model": "gpt-6.1-sol",
+                        "supportedReasoningEfforts": [{"reasoningEffort": "high"}],
+                    }
+                ]
+            }
+        if method == "thread/start":
+            return {"thread": {"id": "provider_thread"}}
+        if method == "turn/start":
+            return {"turn": {"id": "provider_turn"}}
+        if method == "account/login/start":
+            return {
+                "type": "chatgptDeviceCode",
+                "loginId": "login1",
+                "userCode": "code1",
+                "verificationUrl": "https://auth.openai.com/codex/device",
+            }
+        return {}
+
+    def send(self, value):
+        self.sent.append(value)
+
+    def close(self):
+        self.connected = False
+
+
+class ServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.config = Config(TOKEN, runtime=Path(self.tmp.name))
+        self.callbacks = []
+
+        def callback(*args):
+            self.callbacks.append(args)
+            return {"goals": ["protect_advantages"]}
+
+        self.completions = []
+        self.service = CoachService(
+            self.config,
+            FakeRpc,
+            callback,
+            completion_callback=lambda *args, **kwargs: self.completions.append(args),
+        )
+
+    def tearDown(self):
+        self.service.close()
+        self.tmp.cleanup()
+
+    def payload(self, **overrides):
+        return dict(
+            {
+                "run_id": "run_1",
+                "app_thread_id": "app_1",
+                "model": "gpt-6.1-sol",
+                "effort": "high",
+                "prompt": "Revisa mis objetivos",
+                "tool_callback_url": "http://127.0.0.1:5173/api/coach/tools",
+                "tool_callback_token": TOKEN,
+            },
+            **overrides,
+        )
+
+    def run_started(self):
+        run = self.service.start_turn(self.payload())
+        deadline = time.monotonic() + 3
+        while not run.turn_id and time.monotonic() < deadline:
+            time.sleep(0.001)
+        self.assertEqual(run.turn_id, "provider_turn")
+        return run
+
+    def notification(self, method, **params):
+        self.service._on_message(
+            {
+                "method": method,
+                "params": {"threadId": "provider_thread", "turnId": "provider_turn", **params},
+            }
+        )
+
+    def test_status_redacts_private_account_details(self):
+        status = self.service.status()
+        self.assertTrue(
+            status["authenticated"] and status["model_available"] and status["high_available"]
+        )
+        self.assertEqual(status["account"], {"plan_type": "plus"})
+        self.assertNotIn("private", json.dumps(status))
+
+    def test_final_text_and_usage_persisted_without_callback_token(self):
+        run = self.run_started()
+        self.notification("item/agentMessage/delta", delta="Consultando datos. ")
+        self.notification(
+            "item/completed",
+            item={
+                "type": "agentMessage",
+                "id": "a",
+                "phase": "commentary",
+                "text": "Consultando datos.",
+            },
+        )
+        self.notification("item/agentMessage/delta", delta="Ejercicio observable.")
+        self.notification(
+            "item/completed",
+            item={
+                "type": "agentMessage",
+                "id": "b",
+                "phase": "final_answer",
+                "text": "Ejercicio observable.",
+            },
+        )
+        self.notification(
+            "thread/tokenUsage/updated",
+            tokenUsage={"last": {"inputTokens": 500, "outputTokens": 20}},
+        )
+        self.notification("turn/completed", turn={"id": "provider_turn", "status": "completed"})
+        result = self.service.get_run("run_1")
+        self.assertEqual(result["text"], "Ejercicio observable.")
+        self.assertEqual(result["usage"]["inputTokens"], 500)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(run.callback_token, "")
+        self.assertNotIn(
+            TOKEN, (Path(self.tmp.name) / "runs.sqlite3").read_bytes().decode(errors="ignore")
+        )
+
+    def test_usage_notification_without_turn_id_is_accepted(self):
+        self.run_started()
+        self.service._on_message(
+            {
+                "method": "thread/tokenUsage/updated",
+                "params": {
+                    "threadId": "provider_thread",
+                    "tokenUsage": {"last": {"inputTokens": 123}},
+                },
+            }
+        )
+        self.notification("turn/completed", turn={"id": "provider_turn", "status": "completed"})
+        self.assertEqual(self.service.get_run("run_1")["usage"], {"inputTokens": 123})
+
+    def test_completion_callback_is_bound_to_original_app_and_run(self):
+        run = self.run_started()
+        self.notification("turn/completed", turn={"id": "provider_turn", "status": "completed"})
+        deadline = time.monotonic() + 2
+        while not self.completions and time.monotonic() < deadline:
+            time.sleep(0.001)
+        url, token, payload = self.completions[0]
+        self.assertEqual(url, "http://127.0.0.1:5173/api/coach/runs/run_1/complete")
+        self.assertEqual(token, TOKEN)
+        self.assertEqual(payload["thread_id"], "app_1")
+        self.assertEqual(payload["status"], "completed")
+        self.assertEqual(run.callback_token, "")
+
+    def test_unknown_or_mismatched_events_cannot_complete_run(self):
+        self.run_started()
+        self.service._on_message(
+            {
+                "method": "turn/completed",
+                "params": {
+                    "threadId": "foreign",
+                    "turn": {"id": "provider_turn", "status": "completed"},
+                },
+            }
+        )
+        self.assertEqual(self.service.get_run("run_1")["status"], "running")
+
+    def test_only_known_tool_and_matching_run_calls_application(self):
+        self.run_started()
+        self.service._server_request(
+            {
+                "id": 70,
+                "method": "item/tool/call",
+                "params": {
+                    "threadId": "provider_thread",
+                    "turnId": "provider_turn",
+                    "tool": "get_coaching_context",
+                    "arguments": {},
+                },
+            }
+        )
+        self.assertEqual(len(self.callbacks), 1)
+        self.assertEqual(self.callbacks[0][-1], "run_1")
+        self.assertEqual(self.service.rpc.sent[-1]["result"]["success"], True)
+        self.service._server_request(
+            {
+                "id": 71,
+                "method": "item/tool/call",
+                "params": {
+                    "threadId": "provider_thread",
+                    "turnId": "provider_turn",
+                    "tool": "execute_shell",
+                    "arguments": {"command": "secret"},
+                },
+            }
+        )
+        self.assertEqual(len(self.callbacks), 1)
+        self.assertFalse(self.service.rpc.sent[-1]["result"]["success"])
+        self.assertNotIn("secret", json.dumps(self.service.rpc.sent[-1]))
+
+    def test_approvals_denied_and_unknown_server_requests_rejected(self):
+        self.service.connect()
+        self.service._server_request(
+            {"id": 1, "method": "item/commandExecution/requestApproval", "params": {}}
+        )
+        self.assertEqual(self.service.rpc.sent[-1]["result"], {"decision": "decline"})
+        self.service._server_request(
+            {"id": 2, "method": "item/permissions/requestApproval", "params": {}}
+        )
+        self.assertEqual(self.service.rpc.sent[-1]["result"]["permissions"], {})
+        self.service._server_request({"id": 3, "method": "secrets/read", "params": {}})
+        self.assertEqual(self.service.rpc.sent[-1]["error"]["code"], -32601)
+
+    def test_busy_and_duplicate_runs_never_infer_twice(self):
+        self.run_started()
+        with self.assertRaises(BridgeError) as caught:
+            self.service.start_turn(self.payload(run_id="run_2"))
+        self.assertEqual(caught.exception.status, 409)
+        self.service.cancel("run_1")
+        self.assertEqual(self.service.get_run("run_1")["status"], "interrupted")
+        with self.assertRaises(BridgeError) as caught:
+            self.service.start_turn(self.payload())
+        self.assertEqual(caught.exception.code, "duplicate_run")
+
+    def test_callback_ssrf_and_model_override_rejected(self):
+        for url in (
+            "http://evil.test/api/coach/tools",
+            "http://127.0.0.1:5173/api/export",
+            "http://127.0.0.1:5173/api/coach/tools?redirect=1",
+            "http://secret@127.0.0.1:5173/api/coach/tools",
+        ):
+            with self.subTest(url=url), self.assertRaises(BridgeError):
+                self.service.start_turn(self.payload(tool_callback_url=url))
+        with self.assertRaises(BridgeError):
+            self.service.start_turn(self.payload(model="different-model"))
+        with self.assertRaises(BridgeError):
+            self.service.start_turn(self.payload(tool_callback_token="wrong"))
+
+    def test_shared_auth_logout_does_not_modify_codex_session(self):
+        with self.assertRaises(BridgeError) as caught:
+            self.service.logout()
+        self.assertEqual(caught.exception.code, "shared_auth")
+        self.assertIsNone(self.service.rpc)
+
+    def test_service_close_is_idempotent_and_interrupts_active_turn(self):
+        self.run_started()
+        rpc = self.service.rpc
+        self.service.close()
+        self.service.close()
+        self.assertFalse(rpc.connected)
+        self.assertEqual(self.service.get_run("run_1")["status"], "interrupted")
+
+    def test_device_login_maps_documented_fields(self):
+        login = self.service.login("device")
+        self.assertEqual(login["login_id"], "login1")
+        self.assertEqual(login["user_code"], "code1")
+        self.assertNotIn("token", json.dumps(login))
+
+    def test_live_provider_thread_reused_without_external_resume(self):
+        self.run_started()
+        self.notification("turn/completed", turn={"id": "provider_turn", "status": "completed"})
+        second = self.service.start_turn(self.payload(run_id="run_2", thread_id="provider_thread"))
+        deadline = time.monotonic() + 3
+        while not second.turn_id and time.monotonic() < deadline:
+            time.sleep(0.001)
+        starts = [name for name, _ in self.service.rpc.calls if name == "thread/start"]
+        self.assertEqual(starts, ["thread/start"])
+
+
+class ConfigAndJournalTests(unittest.TestCase):
+    def test_secrets_not_in_subprocess_environment(self):
+        with patch.dict(
+            os.environ,
+            {
+                "SOLOQ_COACH_BRIDGE_TOKEN": TOKEN,
+                "RIOT_API_KEY": "private_riot",
+                "OPENAI_API_KEY": "private_api",
+            },
+        ):
+            env = Config(TOKEN).process_env()
+        self.assertNotIn("SOLOQ_COACH_BRIDGE_TOKEN", env)
+        self.assertNotIn("RIOT_API_KEY", env)
+        self.assertNotIn("OPENAI_API_KEY", env)
+
+    def test_codex_process_disables_shell_apps_agents_and_web(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            command = Config(TOKEN, runtime=Path(tmp)).command()
+        for flag in (
+            "features.shell_tool=false",
+            "features.apps=false",
+            "features.multi_agent=false",
+            'sandbox_mode="read-only"',
+            'web_search="disabled"',
+        ):
+            self.assertIn(flag, command)
+
+    def test_restart_interrupts_unfinished_run_and_retains_completed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "runs.sqlite3"
+            store = RunStore(path)
+            store.save("run", {"status": "running"})
+            store.save("finished", {"status": "completed", "text": "Saved"})
+            recovered = RunStore(path)
+            self.assertEqual(recovered.get("run")["status"], "interrupted")
+            self.assertEqual(recovered.get("finished")["text"], "Saved")
+
+    def test_tool_argument_limits(self):
+        for name, args in (
+            ("list_matches", {"limit": 31}),
+            ("list_matches", {"limit": True}),
+            ("compare_recent_matches", {"games": 21}),
+            ("get_match", {"match_id": "../../secret"}),
+            ("get_coaching_context", {"shell": "ls"}),
+            ("propose_goal", {"focus": "x"}),
+        ):
+            with self.subTest(name=name, args=args), self.assertRaises(ValueError):
+                validate_arguments(name, args)
+
+
+class HttpTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.config = Config(TOKEN, runtime=Path(self.tmp.name))
+        self.service = CoachService(self.config, FakeRpc)
+        self.server = BridgeServer(("127.0.0.1", 0), make_handler(self.config, self.service))
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.service.close()
+        self.tmp.cleanup()
+
+    def request(self, path, method="GET", body=None, headers=None):
+        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        conn.request(method, path, body, headers or {})
+        response = conn.getresponse()
+        result = response.status, json.loads(response.read())
+        conn.close()
+        return result
+
+    def test_health_public_and_status_requires_bearer(self):
+        self.assertEqual(self.request("/health")[0], 200)
+        self.assertEqual(self.request("/status")[0], 401)
+        self.assertEqual(
+            self.request("/status", headers={"Authorization": f"Bearer {TOKEN}"})[0], 200
+        )
+
+    def test_dns_rebinding_and_foreign_origin_rejected(self):
+        self.assertEqual(self.request("/health", headers={"Host": "evil.example"})[0], 403)
+        self.assertEqual(
+            self.request("/health", headers={"Origin": "https://evil.example"})[0], 403
+        )
+
+    def test_cross_origin_mutation_and_non_json_rejected(self):
+        headers = {
+            "Authorization": f"Bearer {TOKEN}",
+            "Content-Type": "application/json",
+            "Origin": "https://evil.example",
+        }
+        self.assertEqual(self.request("/auth/login", "POST", "{}", headers)[0], 403)
+        headers.pop("Origin")
+        headers["Content-Type"] = "text/plain"
+        self.assertEqual(self.request("/auth/login", "POST", "{}", headers)[0], 415)
+
+
+class ProtocolTests(unittest.TestCase):
+    def test_rpc_correlates_response_and_terminates_child_on_repeated_close(self):
+        script = (
+            "import sys,json\n"
+            "for line in sys.stdin:\n"
+            " message=json.loads(line)\n"
+            " if 'id' in message:\n"
+            "  print(json.dumps({'method':'notice','params':{}}),flush=True)\n"
+            "  print(json.dumps({'id':message['id'],'result':{'ok':True}}),flush=True)\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            messages = []
+            rpc = CodexRpc(
+                [sys.executable, "-u", "-c", script], tmp, dict(os.environ), messages.append
+            )
+            try:
+                self.assertEqual(rpc.request("test", {}, timeout=3), {"ok": True})
+                self.assertTrue(any(item["method"] == "notice" for item in messages))
+            finally:
+                rpc.close()
+                rpc.close()
+            self.assertIsNotNone(rpc.process.poll())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,16 @@
+# Dependencias y compilación
+/node_modules/
+/dist/
+/.next/
+/.vinext/
+/out/
+next-env.d.ts
+*.tsbuildinfo
+/public/downloads/soloq-companion.zip
+
+# Pruebas
+/coverage/
+/test-results/
+/playwright-report/
+
+# Credenciales, datos, cachés y herramientas locales se excluyen en ../.gitignore.

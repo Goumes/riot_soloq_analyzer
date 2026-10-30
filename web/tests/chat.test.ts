@@ -1,0 +1,617 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  COACH_EFFORT,
+  COACH_MODEL,
+  chatBackupSchema,
+  type CoachStatus,
+} from "../lib/domain/chat.ts";
+import { defaultContext, parseDocument } from "../lib/domain/importer.ts";
+import { Repository } from "../lib/server/repository.ts";
+import { ChatRepository } from "../lib/server/chat-repository.ts";
+import {
+  HttpCoachBridge,
+  bridgeEvents,
+  type CoachBridge,
+} from "../lib/server/chat-bridge.ts";
+import {
+  applyCoachProposal,
+  chatDetail,
+  completeChatRun,
+  createChatThread,
+  runCoachTool,
+  sendChatMessage,
+  type ChatDependencies,
+} from "../lib/server/chat.ts";
+import { handleChatApi, validCoachToken } from "../lib/server/chat-api.ts";
+import { MemoryR2, SQLiteD1 } from "./helpers/storage.ts";
+import { unavailableCoachUsage } from "../lib/domain/usage.ts";
+
+const player = {
+  riot_id: "Synthetic#TEST",
+  puuid: "player-1",
+  platform: "euw1",
+  regional_routing: "europe",
+};
+const sample = {
+  match_id: "EUW1_1",
+  kills: 3,
+  deaths: 2,
+  assists: 7,
+  participant_id: 1,
+  team_id: 100,
+  game_duration_seconds: 1800,
+  game_start_timestamp: 1793300000000,
+  win: true,
+  champion: "Xayah",
+  role: "BOTTOM",
+  patch: "16.21",
+  timeline: null,
+};
+const encoder = new TextEncoder();
+function ndjson(events: Record<string, unknown>[]) {
+  return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
+}
+class Bridge implements CoachBridge {
+  async usage() {
+    return unavailableCoachUsage();
+  }
+  calls: Record<string, unknown>[] = [];
+  retained: Record<string, unknown> | null = null;
+  reply: (value: Record<string, unknown>) => Promise<Response> = async () =>
+    ndjson([
+      { type: "thread", thread_id: "provider-thread" },
+      { type: "delta", text: "Revisa " },
+      { type: "delta", text: "la salida." },
+      { type: "done", text: "Revisa la salida.", thread_id: "provider-thread" },
+    ]);
+  available = true;
+  async status(): Promise<CoachStatus> {
+    return {
+      connected: true,
+      authenticated: true,
+      auth_mode: "chatgpt",
+      model_available: this.available,
+      high_available: true,
+      model: COACH_MODEL,
+      effort: COACH_EFFORT,
+    };
+  }
+  async login() {
+    return { login_id: "login" };
+  }
+  async logout() {
+    return { ok: true };
+  }
+  async turn(value: Record<string, unknown>) {
+    this.calls.push(value);
+    return this.reply(value);
+  }
+  async cancel() {
+    return { ok: true };
+  }
+  async run() {
+    return this.retained;
+  }
+}
+async function setup(t: { after(fn: () => void): void }) {
+  const db = new SQLiteD1(),
+    bucket = new MemoryR2(),
+    repository = new Repository(db.asD1(), bucket.asR2()),
+    chats = new ChatRepository(db.asD1(), bucket.asR2()),
+    bridge = new Bridge(),
+    work: Promise<unknown>[] = [];
+  t.after(() => db.close());
+  const context = defaultContext(player);
+  context.active_goals = [
+    {
+      id: "protect",
+      focus: "Conservar ventajas",
+      exercise: "Revisar cada salida",
+      status: "active",
+      review_after_games: 5,
+    },
+  ];
+  await repository.importDocument(
+    parseDocument({
+      schema_version: 3,
+      player,
+      matches: [sample],
+      coaching_context: context,
+    }),
+  );
+  const deps: ChatDependencies = {
+    repository,
+    chats,
+    bridge,
+    appUrl: "http://127.0.0.1:5173",
+    token: "test-coach-token-12345678901234567890",
+    keepAlive: (promise) => work.push(promise),
+  };
+  return { db, bucket, repository, chats, bridge, deps, work };
+}
+const question = {
+  content: "¿Cómo protejo mi ventaja?",
+  client_request_id: "request-123",
+};
+
+test("a coaching turn stores its exact context, streams tokens and deduplicates a completed retry", async (t) => {
+  const { deps, chats, bridge, work } = await setup(t),
+    thread = await createChatThread(deps, {});
+  assert.deepEqual(thread.goal_ids, ["protect"]);
+  const response = await sendChatMessage(deps, thread.id, question),
+    events = (await response.text())
+      .trim()
+      .split("\n")
+      .map((s) => JSON.parse(s));
+  await Promise.all(work);
+  assert.deepEqual(
+    events.map((e) => e.type),
+    ["start", "delta", "delta", "done"],
+  );
+  assert.equal(bridge.calls.length, 1);
+  assert.equal(bridge.calls[0].model, COACH_MODEL);
+  assert.equal(bridge.calls[0].effort, "high");
+  assert.equal(
+    bridge.calls[0].tool_callback_url,
+    "http://127.0.0.1:5173/api/coach/tools",
+  );
+  assert.match(String(bridge.calls[0].prompt), /Conservar ventajas/);
+  assert.doesNotMatch(String(bridge.calls[0].prompt), /test-coach-token/);
+  const messages = await chats.messages(thread.id);
+  assert.equal(messages.length, 2);
+  assert.equal(messages[0].role, "user");
+  assert.equal(messages[1].content, "Revisa la salida.");
+  assert.equal(messages[1].status, "completed");
+  const backup = await chats.backup();
+  assert.equal(backup.snapshots.length, 1);
+  assert.equal(
+    (backup.snapshots[0].data as { packet: { question: string } }).packet
+      .question,
+    question.content,
+  );
+  const retry = await sendChatMessage(deps, thread.id, question);
+  assert.equal(JSON.parse((await retry.text()).trim()).type, "done");
+  assert.equal(bridge.calls.length, 1);
+  assert.equal((await chats.messages(thread.id)).length, 2);
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, {
+      ...question,
+      content: "Una pregunta diferente",
+    }),
+    /identificador/,
+  );
+});
+
+test("a dropped browser stream does not cancel background completion or central persistence", async (t) => {
+  const { deps, chats, bridge, work } = await setup(t),
+    thread = await createChatThread(deps, {});
+  let provider!: ReadableStreamDefaultController<Uint8Array>;
+  bridge.reply = async () =>
+    new Response(
+      new ReadableStream<Uint8Array>({
+        start(c) {
+          provider = c;
+        },
+      }),
+    );
+  const response = await sendChatMessage(deps, thread.id, question);
+  await response.body!.cancel();
+  await Promise.resolve();
+  provider.enqueue(
+    encoder.encode(
+      JSON.stringify({ type: "delta", text: "Sigue tu plan." }) + "\n",
+    ),
+  );
+  provider.enqueue(
+    encoder.encode(
+      JSON.stringify({ type: "done", text: "Sigue tu plan." }) + "\n",
+    ),
+  );
+  provider.close();
+  await Promise.all(work);
+  assert.equal((await chats.messages(thread.id))[1].status, "completed");
+  assert.equal((await chats.thread(thread.id))!.active_run_id, null);
+});
+
+test("an authenticated terminal callback commits a disconnected run exactly once", async (t) => {
+  const { deps, chats } = await setup(t),
+    thread = await createChatThread(deps, {});
+  const start = await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: ["protect"] },
+    { test: "snapshot" },
+  );
+  const value = {
+    thread_id: thread.id,
+    status: "completed" as const,
+    text: "Tu ejercicio es revisar la salida.",
+    provider_thread_id: "retained-provider-thread",
+  };
+  await completeChatRun(deps, start.message.run_id!, value);
+  await completeChatRun(deps, start.message.run_id!, {
+    ...value,
+    text: "must not overwrite",
+  });
+  assert.equal((await chats.messages(thread.id))[1].content, value.text);
+  assert.equal(
+    (await chats.thread(thread.id))!.provider_thread_id,
+    "retained-provider-thread",
+  );
+});
+
+test("a provider completion callback racing ahead of streamed done still emits done", async (t) => {
+  const { deps, chats, bridge, work } = await setup(t),
+    thread = await createChatThread(deps, {});
+  bridge.reply = async (value) => {
+    await completeChatRun(deps, String(value.run_id), {
+      thread_id: thread.id,
+      status: "completed",
+      text: "Respuesta guardada por callback",
+    });
+    return ndjson([{ type: "done", text: "Respuesta guardada por callback" }]);
+  };
+  const response = await sendChatMessage(deps, thread.id, question),
+    events = (await response.text())
+      .trim()
+      .split("\n")
+      .map((s) => JSON.parse(s));
+  await Promise.all(work);
+  assert.deepEqual(
+    events.map((e) => e.type),
+    ["start", "done"],
+  );
+  assert.equal((await chats.messages(thread.id))[1].status, "completed");
+});
+
+test("new conversations remember previous completed dialogues without resuming growing provider threads", async (t) => {
+  const { deps, chats, bridge, work } = await setup(t),
+    first = await createChatThread(deps, { title: "Mi primera revisión" });
+  await (await sendChatMessage(deps, first.id, question)).text();
+  await Promise.all(work);
+  const second = await createChatThread(deps, { title: "Siguiente revisión" });
+  await (
+    await sendChatMessage(deps, second.id, {
+      content: "Continúa con mi ejercicio anterior",
+      client_request_id: "new-thread-request",
+    })
+  ).text();
+  await Promise.all(work);
+  const prompt = String(bridge.calls[1].prompt);
+  assert.match(prompt, /Mi primera revisión/);
+  assert.match(prompt, /Revisa la salida/);
+  assert.match(prompt, /previous_dialogues/);
+  assert.equal(bridge.calls[1].thread_id, undefined);
+  const third = await createChatThread(deps, {});
+  await chats.beginTurn(
+    third,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const memory = (await runCoachTool(
+    deps,
+    third.id,
+    "get_coaching_context",
+    {},
+  )) as { previous_dialogues: { thread_id: string; exchanges: unknown[] }[] };
+  assert.equal(memory.previous_dialogues.length, 2);
+  assert.ok(memory.previous_dialogues.some((t) => t.thread_id === first.id));
+  assert.equal(memory.previous_dialogues[0].exchanges.length, 1);
+});
+
+test("parallel requests obtain one lease and one user/assistant pair", async (t) => {
+  const { chats } = await setup(t),
+    stamp = new Date().toISOString();
+  const thread = await chats.createThread({
+    id: "thread-concurrency",
+    title: "Concurrency",
+    model: COACH_MODEL,
+    effort: COACH_EFFORT,
+    match_ids: [],
+    goal_ids: [],
+    created_at: stamp,
+    updated_at: stamp,
+  });
+  const results = await Promise.all(
+    [1, 2].map(() =>
+      chats.beginTurn(
+        thread,
+        { ...question, match_ids: [], goal_ids: [] },
+        { context: "same" },
+      ),
+    ),
+  );
+  assert.equal(results.filter((r) => r.created).length, 1);
+  assert.equal(results[0].message.id, results[1].message.id);
+  assert.equal((await chats.messages(thread.id)).length, 2);
+  await assert.rejects(
+    chats.beginTurn(
+      thread,
+      {
+        ...question,
+        client_request_id: "request-other",
+        match_ids: [],
+        goal_ids: [],
+      },
+      {},
+    ),
+    /respuesta en curso/,
+  );
+});
+
+test("snapshot storage failure happens before a turn can consume the model", async (t) => {
+  const { deps, bucket, bridge, chats } = await setup(t),
+    thread = await createChatThread(deps, {});
+  bucket.failPutAt = bucket.puts + 1;
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, question),
+    /R2 write failure/,
+  );
+  assert.equal(bridge.calls.length, 0);
+  assert.equal((await chats.messages(thread.id)).length, 0);
+  assert.equal((await chats.thread(thread.id))!.active_run_id, null);
+});
+
+test("reopening a thread recovers the retained provider result without running inference again", async (t) => {
+  const { deps, chats, bridge } = await setup(t),
+    thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  bridge.retained = {
+    status: "completed",
+    text: "Respuesta recuperada",
+    thread_id: "provider-recovered",
+  };
+  const detail = await chatDetail(deps, thread.id);
+  assert.equal(detail.messages[1].content, "Respuesta recuperada");
+  assert.equal(detail.thread.active_run_id, null);
+  assert.equal(bridge.calls.length, 0);
+});
+
+test("expired leases become interrupted and never silently resend a user question", async (t) => {
+  const { deps, chats, db, bridge } = await setup(t),
+    thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  db.sqlite
+    .prepare("UPDATE chat_threads SET lease_until=0 WHERE id=?")
+    .run(thread.id);
+  const detail = await chatDetail(deps, thread.id);
+  assert.equal(detail.messages[1].status, "interrupted");
+  assert.equal(detail.thread.active_run_id, null);
+  assert.equal(bridge.calls.length, 0);
+});
+
+test("goals remain proposals until explicit apply and repeated apply cannot duplicate a goal", async (t) => {
+  const { deps, chats, repository } = await setup(t),
+    thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const args = {
+    focus: "Salir después de ganar",
+    exercise: "Después de cada pelea, observar el minimapa antes de avanzar",
+    review_after_games: 5,
+    reason: "Revisar riesgo tras una ventaja",
+  };
+  const first = (await runCoachTool(deps, thread.id, "propose_goal", args)) as {
+    proposal: { id: string };
+  };
+  const repeated = (await runCoachTool(
+    deps,
+    thread.id,
+    "propose_goal",
+    args,
+  )) as { proposal: { id: string } };
+  assert.equal(first.proposal.id, repeated.proposal.id);
+  assert.equal((await repository.context())!.active_goals.length, 1);
+  await applyCoachProposal(deps, first.proposal.id);
+  await applyCoachProposal(deps, first.proposal.id);
+  assert.equal((await repository.context())!.active_goals.length, 2);
+  assert.equal((await chats.proposals(thread.id))[0].status, "applied");
+  assert.equal(
+    (await repository.meta<unknown[]>("context_revisions"))!.length,
+    1,
+  );
+  await assert.rejects(
+    runCoachTool(deps, thread.id, "list_matches", { limit: 100 }),
+    /formato/,
+  );
+  await assert.rejects(
+    runCoachTool(deps, thread.id, "run_shell", {}),
+    /permitida/,
+  );
+});
+
+test("conversation backup restores messages, proposals and context snapshots without reviving active turns", async (t) => {
+  const original = await setup(t),
+    thread = await createChatThread(original.deps, {});
+  await original.chats.beginTurn(
+    thread,
+    { ...question, match_ids: ["EUW1_1"], goal_ids: ["protect"] },
+    { data: "audit" },
+  );
+  await runCoachTool(original.deps, thread.id, "propose_goal", {
+    focus: "Revisar la salida",
+    exercise: "Comprobar minimapa antes de avanzar",
+  });
+  const backup = chatBackupSchema.parse(await original.chats.backup());
+  const restored = await setup(t),
+    doc = parseDocument({
+      schema_version: 3,
+      player,
+      matches: [sample],
+      coaching_context: await original.repository.context(),
+      web_coaching: backup,
+    });
+  await restored.repository.importDocument(doc);
+  await restored.repository.importDocument(doc);
+  assert.equal((await restored.chats.listThreads()).length, 1);
+  assert.equal((await restored.chats.messages(thread.id)).length, 2);
+  assert.equal(
+    (await restored.chats.messages(thread.id))[1].status,
+    "interrupted",
+  );
+  assert.equal((await restored.chats.thread(thread.id))!.active_run_id, null);
+  assert.equal((await restored.chats.proposals(thread.id)).length, 1);
+  assert.deepEqual((await restored.chats.backup()).snapshots[0].data, {
+    data: "audit",
+  });
+  const malformed = structuredClone(doc);
+  malformed.chat!.messages[0].thread_id = "missing-thread";
+  await assert.rejects(
+    restored.repository.importDocument(malformed),
+    /referencias inválidas/,
+  );
+  assert.equal((await restored.chats.messages(thread.id)).length, 2);
+});
+
+test("unavailable requested model never falls back or creates a consumed turn", async (t) => {
+  const { deps, chats, bridge } = await setup(t),
+    thread = await createChatThread(deps, {});
+  bridge.available = false;
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, question),
+    /No se ha utilizado otro modelo/,
+  );
+  assert.equal(bridge.calls.length, 0);
+  assert.equal((await chats.messages(thread.id)).length, 0);
+});
+
+test("callback authentication and run binding reject wrong tokens and stale tools", async (t) => {
+  const { deps, chats } = await setup(t),
+    thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const make = (token: string, run = "old-run") =>
+    new Request("http://127.0.0.1:5173/api/coach/tools", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        thread_id: thread.id,
+        run_id: run,
+        name: "list_matches",
+        arguments: { limit: 1 },
+      }),
+    });
+  assert.equal(await validCoachToken(make(deps.token), deps.token), true);
+  assert.equal(await validCoachToken(make("wrong"), deps.token), false);
+  await assert.rejects(
+    handleChatApi(make("wrong"), ["coach", "tools"], deps),
+    /autorizada/,
+  );
+  await assert.rejects(
+    handleChatApi(make(deps.token), ["coach", "tools"], deps),
+    /ya terminó/,
+  );
+  const response = await handleChatApi(
+    make(deps.token, (await chats.thread(thread.id))!.active_run_id!),
+    ["coach", "tools"],
+    deps,
+  );
+  assert.equal(
+    ((await response.json()) as { result: unknown[] }).result.length,
+    1,
+  );
+});
+
+test("bridge framing handles split Unicode and safe status strips provider secrets", async () => {
+  const bytes = encoder.encode(
+    '{"type":"delta","text":"visión"}\n{"type":"done","text":"visión"}\n',
+  );
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      for (let i = 0; i < bytes.length; i += 3)
+        c.enqueue(bytes.slice(i, i + 3));
+      c.close();
+    },
+  });
+  const events = [];
+  for await (const event of bridgeEvents(new Response(stream)))
+    events.push(event);
+  assert.equal(events[0].text, "visión");
+  assert.equal(events[1].type, "done");
+  const bridge = new HttpCoachBridge(
+    "http://127.0.0.1:8767",
+    "private-token-1234567890123456789012",
+    async () =>
+      Response.json({
+        connected: true,
+        authenticated: true,
+        auth_mode: "chatgpt",
+        model_available: true,
+        high_available: true,
+        access_token: "secret",
+        account: { plan_type: "plus", email: "private@example.com" },
+      }),
+  );
+  const status = await bridge.status();
+  assert.equal(status.authenticated, true);
+  assert.deepEqual(status.account, { plan_type: "plus" });
+  assert.doesNotMatch(JSON.stringify(status), /secret|private@example/);
+});
+
+test("a successful HTTP status cannot conceal a disconnected provider", async () => {
+  const token = "private-token-1234567890123456789012";
+  const bridge = new HttpCoachBridge("http://127.0.0.1:8767", token, async () =>
+    Response.json({
+      connected: false,
+      authenticated: false,
+      error: `Unavailable Bearer ${token}`,
+    }),
+  );
+  const status = await bridge.status();
+  assert.equal(status.connected, false);
+  assert.match(status.message!, /Unavailable/);
+  assert.doesNotMatch(status.message!, new RegExp(token));
+});
+
+test("usage API forwards explicit refresh only and rejects unsupported query parameters", async (t) => {
+  const { deps, bridge } = await setup(t);
+  const forced: boolean[] = [];
+  bridge.usage = async (force = false) => {
+    forced.push(force);
+    return unavailableCoachUsage();
+  };
+  const response = await handleChatApi(
+    new Request("http://127.0.0.1:5173/api/coach/usage?force=true"),
+    ["coach", "usage"],
+    deps,
+  );
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await response.json(), unavailableCoachUsage());
+  await handleChatApi(
+    new Request("http://127.0.0.1:5173/api/coach/usage"),
+    ["coach", "usage"],
+    deps,
+  );
+  assert.deepEqual(forced, [true, false]);
+  for (const query of [
+    "force=invalid",
+    "force=true&force=false",
+    "accountId=private",
+  ]) {
+    await assert.rejects(
+      handleChatApi(
+        new Request(`http://127.0.0.1:5173/api/coach/usage?${query}`),
+        ["coach", "usage"],
+        deps,
+      ),
+      /formato válido/,
+    );
+  }
+});

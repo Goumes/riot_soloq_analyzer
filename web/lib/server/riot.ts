@@ -1,0 +1,86 @@
+import type { Player } from '../domain/types.ts';
+import { PLATFORMS } from '../domain/importer.ts';
+import { HttpError } from './http.ts';
+
+export interface RiotGatewayOptions {
+  fetcher?: typeof fetch;
+  now?: () => number;
+  beforeRequest?: () => Promise<void>;
+  rateLimited?: (notBefore: number) => Promise<void>;
+}
+
+/** Retry-After may contain delay seconds or an HTTP date; never shorten Riot's wait. */
+export function retryAfterSeconds(header: string | null, now = Date.now()): number {
+  if (!header?.trim()) return 5;
+  const numeric = Number(header);
+  if (Number.isFinite(numeric)) return numeric >= 0 ? Math.max(1, Math.ceil(numeric)) : 5;
+  const date = Date.parse(header);
+  return Number.isFinite(date) ? Math.max(1, Math.ceil((date - now) / 1000)) : 5;
+}
+
+export class RiotGateway {
+  private readonly key: string;
+  private readonly options: RiotGatewayOptions;
+  constructor(key: string, options: RiotGatewayOptions = {}) {
+    this.key = key;
+    this.options = options;
+  }
+
+  private async get(host: string, path: string): Promise<unknown> {
+    // The durable cooldown is checked for every request, including rank/timeline
+    // calls and requests originating from another browser tab.
+    await this.options.beforeRequest?.();
+    let response: Response;
+    try {
+      response = await (this.options.fetcher ?? fetch)(`https://${host}.api.riotgames.com${path}`, {
+        headers: { 'X-Riot-Token': this.key, Accept: 'application/json' },
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch {
+      throw new HttpError(502, 'Riot no responde en este momento. Inténtalo de nuevo.');
+    }
+    if (response.status === 429) {
+      const now = (this.options.now ?? Date.now)();
+      const retry = retryAfterSeconds(response.headers.get('Retry-After'), now);
+      const notBefore = Math.min(Number.MAX_VALUE, now + retry * 1000);
+      await this.options.rateLimited?.(notBefore);
+      throw new HttpError(429, 'Riot ha pedido esperar antes de continuar.', retry);
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new HttpError(403, 'La API key de Riot ha caducado o no está autorizada. Actualízala en Datos.');
+    }
+    if (response.status === 404) throw new HttpError(404, 'Riot no dispone de esta partida o cuenta.');
+    if (!response.ok) throw new HttpError(502, 'Riot no ha podido completar la consulta.');
+    try { return await response.json(); }
+    catch { throw new HttpError(502, 'Riot devolvió una respuesta que no es JSON válido.'); }
+  }
+
+  async recent(player: Player, count = 30, start = 0): Promise<string[]> {
+    if (!Number.isInteger(count) || count < 1 || count > 100 || !Number.isInteger(start) || start < 0 || start >= 1000) {
+      throw new HttpError(400, 'La página del historial solicitada no es válida.');
+    }
+    const region = PLATFORMS[player.platform];
+    const data = await this.get(region, `/lol/match/v5/matches/by-puuid/${encodeURIComponent(player.puuid)}/ids?queue=420&start=${start}&count=${count}`);
+    const pattern = new RegExp(`^${player.platform.toUpperCase()}_[0-9]+$`);
+    if (!Array.isArray(data) || data.length > count || data.some(id => typeof id !== 'string' || !pattern.test(id))) {
+      throw new HttpError(502, 'Riot devolvió un historial inválido.');
+    }
+    return [...new Set(data)] as string[];
+  }
+
+  private async matchResource(player: Player, id: string, timeline: boolean): Promise<unknown> {
+    const data = await this.get(PLATFORMS[player.platform], `/lol/match/v5/matches/${encodeURIComponent(id)}${timeline ? '/timeline' : ''}`);
+    const metadata = data && typeof data === 'object' && !Array.isArray(data)
+      ? (data as { metadata?: { matchId?: unknown } }).metadata : null;
+    if (!metadata || metadata.matchId !== id) {
+      throw new HttpError(502, 'Riot devolvió un match_id que no coincide con la partida solicitada.');
+    }
+    return data;
+  }
+
+  async detail(player: Player, id: string) { return this.matchResource(player, id, false); }
+  async timeline(player: Player, id: string) { return this.matchResource(player, id, true); }
+  async rank(player: Player) {
+    return this.get(player.platform, `/lol/league/v4/entries/by-puuid/${encodeURIComponent(player.puuid)}`);
+  }
+}

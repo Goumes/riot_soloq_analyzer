@@ -1,0 +1,26 @@
+{
+  "name": "soloq-lab",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "setup": "node scripts/project.mjs setup",
+    "start": "node scripts/project.mjs start",
+    "dev": "node scripts/project.mjs dev",
+    "build": "node scripts/project.mjs build",
+    "test": "node scripts/project.mjs test",
+    "test:runtime": "node --experimental-test-isolation=none --test scripts/tests/*.test.mjs",
+    "test:e2e": "node scripts/project.mjs test:e2e",
+    "typecheck": "node scripts/project.mjs typecheck",
+    "lint": "node scripts/project.mjs lint",
+    "repo:setup": "node scripts/project.mjs repo:setup",
+    "repo:check": "node scripts/check-repository.mjs --all",
+    "test:repository": "node --experimental-test-isolation=none --test scripts/tests/repository.test.mjs",
+    "db:migrate": "node scripts/project.mjs db:migrate",
+    "coach:login": "node scripts/project.mjs coach:login",
+    "companion": "node scripts/project.mjs companion"
+  }
+}

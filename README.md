@@ -1,2 +1,144 @@
-# SoloQLab
- 
+# SoloQ Lab
+
+Aplicación privada para analizar tus partidas de League of Legends, seguir objetivos
+y trabajar con un coach de IA con todo el contexto del jugador. Incluye historial,
+refresco desde Riot, métricas, anotaciones, sesiones, exportación/restauración,
+repeticiones y chat con herramientas sobre tus propios datos.
+
+## Instalar y arrancar
+
+Requisitos: **Node.js >=22.13**, **Python >=3.12** con `venv` y **Codex CLI** en `PATH`.
+La cuenta de ChatGPT debe permitir el modelo `gpt-6.1-sol` y el esfuerzo `high`.
+
+```bash
+npm install --global @openai/codex
+npm run setup
+npm run coach:login
+npm start
+```
+
+Abre **http://127.0.0.1:5173**. Si Codex ya tiene una sesión de ChatGPT iniciada,
+puedes omitir `coach:login`. No necesitas una API key de OpenAI.
+
+`setup` crea `.venv`, instala las dependencias bloqueadas de la web, genera la
+configuración privada, aplica migraciones y compila tanto la web como la descarga
+del companion. Conserva las claves existentes. `npm start` inicia y supervisa la web
+y el puente del coach; `Ctrl+C` detiene ambos. La aplicación y sus datos funcionan
+en local, sin cuenta de alojamiento, publicación ni servicios del antiguo analizador.
+Riot y ChatGPT requieren conexión a sus servicios para refrescar partidas y conversar.
+
+Para desarrollar, usa `npm run dev`. Después de cambiar el código, ejecuta
+`npm run build` antes de volver a `npm start`, que sirve la compilación existente.
+En Windows usa una terminal con Python y Node instalados; los lanzadores seleccionan
+automáticamente los ejecutables del entorno virtual.
+
+## Configuración y datos
+
+Importa un JSON desde la pestaña de datos o restaura una exportación de SoloQ Lab.
+Para traer partidas nuevas, configura tu clave de Riot en la interfaz y pulsa
+**Refrescar** en el historial. La clave también puede configurarse como
+`RIOT_API_KEY` en `web/.dev.vars`.
+
+El asistente genera `APP_ENCRYPTION_KEY`, el secreto del puente y sus URLs en
+`web/.dev.vars`. No publiques ese archivo. Conserva la clave de cifrado al migrar la
+instalación para poder leer credenciales guardadas en la base de datos.
+
+| Ubicación | Contenido |
+| --- | --- |
+| `web/.wrangler/state/` | Base SQL local y objetos con JSON, contexto y evidencias |
+| `.coach_runtime/` | Diario privado para recuperar turnos interrumpidos del coach |
+| `web/.dev.vars` | Configuración privada y clave de cifrado |
+| `web/drizzle/` | Migraciones SQL versionadas; nunca datos del jugador |
+
+La exportación desde la aplicación incluye partidas, objetivos, anotaciones,
+sesiones e historial del coach. Para trasladar **toda** la instalación, detén los
+servicios y copia las tres primeras ubicaciones de la tabla. No borres el estado de
+Wrangler ni cambies la identidad de la base/bucket para limpiar una compilación.
+
+`npm run db:migrate` aplica únicamente migraciones pendientes y comprueba la huella
+de las ya aplicadas. El arranque también ejecuta esta comprobación. No edites una
+migración aplicada: añade otra.
+
+Por defecto se usan los puertos `5173` (web) y `8767` (puente privado). Puedes
+establecer `SOLOQ_PORT` y `SOLOQ_COACH_PORT` antes del arranque; el configurador guarda
+las URLs correspondientes para que ambos servicios coincidan. `SOLOQ_PYTHON`
+selecciona el Python de instalación y `SOLOQ_CODEX` un ejecutable alternativo de Codex.
+
+## Coach y uso de ChatGPT
+
+La pestaña Coach conserva conversaciones, objetivos, propuestas y evidencias en
+la base de datos de la aplicación. Cada turno recibe el contexto actualizado y
+herramientas limitadas para consultar partidas y proponer objetivos.
+
+El panel **Uso disponible para coaching** muestra por separado los porcentajes
+restantes y la fecha de reinicio que devuelve Codex para tu cuenta de ChatGPT.
+Consulta al entrar, cada minuto y al finalizar un turno; también permite refrescar
+manualmente. Estos límites corresponden al uso de Codex compartido por la cuenta;
+no representan un porcentaje global de todas las modalidades de ChatGPT. Cuando
+el proveedor no da una cuota, se indica su ausencia sin inventar un porcentaje.
+
+Consulta [la integración del coach](docs/coach-bridge.md) para autenticación,
+contratos y recuperación de turnos.
+
+## Repeticiones
+
+La descarga y apertura de `.rofl` requiere League of Legends en el ordenador del
+jugador. En ese equipo, descarga el companion desde la interfaz o, si tienes el
+proyecto instalado, ejecuta:
+
+```bash
+npm run companion
+```
+
+Empareja el token mostrado con la pestaña de repeticiones. League reproduce el
+`.rofl`; los VOD y highlights en vídeo pueden revisarse en la web. El servidor de
+la aplicación no sustituye al cliente de League. [Guía de repeticiones](docs/replays.md).
+
+## Comprobaciones
+
+Con la instalación preparada:
+
+```bash
+npm test
+npm run typecheck
+npm run lint
+npm run build
+```
+
+Para las pruebas de navegador, instala Chromium una vez y compila la aplicación:
+
+```bash
+npm --prefix web exec playwright install chromium
+npm run build
+npm run test:e2e
+```
+
+En Linux puede ser necesario instalar también las dependencias del navegador con
+`npm --prefix web exec playwright install --with-deps chromium`.
+Las pruebas arrancan automáticamente una web independiente en el puerto `5174`,
+con base de datos, objetos y configuración temporales y cinco partidas sintéticas.
+Al terminar, detienen el servidor y eliminan su estado temporal. Simulan el
+proveedor y no consumen inferencias ni modifican los datos de tu instalación.
+`SOLOQ_TEST_URL` permite probar una instancia ya iniciada; en ese caso debes
+preparar sus propios datos de prueba (al menos cinco partidas aptas para coaching).
+
+## Estructura
+
+- `web/`: interfaz React, casos de uso TypeScript, API y persistencia D1/R2 local.
+- `coach_bridge/`: adaptador privado entre la aplicación y Codex App Server.
+- `riot_companion/`: servicio local para las repeticiones del cliente de League.
+- `scripts/`: instalación, supervisión, configuración y empaquetado reproducible.
+- `tests/`, `web/tests/`, `web/e2e/`: contratos, dominio, servicios y recorridos de usuario.
+
+[Arquitectura y límites de cada módulo](docs/architecture.md).
+
+## Repositorio y credenciales
+
+El repositorio Git está en esta raíz. `npm run setup` activa los hooks que revisan
+el contenido de los commits y el historial antes de un push. También puedes
+prepararlos con `npm run repo:setup` y ejecutar una auditoría con `npm run repo:check`.
+Las credenciales, datos del jugador y archivos de ejecución quedan excluidos;
+las plantillas públicas contienen variables vacías. Guarda exportaciones y copias
+locales en `exports/` o `backups/`.
+
+[Protecciones del repositorio y comprobaciones](docs/repository-security.md).

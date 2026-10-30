@@ -1,0 +1,10 @@
+# Copia este archivo a .dev.vars. No lo subas al repositorio.
+# La clave de Riot es opcional para explorar JSON ya importados.
+RIOT_API_KEY=""
+# Genera una clave y consérvala: python -c "import secrets; print(secrets.token_urlsafe(48))"
+# Se necesita para guardar de forma cifrada una clave de Riot desde la interfaz.
+APP_ENCRYPTION_KEY=""
+# El asistente de configuración genera este secreto local (no es una API key).
+SOLOQ_COACH_BRIDGE_TOKEN=""
+SOLOQ_COACH_BRIDGE_URL="http://127.0.0.1:8767"
+SOLOQ_COACH_APP_URL="http://127.0.0.1:5173"

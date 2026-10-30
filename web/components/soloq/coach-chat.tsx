@@ -1,0 +1,1282 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  ArrowDown,
+  ArrowRight,
+  Check,
+  ChevronDown,
+  ClipboardList,
+  Copy,
+  ExternalLink,
+  Eye,
+  Link2,
+  LoaderCircle,
+  MessageSquareText,
+  Plus,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Sparkles,
+  Square,
+  Target,
+  X,
+} from "lucide-react";
+import { api } from "@/lib/client/api";
+import {
+  officialLoginUrl,
+  sendCoachMessage,
+  type CoachConnection,
+  type CoachLogin,
+} from "@/lib/client/coach";
+import type { ChatMessage, ChatProposal, ChatThread } from "@/lib/domain/chat";
+import { CoachUsageMeter } from "./coach-usage";
+import {
+  Badge,
+  Button,
+  Champion,
+  date,
+  eligible,
+  Heading,
+  Modal,
+  type ViewProps,
+} from "./shared";
+
+interface ThreadDetail {
+  thread: ChatThread;
+  messages: ChatMessage[];
+  proposals?: ChatProposal[];
+}
+const THREAD_STORAGE_KEY = "soloq.coach.thread";
+const SETUP_COMMAND = "npm start";
+const QUICK_QUESTIONS = [
+  {
+    title: "Revisa mi último bloque",
+    text: "Revisa estas partidas respecto a mis objetivos activos. Contrasta los avances con la revisión anterior y propón un ejercicio concreto para el siguiente bloque.",
+  },
+  {
+    title: "Encuentra una prioridad",
+    text: "¿Qué decisión debería priorizar ahora? Apóyate en las evidencias disponibles, señala qué no podemos concluir y elige una fortaleza que conservar.",
+  },
+  {
+    title: "Prepara mi próxima sesión",
+    text: "Prepara una sesión de práctica para avanzar en mis objetivos: una intención antes de jugar, un ejercicio y una pregunta breve para reflexionar después.",
+  },
+];
+
+function errorText(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : "No se pudo completar la operación.";
+}
+function time(value: string) {
+  return new Date(value).toLocaleTimeString("es-ES", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+/** Text is always rendered as React nodes; model output is never treated as HTML. */
+function MessageBody({ text }: { text: string }) {
+  return (
+    <div className="coach-chat-message-text">
+      {text.split(/(```[\s\S]*?```)/g).map((block, i) => {
+        if (block.startsWith("```"))
+          return (
+            <pre key={i}>
+              <code>
+                {block.replace(/^```[^\n]*\n?/, "").replace(/```$/, "")}
+              </code>
+            </pre>
+          );
+        return block.split("\n").map((line, j) => {
+          const heading = line.match(/^#{1,4}\s+(.+)/);
+          const parts = (heading?.[1] ?? line)
+            .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+            .map((part, k) =>
+              part.startsWith("**") ? (
+                <strong key={k}>{part.slice(2, -2)}</strong>
+              ) : part.startsWith("`") ? (
+                <code key={k}>{part.slice(1, -1)}</code>
+              ) : (
+                part
+              ),
+            );
+          return (
+            <div
+              className={
+                heading
+                  ? "coach-chat-text-heading"
+                  : line
+                    ? undefined
+                    : "coach-chat-text-space"
+              }
+              key={`${i}-${j}`}
+            >
+              {parts}
+            </div>
+          );
+        });
+      })}
+    </div>
+  );
+}
+
+export function CoachChat({
+  data,
+  reload,
+  notify,
+  openMatch,
+  navigate,
+}: ViewProps) {
+  const matches = eligible(data.matches);
+  const goals =
+    data.context?.active_goals.filter((goal) => goal.status === "active") ?? [];
+  const [status, setStatus] = useState<CoachConnection | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [statusError, setStatusError] = useState("");
+  const [login, setLogin] = useState<CoachLogin | null>(null);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginPending, setLoginPending] = useState(false);
+  const [threads, setThreads] = useState<ChatThread[]>([]);
+  const [thread, setThread] = useState<ChatThread | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [proposals, setProposals] = useState<ChatProposal[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState("");
+  const [tool, setTool] = useState("");
+  const [selectedMatches, setSelectedMatches] = useState<string[]>(
+    matches.slice(0, 5).map((match) => match.match_id),
+  );
+  const [selectedGoals, setSelectedGoals] = useState<string[]>(
+    goals.map((goal) => goal.id),
+  );
+  const [contextOpen, setContextOpen] = useState(false);
+  const [packet, setPacket] = useState<unknown>(null);
+  const [packetLoading, setPacketLoading] = useState(false);
+  const [applying, setApplying] = useState<string | null>(null);
+  const [atBottom, setAtBottom] = useState(true);
+  const [usageRevision, setUsageRevision] = useState(0);
+  const scroll = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
+  const controller = useRef<AbortController | null>(null);
+  const loadGeneration = useRef(0);
+  const nearBottom = useRef(true);
+
+  const remember = useCallback((id: string | null) => {
+    try {
+      if (id) localStorage.setItem(THREAD_STORAGE_KEY, id);
+      else localStorage.removeItem(THREAD_STORAGE_KEY);
+    } catch {
+      /* Storage is optional. */
+    }
+  }, []);
+
+  const updateThread = useCallback(
+    (next: ChatThread) => {
+      setThread(next);
+      setThreads((previous) =>
+        [next, ...previous.filter((item) => item.id !== next.id)].sort((a, b) =>
+          b.updated_at.localeCompare(a.updated_at),
+        ),
+      );
+      remember(next.id);
+    },
+    [remember, setThread, setThreads],
+  );
+
+  const loadThread = useCallback(
+    async (id: string, selectContext = true) => {
+      const generation = ++loadGeneration.current;
+      setLoading(true);
+      setError("");
+      try {
+        const detail = await api<ThreadDetail>(
+          `/api/coach/threads/${encodeURIComponent(id)}`,
+        );
+        if (generation !== loadGeneration.current) return;
+        updateThread(detail.thread);
+        setMessages(detail.messages);
+        setProposals(detail.proposals ?? []);
+        if (selectContext) {
+          setSelectedMatches(detail.thread.match_ids);
+          setSelectedGoals(detail.thread.goal_ids);
+        }
+        nearBottom.current = true;
+        setAtBottom(true);
+      } catch (cause) {
+        if (generation === loadGeneration.current) setError(errorText(cause));
+      } finally {
+        if (generation === loadGeneration.current) setLoading(false);
+      }
+    },
+    [
+      updateThread,
+      setLoading,
+      setError,
+      setMessages,
+      setProposals,
+      setSelectedMatches,
+      setSelectedGoals,
+      setAtBottom,
+    ],
+  );
+
+  const checkStatus = useCallback(async () => {
+    setStatusLoading(true);
+    try {
+      const next = await api<CoachConnection>("/api/coach/status");
+      setStatus(next);
+      setStatusError("");
+      return next;
+    } catch (cause) {
+      setStatusError(errorText(cause));
+      return null;
+    } finally {
+      setStatusLoading(false);
+    }
+  }, [setStatusLoading, setStatus, setStatusError]);
+
+  useEffect(() => {
+    let disposed = false;
+    const generation = loadGeneration;
+    const initialCheck = setTimeout(() => void checkStatus(), 0);
+    void api<ChatThread[]>("/api/coach/threads")
+      .then(async (list) => {
+        if (disposed) return;
+        setThreads(list);
+        let remembered: string | null = null;
+        try {
+          remembered = localStorage.getItem(THREAD_STORAGE_KEY);
+        } catch {
+          /* Storage is optional. */
+        }
+        const selected = list.find((item) => item.id === remembered) ?? list[0];
+        if (selected) await loadThread(selected.id);
+        else setLoading(false);
+      })
+      .catch((cause) => {
+        if (!disposed) {
+          setError(errorText(cause));
+          setLoading(false);
+        }
+      });
+    return () => {
+      disposed = true;
+      clearTimeout(initialCheck);
+      generation.current++;
+      controller.current?.abort();
+    };
+  }, [checkStatus, loadThread]);
+
+  useEffect(() => {
+    if (!loginPending) return;
+    let disposed = false;
+    let attempt = 0;
+    let timer: ReturnType<typeof setTimeout>;
+    const deadline = Date.now() + 8 * 60_000;
+    async function poll() {
+      try {
+        const next = await api<CoachConnection>("/api/coach/status");
+        if (disposed) return;
+        setStatus(next);
+        if (next.authenticated) {
+          setLoginPending(false);
+          setLogin(null);
+          notify("ChatGPT conectado. Tu coach está listo.");
+          return;
+        }
+      } catch {
+        /* A brief restart must not discard the login instructions. */
+      }
+      if (disposed) return;
+      if (Date.now() >= deadline) {
+        setLoginPending(false);
+        setStatusError(
+          "El inicio de sesión ha caducado. Puedes conectarte de nuevo.",
+        );
+        return;
+      }
+      timer = setTimeout(poll, Math.min(2500 + ++attempt * 500, 10_000));
+    }
+    timer = setTimeout(poll, 1500);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [loginPending, notify]);
+
+  // A running response survives navigation or a dropped browser connection.
+  useEffect(() => {
+    if (!thread?.active_run_id || sending) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const id = thread.id;
+    async function poll() {
+      try {
+        const detail = await api<ThreadDetail>(
+          `/api/coach/threads/${encodeURIComponent(id)}`,
+        );
+        if (disposed) return;
+        updateThread(detail.thread);
+        setMessages(detail.messages);
+        setProposals(detail.proposals ?? []);
+        if (!detail.thread.active_run_id) {
+          setTool("");
+          setUsageRevision((value) => value + 1);
+          void reload();
+          return;
+        }
+      } catch (cause) {
+        if (!disposed) setError(errorText(cause));
+      }
+      if (!disposed) timer = setTimeout(poll, 3000);
+    }
+    timer = setTimeout(poll, 1500);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [thread?.id, thread?.active_run_id, sending, updateThread, reload]);
+
+  useEffect(() => {
+    if (nearBottom.current && scroll.current)
+      scroll.current.scrollTop = scroll.current.scrollHeight;
+  }, [messages, loading, tool]);
+
+  async function connect(method: "browser" | "device" = "browser") {
+    setLoginLoading(true);
+    setStatusError("");
+    try {
+      const next = await api<CoachLogin>("/api/coach/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ method }),
+      });
+      setLogin(next);
+      setLoginPending(true);
+      const url = officialLoginUrl(next.auth_url ?? next.verification_url);
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+    } catch (cause) {
+      setStatusError(errorText(cause));
+    } finally {
+      setLoginLoading(false);
+    }
+  }
+
+  async function copy(text: string, label = "Texto copiado.") {
+    try {
+      await navigator.clipboard.writeText(text);
+      notify(label);
+    } catch {
+      notify(
+        "El navegador no permite copiar. Selecciona el texto y cópialo manualmente.",
+        true,
+      );
+    }
+  }
+
+  function newConversation() {
+    loadGeneration.current++;
+    setThread(null);
+    setMessages([]);
+    setProposals([]);
+    setError("");
+    setTool("");
+    setLoading(false);
+    remember(null);
+    setSelectedMatches(matches.slice(0, 5).map((match) => match.match_id));
+    setSelectedGoals(goals.map((goal) => goal.id));
+    nearBottom.current = true;
+    composer.current?.focus();
+  }
+
+  async function send(event?: React.FormEvent) {
+    event?.preventDefault();
+    const content = draft.trim();
+    if (!content || busy || loading || !ready) return;
+    setSending(true);
+    setError("");
+    setTool("");
+    nearBottom.current = true;
+    setAtBottom(true);
+    const requestId = crypto.randomUUID();
+    const assistantId = `pending-${requestId}`;
+    let activeThread = thread;
+    let serverAccepted = false;
+    const now = new Date().toISOString();
+    const abort = new AbortController();
+    controller.current = abort;
+    try {
+      if (!activeThread) {
+        activeThread = await api<ChatThread>("/api/coach/threads", {
+          method: "POST",
+          body: JSON.stringify({
+            title: content.slice(0, 90),
+            match_ids: selectedMatches,
+            goal_ids: selectedGoals,
+          }),
+        });
+        updateThread(activeThread);
+      }
+      const threadId = activeThread.id;
+      setDraft("");
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: `user-${requestId}`,
+          thread_id: threadId,
+          role: "user",
+          content,
+          status: "completed",
+          created_at: now,
+          updated_at: now,
+        },
+        {
+          id: assistantId,
+          thread_id: threadId,
+          role: "assistant",
+          content: "",
+          status: "pending",
+          created_at: now,
+          updated_at: now,
+        },
+      ]);
+      await sendCoachMessage(
+        threadId,
+        {
+          content,
+          match_ids: selectedMatches,
+          goal_ids: selectedGoals,
+          client_request_id: requestId,
+        },
+        (streamEvent) => {
+          if (streamEvent.type === "start") {
+            serverAccepted = true;
+            setThread((previous) =>
+              previous
+                ? { ...previous, active_run_id: streamEvent.run_id }
+                : previous,
+            );
+            setMessages((previous) =>
+              previous.map((item) =>
+                item.id === assistantId
+                  ? { ...item, status: "streaming", run_id: streamEvent.run_id }
+                  : item,
+              ),
+            );
+          } else if (streamEvent.type === "delta") {
+            setTool("");
+            setMessages((previous) =>
+              previous.map((item) =>
+                item.id === assistantId
+                  ? {
+                      ...item,
+                      content: item.content + streamEvent.text,
+                      status: "streaming",
+                    }
+                  : item,
+              ),
+            );
+          } else if (streamEvent.type === "tool") setTool(streamEvent.name);
+          else if (streamEvent.type === "done") {
+            updateThread(streamEvent.thread);
+            setMessages((previous) =>
+              previous.map((item) =>
+                item.id === assistantId ? streamEvent.message : item,
+              ),
+            );
+          } else if (streamEvent.type === "error") {
+            setError(streamEvent.message);
+            setMessages((previous) =>
+              previous.map((item) =>
+                item.id === assistantId ? { ...item, status: "failed" } : item,
+              ),
+            );
+          }
+        },
+        abort.signal,
+      );
+      // Read the persisted messages/proposals, including the real user message id.
+      const detail = await api<ThreadDetail>(
+        `/api/coach/threads/${encodeURIComponent(threadId)}`,
+      );
+      updateThread(detail.thread);
+      setMessages(detail.messages);
+      setProposals(detail.proposals ?? []);
+      void reload();
+    } catch (cause) {
+      if (cause instanceof Error && cause.name === "AbortError") return;
+      setError(errorText(cause));
+      if (!serverAccepted) setDraft((previous) => previous || content);
+      setMessages((previous) =>
+        previous.map((item) =>
+          item.id === assistantId ? { ...item, status: "interrupted" } : item,
+        ),
+      );
+      // Discover whether the run continues on the server before allowing a retry.
+      if (activeThread) {
+        try {
+          const detail = await api<ThreadDetail>(
+            `/api/coach/threads/${encodeURIComponent(activeThread.id)}`,
+          );
+          updateThread(detail.thread);
+          if (detail.messages.length) {
+            setMessages(detail.messages);
+            setProposals(detail.proposals ?? []);
+          }
+        } catch {
+          /* Keep the visible text and draft if the network is unavailable. */
+        }
+      }
+      void checkStatus();
+    } finally {
+      setSending(false);
+      if (serverAccepted) setUsageRevision((value) => value + 1);
+      setTool("");
+      if (controller.current === abort) controller.current = null;
+    }
+  }
+
+  async function cancel() {
+    if (!thread) return;
+    setCancelling(true);
+    try {
+      await api(`/api/coach/threads/${encodeURIComponent(thread.id)}/cancel`, {
+        method: "POST",
+        body: "{}",
+      });
+      controller.current?.abort();
+      await loadThread(thread.id, false);
+      setUsageRevision((value) => value + 1);
+      notify("Respuesta detenida. Lo escrito queda guardado.");
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setCancelling(false);
+    }
+  }
+
+  async function inspectContext() {
+    setPacketLoading(true);
+    try {
+      setPacket(
+        await api("/api/coach/packet", {
+          method: "POST",
+          body: JSON.stringify({
+            match_ids: selectedMatches,
+            goal_ids: selectedGoals,
+            question: draft || "Revisión de mis objetivos activos",
+          }),
+        }),
+      );
+    } catch (cause) {
+      notify(errorText(cause), true);
+    } finally {
+      setPacketLoading(false);
+    }
+  }
+
+  async function applyProposal(proposal: ChatProposal) {
+    setApplying(proposal.id);
+    try {
+      await api(
+        `/api/coach/proposals/${encodeURIComponent(proposal.id)}/apply`,
+        { method: "POST", body: "{}" },
+      );
+      if (thread) {
+        const detail = await api<ThreadDetail>(
+          `/api/coach/threads/${encodeURIComponent(thread.id)}`,
+        );
+        setProposals(detail.proposals ?? []);
+      }
+      await reload();
+      notify("Objetivo añadido a tu plan de entrenamiento.");
+    } catch (cause) {
+      notify(errorText(cause), true);
+    } finally {
+      setApplying(null);
+    }
+  }
+
+  const busy = sending || !!thread?.active_run_id;
+  const ready =
+    !!status?.connected &&
+    !!status?.authenticated &&
+    !!status?.model_available &&
+    !!status?.high_available;
+  const authUrl = officialLoginUrl(login?.auth_url ?? login?.verification_url);
+
+  return (
+    <>
+      <Heading
+        eyebrow="UNA CONVERSACIÓN QUE AVANZA CONTIGO"
+        title="Tu coach, dentro de SoloQ Lab"
+        description="Conecta tu cuenta, revisa evidencias y convierte cada conversación en una práctica concreta."
+        action={
+          <Badge tone="gold">
+            <Sparkles size={12} />
+            GPT‑6.1 Sol · High
+          </Badge>
+        }
+      />
+
+      <section
+        className={`coach-chat-connection ${ready ? "is-ready" : ""}`}
+        aria-label="Conexión del coach"
+      >
+        <div className="coach-chat-connection-icon">
+          {ready ? <ShieldCheck size={21} /> : <Link2 size={21} />}
+        </div>
+        <div className="coach-chat-connection-copy">
+          <strong>
+            {ready
+              ? "Tu cuenta de ChatGPT está conectada"
+              : status?.authenticated
+                ? "Cuenta conectada · modelo pendiente"
+                : status?.connected
+                  ? "Conecta tu cuenta de ChatGPT"
+                  : "Activa tu conexión con ChatGPT"}
+          </strong>
+          <p>
+            {ready
+              ? `Conectado mediante Codex en este equipo. Conversaciones y contexto guardados en SoloQ Lab.${status?.account?.plan_type ? ` Plan ${status.account.plan_type}.` : ""}`
+              : status?.message ||
+                "Inicia el servicio de coaching para conectar tu suscripción y continuar aquí tus revisiones."}
+          </p>
+        </div>
+        <div className="coach-chat-connection-actions">
+          {status?.connected && !status.authenticated && !loginPending && (
+            <Button onClick={() => void connect()} loading={loginLoading}>
+              <Link2 size={14} />
+              Conectar ChatGPT
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            onClick={() => void checkStatus()}
+            loading={statusLoading}
+            aria-label="Comprobar conexión del coach"
+          >
+            <RefreshCw size={14} />
+            <span>Comprobar</span>
+          </Button>
+        </div>
+        {!status?.connected && !statusLoading && (
+          <div className="coach-chat-setup">
+            <p>Reinicia la aplicación desde una terminal en este proyecto:</p>
+            <div>
+              <code>{SETUP_COMMAND}</code>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label="Copiar comando de inicio"
+                onClick={() => void copy(SETUP_COMMAND, "Comando copiado.")}
+              >
+                <Copy size={15} />
+              </button>
+            </div>
+            <small>
+              Después, pulsa «Comprobar» y conecta tu cuenta en la página
+              oficial de OpenAI.
+            </small>
+          </div>
+        )}
+        {loginPending && (
+          <div className="coach-chat-login" role="status">
+            <LoaderCircle size={17} className="spin" />
+            <div>
+              <strong>Termina la conexión en OpenAI</strong>
+              <p>
+                Esta pantalla se actualizará cuando completes el inicio de
+                sesión.
+              </p>
+              {login?.user_code && (
+                <div className="coach-chat-device-code">
+                  <code>{login.user_code}</code>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="Copiar código de conexión"
+                    onClick={() =>
+                      void copy(login.user_code!, "Código copiado.")
+                    }
+                  >
+                    <Copy size={15} />
+                  </button>
+                </div>
+              )}
+              {authUrl && (
+                <a
+                  className="text-link"
+                  href={authUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Abrir inicio de sesión
+                  <ExternalLink size={12} />
+                </a>
+              )}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => {
+                  setLoginPending(false);
+                  setLogin(null);
+                }}
+              >
+                Cerrar instrucciones
+              </button>
+            </div>
+          </div>
+        )}
+        {status?.connected && !status.authenticated && !loginPending && (
+          <div className="coach-chat-login-alternative">
+            <button
+              type="button"
+              className="text-link"
+              disabled={loginLoading}
+              onClick={() => void connect("device")}
+            >
+              Conectar con un código de dispositivo
+              <ArrowRight size={12} />
+            </button>
+          </div>
+        )}
+        {statusError && (
+          <div className="coach-chat-inline-error" role="alert">
+            {statusError}
+          </div>
+        )}
+      </section>
+
+      <CoachUsageMeter
+        authenticated={!!status?.authenticated}
+        refreshRevision={usageRevision}
+      />
+
+      <div className="coach-chat-layout">
+        <aside
+          className="coach-chat-history"
+          aria-label="Conversaciones de coaching"
+        >
+          <div className="coach-chat-history-top">
+            <span>MI COACHING</span>
+            <button
+              className="icon-btn"
+              type="button"
+              aria-label="Nueva conversación"
+              onClick={newConversation}
+              disabled={busy}
+            >
+              <Plus size={18} />
+            </button>
+          </div>
+          <div className="coach-chat-thread-list">
+            {threads.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={thread?.id === item.id ? "selected" : ""}
+                onClick={() => void loadThread(item.id)}
+                disabled={busy || loading}
+                aria-current={thread?.id === item.id ? "true" : undefined}
+              >
+                <MessageSquareText size={15} />
+                <span>
+                  <strong>{item.title}</strong>
+                  <small>
+                    {date(item.updated_at)} · {item.match_ids.length} partidas
+                    {item.active_run_id ? " · En curso" : ""}
+                  </small>
+                </span>
+              </button>
+            ))}
+            {!threads.length && (
+              <p>
+                Tus conversaciones aparecerán aquí. Podrás retomarlas con todo
+                su contexto.
+              </p>
+            )}
+          </div>
+          <div className="coach-chat-memory-note">
+            <ClipboardList size={17} />
+            <p>
+              Tu perfil, objetivos, reflexiones y revisiones anteriores
+              acompañan al coach.
+            </p>
+          </div>
+        </aside>
+
+        <section
+          className="coach-chat-main"
+          aria-label="Conversación con el coach"
+        >
+          <div className="coach-chat-main-header">
+            <div>
+              <span className="coach-chat-status-dot" data-ready={ready} />
+              <strong>
+                {thread?.title || "Tu próxima mejora empieza aquí"}
+              </strong>
+            </div>
+            <button
+              type="button"
+              className={`coach-chat-context-toggle ${contextOpen ? "selected" : ""}`}
+              onClick={() => setContextOpen(!contextOpen)}
+              aria-expanded={contextOpen}
+              aria-controls="coach-chat-context"
+            >
+              <Target size={14} />
+              <span>
+                {selectedMatches.length} partidas · {selectedGoals.length}{" "}
+                objetivos
+              </span>
+              <ChevronDown size={14} />
+            </button>
+          </div>
+
+          {contextOpen && (
+            <div id="coach-chat-context" className="coach-chat-context">
+              <div className="coach-chat-context-heading">
+                <div>
+                  <strong>Contexto para tu siguiente mensaje</strong>
+                  <p>
+                    El coach recibe tu perfil y memoria, y puede consultar más
+                    evidencia cuando la necesite.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Cerrar selección de contexto"
+                  onClick={() => setContextOpen(false)}
+                >
+                  <X size={17} />
+                </button>
+              </div>
+              <div className="coach-chat-goal-options">
+                {goals.map((goal) => (
+                  <label key={goal.id}>
+                    <input
+                      type="checkbox"
+                      disabled={busy}
+                      checked={selectedGoals.includes(goal.id)}
+                      onChange={() =>
+                        setSelectedGoals((previous) =>
+                          previous.includes(goal.id)
+                            ? previous.filter((id) => id !== goal.id)
+                            : [...previous, goal.id],
+                        )
+                      }
+                    />
+                    <Target size={13} />
+                    <span>{goal.focus}</span>
+                  </label>
+                ))}
+                {!goals.length && (
+                  <p>
+                    Todavía no hay objetivos activos.{" "}
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => navigate("plan")}
+                    >
+                      Crea tu primer objetivo
+                    </button>
+                    .
+                  </p>
+                )}
+              </div>
+              <div className="coach-chat-context-presets">
+                <span>PARTIDAS</span>
+                <div>
+                  <button
+                    type="button"
+                    className="text-link"
+                    disabled={busy}
+                    onClick={() =>
+                      setSelectedMatches(
+                        matches.slice(0, 5).map((match) => match.match_id),
+                      )
+                    }
+                  >
+                    Últimas 5
+                  </button>
+                  <button
+                    type="button"
+                    className="text-link"
+                    disabled={busy}
+                    onClick={() =>
+                      setSelectedMatches(
+                        matches.slice(0, 10).map((match) => match.match_id),
+                      )
+                    }
+                  >
+                    Últimas 10
+                  </button>
+                  <button
+                    type="button"
+                    className="text-link"
+                    disabled={busy}
+                    onClick={() => setSelectedMatches([])}
+                  >
+                    Limpiar
+                  </button>
+                </div>
+              </div>
+              <div className="coach-chat-match-options">
+                {matches.map((match) => (
+                  <label key={match.match_id}>
+                    <input
+                      type="checkbox"
+                      disabled={
+                        busy ||
+                        (!selectedMatches.includes(match.match_id) &&
+                          selectedMatches.length >= 30)
+                      }
+                      checked={selectedMatches.includes(match.match_id)}
+                      onChange={() =>
+                        setSelectedMatches((previous) =>
+                          previous.includes(match.match_id)
+                            ? previous.filter((id) => id !== match.match_id)
+                            : [...previous, match.match_id],
+                        )
+                      }
+                    />
+                    <Champion name={match.champion} size={24} />
+                    <span>
+                      {match.champion}
+                      <small>{date(match.game_start_timestamp)}</small>
+                    </span>
+                    <span className={match.win ? "mint" : "red"}>
+                      {match.win ? "Victoria" : "Derrota"}
+                    </span>
+                    <button
+                      className="icon-btn"
+                      type="button"
+                      aria-label={`Abrir partida ${match.match_id}`}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        openMatch(match.match_id);
+                      }}
+                    >
+                      <ExternalLink size={12} />
+                    </button>
+                  </label>
+                ))}
+              </div>
+              <div className="coach-chat-context-foot">
+                <small>
+                  Hasta 30 partidas por revisión. Puedes cambiar el alcance en
+                  cada mensaje.
+                </small>
+                <Button
+                  variant="ghost"
+                  onClick={() => void inspectContext()}
+                  loading={packetLoading}
+                >
+                  <Eye size={13} />
+                  Ver contexto
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <div
+            className="coach-chat-scroll"
+            ref={scroll}
+            onScroll={() => {
+              const element = scroll.current;
+              if (!element) return;
+              const bottom =
+                element.scrollHeight -
+                  element.scrollTop -
+                  element.clientHeight <
+                120;
+              nearBottom.current = bottom;
+              setAtBottom(bottom);
+            }}
+            tabIndex={0}
+            aria-label="Mensajes del coach"
+          >
+            {loading ? (
+              <div className="coach-chat-loading" role="status">
+                <LoaderCircle size={22} className="spin" />
+                <span>Recuperando tu conversación…</span>
+              </div>
+            ) : !messages.length ? (
+              <div className="coach-chat-welcome">
+                <div className="coach-chat-welcome-mark">
+                  <Sparkles size={29} />
+                </div>
+                <span className="eyebrow">ENTRENAR CON INTENCIÓN</span>
+                <h2>
+                  De entender tus partidas
+                  <br />a mejorar tus decisiones.
+                </h2>
+                <p>
+                  Trae una duda o empieza por un bloque de partidas. Tu coach
+                  conecta las evidencias con lo que ya estáis trabajando.
+                </p>
+                <div className="coach-chat-starters">
+                  {QUICK_QUESTIONS.map((question) => (
+                    <button
+                      type="button"
+                      key={question.title}
+                      onClick={() => {
+                        setDraft(question.text);
+                        composer.current?.focus();
+                      }}
+                    >
+                      <MessageSquareText size={16} />
+                      <span>{question.title}</span>
+                      <ArrowRight size={15} />
+                    </button>
+                  ))}
+                </div>
+                <div className="coach-chat-welcome-memory">
+                  <Target size={13} />
+                  {goals.length} objetivos activos<span>·</span>
+                  {matches.length} partidas disponibles
+                </div>
+              </div>
+            ) : (
+              <div className="coach-chat-message-list">
+                {messages.map((message) => (
+                  <article
+                    key={message.id}
+                    className={`coach-chat-message ${message.role}`}
+                    aria-label={
+                      message.role === "user"
+                        ? "Tu mensaje"
+                        : "Respuesta del coach"
+                    }
+                  >
+                    <div className="coach-chat-message-avatar">
+                      {message.role === "assistant" ? (
+                        <Sparkles size={17} />
+                      ) : (
+                        data.player?.riot_id.slice(0, 1) || "T"
+                      )}
+                    </div>
+                    <div className="coach-chat-message-content">
+                      <div className="coach-chat-message-meta">
+                        <strong>
+                          {message.role === "assistant" ? "Tu coach" : "Tú"}
+                        </strong>
+                        <time dateTime={message.created_at}>
+                          {time(message.created_at)}
+                        </time>
+                        {message.role === "assistant" && (
+                          <span>Sol · High</span>
+                        )}
+                      </div>
+                      {message.content ? (
+                        <MessageBody text={message.content} />
+                      ) : message.status === "pending" ||
+                        message.status === "streaming" ? (
+                        <div className="coach-chat-thinking">
+                          <span />
+                          <span />
+                          <span />
+                          <small>
+                            {tool
+                              ? "Consultando tus evidencias…"
+                              : "Preparando la revisión…"}
+                          </small>
+                        </div>
+                      ) : (
+                        <p className="muted">No se generó una respuesta.</p>
+                      )}
+                      {["failed", "interrupted"].includes(message.status) && (
+                        <span className="coach-chat-message-interrupted">
+                          {message.status === "interrupted"
+                            ? "Respuesta interrumpida"
+                            : "La respuesta no se completó"}
+                        </span>
+                      )}
+                      {message.content &&
+                        message.role === "assistant" &&
+                        !["pending", "streaming"].includes(message.status) && (
+                          <button
+                            type="button"
+                            className="coach-chat-copy text-link"
+                            onClick={() =>
+                              void copy(message.content, "Respuesta copiada.")
+                            }
+                          >
+                            <Copy size={12} />
+                            Copiar respuesta
+                          </button>
+                        )}
+                    </div>
+                  </article>
+                ))}
+                {busy && tool && (
+                  <div className="coach-chat-tool" role="status">
+                    <LoaderCircle size={13} className="spin" />
+                    Consultando datos y objetivos…
+                  </div>
+                )}
+              </div>
+            )}
+            {proposals.length > 0 && (
+              <div className="coach-chat-proposals">
+                {proposals.map((proposal) => (
+                  <div key={proposal.id} className="coach-chat-proposal">
+                    <div>
+                      <Badge tone="gold">
+                        <Target size={11} />
+                        Propuesta para tu plan
+                      </Badge>
+                      <h3>{proposal.goal.focus}</h3>
+                      <p>{proposal.goal.exercise}</p>
+                      {proposal.reason && <small>{proposal.reason}</small>}
+                    </div>
+                    {proposal.status === "applied" ? (
+                      <Badge tone="mint">
+                        <Check size={12} />
+                        Añadido al plan
+                      </Badge>
+                    ) : (
+                      <Button
+                        variant="secondary"
+                        loading={applying === proposal.id}
+                        disabled={busy}
+                        onClick={() => void applyProposal(proposal)}
+                      >
+                        <Plus size={13} />
+                        Añadir objetivo
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {!atBottom && messages.length > 0 && (
+            <button
+              type="button"
+              className="coach-chat-jump"
+              onClick={() => {
+                nearBottom.current = true;
+                setAtBottom(true);
+                scroll.current?.scrollTo({
+                  top: scroll.current.scrollHeight,
+                  behavior: "smooth",
+                });
+              }}
+            >
+              <ArrowDown size={13} />
+              Ir al último mensaje
+            </button>
+          )}
+          {error && (
+            <div className="coach-chat-error" role="alert">
+              <p>{error}</p>
+              {thread && (
+                <button
+                  type="button"
+                  className="text-link"
+                  disabled={sending}
+                  onClick={() => void loadThread(thread.id, false)}
+                >
+                  <RefreshCw size={12} />
+                  Recuperar conversación
+                </button>
+              )}
+            </div>
+          )}
+          <form
+            className="coach-chat-composer"
+            onSubmit={(event) => void send(event)}
+          >
+            <label className="sr-only" htmlFor="coach-chat-draft">
+              Tu mensaje al coach
+            </label>
+            <textarea
+              ref={composer}
+              id="coach-chat-draft"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder={
+                ready
+                  ? "Cuéntale a tu coach qué quieres trabajar…"
+                  : "Prepara tu pregunta mientras conectas ChatGPT…"
+              }
+              rows={3}
+              maxLength={20000}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  !event.shiftKey &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault();
+                  void send();
+                }
+              }}
+            />
+            <div className="coach-chat-composer-bottom">
+              <span>
+                {busy ? (
+                  <>
+                    <LoaderCircle size={12} className="spin" />
+                    El coach está trabajando con tu contexto
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck size={12} />
+                    Conversación guardada en tu espacio
+                  </>
+                )}
+              </span>
+              {busy ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => void cancel()}
+                  loading={cancelling}
+                  type="button"
+                >
+                  <Square size={12} />
+                  Detener
+                </Button>
+              ) : (
+                <Button
+                  type="submit"
+                  disabled={!draft.trim() || !ready || loading}
+                  aria-label="Enviar mensaje al coach"
+                >
+                  <Send size={14} />
+                  Enviar
+                </Button>
+              )}
+            </div>
+          </form>
+          <div className="coach-chat-footnote">
+            Enter para enviar · Mayús + Enter para saltar de línea. El coaching
+            distingue datos observados de hipótesis.
+          </div>
+        </section>
+      </div>
+      {packet !== null && (
+        <Modal
+          title="Contexto de tu próxima revisión"
+          wide
+          onClose={() => setPacket(null)}
+        >
+          <p className="muted">
+            Vista del paquete base. Durante la conversación, el coach puede
+            consultar información adicional mediante sus herramientas.
+          </p>
+          <pre className="json-inspector">
+            {JSON.stringify(packet, null, 2)}
+          </pre>
+        </Modal>
+      )}
+    </>
+  );
+}

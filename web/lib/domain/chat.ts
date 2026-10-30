@@ -1,0 +1,119 @@
+import { z } from "zod";
+
+export const COACH_MODEL = "gpt-6.1-sol" as const;
+export const COACH_EFFORT = "high" as const;
+const identifier = z.string().min(1).max(150);
+const timestamp = z.string().datetime({ offset: true });
+export const chatSelectionSchema = z.object({
+  match_ids: z.array(identifier).max(30).optional(),
+  goal_ids: z.array(identifier).max(30).optional(),
+});
+export const chatThreadInputSchema = chatSelectionSchema
+  .extend({
+    title: z.string().trim().min(1).max(120).optional(),
+  })
+  .strict();
+export const chatMessageInputSchema = chatSelectionSchema
+  .extend({
+    content: z.string().trim().min(1).max(20000),
+    client_request_id: z.string().min(8).max(150),
+  })
+  .strict();
+export const chatThreadSchema = z.object({
+  id: identifier,
+  title: z.string().min(1).max(120),
+  model: z.literal(COACH_MODEL),
+  effort: z.literal(COACH_EFFORT),
+  match_ids: z.array(identifier).max(30),
+  goal_ids: z.array(identifier).max(30),
+  created_at: timestamp,
+  updated_at: timestamp,
+  provider_thread_id: z.string().max(300).optional(),
+  active_run_id: identifier.nullish(),
+});
+export const chatMessageSchema = z.object({
+  id: identifier,
+  thread_id: identifier,
+  role: z.enum(["user", "assistant"]),
+  content: z.string().max(500000),
+  status: z.enum([
+    "pending",
+    "streaming",
+    "completed",
+    "failed",
+    "interrupted",
+  ]),
+  created_at: timestamp,
+  updated_at: timestamp,
+  run_id: identifier.optional(),
+  client_request_id: z.string().max(150).optional(),
+  context_snapshot_id: identifier.optional(),
+  error_code: z.string().max(100).optional(),
+  error_message: z.string().max(1000).optional(),
+  usage: z.record(z.unknown()).optional(),
+});
+export const proposedGoalSchema = z
+  .object({
+    focus: z.string().trim().min(3).max(300),
+    exercise: z.string().trim().min(3).max(2000),
+    champion: z.string().trim().min(1).max(60).optional(),
+    review_after_games: z.number().int().min(1).max(30).default(5),
+    reason: z.string().trim().max(2000).optional(),
+  })
+  .strict();
+export const chatProposalSchema = z.object({
+  id: identifier,
+  thread_id: identifier,
+  run_id: identifier,
+  kind: z.literal("goal"),
+  status: z.enum(["pending", "applied"]),
+  goal: proposedGoalSchema.omit({ reason: true }).extend({ id: identifier }),
+  reason: z.string().max(2000).optional(),
+  created_at: timestamp,
+  applied_at: timestamp.optional(),
+  goal_id: identifier.optional(),
+});
+export const chatBackupSchema = z
+  .object({
+    version: z.literal(1),
+    threads: z.array(chatThreadSchema).max(500),
+    messages: z.array(chatMessageSchema).max(10000),
+    proposals: z.array(chatProposalSchema).max(2000),
+    snapshots: z
+      .array(
+        z.object({
+          id: identifier,
+          thread_id: identifier,
+          run_id: identifier,
+          created_at: timestamp,
+          data: z.unknown(),
+        }),
+      )
+      .max(1000)
+      .default([]),
+  })
+  .strict();
+export type ChatThread = z.infer<typeof chatThreadSchema>;
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+export type ChatProposal = z.infer<typeof chatProposalSchema>;
+export type ChatBackup = z.infer<typeof chatBackupSchema>;
+export type ChatSelection = z.infer<typeof chatSelectionSchema>;
+export type ChatMessageInput = z.infer<typeof chatMessageInputSchema>;
+export interface CoachStatus {
+  connected: boolean;
+  authenticated: boolean;
+  auth_mode?: string | null;
+  model_available: boolean;
+  high_available: boolean;
+  model: typeof COACH_MODEL;
+  effort: typeof COACH_EFFORT;
+  message?: string;
+  setup_required?: boolean;
+  account?: { plan_type?: string | null };
+}
+export type ChatStreamEvent =
+  | { type: "start"; message_id: string; run_id: string }
+  | { type: "delta"; text: string }
+  | { type: "tool"; name: string }
+  | { type: "done"; message: ChatMessage; thread: ChatThread }
+  | { type: "error"; message: string; code?: string };

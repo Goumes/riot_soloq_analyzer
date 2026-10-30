@@ -1,0 +1,291 @@
+import { z } from "zod";
+import {
+  annotationInputSchema,
+  sessionInputSchema,
+} from "../domain/records.ts";
+import type {
+  Annotation,
+  AppBootstrap,
+  CoachingContext,
+  CoachSession,
+  Goal,
+  JsonRecord,
+} from "../domain/types.ts";
+import {
+  parseDocument,
+  record,
+  validateContext,
+  ValidationError,
+} from "../domain/importer.ts";
+import { body, HttpError, json, params, route } from "./http.ts";
+import { repository } from "./resources.ts";
+import { keyStatus, saveRiotKey } from "./crypto.ts";
+import { publicJob, startRefresh, stepRefresh } from "./refresh.ts";
+import { coachPacket } from "./coach.ts";
+import type { Repository } from "./repository.ts";
+import { chatDependencies, chatRepository } from "./chat-resources.ts";
+import { handleChatApi } from "./chat-api.ts";
+const id = z.string().min(1).max(150);
+const noteSchema = annotationInputSchema;
+const sessionSchema = sessionInputSchema;
+function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {
+  const result = schema.safeParse(value);
+  if (!result.success)
+    throw new ValidationError(
+      result.error.issues
+        .map((e) => e.message)
+        .slice(0, 3)
+        .join(" "),
+    );
+  return result.data;
+}
+async function saveContext(repo: Repository, next: CoachingContext) {
+  await repo.saveContextRecord(next);
+  return next;
+}
+async function noteWithRelations(
+  repo: Repository,
+  value: unknown,
+  previous?: Annotation,
+) {
+  const parsed = parse(noteSchema, value);
+  const match = await repo.match(parsed.match_id);
+  if (!match)
+    throw new HttpError(404, "La partida de esta nota no está disponible.");
+  if (
+    parsed.event_id &&
+    !match.timeline?.events.some((e) => e.event_id === parsed.event_id)
+  )
+    throw new ValidationError("El evento no pertenece a la partida.");
+  if (
+    parsed.timestamp_seconds != null &&
+    parsed.timestamp_seconds > match.game_duration_seconds + 60
+  )
+    throw new ValidationError("El minuto está fuera de la partida.");
+  const context = await repo.context();
+  if (
+    parsed.goal_id &&
+    !context?.active_goals.some((g) => g.id === parsed.goal_id)
+  )
+    throw new ValidationError("El objetivo de esta nota no existe.");
+  const timestamp = new Date().toISOString();
+  return {
+    ...parsed,
+    id: previous?.id || crypto.randomUUID(),
+    event_id: parsed.event_id ?? null,
+    goal_id: parsed.goal_id ?? null,
+    timestamp_seconds: parsed.timestamp_seconds ?? null,
+    exercise_applied: parsed.exercise_applied ?? null,
+    vod_url: parsed.vod_url ?? null,
+    created_at: previous?.created_at || timestamp,
+    updated_at: timestamp,
+  } as Annotation;
+}
+export const handler = route(async (request, ctx) => {
+  const routeParams = await params(ctx);
+  const path = Array.isArray(routeParams.path)
+    ? routeParams.path
+    : String(routeParams.path || "").split("/");
+  const [resource, identifier, action] = path;
+  const method = request.method;
+  const repo = repository();
+  if (resource === "coach" && identifier !== "packet")
+    return handleChatApi(request, path, chatDependencies());
+  if (resource === "bootstrap" && method === "GET") {
+    const [
+      player,
+      context,
+      matches,
+      annotations,
+      sessions,
+      ranks,
+      staticData,
+      settings,
+      active,
+      updated,
+    ] = await Promise.all([
+      repo.player(),
+      repo.context(),
+      repo.listMatches(),
+      repo.listAnnotations(),
+      repo.listSessions(),
+      repo.meta<JsonRecord[]>("rank_history"),
+      repo.meta<Record<string, JsonRecord>>("static_data"),
+      keyStatus(repo),
+      repo.activeJob(),
+      repo.meta<string>("updated_at"),
+    ]);
+    const counts = new Map<string, number>();
+    annotations.forEach((n) =>
+      counts.set(n.match_id, (counts.get(n.match_id) || 0) + 1),
+    );
+    const value: AppBootstrap = {
+      player,
+      context,
+      matches: matches.map((m) => ({
+        ...m,
+        note_count: counts.get(m.match_id) || 0,
+      })),
+      annotations,
+      sessions,
+      rank_history: ranks || [],
+      static_data: staticData || {},
+      settings: { ...settings, companion_port: 8766 },
+      active_refresh: active ? publicJob(active) : null,
+      updated_at: updated,
+    };
+    return json(value);
+  }
+  if (resource === "matches" && identifier && method === "GET") {
+    const match = await repo.match(identifier);
+    if (!match) throw new HttpError(404, "La partida no está disponible.");
+    return json(match);
+  }
+  if (resource === "import" && method === "POST") {
+    const parsed = parseDocument(await body(request, 30 * 1024 * 1024));
+    const active = await repo.activeJob();
+    if (active)
+      throw new HttpError(
+        409,
+        "Espera a que termine la actualización antes de importar.",
+      );
+    return json(await repo.importDocument(parsed));
+  }
+  if (resource === "context" && method === "GET")
+    return json(await repo.context());
+  if (resource === "context" && method === "PUT") {
+    const player = await repo.player();
+    if (!player) throw new HttpError(400, "Importa tus partidas primero.");
+    const next = validateContext(await body(request), player);
+    return json(await saveContext(repo, next));
+  }
+  if (resource === "goals" && (method === "POST" || method === "PATCH")) {
+    const context = await repo.context(),
+      player = await repo.player();
+    if (!context || !player)
+      throw new HttpError(400, "Importa tu perfil primero.");
+    const value = record(await body(request));
+    let next: Goal;
+    if (method === "POST") {
+      next = {
+        id: typeof value.id === "string" ? value.id : crypto.randomUUID(),
+        status: "active",
+        focus: "",
+        after_game_start_timestamp: Date.now(),
+        ...value,
+      } as Goal;
+      if (context.active_goals.some((g) => g.id === next.id))
+        throw new ValidationError(
+          "Ya existe un objetivo con ese identificador.",
+        );
+      context.active_goals.push(next);
+    } else {
+      const existing = context.active_goals.find((g) => g.id === identifier);
+      if (!existing) throw new HttpError(404, "El objetivo no existe.");
+      next = { ...existing, ...value, id: existing.id } as Goal;
+      context.active_goals = context.active_goals.map((g) =>
+        g.id === identifier ? next : g,
+      );
+    }
+    validateContext(context, player);
+    await saveContext(repo, context);
+    return json(next, method === "POST" ? 201 : 200);
+  }
+  if (resource === "annotations" && method === "GET")
+    return json(await repo.listAnnotations());
+  if (resource === "annotations" && method === "POST") {
+    const note = await noteWithRelations(repo, await body(request));
+    await repo.saveAnnotation(note);
+    return json(note, 201);
+  }
+  if (resource === "annotations" && identifier && method === "PATCH") {
+    const old = await repo.annotation(identifier);
+    if (!old) throw new HttpError(404, "La anotación no existe.");
+    const value = record(await body(request));
+    const fields = parse(noteSchema.strip(), old);
+    const note = await noteWithRelations(repo, { ...fields, ...value }, old);
+    await repo.saveAnnotation(note);
+    return json(note);
+  }
+  if (resource === "annotations" && identifier && method === "DELETE") {
+    await repo.deleteAnnotation(identifier);
+    return json({ ok: true });
+  }
+  if (resource === "sessions" && method === "GET")
+    return json(await repo.listSessions());
+  if (resource === "sessions" && method === "POST") {
+    const value = parse(sessionSchema, await body(request));
+    const known = new Set((await repo.listMatches()).map((m) => m.match_id));
+    if (value.match_ids.some((mid) => !known.has(mid)))
+      throw new ValidationError(
+        "La sesión contiene una partida no disponible.",
+      );
+    const session: CoachSession = {
+      ...value,
+      id: crypto.randomUUID(),
+      created_at: new Date().toISOString(),
+    };
+    await repo.saveSession(session);
+    return json(session, 201);
+  }
+  if (resource === "coach" && identifier === "packet" && method === "POST") {
+    const selection = parse(
+      z
+        .object({
+          match_ids: z.array(id).max(30).optional(),
+          goal_ids: z.array(id).max(30).optional(),
+          question: z.string().max(5000).optional(),
+        })
+        .strict(),
+      await body(request),
+    );
+    return json(await coachPacket(repo, selection));
+  }
+  if (
+    resource === "settings" &&
+    identifier === "riot-key" &&
+    method === "POST"
+  ) {
+    const value = parse(
+      z.object({ key: z.string() }).strict(),
+      await body(request),
+    );
+    await saveRiotKey(repo, value.key.trim());
+    return json({ ok: true, ...(await keyStatus(repo)) });
+  }
+  if (resource === "refresh" && method === "POST" && !identifier)
+    return json(publicJob(await startRefresh(repo)));
+  if (
+    resource === "refresh" &&
+    identifier &&
+    method === "POST" &&
+    action === "step"
+  )
+    return json(publicJob(await stepRefresh(repo, identifier)));
+  if (resource === "refresh" && identifier && method === "GET") {
+    const job = await repo.job(identifier);
+    if (!job) throw new HttpError(404, "La actualización no existe.");
+    return json(publicJob(job));
+  }
+  if (resource === "export" && method === "GET") {
+    const player = await repo.player();
+    if (!player) throw new HttpError(400, "No hay datos para exportar.");
+    const summaries = await repo.listMatches();
+    const matches = [];
+    for (const m of summaries) matches.push(await repo.match(m.match_id));
+    return json({
+      schema_version: 3,
+      export_kind: "full_analysis",
+      generated_at: new Date().toISOString(),
+      player,
+      coaching_context: await repo.context(),
+      matches,
+      rank_history: (await repo.meta("rank_history")) || [],
+      static_data: (await repo.meta("static_data")) || {},
+      web_annotations: await repo.listAnnotations(),
+      web_sessions: await repo.listSessions(),
+      web_coaching: await chatRepository().backup(),
+    });
+  }
+  throw new HttpError(404, "Esta operación no existe.");
+});

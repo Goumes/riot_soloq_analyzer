@@ -1,4 +1,5 @@
 "use client";
+import { trainingRole } from "@/lib/domain/profiles";
 import { useState } from "react";
 import {
   ArrowDownToLine,
@@ -101,7 +102,7 @@ function ManualCoachView({
   navigate,
   openMatch,
 }: ViewProps) {
-  const matches = eligible(data.matches);
+  const matches = eligible(data.matches, trainingRole(data.context));
   const goals =
     data.context?.active_goals.filter((g) => g.status === "active") || [];
   const [selectedMatches, setSelectedMatches] = useState<string[]>(

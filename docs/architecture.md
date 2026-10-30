@@ -27,6 +27,33 @@ El backend mantiene separados el chat, sus recursos/contexto, la persistencia y
 el adaptador del proveedor. La actualización de Riot tiene su propio flujo
 incremental y normalizador; la importación y el refresco producen el mismo dominio.
 
+## Cuentas y entrenamientos
+
+Cada cuenta de Riot tiene un perfil de entrenamiento, identificado por UUID (el
+perfil original usa `default`) y único por PUUID y plataforma. `profiles` conserva
+su nombre y rol; el contexto del jugador mantiene ese rol sincronizado. El cliente
+guarda la selección en `sessionStorage` y envía `X-SoloQ-Profile` en cada solicitud,
+incluido el streaming. Cambiar de cuenta recarga la interfaz para renovar todo su
+estado. La selección es independiente en cada pestaña.
+
+Los repositorios reciben el perfil al construirse. Partidas, notas, sesiones,
+trabajos de refresco y tablas de chat usan claves y relaciones compuestas por
+`profile_id` e identificador, permitiendo que dos cuentas compartan una misma
+partida sin sobrescribirla. Las consultas y exportaciones se limitan al perfil;
+los objetos nuevos se guardan bajo `profiles/<id>/`. Los objetos anteriores se
+siguen leyendo a través de sus claves originales. El alta de cuenta y su
+importación se confirman en una misma transacción SQL.
+
+Las credenciales de Riot, su espera por límite de peticiones y el catálogo estático
+se guardan en el ámbito compartido `global`. ChatGPT mantiene una autenticación y
+cuota comunes. Los callbacks autenticados del puente resuelven el perfil mediante
+el hilo y turno persistidos, aunque el navegador ya haya seleccionado otra cuenta.
+Los identificadores ambiguos se rechazan antes de acceder al contexto.
+
+El rol del contexto determina las métricas, la selección automática de partidas
+para coaching y la recuperación de timelines. No se presupone el rol ADC en esos
+flujos.
+
 ## Coaching consistente
 
 Cada turno guarda primero el mensaje del jugador, una respuesta pendiente y una
@@ -53,6 +80,12 @@ Las migraciones se aplican en orden y registran una huella SHA-256. Al adoptar u
 instalación anterior se comprueba el esquema completo antes de registrar las
 migraciones existentes. Un esquema parcial o una migración alterada detiene el
 arranque para evitar cambios silenciosos.
+
+La adopción de esquemas anteriores se limita a migraciones iniciales que sólo
+crean tablas e índices. Las migraciones que transforman datos se ejecutan siempre
+cuando están pendientes. La migración de perfiles conserva todas las filas y
+claves de objetos anteriores en `default`, y traslada sólo la configuración común
+a `global`.
 
 El diario del puente está en `.coach_runtime/`; no reemplaza la base de datos. La
 exportación de la interfaz es el formato portable de información del jugador.

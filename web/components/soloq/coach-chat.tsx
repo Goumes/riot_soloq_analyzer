@@ -1,4 +1,5 @@
 "use client";
+import { trainingRole } from "@/lib/domain/profiles";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -129,7 +130,8 @@ export function CoachChat({
   openMatch,
   navigate,
 }: ViewProps) {
-  const matches = eligible(data.matches);
+  const threadStorageKey = `${THREAD_STORAGE_KEY}.${data.active_profile_id}`;
+  const matches = eligible(data.matches, trainingRole(data.context));
   const goals =
     data.context?.active_goals.filter((goal) => goal.status === "active") ?? [];
   const [status, setStatus] = useState<CoachConnection | null>(null);
@@ -166,14 +168,17 @@ export function CoachChat({
   const loadGeneration = useRef(0);
   const nearBottom = useRef(true);
 
-  const remember = useCallback((id: string | null) => {
-    try {
-      if (id) localStorage.setItem(THREAD_STORAGE_KEY, id);
-      else localStorage.removeItem(THREAD_STORAGE_KEY);
-    } catch {
-      /* Storage is optional. */
-    }
-  }, []);
+  const remember = useCallback(
+    (id: string | null) => {
+      try {
+        if (id) localStorage.setItem(threadStorageKey, id);
+        else localStorage.removeItem(threadStorageKey);
+      } catch {
+        /* Storage is optional. */
+      }
+    },
+    [threadStorageKey],
+  );
 
   const updateThread = useCallback(
     (next: ChatThread) => {
@@ -250,7 +255,7 @@ export function CoachChat({
         setThreads(list);
         let remembered: string | null = null;
         try {
-          remembered = localStorage.getItem(THREAD_STORAGE_KEY);
+          remembered = localStorage.getItem(threadStorageKey);
         } catch {
           /* Storage is optional. */
         }
@@ -270,7 +275,7 @@ export function CoachChat({
       generation.current++;
       controller.current?.abort();
     };
-  }, [checkStatus, loadThread]);
+  }, [checkStatus, loadThread, threadStorageKey]);
 
   useEffect(() => {
     if (!loginPending) return;

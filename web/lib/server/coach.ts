@@ -1,3 +1,4 @@
+import { trainingRole } from "../domain/profiles.ts";
 import type { Repository } from "./repository.ts";
 import type {
   JsonRecord,
@@ -149,11 +150,14 @@ function compactEvent(event: TimelineEvent): JsonRecord {
 /** A compact, auditable handoff to an external AI coach; no model is invoked. */
 export async function coachPacket(repo: Repository, selection: Selection) {
   const all = await repo.listMatches();
+  const context = await repo.context();
   const wanted = new Set(
     selection.match_ids === undefined
       ? all
           .filter(
-            (m) => m.role === "BOTTOM" && m.data_quality.eligible_for_coaching,
+            (m) =>
+              m.role === trainingRole(context) &&
+              m.data_quality.eligible_for_coaching,
           )
           .slice(0, 10)
           .map((m) => m.match_id)
@@ -169,7 +173,6 @@ export async function coachPacket(repo: Repository, selection: Selection) {
       400,
       "Una de las partidas seleccionadas no está disponible.",
     );
-  const context = await repo.context();
   const goals =
     context?.active_goals.filter((g) =>
       selection.goal_ids === undefined

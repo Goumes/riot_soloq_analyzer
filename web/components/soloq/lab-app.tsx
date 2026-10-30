@@ -1,4 +1,6 @@
 "use client";
+import { trainingRole, roleLabel } from "@/lib/domain/profiles";
+import { ProfileSwitcher } from "./profile-switcher";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BarChart3,
@@ -244,7 +246,7 @@ export function LabApp() {
               </strong>
               <small>
                 {data?.player?.platform?.toUpperCase() || "EUW1"} <span>·</span>{" "}
-                ADC
+                {roleLabel(trainingRole(data?.context))}
               </small>
             </div>
             <ChevronDown size={15} />
@@ -297,6 +299,7 @@ export function LabApp() {
           </div>
         </header>
         <main className="main-content">
+          {data && !loading && <ProfileSwitcher data={data} />}
           {loading ? (
             <div className="loading-screen">
               <LoaderCircle size={28} className="spin" />

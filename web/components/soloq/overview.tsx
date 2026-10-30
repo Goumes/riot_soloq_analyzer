@@ -1,4 +1,5 @@
 "use client";
+import { trainingRole, roleLabel } from "@/lib/domain/profiles";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -45,7 +46,7 @@ export function goalCount(goal: Goal, matches: MatchSummary[]) {
 }
 export function Dashboard(props: ViewProps) {
   const { data, navigate, openMatch } = props;
-  const matches = eligible(data.matches);
+  const matches = eligible(data.matches, trainingRole(data.context));
   const recent = matches.slice(0, 10);
   const goals =
     data.context?.active_goals.filter((g) => g.status === "active") || [];
@@ -105,7 +106,7 @@ export function Dashboard(props: ViewProps) {
             </Button>
             <span>
               <Shield size={14} />
-              SoloQ · ADC
+              SoloQ · {roleLabel(trainingRole(data.context))}
             </span>
           </div>
         </div>
@@ -132,7 +133,8 @@ export function Dashboard(props: ViewProps) {
           <span className="live-dot mint" /> TU BLOQUE ACTUAL
         </span>
         <span>
-          Últimas {recent.length} partidas ADC{" "}
+          Últimas {recent.length} partidas{" "}
+          {roleLabel(trainingRole(data.context))}{" "}
           <span className="subtle">· SoloQ</span>
         </span>
       </div>
@@ -399,10 +401,10 @@ export function Dashboard(props: ViewProps) {
       <div className="source-note">
         <Layers3 size={13} />
         <span>
-          {matches.length} partidas ADC elegibles ·{" "}
-          {data.matches.filter((m) => m.timeline_available).length} con timeline
-          · Las observaciones necesitan contexto antes de convertirse en
-          conclusiones.
+          {matches.length} partidas {roleLabel(trainingRole(data.context))}{" "}
+          elegibles · {data.matches.filter((m) => m.timeline_available).length}{" "}
+          con timeline · Las observaciones necesitan contexto antes de
+          convertirse en conclusiones.
         </span>
       </div>
     </>

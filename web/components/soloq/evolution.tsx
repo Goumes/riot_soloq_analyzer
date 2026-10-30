@@ -1,4 +1,5 @@
 "use client";
+import { trainingRole, roleLabel } from "@/lib/domain/profiles";
 import { useState } from "react";
 import { BarChart3, Info, Layers3 } from "lucide-react";
 import {
@@ -59,7 +60,7 @@ export function EvolutionView({ data, openMatch }: ViewProps) {
   const [size, setSize] = useState(10);
   const [metric, setMetric] = useState("cs_per_min");
   const [mode, setMode] = useState<"mean" | "median">("median");
-  const all = eligible(data.matches);
+  const all = eligible(data.matches, trainingRole(data.context));
   const matches = all.filter(
     (m) =>
       (champion === "all" || m.champion === champion) &&
@@ -122,7 +123,9 @@ export function EvolutionView({ data, openMatch }: ViewProps) {
             </button>
           ))}
         </div>
-        <Badge tone="mint">{matches.length} ADC elegibles</Badge>
+        <Badge tone="mint">
+          {matches.length} {roleLabel(trainingRole(data.context))} elegibles
+        </Badge>
       </Panel>
       <div className="cohort-explainer">
         <Layers3 size={19} />

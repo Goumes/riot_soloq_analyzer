@@ -1,4 +1,5 @@
 "use client";
+import { trainingRole, roleLabel, ROLE_LABELS } from "@/lib/domain/profiles";
 import { useRef, useState } from "react";
 import {
   Check,
@@ -119,7 +120,7 @@ export function DataView({ data, reload, notify }: ViewProps) {
             ...context.player_profile,
             target_rank: String(form.get("rank")),
             primary_champion: String(form.get("champion")),
-            main_role: "BOTTOM",
+            main_role: String(form.get("role")),
             available_time: String(form.get("time")),
             learning_preferences: String(form.get("preferences")),
           },
@@ -248,7 +249,8 @@ export function DataView({ data, reload, notify }: ViewProps) {
                 {data.player?.riot_id || "Importa tu perfil primero"}
               </strong>
               <span>
-                {data.player?.platform?.toUpperCase() || "EUW1"} · SoloQ · ADC
+                {data.player?.platform?.toUpperCase() || "EUW1"} · SoloQ ·{" "}
+                {roleLabel(trainingRole(data.context))}
               </span>
             </div>
           </div>
@@ -315,6 +317,15 @@ export function DataView({ data, reload, notify }: ViewProps) {
             subtitle="Lo que quieres conseguir y cómo prefieres aprender."
           />
           <form onSubmit={saveProfile} className="form-stack">
+            <Field label="Rol de entrenamiento">
+              <select name="role" defaultValue={trainingRole(data.context)}>
+                {Object.entries(ROLE_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <div className="form-columns">
               <Field label="Rango objetivo">
                 <input

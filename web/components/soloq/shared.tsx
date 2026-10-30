@@ -1,4 +1,5 @@
 "use client";
+import { roleLabel, type TrainingRole } from "@/lib/domain/profiles";
 import { useState, type ReactNode } from "react";
 import {
   ArrowDownRight,
@@ -36,9 +37,12 @@ export const date = (n: number | string) =>
     month: "short",
     timeZone: "Europe/Madrid",
   });
-export const eligible = (matches: MatchSummary[]) =>
+export const eligible = (
+  matches: MatchSummary[],
+  role: TrainingRole = "BOTTOM",
+) =>
   matches
-    .filter((m) => m.data_quality.eligible_for_coaching && m.role === "BOTTOM")
+    .filter((m) => m.data_quality.eligible_for_coaching && m.role === role)
     .sort((a, b) => b.game_start_timestamp - a.game_start_timestamp);
 export const average = (
   matches: MatchSummary[],
@@ -288,7 +292,8 @@ export function MatchRow({
       <div className="match-champion">
         <strong>{match.champion}</strong>
         <small>
-          ADC <span>·</span> {date(match.game_start_timestamp)}
+          {roleLabel(match.role)} <span>·</span>{" "}
+          {date(match.game_start_timestamp)}
         </small>
       </div>
       <div className="match-kda">

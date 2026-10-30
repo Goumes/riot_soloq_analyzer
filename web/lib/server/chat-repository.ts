@@ -1,3 +1,5 @@
+import { DEFAULT_PROFILE_ID } from "../domain/profiles.ts";
+import { profileStatement } from "./profile-sql.ts";
 import type {
   ChatBackup,
   ChatMessage,
@@ -20,13 +22,15 @@ export class ChatRepository {
   constructor(
     private db: D1Database,
     private bucket: R2Bucket,
+    readonly profileId: string = DEFAULT_PROFILE_ID,
   ) {}
+  private query(sql: string, ...values: unknown[]) {
+    return profileStatement(this.db, this.profileId, sql, ...values);
+  }
   async listThreads(): Promise<ChatThread[]> {
-    const rows = await this.db
-      .prepare(
-        "SELECT payload,active_run_id,lease_until,updated_at FROM chat_threads ORDER BY updated_at DESC,id DESC",
-      )
-      .all<ThreadRow>();
+    const rows = await this.query(
+      "SELECT payload,active_run_id,lease_until,updated_at FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) ORDER BY updated_at DESC,id DESC",
+    ).all<ThreadRow>();
     return rows.results.map((r) => ({
       ...JSON.parse(r.payload),
       active_run_id: r.active_run_id,
@@ -34,12 +38,10 @@ export class ChatRepository {
     }));
   }
   async thread(id: string): Promise<ChatThread | null> {
-    const r = await this.db
-      .prepare(
-        "SELECT payload,active_run_id,lease_until,updated_at FROM chat_threads WHERE id=?",
-      )
-      .bind(id)
-      .first<ThreadRow>();
+    const r = await this.query(
+      "SELECT payload,active_run_id,lease_until,updated_at FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      id,
+    ).first<ThreadRow>();
     return r
       ? {
           ...JSON.parse(r.payload),
@@ -49,58 +51,50 @@ export class ChatRepository {
       : null;
   }
   async leaseExpired(id: string) {
-    const r = await this.db
-      .prepare("SELECT lease_until FROM chat_threads WHERE id=?")
-      .bind(id)
-      .first<{ lease_until: number }>();
+    const r = await this.query(
+      "SELECT lease_until FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      id,
+    ).first<{ lease_until: number }>();
     return !!r && r.lease_until < Date.now();
   }
   async createThread(thread: ChatThread) {
-    await this.db
-      .prepare(
-        "INSERT INTO chat_threads(id,payload,active_run_id,lease_until,created_at,updated_at) VALUES(?,?,NULL,0,?,?)",
-      )
-      .bind(
-        thread.id,
-        JSON.stringify(thread),
-        thread.created_at,
-        thread.updated_at,
-      )
-      .run();
+    await this.query(
+      "INSERT INTO chat_threads(profile_id,id,payload,active_run_id,lease_until,created_at,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,NULL,0,?,?)",
+      thread.id,
+      JSON.stringify(thread),
+      thread.created_at,
+      thread.updated_at,
+    ).run();
     return thread;
   }
   async messages(threadId: string): Promise<ChatMessage[]> {
     return (
-      await this.db
-        .prepare(
-          "SELECT payload FROM chat_messages WHERE thread_id=? ORDER BY created_at,id",
-        )
-        .bind(threadId)
-        .all<PayloadRow>()
+      await this.query(
+        "SELECT payload FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND thread_id=? ORDER BY created_at,id",
+        threadId,
+      ).all<PayloadRow>()
     ).results.map((r) => JSON.parse(r.payload));
   }
   async requestMessage(
     threadId: string,
     requestId: string,
   ): Promise<ChatMessage | null> {
-    const r = await this.db
-      .prepare(
-        "SELECT payload FROM chat_messages WHERE thread_id=? AND request_id=? AND role='assistant'",
-      )
-      .bind(threadId, requestId)
-      .first<PayloadRow>();
+    const r = await this.query(
+      "SELECT payload FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND thread_id=? AND request_id=? AND role='assistant'",
+      threadId,
+      requestId,
+    ).first<PayloadRow>();
     return r ? JSON.parse(r.payload) : null;
   }
   async activeMessage(
     threadId: string,
     runId: string,
   ): Promise<ChatMessage | null> {
-    const r = await this.db
-      .prepare(
-        "SELECT payload FROM chat_messages WHERE thread_id=? AND run_id=? AND role='assistant'",
-      )
-      .bind(threadId, runId)
-      .first<PayloadRow>();
+    const r = await this.query(
+      "SELECT payload FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND thread_id=? AND run_id=? AND role='assistant'",
+      threadId,
+      runId,
+    ).first<PayloadRow>();
     return r ? JSON.parse(r.payload) : null;
   }
   async saveProviderThread(
@@ -111,12 +105,12 @@ export class ChatRepository {
     const thread = await this.thread(threadId);
     if (!thread || thread.active_run_id !== runId) return;
     thread.provider_thread_id = providerId;
-    await this.db
-      .prepare(
-        "UPDATE chat_threads SET payload=? WHERE id=? AND active_run_id=?",
-      )
-      .bind(JSON.stringify(thread), threadId, runId)
-      .run();
+    await this.query(
+      "UPDATE chat_threads SET payload=? WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?",
+      JSON.stringify(thread),
+      threadId,
+      runId,
+    ).run();
   }
   /** The lease and both messages commit together; losing requests never create another turn. */
   async beginTurn(
@@ -166,7 +160,7 @@ export class ChatRepository {
       client_request_id: input.client_request_id,
       context_snapshot_id: snapshotId,
     };
-    const key = `coach/context/${snapshotId}.json`;
+    const key = `profiles/${this.profileId}/coach/context/${snapshotId}.json`;
     await this.bucket.put(key, JSON.stringify(snapshot), {
       httpMetadata: { contentType: "application/json" },
     });
@@ -178,41 +172,40 @@ export class ChatRepository {
       updated_at: stamp,
     };
     const rows = [
-      this.db
-        .prepare(
-          "UPDATE chat_threads SET payload=?,active_run_id=?,lease_until=?,updated_at=? WHERE id=? AND active_run_id IS NULL AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE thread_id=? AND request_id=? AND role='assistant')",
-        )
-        .bind(
-          JSON.stringify(next),
-          runId,
-          Date.now() + LEASE_MS,
-          stamp,
-          thread.id,
-          thread.id,
-          input.client_request_id,
-        ),
-      ...[user, message].map((m) =>
-        this.db
-          .prepare(
-            "INSERT INTO chat_messages(id,thread_id,role,request_id,run_id,payload,created_at) SELECT ?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM chat_threads WHERE id=? AND active_run_id=?)",
-          )
-          .bind(
-            m.id,
-            thread.id,
-            m.role,
-            input.client_request_id,
-            runId,
-            JSON.stringify(m),
-            m.created_at,
-            thread.id,
-            runId,
-          ),
+      this.query(
+        "UPDATE chat_threads SET payload=?,active_run_id=?,lease_until=?,updated_at=? WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id IS NULL AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND thread_id=? AND request_id=? AND role='assistant')",
+        JSON.stringify(next),
+        runId,
+        Date.now() + LEASE_MS,
+        stamp,
+        thread.id,
+        thread.id,
+        input.client_request_id,
       ),
-      this.db
-        .prepare(
-          "INSERT INTO chat_snapshots(id,thread_id,run_id,payload_key,created_at) SELECT ?,?,?,?,? WHERE EXISTS (SELECT 1 FROM chat_threads WHERE id=? AND active_run_id=?)",
-        )
-        .bind(snapshotId, thread.id, runId, key, stamp, thread.id, runId),
+      ...[user, message].map((m) =>
+        this.query(
+          "INSERT INTO chat_messages(profile_id,id,thread_id,role,request_id,run_id,payload,created_at) SELECT (SELECT profile_id FROM current_profile),?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?)",
+          m.id,
+          thread.id,
+          m.role,
+          input.client_request_id,
+          runId,
+          JSON.stringify(m),
+          m.created_at,
+          thread.id,
+          runId,
+        ),
+      ),
+      this.query(
+        "INSERT INTO chat_snapshots(profile_id,id,thread_id,run_id,payload_key,created_at) SELECT (SELECT profile_id FROM current_profile),?,?,?,?,? WHERE EXISTS (SELECT 1 FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?)",
+        snapshotId,
+        thread.id,
+        runId,
+        key,
+        stamp,
+        thread.id,
+        runId,
+      ),
     ];
     const result = await this.db.batch(rows);
     if (!result[0].meta.changes) {
@@ -239,17 +232,13 @@ export class ChatRepository {
       status: "streaming" as const,
       updated_at: now(),
     };
-    await this.db
-      .prepare(
-        "UPDATE chat_messages SET payload=? WHERE id=? AND EXISTS (SELECT 1 FROM chat_threads WHERE id=? AND active_run_id=?)",
-      )
-      .bind(
-        JSON.stringify(updated),
-        message.id,
-        message.thread_id,
-        message.run_id,
-      )
-      .run();
+    await this.query(
+      "UPDATE chat_messages SET payload=? WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND EXISTS (SELECT 1 FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?)",
+      JSON.stringify(updated),
+      message.id,
+      message.thread_id,
+      message.run_id,
+    ).run();
   }
   async finish(
     message: ChatMessage,
@@ -262,26 +251,20 @@ export class ChatRepository {
       nextMessage = { ...message, ...extra, status, updated_at: stamp },
       nextThread = { ...thread, active_run_id: null, updated_at: stamp };
     const result = await this.db.batch([
-      this.db
-        .prepare(
-          "UPDATE chat_messages SET payload=? WHERE id=? AND EXISTS (SELECT 1 FROM chat_threads WHERE id=? AND active_run_id=?)",
-        )
-        .bind(
-          JSON.stringify(nextMessage),
-          message.id,
-          message.thread_id,
-          message.run_id,
-        ),
-      this.db
-        .prepare(
-          "UPDATE chat_threads SET payload=?,active_run_id=NULL,lease_until=0,updated_at=? WHERE id=? AND active_run_id=?",
-        )
-        .bind(
-          JSON.stringify(nextThread),
-          stamp,
-          message.thread_id,
-          message.run_id,
-        ),
+      this.query(
+        "UPDATE chat_messages SET payload=? WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND EXISTS (SELECT 1 FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?)",
+        JSON.stringify(nextMessage),
+        message.id,
+        message.thread_id,
+        message.run_id,
+      ),
+      this.query(
+        "UPDATE chat_threads SET payload=?,active_run_id=NULL,lease_until=0,updated_at=? WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?",
+        JSON.stringify(nextThread),
+        stamp,
+        message.thread_id,
+        message.run_id,
+      ),
     ]);
     return result[0].meta.changes
       ? { message: nextMessage, thread: nextThread }
@@ -289,34 +272,28 @@ export class ChatRepository {
   }
   async proposals(threadId: string): Promise<ChatProposal[]> {
     return (
-      await this.db
-        .prepare(
-          "SELECT payload FROM chat_proposals WHERE thread_id=? ORDER BY created_at,id",
-        )
-        .bind(threadId)
-        .all<PayloadRow>()
+      await this.query(
+        "SELECT payload FROM chat_proposals WHERE chat_proposals.profile_id=(SELECT profile_id FROM current_profile) AND thread_id=? ORDER BY created_at,id",
+        threadId,
+      ).all<PayloadRow>()
     ).results.map((r) => JSON.parse(r.payload));
   }
   async proposal(id: string): Promise<ChatProposal | null> {
-    const r = await this.db
-      .prepare("SELECT payload FROM chat_proposals WHERE id=?")
-      .bind(id)
-      .first<PayloadRow>();
+    const r = await this.query(
+      "SELECT payload FROM chat_proposals WHERE chat_proposals.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      id,
+    ).first<PayloadRow>();
     return r ? JSON.parse(r.payload) : null;
   }
   async saveProposal(value: ChatProposal) {
-    await this.db
-      .prepare(
-        "INSERT INTO chat_proposals(id,thread_id,run_id,payload,created_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
-      )
-      .bind(
-        value.id,
-        value.thread_id,
-        value.run_id,
-        JSON.stringify(value),
-        value.created_at,
-      )
-      .run();
+    await this.query(
+      "INSERT INTO chat_proposals(profile_id,id,thread_id,run_id,payload,created_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?) ON CONFLICT(profile_id,id) DO NOTHING",
+      value.id,
+      value.thread_id,
+      value.run_id,
+      JSON.stringify(value),
+      value.created_at,
+    ).run();
     return (await this.proposal(value.id))!;
   }
   /** Applying a goal uses a compare-and-swap, so another profile edit is never overwritten. */
@@ -328,7 +305,7 @@ export class ChatRepository {
   ) {
     const stamp = now(),
       revisionId = crypto.randomUUID(),
-      key = `context/${revisionId}.json`;
+      key = `profiles/${this.profileId}/context/${revisionId}.json`;
     await this.bucket.put(key, JSON.stringify(previous), {
       httpMetadata: { contentType: "application/json" },
     });
@@ -338,29 +315,32 @@ export class ChatRepository {
       goal_id: goal.id,
       applied_at: stamp,
     };
-    const revisionsRow = await this.db
-      .prepare("SELECT value FROM app_meta WHERE key='context_revisions'")
-      .first<{ value: string }>();
+    const revisionsRow = await this.query(
+      "SELECT value FROM app_meta WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND key='context_revisions'",
+    ).first<{ value: string }>();
     const revisions = [
       ...(revisionsRow ? JSON.parse(revisionsRow.value) : []),
       { id: revisionId, changed_at: stamp, payload_key: key },
     ].slice(-200);
     const results = await this.db.batch([
-      this.db
-        .prepare(
-          "UPDATE app_meta SET value=?,updated_at=? WHERE key='context' AND value=?",
-        )
-        .bind(JSON.stringify(next), stamp, JSON.stringify(previous)),
-      this.db
-        .prepare(
-          "UPDATE chat_proposals SET payload=? WHERE id=? AND EXISTS (SELECT 1 FROM app_meta,json_each(app_meta.value,'$.active_goals') WHERE app_meta.key='context' AND json_extract(json_each.value,'$.id')=?)",
-        )
-        .bind(JSON.stringify(applied), proposal.id, goal.id),
-      this.db
-        .prepare(
-          "INSERT INTO app_meta(key,value,updated_at) SELECT 'context_revisions',?,? WHERE EXISTS (SELECT 1 FROM app_meta WHERE key='context' AND value=?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-        )
-        .bind(JSON.stringify(revisions), stamp, JSON.stringify(next)),
+      this.query(
+        "UPDATE app_meta SET value=?,updated_at=? WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND key='context' AND value=?",
+        JSON.stringify(next),
+        stamp,
+        JSON.stringify(previous),
+      ),
+      this.query(
+        "UPDATE chat_proposals SET payload=? WHERE chat_proposals.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND EXISTS (SELECT 1 FROM app_meta,json_each(app_meta.value,'$.active_goals') WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND app_meta.key='context' AND json_extract(json_each.value,'$.id')=?)",
+        JSON.stringify(applied),
+        proposal.id,
+        goal.id,
+      ),
+      this.query(
+        "INSERT INTO app_meta(profile_id,key,value,updated_at) SELECT (SELECT profile_id FROM current_profile),'context_revisions',?,? WHERE EXISTS (SELECT 1 FROM app_meta WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND key='context' AND value=?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+        JSON.stringify(revisions),
+        stamp,
+        JSON.stringify(next),
+      ),
     ]);
     if (!results[1].meta.changes)
       throw new HttpError(
@@ -372,27 +352,25 @@ export class ChatRepository {
   async backup(): Promise<ChatBackup> {
     const threads = await this.listThreads();
     const messages = (
-      await this.db
-        .prepare("SELECT payload FROM chat_messages ORDER BY created_at,id")
-        .all<PayloadRow>()
+      await this.query(
+        "SELECT payload FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) ORDER BY created_at,id",
+      ).all<PayloadRow>()
     ).results.map((r) => JSON.parse(r.payload));
     const proposals = (
-      await this.db
-        .prepare("SELECT payload FROM chat_proposals ORDER BY created_at,id")
-        .all<PayloadRow>()
+      await this.query(
+        "SELECT payload FROM chat_proposals WHERE chat_proposals.profile_id=(SELECT profile_id FROM current_profile) ORDER BY created_at,id",
+      ).all<PayloadRow>()
     ).results.map((r) => JSON.parse(r.payload));
     const rows = (
-      await this.db
-        .prepare(
-          "SELECT id,thread_id,run_id,payload_key,created_at FROM chat_snapshots ORDER BY created_at",
-        )
-        .all<{
-          id: string;
-          thread_id: string;
-          run_id: string;
-          payload_key: string;
-          created_at: string;
-        }>()
+      await this.query(
+        "SELECT id,thread_id,run_id,payload_key,created_at FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile) ORDER BY created_at",
+      ).all<{
+        id: string;
+        thread_id: string;
+        run_id: string;
+        payload_key: string;
+        created_at: string;
+      }>()
     ).results;
     const snapshots = [];
     for (const row of rows) {
@@ -468,16 +446,13 @@ export class ChatRepository {
       const { provider_thread_id: _, ...rest } = thread;
       const restored = { ...rest, active_run_id: null };
       statements.push(
-        this.db
-          .prepare(
-            "INSERT INTO chat_threads(id,payload,active_run_id,lease_until,created_at,updated_at) VALUES(?,?,NULL,0,?,?) ON CONFLICT(id) DO NOTHING",
-          )
-          .bind(
-            thread.id,
-            JSON.stringify(restored),
-            thread.created_at,
-            thread.updated_at,
-          ),
+        this.query(
+          "INSERT INTO chat_threads(profile_id,id,payload,active_run_id,lease_until,created_at,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,NULL,0,?,?) ON CONFLICT(profile_id,id) DO NOTHING",
+          thread.id,
+          JSON.stringify(restored),
+          thread.created_at,
+          thread.updated_at,
+        ),
       );
     }
     for (const m of backup.messages) {
@@ -488,45 +463,48 @@ export class ChatRepository {
           : m.status,
       };
       statements.push(
-        this.db
-          .prepare(
-            "INSERT INTO chat_messages(id,thread_id,role,request_id,run_id,payload,created_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
-          )
-          .bind(
-            m.id,
-            m.thread_id,
-            m.role,
-            m.client_request_id || m.id,
-            m.run_id || m.id,
-            JSON.stringify(restored),
-            m.created_at,
-          ),
+        this.query(
+          "INSERT INTO chat_messages(profile_id,id,thread_id,role,request_id,run_id,payload,created_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+          m.id,
+          m.thread_id,
+          m.role,
+          m.client_request_id || m.id,
+          m.run_id || m.id,
+          JSON.stringify(restored),
+          m.created_at,
+        ),
       );
     }
     for (const p of backup.proposals)
       statements.push(
-        this.db
-          .prepare(
-            "INSERT INTO chat_proposals(id,thread_id,run_id,payload,created_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
-          )
-          .bind(p.id, p.thread_id, p.run_id, JSON.stringify(p), p.created_at),
+        this.query(
+          "INSERT INTO chat_proposals(profile_id,id,thread_id,run_id,payload,created_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?) ON CONFLICT(profile_id,id) DO NOTHING",
+          p.id,
+          p.thread_id,
+          p.run_id,
+          JSON.stringify(p),
+          p.created_at,
+        ),
       );
     for (const s of backup.snapshots) {
-      const key = `coach/context/${s.id}.json`;
-      const exists = await this.db
-        .prepare("SELECT id FROM chat_snapshots WHERE id=?")
-        .bind(s.id)
-        .first();
+      const key = `profiles/${this.profileId}/coach/context/${s.id}.json`;
+      const exists = await this.query(
+        "SELECT id FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+        s.id,
+      ).first();
       if (!exists)
         await this.bucket.put(key, JSON.stringify(s.data), {
           httpMetadata: { contentType: "application/json" },
         });
       statements.push(
-        this.db
-          .prepare(
-            "INSERT INTO chat_snapshots(id,thread_id,run_id,payload_key,created_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
-          )
-          .bind(s.id, s.thread_id, s.run_id, key, s.created_at),
+        this.query(
+          "INSERT INTO chat_snapshots(profile_id,id,thread_id,run_id,payload_key,created_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?) ON CONFLICT(profile_id,id) DO NOTHING",
+          s.id,
+          s.thread_id,
+          s.run_id,
+          key,
+          s.created_at,
+        ),
       );
     }
     return statements;

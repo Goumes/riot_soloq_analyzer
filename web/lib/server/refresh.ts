@@ -1,9 +1,10 @@
-import type { JsonRecord, RefreshJob } from '../domain/types.ts';
-import { normalizeMatch, record } from '../domain/importer.ts';
-import { normalizeRiotMatch } from '../domain/riot-normalizer.ts';
-import type { Repository, StoredJob } from './repository.ts';
-import { RiotGateway, type RiotGatewayOptions } from './riot.ts';
-import { HttpError } from './http.ts';
+import { trainingRole } from "../domain/profiles.ts";
+import type { JsonRecord, RefreshJob } from "../domain/types.ts";
+import { normalizeMatch, record } from "../domain/importer.ts";
+import { normalizeRiotMatch } from "../domain/riot-normalizer.ts";
+import type { Repository, StoredJob } from "./repository.ts";
+import { RiotGateway, type RiotGatewayOptions } from "./riot.ts";
+import { HttpError } from "./http.ts";
 
 const PAGE_SIZE = 100;
 const MAX_HISTORY_MATCHES = 1000;
@@ -15,7 +16,10 @@ interface RefreshCoverage {
   max_matches: number;
 }
 type CoveredJob = StoredJob & { coverage?: RefreshCoverage };
-type MatchGateway = Pick<RiotGateway, 'recent' | 'detail' | 'timeline' | 'rank'>;
+type MatchGateway = Pick<
+  RiotGateway,
+  "recent" | "detail" | "timeline" | "rank"
+>;
 export interface RefreshDependencies {
   readKey: (repo: Repository) => Promise<string>;
   gateway: (key: string, options: RiotGatewayOptions) => MatchGateway;
@@ -29,9 +33,11 @@ export function publicJob(job: StoredJob): RefreshJob {
 }
 
 /** Runtime credentials are loaded lazily so the deterministic core is testable. */
-export function createRefreshService(overrides: Partial<RefreshDependencies> = {}) {
+export function createRefreshService(
+  overrides: Partial<RefreshDependencies> = {},
+) {
   const dependencies: RefreshDependencies = {
-    readKey: async repo => (await import('./crypto.ts')).riotKey(repo),
+    readKey: async (repo) => (await import("./crypto.ts")).riotKey(repo),
     gateway: (key, options) => new RiotGateway(key, options),
     now: Date.now,
     uuid: () => crypto.randomUUID(),
@@ -42,67 +48,114 @@ export function createRefreshService(overrides: Partial<RefreshDependencies> = {
     return {
       now: dependencies.now,
       beforeRequest: async () => {
-        const notBefore = await repo.meta<number>('riot_not_before');
-        if (typeof notBefore === 'number' && Number.isFinite(notBefore) && notBefore > dependencies.now()) {
-          throw new HttpError(429, 'Riot ha pedido esperar antes de continuar.', Math.max(1, Math.ceil((notBefore - dependencies.now()) / 1000)));
+        const notBefore = await repo.meta<number>("riot_not_before");
+        if (
+          typeof notBefore === "number" &&
+          Number.isFinite(notBefore) &&
+          notBefore > dependencies.now()
+        ) {
+          throw new HttpError(
+            429,
+            "Riot ha pedido esperar antes de continuar.",
+            Math.max(1, Math.ceil((notBefore - dependencies.now()) / 1000)),
+          );
         }
       },
-      rateLimited: notBefore => repo.extendRiotCooldown(notBefore),
+      rateLimited: (notBefore) => repo.extendRiotCooldown(notBefore),
     };
   }
   async function gateway(repo: Repository) {
-    return dependencies.gateway(await dependencies.readKey(repo), requestOptions(repo));
+    return dependencies.gateway(
+      await dependencies.readKey(repo),
+      requestOptions(repo),
+    );
   }
 
   async function startRefresh(repo: Repository) {
     const active = await repo.activeJob();
     if (active) return active;
+    const role = trainingRole(await repo.context());
     const player = await repo.player();
-    if (!player) throw new HttpError(400, 'Importa tu historial antes de actualizar las partidas.');
+    if (!player)
+      throw new HttpError(
+        400,
+        "Importa tu historial antes de actualizar las partidas.",
+      );
     const client = await gateway(repo);
-    const known = new Map((await repo.listMatches()).map(match => [match.match_id, match]));
+    const known = new Map(
+      (await repo.listMatches()).map((match) => [match.match_id, match]),
+    );
     const pending = new Set<string>();
-    const coverage: RefreshCoverage = { scanned: 0, boundary_found: false, exhausted: false, limit_reached: false, max_matches: MAX_HISTORY_MATCHES };
+    const coverage: RefreshCoverage = {
+      scanned: 0,
+      boundary_found: false,
+      exhausted: false,
+      limit_reached: false,
+      max_matches: MAX_HISTORY_MATCHES,
+    };
     for (let start = 0; start < MAX_HISTORY_MATCHES; start += PAGE_SIZE) {
       const page = await client.recent(player, PAGE_SIZE, start);
       coverage.scanned += page.length;
-      const boundary = page.findIndex(id => known.has(id));
+      const boundary = page.findIndex((id) => known.has(id));
       for (let index = 0; index < page.length; index++) {
-        const id = page[index], previous = known.get(id);
+        const id = page[index],
+          previous = known.get(id);
         if (!previous && (boundary < 0 || index < boundary)) pending.add(id);
         // A missing timeline remains repairable even behind the first known ID
         // in this page. Other old, unknown matches are not considered new.
-        if (previous?.role === 'BOTTOM' && !previous.timeline_available) pending.add(id);
+        if (previous?.role === role && !previous.timeline_available)
+          pending.add(id);
       }
-      if (boundary >= 0) { coverage.boundary_found = true; break; }
-      if (page.length < PAGE_SIZE) { coverage.exhausted = true; break; }
+      if (boundary >= 0) {
+        coverage.boundary_found = true;
+        break;
+      }
+      if (page.length < PAGE_SIZE) {
+        coverage.exhausted = true;
+        break;
+      }
     }
     coverage.limit_reached = !coverage.boundary_found && !coverage.exhausted;
     let message: string | undefined;
-    if (coverage.limit_reached) message = 'Cobertura parcial: se revisaron 1000 partidas sin encontrar una partida conocida. Riot puede no conservar todo el intervalo anterior.';
-    else if (!coverage.boundary_found) message = `Se revisaron las ${coverage.scanned} partidas disponibles sin encontrar solapamiento con el historial guardado.`;
+    if (coverage.limit_reached)
+      message =
+        "Cobertura parcial: se revisaron 1000 partidas sin encontrar una partida conocida. Riot puede no conservar todo el intervalo anterior.";
+    else if (!coverage.boundary_found)
+      message = `Se revisaron las ${coverage.scanned} partidas disponibles sin encontrar solapamiento con el historial guardado.`;
     const created = timestamp();
     const job: CoveredJob = {
-      id: dependencies.uuid(), status: pending.size ? 'pending' : 'completed', total: pending.size,
-      processed: 0, added: 0, skipped: 0, errors: [], remaining: pending.size,
-      created_at: created, updated_at: created, ids: [...pending].reverse(), cursor: 0, player,
-      coverage, ...(message ? { message } : {}),
+      id: dependencies.uuid(),
+      status: pending.size ? "pending" : "completed",
+      total: pending.size,
+      processed: 0,
+      added: 0,
+      skipped: 0,
+      errors: [],
+      remaining: pending.size,
+      created_at: created,
+      updated_at: created,
+      ids: [...pending].reverse(),
+      cursor: 0,
+      player,
+      coverage,
+      ...(message ? { message } : {}),
     };
     if (!pending.size) {
-      await repo.setMeta('updated_at', created);
-      await repo.setMeta('refresh_coverage', coverage);
+      await repo.setMeta("updated_at", created);
+      await repo.setMeta("refresh_coverage", coverage);
       return job;
     }
     return repo.createJob(job);
   }
 
   async function stepRefresh(repo: Repository, id: string) {
-    const job = await repo.job(id) as CoveredJob | null;
-    if (!job) throw new HttpError(404, 'La actualización no existe.');
-    if (job.status === 'completed' || job.status === 'failed') return job;
+    const job = (await repo.job(id)) as CoveredJob | null;
+    if (!job) throw new HttpError(404, "La actualización no existe.");
+    if (job.status === "completed" || job.status === "failed") return job;
     const lease = await repo.acquireLease(id);
-    if (lease === false) return { ...job, status: 'processing' as const };
-    job.status = 'processing';
+    if (lease === false) return { ...job, status: "processing" as const };
+    job.status = "processing";
+    const role = trainingRole(await repo.context());
     let ranks: JsonRecord[] | null = null;
     try {
       // Key decryption/configuration can fail. It belongs inside this try so a
@@ -112,32 +165,69 @@ export function createRefreshService(overrides: Partial<RefreshDependencies> = {
         const matchId = job.ids[job.cursor];
         try {
           const raw = record(await client.detail(job.player, matchId));
-          if (record(raw.metadata).matchId !== matchId) throw new HttpError(502, 'La partida recibida no coincide con el match_id solicitado.');
+          if (record(raw.metadata).matchId !== matchId)
+            throw new HttpError(
+              502,
+              "La partida recibida no coincide con el match_id solicitado.",
+            );
           const info = record(raw.info);
-          if (!Array.isArray(info.participants)) throw new HttpError(502, 'Riot devolvió participantes inválidos.');
-          const participant = (info.participants as JsonRecord[]).find(value => value.puuid === job.player.puuid);
-          if (!participant) throw new HttpError(502, 'La partida no contiene al jugador.');
+          if (!Array.isArray(info.participants))
+            throw new HttpError(502, "Riot devolvió participantes inválidos.");
+          const participant = (info.participants as JsonRecord[]).find(
+            (value) => value.puuid === job.player.puuid,
+          );
+          if (!participant)
+            throw new HttpError(502, "La partida no contiene al jugador.");
           let timeline: unknown = null;
           let timelineError: string | undefined;
-          if ((participant.teamPosition || participant.individualPosition) === 'BOTTOM') {
-            try { timeline = await client.timeline(job.player, matchId); }
-            catch (error) {
-              if (error instanceof HttpError && (error.status === 429 || error.status === 403)) throw error;
-              timelineError = 'Timeline temporalmente no disponible; se reintentará al refrescar.';
+          if (
+            (participant.teamPosition || participant.individualPosition) ===
+            role
+          ) {
+            try {
+              timeline = await client.timeline(job.player, matchId);
+            } catch (error) {
+              if (
+                error instanceof HttpError &&
+                (error.status === 429 || error.status === 403)
+              )
+                throw error;
+              timelineError =
+                "Timeline temporalmente no disponible; se reintentará al refrescar.";
             }
           }
-          const normalized = await normalizeRiotMatch(raw, timeline, job.player);
+          const normalized = await normalizeRiotMatch(
+            raw,
+            timeline,
+            job.player,
+          );
           if (timelineError) normalized.timeline_error = timelineError;
           const detail = normalizeMatch(normalized, job.player);
           const previous = await repo.match(matchId);
-          if (!detail.timeline && previous?.timeline) detail.timeline = previous.timeline;
+          if (!detail.timeline && previous?.timeline)
+            detail.timeline = previous.timeline;
           await repo.saveMatch(detail);
           if (!previous) job.added++;
-          if (!detail.data_quality.eligible_for_coaching || detail.role !== 'BOTTOM') job.skipped++;
-          if (timelineError) job.errors.push({ match_id: matchId, message: timelineError });
+          if (
+            !detail.data_quality.eligible_for_coaching ||
+            detail.role !== role
+          )
+            job.skipped++;
+          if (timelineError)
+            job.errors.push({ match_id: matchId, message: timelineError });
         } catch (error) {
-          if (error instanceof HttpError && (error.status === 429 || error.status === 403)) throw error;
-          job.errors.push({ match_id: matchId, message: error instanceof HttpError ? error.message : 'No se pudo actualizar esta partida; se conservarán los registros anteriores.' });
+          if (
+            error instanceof HttpError &&
+            (error.status === 429 || error.status === 403)
+          )
+            throw error;
+          job.errors.push({
+            match_id: matchId,
+            message:
+              error instanceof HttpError
+                ? error.message
+                : "No se pudo actualizar esta partida; se conservarán los registros anteriores.",
+          });
         }
         // A 429/key failure throws before advancing, so resuming retries exactly
         // the interrupted match while preserving every previously saved detail.
@@ -145,16 +235,29 @@ export function createRefreshService(overrides: Partial<RefreshDependencies> = {
         job.processed++;
         job.remaining = job.ids.length - job.cursor;
       }
-      job.status = job.remaining ? 'pending' : 'completed';
+      job.status = job.remaining ? "pending" : "completed";
       delete job.retry_after_seconds;
-      if (!job.coverage?.limit_reached && job.coverage?.boundary_found !== false) delete job.message;
-      if (job.status === 'completed') {
+      if (
+        !job.coverage?.limit_reached &&
+        job.coverage?.boundary_found !== false
+      )
+        delete job.message;
+      if (job.status === "completed") {
         try {
           const entries = await client.rank(job.player);
-          ranks = Array.isArray(entries) ? entries.map(value => {
-            const row = record(value);
-            return { queueType: row.queueType, tier: row.tier, rank: row.rank, leaguePoints: row.leaguePoints, wins: row.wins, losses: row.losses };
-          }) : null;
+          ranks = Array.isArray(entries)
+            ? entries.map((value) => {
+                const row = record(value);
+                return {
+                  queueType: row.queueType,
+                  tier: row.tier,
+                  rank: row.rank,
+                  leaguePoints: row.leaguePoints,
+                  wins: row.wins,
+                  losses: row.losses,
+                };
+              })
+            : null;
         } catch {
           // Rank is ancillary. A rank 429 still persists its global cooldown in
           // the gateway; already completed match data remains completed.
@@ -162,22 +265,31 @@ export function createRefreshService(overrides: Partial<RefreshDependencies> = {
       }
     } catch (error) {
       if (error instanceof HttpError && error.status === 429) {
-        job.status = 'pending'; job.retry_after_seconds = error.retryAfter || 5; job.message = error.message;
+        job.status = "pending";
+        job.retry_after_seconds = error.retryAfter || 5;
+        job.message = error.message;
       } else {
-        job.status = 'failed';
-        job.message = error instanceof HttpError ? error.message : 'La actualización se ha interrumpido. Puedes reintentarlo sin perder tus datos.';
+        job.status = "failed";
+        job.message =
+          error instanceof HttpError
+            ? error.message
+            : "La actualización se ha interrumpido. Puedes reintentarlo sin perder tus datos.";
         job.errors.push({ message: job.message });
       }
     }
-    if (!await repo.saveJob(job, lease)) return await repo.job(id) || job;
+    if (!(await repo.saveJob(job, lease))) return (await repo.job(id)) || job;
     // Only the worker that committed its lease may publish completion metadata.
-    if (job.status === 'completed') {
-      await repo.setMeta('updated_at', timestamp());
-      if (job.coverage) await repo.setMeta('refresh_coverage', job.coverage);
+    if (job.status === "completed") {
+      await repo.setMeta("updated_at", timestamp());
+      if (job.coverage) await repo.setMeta("refresh_coverage", job.coverage);
       if (ranks !== null) {
-        const history = await repo.meta<JsonRecord[]>('rank_history') || [];
-        history.push({ observed_at: timestamp(), source: 'league-v4_current_observation', entries: ranks });
-        await repo.setMeta('rank_history', history.slice(-200));
+        const history = (await repo.meta<JsonRecord[]>("rank_history")) || [];
+        history.push({
+          observed_at: timestamp(),
+          source: "league-v4_current_observation",
+          entries: ranks,
+        });
+        await repo.setMeta("rank_history", history.slice(-200));
       }
     }
     return job;

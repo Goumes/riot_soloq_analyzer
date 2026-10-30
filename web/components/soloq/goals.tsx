@@ -1,4 +1,5 @@
 "use client";
+import { trainingRole, roleLabel } from "@/lib/domain/profiles";
 import { useState } from "react";
 import {
   Check,
@@ -33,7 +34,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
   const [saving, setSaving] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const goals = data.context?.active_goals || [];
-  const matches = eligible(data.matches);
+  const matches = eligible(data.matches, trainingRole(data.context));
   const visible = goals.filter(
     (g) => showArchived || g.status === "active" || g.status === "paused",
   );
@@ -50,7 +51,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
       focus: String(form.get("focus") || "").trim(),
       exercise: String(form.get("exercise") || "").trim(),
       champion: String(form.get("champion") || "").trim() || undefined,
-      role: "BOTTOM",
+      role: editing?.role || trainingRole(data.context),
       review_after_games: Number(form.get("horizon")) || 5,
       success_criterion: String(form.get("criterion") || "").trim(),
       after_game_start_timestamp: timestamp
@@ -195,7 +196,9 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
               </p>
               <div className="goal-tags">
                 <Badge>{goal.champion || "Todos los campeones"}</Badge>
-                <Badge>ADC</Badge>
+                <Badge>
+                  {roleLabel(goal.role || trainingRole(data.context))}
+                </Badge>
                 {n !== null && n >= total && goal.status === "active" && (
                   <Badge tone="gold">Revisión pendiente</Badge>
                 )}

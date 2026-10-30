@@ -1,3 +1,4 @@
+import { type TrainingRole, trainingRoleSchema } from "./profiles.ts";
 import { annotationRecordSchema, sessionRecordSchema } from "./records.ts";
 import { chatBackupSchema, type ChatBackup } from "./chat.ts";
 import type {
@@ -93,7 +94,12 @@ export function validateContext(
     throw new ValidationError(
       "El estado de coaching pertenece a otra cuenta o tiene una versión incompatible.",
     );
-  record(c.player_profile, "perfil");
+  const profile = record(c.player_profile, "perfil");
+  if (
+    profile.main_role != null &&
+    !trainingRoleSchema.safeParse(profile.main_role).success
+  )
+    throw new ValidationError("Selecciona un rol de entrenamiento válido.");
   for (const name of [
     "active_goals",
     "hypotheses",
@@ -137,15 +143,18 @@ export function validateContext(
   }
   return c as unknown as CoachingContext;
 }
-export function defaultContext(player: Player): CoachingContext {
+export function defaultContext(
+  player: Player,
+  role: TrainingRole = "BOTTOM",
+): CoachingContext {
   return {
     schema_version: 1,
     player: { riot_id: player.riot_id, platform: player.platform },
     player_profile: {
       target_rank: "MASTER",
-      main_role: "BOTTOM",
+      main_role: role,
       champion_pool: [],
-      primary_champion: "Xayah",
+      primary_champion: role === "BOTTOM" ? "Xayah" : "",
     },
     active_goals: [],
     hypotheses: [],

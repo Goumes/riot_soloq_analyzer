@@ -1,4 +1,5 @@
 "use client";
+import { trainingRole, roleLabel } from "@/lib/domain/profiles";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -101,7 +102,7 @@ export function MatchesView({ data, openMatch }: ViewProps) {
   const [page, setPage] = useState(1);
   const [onlyEligible, setOnlyEligible] = useState(true);
   const matches = onlyEligible
-    ? eligible(data.matches)
+    ? eligible(data.matches, trainingRole(data.context))
     : data.matches
         .slice()
         .sort((a, b) => b.game_start_timestamp - a.game_start_timestamp);
@@ -209,7 +210,7 @@ export function MatchesView({ data, openMatch }: ViewProps) {
               setPage(1);
             }}
           />
-          Solo ADC elegibles
+          Solo {roleLabel(trainingRole(data.context))} elegibles
         </label>
       </div>
       <Panel className="history-panel">
@@ -353,7 +354,7 @@ export function MatchDetailView(
               <h1>
                 {match.champion}
                 <span>
-                  {match.role === "BOTTOM" ? "ADC" : match.role} ·{" "}
+                  {roleLabel(match.role)} ·{" "}
                   {match.side === "BLUE" ? "Lado azul" : "Lado rojo"}
                 </span>
               </h1>

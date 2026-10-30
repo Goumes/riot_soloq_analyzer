@@ -39,6 +39,25 @@ Para traer partidas nuevas, configura tu clave de Riot en la interfaz y pulsa
 **Refrescar** en el historial. La clave también puede configurarse como
 `RIOT_API_KEY` en `web/.dev.vars`.
 
+### Cuentas y entrenamientos
+
+El selector **Cuenta y entrenamiento**, en la parte superior de la aplicación,
+permite cambiar entre cuentas. Pulsa **Añadir cuenta**, elige un nombre y un rol
+(Top, Jungla, Mid, ADC o Support) e introduce el Riot ID y la región. Necesitas una
+clave de Riot configurada; también puedes añadir la cuenta importando su JSON
+completo. Después, usa **Refrescar** para traer sus partidas.
+
+Cada cuenta conserva sus propias partidas, objetivos, notas, sesiones y
+conversaciones. El rol determina las partidas que se usan en las métricas y en la
+selección automática del coach. **Editar entrenamiento** permite cambiar el nombre
+y el rol. Una misma cuenta de Riot se registra una sola vez por región.
+
+La selección se conserva al recargar y es independiente en cada pestaña. La clave
+de Riot y la sesión y cuota de ChatGPT se comparten entre todos los entrenamientos.
+Al actualizar una instalación, sus datos pasan al entrenamiento inicial sin perder
+el historial. Para importar otra cuenta, utiliza **Añadir cuenta**; la pestaña Datos
+restaura o actualiza únicamente la cuenta seleccionada.
+
 El asistente genera `APP_ENCRYPTION_KEY`, el secreto del puente y sus URLs en
 `web/.dev.vars`. No publiques ese archivo. Conserva la clave de cifrado al migrar la
 instalación para poder leer credenciales guardadas en la base de datos.
@@ -51,7 +70,8 @@ instalación para poder leer credenciales guardadas en la base de datos.
 | `web/drizzle/` | Migraciones SQL versionadas; nunca datos del jugador |
 
 La exportación desde la aplicación incluye partidas, objetivos, anotaciones,
-sesiones e historial del coach. Para trasladar **toda** la instalación, detén los
+sesiones e historial del coach de **la cuenta seleccionada**. Para trasladar
+**todas las cuentas y la instalación**, detén los
 servicios y copia las tres primeras ubicaciones de la tabla. No borres el estado de
 Wrangler ni cambies la identidad de la base/bucket para limpiar una compilación.
 

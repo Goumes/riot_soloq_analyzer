@@ -1,9 +1,19 @@
 import { env } from "cloudflare:workers";
 import { Repository } from "./repository.ts";
-export function repository() {
+import { DEFAULT_PROFILE_ID } from "../domain/profiles.ts";
+import { ProfilesRepository } from "./profiles.ts";
+export function storage() {
   if (!env.DB || !env.BUCKET)
     throw new Error("El almacenamiento no está disponible.");
-  return new Repository(env.DB, env.BUCKET);
+  return { db: env.DB, bucket: env.BUCKET };
+}
+export function repository(profileId = DEFAULT_PROFILE_ID) {
+  const { db, bucket } = storage();
+  return new Repository(db, bucket, profileId);
+}
+export function profilesRepository() {
+  const { db, bucket } = storage();
+  return new ProfilesRepository(db, bucket);
 }
 export function runtimeSecret(name: string): string | undefined {
   return (

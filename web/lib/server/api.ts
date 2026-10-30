@@ -18,13 +18,24 @@ import {
   ValidationError,
 } from "../domain/importer.ts";
 import { body, HttpError, json, params, route } from "./http.ts";
-import { repository } from "./resources.ts";
+import {
+  repository,
+  profilesRepository,
+  storage,
+  runtimeSecret,
+} from "./resources.ts";
 import { keyStatus, saveRiotKey } from "./crypto.ts";
 import { publicJob, startRefresh, stepRefresh } from "./refresh.ts";
 import { coachPacket } from "./coach.ts";
 import type { Repository } from "./repository.ts";
 import { chatDependencies, chatRepository } from "./chat-resources.ts";
-import { handleChatApi } from "./chat-api.ts";
+import { handleChatApi, validCoachToken } from "./chat-api.ts";
+import {
+  DEFAULT_PROFILE_ID,
+  PROFILE_HEADER,
+  profileIdSchema,
+} from "../domain/profiles.ts";
+import { callbackProfile, resolveProfilePlayer } from "./profiles.ts";
 const id = z.string().min(1).max(150);
 const noteSchema = annotationInputSchema;
 const sessionSchema = sessionInputSchema;
@@ -88,9 +99,54 @@ export const handler = route(async (request, ctx) => {
     : String(routeParams.path || "").split("/");
   const [resource, identifier, action] = path;
   const method = request.method;
-  const repo = repository();
+  let profileId = parse(
+    profileIdSchema,
+    request.headers.get(PROFILE_HEADER) || DEFAULT_PROFILE_ID,
+  );
+  const profiles = profilesRepository();
+  if (resource === "profiles" && method === "GET")
+    return json(await profiles.list());
+  if (resource === "profiles" && method === "POST") {
+    const input = await body(request, 30 * 1024 * 1024);
+    const created = await profiles.create(input, (riotId, platform) =>
+      resolveProfilePlayer(repository(), riotId, platform),
+    );
+    return json(created, 201);
+  }
+  const isCallback =
+    resource === "coach" &&
+    method === "POST" &&
+    (identifier === "tools" ||
+      (identifier === "runs" && path[3] === "complete"));
+  if (isCallback) {
+    if (
+      !(await validCoachToken(
+        request,
+        runtimeSecret("SOLOQ_COACH_BRIDGE_TOKEN") || "",
+      ))
+    )
+      throw new HttpError(401, "La conexión del agente no está autorizada.");
+    const value = record(await body(request.clone() as Request));
+    if (typeof value.thread_id !== "string")
+      throw new HttpError(400, "Falta la conversación del callback.");
+    const run =
+      identifier === "runs"
+        ? path[2]
+        : typeof value.run_id === "string"
+          ? value.run_id
+          : undefined;
+    profileId = await callbackProfile(storage().db, value.thread_id, run);
+  }
+  if (!(await profiles.exists(profileId)))
+    throw new HttpError(
+      404,
+      "Este perfil ya no está disponible. Selecciona otra cuenta.",
+    );
+  if (resource === "profiles" && method === "PATCH" && identifier === profileId)
+    return json(await profiles.update(profileId, await body(request)));
+  const repo = repository(profileId);
   if (resource === "coach" && identifier !== "packet")
-    return handleChatApi(request, path, chatDependencies());
+    return handleChatApi(request, path, chatDependencies(profileId));
   if (resource === "bootstrap" && method === "GET") {
     const [
       player,
@@ -120,6 +176,8 @@ export const handler = route(async (request, ctx) => {
       counts.set(n.match_id, (counts.get(n.match_id) || 0) + 1),
     );
     const value: AppBootstrap = {
+      profiles: await profiles.list(),
+      active_profile_id: profileId,
       player,
       context,
       matches: matches.map((m) => ({
@@ -284,7 +342,7 @@ export const handler = route(async (request, ctx) => {
       static_data: (await repo.meta("static_data")) || {},
       web_annotations: await repo.listAnnotations(),
       web_sessions: await repo.listSessions(),
-      web_coaching: await chatRepository().backup(),
+      web_coaching: await chatRepository(profileId).backup(),
     });
   }
   throw new HttpError(404, "Esta operación no existe.");

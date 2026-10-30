@@ -1,3 +1,10 @@
+import {
+  DEFAULT_PROFILE_ID,
+  GLOBAL_PROFILE_ID,
+  trainingRole,
+  type TrainingRole,
+} from "../domain/profiles.ts";
+import { profileStatement } from "./profile-sql.ts";
 import type {
   Annotation,
   CoachSession,
@@ -26,29 +33,44 @@ export class Repository {
   constructor(
     private db: D1Database,
     private bucket: R2Bucket,
+    readonly profileId: string = DEFAULT_PROFILE_ID,
   ) {}
+  private query(sql: string, ...values: unknown[]) {
+    return profileStatement(this.db, this.profileId, sql, ...values);
+  }
+  private metaQuery(key: string, sql: string, ...values: unknown[]) {
+    const shared = ["riot_key", "riot_not_before", "static_data"].includes(key);
+    return profileStatement(
+      this.db,
+      shared ? GLOBAL_PROFILE_ID : this.profileId,
+      sql,
+      ...values,
+    );
+  }
   async meta<T>(key: string): Promise<T | null> {
-    const row = await this.db
-      .prepare("SELECT value FROM app_meta WHERE key=?")
-      .bind(key)
-      .first<{ value: string }>();
+    const row = await this.metaQuery(
+      key,
+      "SELECT value FROM app_meta WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND key=?",
+      key,
+    ).first<{ value: string }>();
     return row ? (JSON.parse(row.value) as T) : null;
   }
   async setMeta(key: string, value: unknown) {
-    await this.db
-      .prepare(
-        "INSERT INTO app_meta(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-      )
-      .bind(key, JSON.stringify(value), now())
-      .run();
+    await this.metaQuery(
+      key,
+      "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+      key,
+      JSON.stringify(value),
+      now(),
+    ).run();
   }
   async extendRiotCooldown(notBefore: number) {
-    await this.db
-      .prepare(
-        "INSERT INTO app_meta(key,value,updated_at) VALUES('riot_not_before',?,?) ON CONFLICT(key) DO UPDATE SET value=CASE WHEN CAST(excluded.value AS REAL)>CAST(app_meta.value AS REAL) THEN excluded.value ELSE app_meta.value END,updated_at=excluded.updated_at",
-      )
-      .bind(String(notBefore), now())
-      .run();
+    await this.metaQuery(
+      "riot_not_before",
+      "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),'riot_not_before',?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=CASE WHEN CAST(excluded.value AS REAL)>CAST(app_meta.value AS REAL) THEN excluded.value ELSE app_meta.value END,updated_at=excluded.updated_at",
+      String(notBefore),
+      now(),
+    ).run();
   }
   async player() {
     return this.meta<Player>("player");
@@ -57,21 +79,19 @@ export class Repository {
     return this.meta<CoachingContext>("context");
   }
   async listMatches(): Promise<MatchSummary[]> {
-    const rows = await this.db
-      .prepare(
-        "SELECT summary,review_status FROM matches ORDER BY start_time DESC,id DESC",
-      )
-      .all<{ summary: string; review_status: string }>();
+    const rows = await this.query(
+      "SELECT summary,review_status FROM matches WHERE matches.profile_id=(SELECT profile_id FROM current_profile) ORDER BY start_time DESC,id DESC",
+    ).all<{ summary: string; review_status: string }>();
     return rows.results.map((row) => ({
       ...JSON.parse(row.summary),
       review_status: row.review_status,
     }));
   }
   async match(id: string): Promise<MatchDetail | null> {
-    const row = await this.db
-      .prepare("SELECT payload_key FROM matches WHERE id=?")
-      .bind(id)
-      .first<{ payload_key: string }>();
+    const row = await this.query(
+      "SELECT payload_key FROM matches WHERE matches.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      id,
+    ).first<{ payload_key: string }>();
     if (!row) return null;
     const object = await this.bucket.get(row.payload_key);
     if (!object)
@@ -101,25 +121,22 @@ export class Repository {
     )
       .join("")
       .slice(0, 24);
-    const key = `matches/${detail.match_id}/${hash}.json`;
+    const key = `profiles/${this.profileId}/matches/${detail.match_id}/${hash}.json`;
     await this.bucket.put(key, payload, {
       httpMetadata: { contentType: "application/json" },
     });
     const summary = summarizeMatch(detail);
-    return this.db
-      .prepare(
-        "INSERT INTO matches(id,payload_key,summary,start_time,champion,role,patch,updated_at) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload_key=excluded.payload_key,summary=excluded.summary,start_time=excluded.start_time,champion=excluded.champion,role=excluded.role,patch=excluded.patch,updated_at=excluded.updated_at",
-      )
-      .bind(
-        detail.match_id,
-        key,
-        JSON.stringify(summary),
-        detail.game_start_timestamp,
-        detail.champion,
-        detail.role,
-        detail.patch,
-        now(),
-      );
+    return this.query(
+      "INSERT INTO matches(profile_id,id,payload_key,summary,start_time,champion,role,patch,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?,?,?,?) ON CONFLICT(profile_id,id) DO UPDATE SET payload_key=excluded.payload_key,summary=excluded.summary,start_time=excluded.start_time,champion=excluded.champion,role=excluded.role,patch=excluded.patch,updated_at=excluded.updated_at",
+      detail.match_id,
+      key,
+      JSON.stringify(summary),
+      detail.game_start_timestamp,
+      detail.champion,
+      detail.role,
+      detail.patch,
+      now(),
+    );
   }
   async saveMatches(matches: MatchDetail[]) {
     const statements = [];
@@ -128,7 +145,24 @@ export class Repository {
     for (let i = 0; i < statements.length; i += 80)
       await this.db.batch(statements.slice(i, i + 80));
   }
-  async importDocument(doc: ImportDocument) {
+  async importDocument(
+    doc: ImportDocument,
+    registration?: { label: string; role: TrainingRole },
+  ) {
+    if (registration) {
+      const context =
+        doc.context || defaultContext(doc.player, registration.role);
+      doc = {
+        ...doc,
+        context: {
+          ...context,
+          player_profile: {
+            ...context.player_profile,
+            main_role: registration.role,
+          },
+        },
+      };
+    }
     const existing = await this.player();
     if (
       existing &&
@@ -136,7 +170,15 @@ export class Repository {
         existing.platform !== doc.player.platform)
     )
       throw new ValidationError(
-        "Este espacio ya pertenece a otra cuenta. No se pueden mezclar jugadores.",
+        "Este perfil ya pertenece a otra cuenta. Añade o selecciona su perfil para importar sin mezclar jugadores.",
+      );
+    const duplicate = await this.db
+      .prepare("SELECT id FROM profiles WHERE puuid=? AND platform=? AND id<>?")
+      .bind(doc.player.puuid, doc.player.platform, this.profileId)
+      .first();
+    if (duplicate)
+      throw new ValidationError(
+        "Esta cuenta ya tiene un perfil. Selecciónalo en el selector de cuentas.",
       );
     const currentMatches = await this.listMatches();
     const known = new Set(currentMatches.map((m) => m.match_id));
@@ -189,7 +231,36 @@ export class Repository {
         throw new ValidationError(
           "Una sesión referencia partidas u objetivos inexistentes.",
         );
-    const statements = [];
+    const statements: D1PreparedStatement[] = [];
+    if (registration)
+      statements.push(
+        this.db
+          .prepare(
+            "INSERT INTO profiles(id,label,role,puuid,platform,created_at) VALUES(?,?,?,?,?,?)",
+          )
+          .bind(
+            this.profileId,
+            registration.label,
+            registration.role,
+            doc.player.puuid,
+            doc.player.platform,
+            now(),
+          ),
+      );
+    else
+      statements.push(
+        this.db
+          .prepare(
+            "UPDATE profiles SET label=CASE WHEN puuid IS NULL THEN ? ELSE label END,puuid=?,platform=?,role=? WHERE id=?",
+          )
+          .bind(
+            doc.player.riot_id,
+            doc.player.puuid,
+            doc.player.platform,
+            trainingRole(contextForNotes),
+            this.profileId,
+          ),
+      );
     for (const match of doc.matches) {
       if (!match.timeline && known.has(match.match_id)) {
         const old = await this.match(match.match_id);
@@ -198,11 +269,13 @@ export class Repository {
       statements.push(await this.preparePayload(match));
     }
     const meta = (key: string, v: unknown) =>
-      this.db
-        .prepare(
-          "INSERT INTO app_meta(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-        )
-        .bind(key, JSON.stringify(v), now());
+      this.metaQuery(
+        key,
+        "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+        key,
+        JSON.stringify(v),
+        now(),
+      );
     statements.push(meta("player", doc.player), meta("updated_at", now()));
     const currentContext = contextForNotes || null;
     if (!existingContext)
@@ -233,33 +306,31 @@ export class Repository {
     statements.push(meta("static_data", { ...catalogs, ...doc.static_data }));
     for (const note of notes)
       statements.push(
-        this.db
-          .prepare(
-            "INSERT INTO annotations(id,match_id,payload,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING",
-          )
-          .bind(
-            note.id,
-            note.match_id,
-            JSON.stringify(note),
-            note.created_at,
-            note.updated_at,
-          ),
+        this.query(
+          "INSERT INTO annotations(profile_id,id,match_id,payload,created_at,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?) ON CONFLICT(profile_id,id) DO NOTHING",
+          note.id,
+          note.match_id,
+          JSON.stringify(note),
+          note.created_at,
+          note.updated_at,
+        ),
       );
     for (const session of sessions)
       statements.push(
-        this.db
-          .prepare(
-            "INSERT INTO coach_sessions(id,payload,created_at) VALUES(?,?,?) ON CONFLICT(id) DO NOTHING",
-          )
-          .bind(session.id, JSON.stringify(session), session.created_at),
+        this.query(
+          "INSERT INTO coach_sessions(profile_id,id,payload,created_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,id) DO NOTHING",
+          session.id,
+          JSON.stringify(session),
+          session.created_at,
+        ),
       );
     if (doc.chat)
       statements.push(
-        ...(await new ChatRepository(this.db, this.bucket).prepareImport(
-          doc.chat,
-          availableIds,
-          goalIds,
-        )),
+        ...(await new ChatRepository(
+          this.db,
+          this.bucket,
+          this.profileId,
+        ).prepareImport(doc.chat, availableIds, goalIds)),
       );
     // D1 batch is atomic. Limit import transaction to remain below its statement ceiling.
     if (statements.length > 5000)
@@ -274,14 +345,14 @@ export class Repository {
         .length,
     };
   }
-  async saveContextRecord(context: CoachingContext) {
+  async saveContextRecord(context: CoachingContext, label?: string) {
     const previous = await this.context();
     const timestamp = now();
     const revisions =
       (await this.meta<JsonRecord[]>("context_revisions")) || [];
     if (previous) {
       const id = crypto.randomUUID();
-      const payloadKey = `context/${id}.json`;
+      const payloadKey = `profiles/${this.profileId}/context/${id}.json`;
       await this.bucket.put(payloadKey, JSON.stringify(previous), {
         httpMetadata: { contentType: "application/json" },
       });
@@ -290,103 +361,105 @@ export class Repository {
     await this.db.batch([
       this.db
         .prepare(
-          "INSERT INTO app_meta(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+          "UPDATE profiles SET role=?,label=COALESCE(?,label) WHERE id=?",
         )
-        .bind("context", JSON.stringify(context), timestamp),
-      this.db
-        .prepare(
-          "INSERT INTO app_meta(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-        )
-        .bind(
-          "context_revisions",
-          JSON.stringify(revisions.slice(-200)),
-          timestamp,
-        ),
+        .bind(trainingRole(context), label ?? null, this.profileId),
+      this.query(
+        "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+        "context",
+        JSON.stringify(context),
+        timestamp,
+      ),
+      this.query(
+        "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
+        "context_revisions",
+        JSON.stringify(revisions.slice(-200)),
+        timestamp,
+      ),
     ]);
   }
   async listAnnotations(): Promise<Annotation[]> {
     return (
-      await this.db
-        .prepare("SELECT payload FROM annotations ORDER BY created_at DESC")
-        .all<{ payload: string }>()
+      await this.query(
+        "SELECT payload FROM annotations WHERE annotations.profile_id=(SELECT profile_id FROM current_profile) ORDER BY created_at DESC",
+      ).all<{ payload: string }>()
     ).results.map((r) => JSON.parse(r.payload));
   }
   async annotation(id: string): Promise<Annotation | null> {
-    const row = await this.db
-      .prepare("SELECT payload FROM annotations WHERE id=?")
-      .bind(id)
-      .first<{ payload: string }>();
+    const row = await this.query(
+      "SELECT payload FROM annotations WHERE annotations.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      id,
+    ).first<{ payload: string }>();
     return row ? JSON.parse(row.payload) : null;
   }
   async saveAnnotation(note: Annotation) {
-    await this.db
-      .prepare(
-        "INSERT INTO annotations(id,match_id,payload,created_at,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at",
-      )
-      .bind(
-        note.id,
-        note.match_id,
-        JSON.stringify(note),
-        note.created_at,
-        note.updated_at,
-      )
-      .run();
+    await this.query(
+      "INSERT INTO annotations(profile_id,id,match_id,payload,created_at,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?) ON CONFLICT(profile_id,id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at",
+      note.id,
+      note.match_id,
+      JSON.stringify(note),
+      note.created_at,
+      note.updated_at,
+    ).run();
     if (note.kind === "review")
-      await this.db
-        .prepare("UPDATE matches SET review_status=? WHERE id=?")
-        .bind("reviewed", note.match_id)
-        .run();
+      await this.query(
+        "UPDATE matches SET review_status=? WHERE matches.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+        "reviewed",
+        note.match_id,
+      ).run();
   }
   async deleteAnnotation(id: string) {
-    await this.db.prepare("DELETE FROM annotations WHERE id=?").bind(id).run();
+    await this.query(
+      "DELETE FROM annotations WHERE annotations.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      id,
+    ).run();
   }
   async listSessions(): Promise<CoachSession[]> {
     return (
-      await this.db
-        .prepare("SELECT payload FROM coach_sessions ORDER BY created_at DESC")
-        .all<{ payload: string }>()
+      await this.query(
+        "SELECT payload FROM coach_sessions WHERE coach_sessions.profile_id=(SELECT profile_id FROM current_profile) ORDER BY created_at DESC",
+      ).all<{ payload: string }>()
     ).results.map((r) => JSON.parse(r.payload));
   }
   async saveSession(s: CoachSession) {
-    await this.db
-      .prepare(
-        "INSERT INTO coach_sessions(id,payload,created_at) VALUES(?,?,?)",
-      )
-      .bind(s.id, JSON.stringify(s), s.created_at)
-      .run();
+    await this.query(
+      "INSERT INTO coach_sessions(profile_id,id,payload,created_at) VALUES((SELECT profile_id FROM current_profile),?,?,?)",
+      s.id,
+      JSON.stringify(s),
+      s.created_at,
+    ).run();
   }
   async activeJob(): Promise<StoredJob | null> {
-    const r = await this.db
-      .prepare(
-        "SELECT payload,status FROM refresh_jobs WHERE status IN ('pending','processing') ORDER BY updated_at DESC LIMIT 1",
-      )
-      .first<{ payload: string; status: string }>();
+    const r = await this.query(
+      "SELECT payload,status FROM refresh_jobs WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND status IN ('pending','processing') ORDER BY updated_at DESC LIMIT 1",
+    ).first<{ payload: string; status: string }>();
     return r ? { ...JSON.parse(r.payload), status: r.status } : null;
   }
   async job(id: string): Promise<StoredJob | null> {
-    const r = await this.db
-      .prepare("SELECT payload,status FROM refresh_jobs WHERE id=?")
-      .bind(id)
-      .first<{ payload: string; status: string }>();
+    const r = await this.query(
+      "SELECT payload,status FROM refresh_jobs WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      id,
+    ).first<{ payload: string; status: string }>();
     return r ? { ...JSON.parse(r.payload), status: r.status } : null;
   }
   async createJob(job: StoredJob) {
-    await this.db
-      .prepare(
-        "INSERT INTO refresh_jobs(id,status,payload,updated_at,lease_until) SELECT ?,?,?,?,0 WHERE NOT EXISTS (SELECT 1 FROM refresh_jobs WHERE status IN ('pending','processing'))",
-      )
-      .bind(job.id, job.status, JSON.stringify(job), job.updated_at)
-      .run();
+    await this.query(
+      "INSERT INTO refresh_jobs(profile_id,id,status,payload,updated_at,lease_until) SELECT (SELECT profile_id FROM current_profile),?,?,?,?,0 WHERE NOT EXISTS (SELECT 1 FROM refresh_jobs WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND status IN ('pending','processing'))",
+      job.id,
+      job.status,
+      JSON.stringify(job),
+      job.updated_at,
+    ).run();
     return (await this.activeJob()) || job;
   }
   async acquireLease(id: string): Promise<number | false> {
     const lease = Date.now() + 120000;
-    const r = await this.db
-      .prepare(
-        "UPDATE refresh_jobs SET status='processing',lease_until=? WHERE id=? AND status IN ('pending','processing') AND lease_until<?",
-      )
-      .bind(lease, id, Date.now())
-      .run();
+    const r = await this.query(
+      "UPDATE refresh_jobs SET status='processing',lease_until=? WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND status IN ('pending','processing') AND lease_until<?",
+      lease,
+      id,
+      Date.now(),
+    ).run();
     return r.meta.changes > 0 ? lease : false;
   }
   async leaseJob(id: string) {
@@ -396,22 +469,21 @@ export class Repository {
     job.updated_at = now();
     const statement =
       expectedLease === undefined
-        ? this.db
-            .prepare(
-              "UPDATE refresh_jobs SET status=?,payload=?,updated_at=?,lease_until=0 WHERE id=?",
-            )
-            .bind(job.status, JSON.stringify(job), job.updated_at, job.id)
-        : this.db
-            .prepare(
-              "UPDATE refresh_jobs SET status=?,payload=?,updated_at=?,lease_until=0 WHERE id=? AND lease_until=?",
-            )
-            .bind(
-              job.status,
-              JSON.stringify(job),
-              job.updated_at,
-              job.id,
-              expectedLease,
-            );
+        ? this.query(
+            "UPDATE refresh_jobs SET status=?,payload=?,updated_at=?,lease_until=0 WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+            job.status,
+            JSON.stringify(job),
+            job.updated_at,
+            job.id,
+          )
+        : this.query(
+            "UPDATE refresh_jobs SET status=?,payload=?,updated_at=?,lease_until=0 WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND lease_until=?",
+            job.status,
+            JSON.stringify(job),
+            job.updated_at,
+            job.id,
+            expectedLease,
+          );
     const result = await statement.run();
     return result.meta.changes > 0;
   }

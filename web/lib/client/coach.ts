@@ -1,4 +1,4 @@
-import { ApiError } from "./api.ts";
+import { ApiError, profileHeaders } from "./api.ts";
 import type { ChatStreamEvent, CoachStatus } from "../domain/chat.ts";
 
 export type CoachConnection = CoachStatus;
@@ -100,6 +100,7 @@ export async function sendCoachMessage(
     {
       method: "POST",
       headers: {
+        ...profileHeaders(),
         "Content-Type": "application/json",
         Accept: "application/x-ndjson",
       },

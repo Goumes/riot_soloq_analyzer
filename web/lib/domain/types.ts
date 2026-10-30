@@ -225,6 +225,8 @@ export interface RefreshJob {
   message?: string;
 }
 export interface AppBootstrap {
+  profiles: import("./profiles.ts").TrainingProfile[];
+  active_profile_id: string;
   player: Player | null;
   context: CoachingContext | null;
   matches: MatchSummary[];

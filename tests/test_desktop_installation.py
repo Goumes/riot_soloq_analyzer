@@ -177,7 +177,8 @@ class InstalledApplicationTests(unittest.TestCase):
 
     def test_failed_commit_restores_original_configuration_and_database(self):
         prepare(self.data, "1.1.0", 5100, 8700)
-        config = self.data / "web/.dev.vars"
+        # Windows temp roots can use their 8.3 alias; the importer resolves it.
+        config = (self.data / "web/.dev.vars").resolve()
         previous = config.read_bytes()
         target = self.data / self.database
         target.parent.mkdir(parents=True)

@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { InstalledServices } from "../../desktop/app/services.mjs";
+import { getFileMatchers, copyFiles } from "app-builder-lib/out/fileMatcher.js";
+import yaml from "js-yaml";
 import { hasProductChanges, nextVersion } from "../release-plan.mjs";
 import { externalURL, trustedSender } from "../../desktop/app/security.mjs";
 
@@ -122,5 +130,55 @@ test("documentation, CI and test-only pushes do not publish another installer", 
   assert.equal(
     hasProductChanges("v1.1.0", ["chore(deps): update bundled runtime"]),
     true,
+  );
+});
+
+test("installer resource copying retains the complete server dependency tree", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "soloq package resources "));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const source = join(root, ".build/web/node_modules/wrangler");
+  mkdirSync(join(source, "bin"), { recursive: true });
+  mkdirSync(join(source, "node_modules/nested"), { recursive: true });
+  writeFileSync(join(source, "bin/wrangler.js"), "bundled server entry");
+  writeFileSync(
+    join(source, "node_modules/nested/index.js"),
+    "nested dependency",
+  );
+  const config = yaml.load(
+    readFileSync(
+      new URL("../../desktop/electron-builder.yml", import.meta.url),
+      "utf8",
+    ),
+  );
+  const target = join(root, "packaged/resources");
+  const matchers = getFileMatchers(
+    {
+      extraResources: config.extraResources.filter((entry) =>
+        entry.to.startsWith("web"),
+      ),
+    },
+    "extraResources",
+    target,
+    {
+      defaultSrc: root,
+      macroExpander: (value) => value,
+      globalOutDir: join(root, "packaged"),
+      customBuildOptions: {},
+    },
+  );
+  await copyFiles(matchers);
+  assert.equal(
+    readFileSync(
+      join(target, "web/node_modules/wrangler/bin/wrangler.js"),
+      "utf8",
+    ),
+    "bundled server entry",
+  );
+  assert.equal(
+    readFileSync(
+      join(target, "web/node_modules/wrangler/node_modules/nested/index.js"),
+      "utf8",
+    ),
+    "nested dependency",
   );
 });

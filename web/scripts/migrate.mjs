@@ -6,7 +6,9 @@ import { spawnSync } from "node:child_process";
 import { migrationHash, planMigrations } from "./migration-plan.mjs";
 
 const web = fileURLToPath(new URL("../", import.meta.url));
-const cli = join(web, "node_modules/wrangler/bin/wrangler.js");
+const cli = join(web, process.env.SOLOQ_DATA_DIR
+  ? "node_modules/wrangler/wrangler-dist/cli.js"
+  : "node_modules/wrangler/bin/wrangler.js");
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== "--persist-to"))
   throw new Error("Uso: node scripts/migrate.mjs [--persist-to directorio]");
@@ -18,7 +20,7 @@ function wrangler(command, capture = false) {
   const result = spawnSync(process.execPath, [cli, "d1", ...command, ...base], {
     cwd: process.env.SOLOQ_DATA_DIR ? join(process.env.SOLOQ_DATA_DIR, "web") : web,
     stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
-    encoding: "utf8", env: { ...process.env, CI: "true" },
+    encoding: "utf8", env: { ...process.env, CI: "true" }, windowsHide: true,
   });
   if (result.error) throw result.error;
   if (result.status !== 0) {

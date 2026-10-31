@@ -7,6 +7,7 @@ directories:
 asar: true
 compression: normal
 npmRebuild: false
+afterPack: ./desktop/verify-package.cjs
 electronFuses:
   runAsNode: false
 files:
@@ -23,6 +24,10 @@ extraResources:
     to: native/node
   - from: .build/web
     to: web
+  # The packager filters a root node_modules directory from general file sets.
+  # Give the server dependency tree its own explicit resource mapping.
+  - from: .build/web/node_modules
+    to: web/node_modules
 win:
   target:
     - target: nsis

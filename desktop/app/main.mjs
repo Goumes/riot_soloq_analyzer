@@ -108,6 +108,15 @@ else {
       const league = await (await fetch(url + "/api/league/status")).json();
       if (league.host_supported !== true)
         throw new Error("El módulo de League no está disponible en Windows.");
+      const coach = await (
+        await fetch(url + "/api/coach/status", {
+          signal: AbortSignal.timeout(60_000),
+        })
+      ).json();
+      if (!coach.connected)
+        throw new Error(
+          "El motor de coaching incluido no ha podido iniciar su protocolo local.",
+        );
       const report = argument("--smoke-report");
       mkdirSync(dirname(report), { recursive: true });
       writeFileSync(
@@ -117,6 +126,7 @@ else {
           node: process.versions.node,
           web: true,
           league: true,
+          coach: true,
           state_preserved: process.argv.includes("--smoke-expect-state"),
         }),
       );

@@ -25,7 +25,8 @@ automáticos ni bucles de publicación. Una ejecución manual permite elegir
 
 1. Pruebas Python, JavaScript y TypeScript, tipos y lint.
 2. Compilación de la web y congelado de Python con sus dependencias.
-3. Preparación de binarios nativos de Codex y workerd y runtime de Visual C++ local.
+3. Verificación SHA-256 del Node oficial incluido y preparación de Codex, workerd
+   y el runtime de Visual C++ local.
 4. Generación del instalador NSIS con identidad estable.
 5. Instalación en Windows, arranque sin Node/Python/npm en PATH, escritura de un
    borrador en la base, reinstalación y comprobación de que sigue guardado.

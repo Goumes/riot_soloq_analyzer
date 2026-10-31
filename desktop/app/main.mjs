@@ -63,7 +63,7 @@ else {
   services = new InstalledServices({
     resources: process.resourcesPath,
     data,
-    node: process.execPath,
+    node: join(process.resourcesPath, "native/node/node.exe"),
     native: join(
       process.resourcesPath,
       "native/soloq-runtime/soloq-runtime.exe",

@@ -133,6 +133,8 @@ usan estas dependencias locales; no requieren herramientas de un plugin externo.
 
 La distribución de Windows utiliza Electron con Chromium y Node incluidos,
 un runtime Python congelado con PyInstaller y binarios nativos de Codex y workerd.
+El servidor utiliza su propio Node oficial incluido, fijado por versión y SHA-256;
+no utiliza el modo Node de Electron ni depende del PATH del usuario.
 El instalador NSIS tiene identidad estable `com.goumes.soloqlab`. Solo el código y
 las dependencias inmutables se instalan con el programa. La base, objetos,
 configuración, diario y copias viven en `%APPDATA%/SoloQ Lab/storage` y sobreviven

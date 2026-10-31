@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
+import json
 import os
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
+from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -18,6 +23,21 @@ def stage() -> None:
     build.mkdir(exist_ok=True)
     native = build / "native"
     native.mkdir(exist_ok=True)
+    node = json.loads((ROOT / "desktop/node-runtime.json").read_text())
+    request = urllib.request.Request(
+        f"https://nodejs.org/dist/{node['version']}/{node['archive']}",
+        headers={"User-Agent": "SoloQ-Lab-installer-build"},
+    )
+    with urllib.request.urlopen(request, timeout=120) as response:
+        archive = response.read(80 * 1024 * 1024 + 1)
+    if len(archive) > 80 * 1024 * 1024 or hashlib.sha256(archive).hexdigest() != node["sha256"]:
+        raise SystemExit("La huella del runtime oficial de Node no coincide.")
+    node_directory = native / "node"
+    node_directory.mkdir(exist_ok=True)
+    with ZipFile(io.BytesIO(archive)) as source:
+        prefix = node["archive"].removesuffix(".zip")
+        for name in ("node.exe", "LICENSE"):
+            (node_directory / name).write_bytes(source.read(prefix + "/" + name))
     subprocess.run(
         [
             sys.executable,
@@ -88,6 +108,7 @@ def stage() -> None:
     for dll in crt_directories[-1].glob("*.dll"):
         shutil.copyfile(dll, workerd.parent / dll.name)
         shutil.copyfile(dll, native / "codex" / dll.name)
+        shutil.copyfile(dll, node_directory / dll.name)
     for path in build.rglob("*"):
         if path.is_file() and (
             path.name.startswith((".dev.vars", ".env"))

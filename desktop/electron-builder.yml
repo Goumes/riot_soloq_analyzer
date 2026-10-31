@@ -7,6 +7,8 @@ directories:
 asar: true
 compression: normal
 npmRebuild: false
+electronFuses:
+  runAsNode: false
 files:
   - "*.mjs"
   - "*.cjs"
@@ -17,6 +19,8 @@ extraResources:
     to: native/soloq-runtime
   - from: .build/native/codex
     to: native/codex
+  - from: .build/native/node
+    to: native/node
   - from: .build/web
     to: web
 win:

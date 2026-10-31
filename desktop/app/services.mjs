@@ -182,7 +182,6 @@ export class InstalledServices {
     writeFileSync(configPath, JSON.stringify(config));
     const env = {
       ...process.env,
-      ELECTRON_RUN_AS_NODE: "1",
       SOLOQ_DATA_DIR: this.data,
       SOLOQ_WRANGLER_CONFIG: configPath,
       CI: "true",

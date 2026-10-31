@@ -69,6 +69,7 @@ recordings
 
 # Dependencias, pruebas y herramientas del equipo
 **/.venv
+**/.venv-windows
 **/venv
 **/.tools
 **/.npm

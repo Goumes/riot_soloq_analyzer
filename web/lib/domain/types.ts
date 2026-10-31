@@ -238,7 +238,7 @@ export interface AppBootstrap {
   static_data: Record<string, JsonRecord>;
   settings: {
     riot_key_configured: boolean;
-    companion_url: string;
+    league_dir: string | null;
   };
   active_refresh: RefreshJob | null;
   updated_at: string | null;

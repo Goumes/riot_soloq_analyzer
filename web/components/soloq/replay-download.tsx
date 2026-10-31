@@ -1,41 +1,24 @@
 "use client";
 
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, Info, MonitorPlay, Play, RefreshCw } from "lucide-react";
-import {
-  companion,
-  serverValue,
-  storedToken,
-  subscribeToStorage,
-  updateCompanionMessage,
-} from "@/lib/client/companion";
+import { api } from "@/lib/client/api";
 import {
   replayAvailabilitySchema,
   type ReplayAvailability,
 } from "@/lib/domain/replays";
-import type { MatchDetail } from "@/lib/domain/types";
+import type { JsonRecord, MatchDetail } from "@/lib/domain/types";
 import { Badge, Button, Panel, PanelTitle, type ViewProps } from "./shared";
 
 export function ReplayDownload({
   match,
-  url,
+  profileId,
   notify,
 }: {
   match: MatchDetail;
-  url: string;
+  profileId: string;
   notify: ViewProps["notify"];
 }) {
-  const token = useSyncExternalStore(
-    subscribeToStorage,
-    storedToken,
-    serverValue,
-  );
   const [status, setStatus] = useState<ReplayAvailability | null>(null);
   const [error, setError] = useState("");
   const [checking, setChecking] = useState(false);
@@ -44,25 +27,15 @@ export function ReplayDownload({
   const [requested, setRequested] = useState(false);
   const downloadRequested = useRef(false);
   const activeRequest = useRef<AbortController | null>(null);
-  const context = useMemo(
-    () =>
-      JSON.stringify(
-        typeof match.game_version === "string" &&
-          typeof match.queue_id === "number"
-          ? {
-              game_version: match.game_version,
-              queue_id: match.queue_id,
-              game_end: match.game_end_timestamp,
-            }
-          : {},
-      ),
-    [match.game_version, match.queue_id, match.game_end_timestamp],
-  );
-  const path = `/replays/${encodeURIComponent(match.match_id)}`;
-
+  const path = `/api/league/replays/${encodeURIComponent(match.match_id)}`;
   useEffect(() => {
     downloadRequested.current = false;
-  }, [path, url, token]);
+  }, [path, profileId]);
+  useEffect(() => {
+    const refresh = () => setCycle((value) => value + 1);
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     activeRequest.current = controller;
@@ -77,32 +50,22 @@ export function ReplayDownload({
         setBusy("");
         setRequested(downloadRequested.current);
       }
-      if (!token) {
-        setChecking(false);
-        setError(
-          "Enlaza el Companion para comprobar si Riot permite obtener esta repetición.",
-        );
-        return;
-      }
       setChecking(true);
       try {
-        if (attempts === 0) {
-          const health = await companion(url, "/health", {
+        const raw = await api<JsonRecord>(
+          `${path}/availability`,
+          {
+            method: "POST",
+            body: "{}",
             signal: controller.signal,
-          });
-          if (health.replay_availability !== true)
-            throw new Error(updateCompanionMessage);
-        }
-        const raw = await companion(url, `${path}/availability`, {
-          method: "POST",
-          body: context,
-          signal: controller.signal,
-        });
+          },
+          profileId,
+        );
         if (controller.signal.aborted) return;
         const parsed = replayAvailabilitySchema.safeParse(raw);
         if (!parsed.success)
           throw new Error(
-            "No se pudo confirmar la disponibilidad de la repetición. Actualiza el Companion y vuelve a comprobarlo.",
+            "No se pudo confirmar la disponibilidad de la repetición. Reinicia SoloQ Lab y vuelve a comprobarlo.",
           );
         const next = parsed.data;
         setStatus(next);
@@ -141,7 +104,7 @@ export function ReplayDownload({
       controller.abort();
       clearTimeout(timer);
     };
-  }, [url, path, token, context, cycle, notify]);
+  }, [path, profileId, cycle, notify]);
 
   async function action(type: "download" | "watch") {
     if (
@@ -155,11 +118,15 @@ export function ReplayDownload({
     setBusy(type);
     setError("");
     try {
-      await companion(url, `${path}/${type}`, {
-        method: "POST",
-        body: type === "download" ? context : "{}",
-        signal,
-      });
+      await api(
+        `${path}/${type}`,
+        {
+          method: "POST",
+          body: "{}",
+          signal,
+        },
+        profileId,
+      );
       if (signal?.aborted) return;
       downloadRequested.current = type === "download";
       setRequested(type === "download");

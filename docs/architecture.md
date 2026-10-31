@@ -2,14 +2,18 @@
 
 ## Procesos y responsabilidades
 
-`npm start` supervisa dos procesos: la web en `127.0.0.1:5173` y el puente del coach
-en `127.0.0.1:8767`. Si uno falla, detiene el otro; las señales de cierre se propagan
-a sus hijos. El companion de repeticiones es un tercer servicio opcional que se
-ejecuta en el equipo con League, normalmente en `127.0.0.1:8766`.
+El lanzador de Windows prepara e inicia toda la aplicación. `npm start` supervisa
+la web y un único runtime interno de Python, que contiene el coach y el módulo de
+League. Si un proceso falla, se detiene el otro; el cierre incluye sus procesos
+hijos. No hay servidor independiente de repeticiones ni emparejamiento del navegador.
 
-La web conserva los datos canónicos. Codex recibe sólo el contexto seleccionado
-para cada turno. El companion conserva únicamente el emparejamiento y estado
-necesario para comunicarse con el cliente de League.
+La web conserva los datos canónicos. Codex recibe solo el contexto seleccionado
+para cada turno. `league_client` mantiene las credenciales LCU dentro de Python:
+el navegador usa `/api/league/*` del mismo origen y el servidor llama al runtime con
+su secreto privado, generado durante la instalación y nunca expuesto a la interfaz.
+Los contextos de repetición se construyen a partir de la partida de la cuenta activa,
+no de datos suministrados por el navegador. La carpeta de League se persiste como
+configuración de instalación, compartida entre los entrenamientos.
 
 ## Capas de la web
 
@@ -18,7 +22,7 @@ necesario para comunicarse con el cliente de League.
 - `lib/server/`: casos de uso, repositorios SQL/objetos y adaptadores para Riot y
   el coach. Los servicios reciben sus dependencias para permitir pruebas aisladas.
 - `app/api/`: entrada HTTP que valida solicitudes y delega los casos de uso.
-- `lib/client/`: contratos HTTP y comunicación con el companion desde el navegador.
+- `lib/client/`: contratos HTTP de la aplicación desde el navegador.
 - `components/soloq/`: vistas, interacción y estado de presentación. Los límites
   de uso tienen su propio componente y contrato; no se calculan desde tokens de chat.
 - `db/` y `drizzle/`: esquema y evolución de la persistencia.
@@ -127,15 +131,23 @@ versionarse; los datos personales, credenciales y compilaciones quedan excluidos
 `web/package-lock.json` fija el árbol JavaScript. Los ejecutores del repositorio
 usan estas dependencias locales; no requieren herramientas de un plugin externo.
 
-El ZIP del companion se genera desde `riot_companion/`, la documentación y las
-dependencias declaradas durante `npm run build`. No se mantiene una segunda copia
-del código ni se incluyen credenciales, cachés o datos del jugador en la descarga.
+`Iniciar SoloQ Lab.cmd` utiliza `scripts/desktop.mjs`: prepara dependencias cuando
+cambian, recompila ante cambios de código y abre la web cuando está lista. npm se
+invoca mediante su CLI JavaScript y Codex mediante su ejecutable nativo; se evitan
+shims `.cmd` en los subprocesos. El entorno Python de Windows es independiente del
+del contenedor. Un bloqueo con propietario y latido evita escrituras simultáneas al
+mismo proyecto durante instalación, compilación y uso.
+
+`npm run package:windows` genera un traslado privado bajo `backups/`, con código,
+configuración local y instantáneas SQLite coherentes junto a sus objetos. Excluye
+credenciales de ChatGPT, Git, dependencias instaladas, logs y compilaciones. Nunca
+se publica en los recursos de la web ni se versiona. La aplicación debe estar detenida.
 
 ## Verificación
 
 Las pruebas de dominio verifican normalización y cálculos; las de repositorio y
 servicio verifican persistencia, recuperación, límites y contratos. Las pruebas
-HTTP del puente/companion cubren autenticación y aislamiento. Playwright verifica
+HTTP del runtime y del módulo de League cubren autenticación y aislamiento. Playwright verifica
 historial, detalle, coach y cuotas, incluyendo la presentación móvil. Por defecto
 arranca su propia web en el puerto 5174, aplica las migraciones a un estado temporal
 e importa cinco partidas sintéticas con evidencias válidas. El proveedor se simula;

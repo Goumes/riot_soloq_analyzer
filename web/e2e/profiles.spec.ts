@@ -510,7 +510,7 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
     .getByRole("tab", { name: "Repetición y VOD", exact: true })
     .click();
   const replayCalls: string[] = [];
-  await page.route("http://127.0.0.1:8766/**", (route) => {
+  await page.route("**/api/league/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     replayCalls.push(path);
     return route.fulfill({
@@ -521,7 +521,6 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
         "access-control-allow-private-network": "true",
       },
       json: {
-        replay_availability: true,
         connected: true,
         state: "ready",
         availability: "downloaded",
@@ -533,12 +532,6 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
       },
     });
   });
-  await detail
-    .getByRole("textbox", { name: "Token del Companion", exact: true })
-    .fill("synthetic-device-pairing");
-  await detail
-    .getByRole("button", { name: "Comprobar conexión", exact: true })
-    .click();
   await detail
     .getByRole("button", {
       name: "Consultar estado de repetición",

@@ -26,7 +26,7 @@ import {
   PanelTitle,
   type ViewProps,
 } from "./shared";
-import { CompanionSetup } from "./replay";
+import { LeagueConnection } from "./league-connection";
 
 export function DataView({ data, reload, notify }: ViewProps) {
   const { draft, capture, clear } = useFormDraft("training-profile");
@@ -269,7 +269,7 @@ export function DataView({ data, reload, notify }: ViewProps) {
           title="Repeticiones en tu ordenador"
           subtitle="Conecta la aplicación con el cliente local de League of Legends."
         />
-        <CompanionSetup notify={notify} url={data.settings.companion_url} />
+        <LeagueConnection data={data} reload={reload} notify={notify} />
       </Panel>
       <div className="detail-two-columns">
         <Panel>

@@ -187,19 +187,19 @@ test("the personal credential comes only from server configuration and its statu
   }
 });
 
-test("local replay configuration accepts loopback ports and rejects destinations that could receive device credentials", async () => {
-  const { companionUrlSchema } = await import("../lib/domain/companion.ts");
+test("native replay configuration accepts local installation directories and rejects URLs and network shares", async () => {
+  const { leagueDirectorySchema } = await import("../lib/domain/league.ts");
   assert.equal(
-    companionUrlSchema.parse("http://localhost:9000/"),
-    "http://localhost:9000",
+    leagueDirectorySchema.parse("E:\\Games\\League"),
+    "E:\\Games\\League",
   );
   for (const url of [
     "https://external.example:9000",
-    "http://localhost:9000/path",
-    "http://user:pass@localhost:9000",
-    "http://localhost:9000?next=external",
+    "relative/League",
+    "\\\\server\\share\\League",
+    "//server/share/League",
   ])
-    assert.equal(companionUrlSchema.safeParse(url).success, false);
+    assert.equal(leagueDirectorySchema.safeParse(url).success, false);
 });
 
 test("an upstream network block is distinguished from an unauthorized personal key", async () => {

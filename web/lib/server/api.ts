@@ -33,10 +33,8 @@ import { handleChatApi, validCoachToken } from "./chat-api.ts";
 import { PROFILE_HEADER, profileIdSchema } from "../domain/profiles.ts";
 import { callbackProfile, resolveProfilePlayer } from "./profiles.ts";
 import { workspaceEntrySchema } from "../domain/workspace.ts";
-import {
-  companionUrlSchema,
-  DEFAULT_COMPANION_URL,
-} from "../domain/companion.ts";
+import { handleLeagueApi, leagueSettings } from "./league-api.ts";
+import { HttpLeagueBridge } from "./league-bridge.ts";
 const id = z.string().min(1).max(150);
 const noteSchema = annotationInputSchema;
 const sessionSchema = sessionInputSchema;
@@ -158,6 +156,18 @@ export const handler = route(async (request, ctx) => {
   if (resource === "profiles" && method === "PATCH" && identifier === profileId)
     return json(await profiles.update(profileId, await body(request)));
   const repo = repository(profileId);
+  const installation = repository();
+  const defaultDirectory = runtimeSecret("SOLOQ_LEAGUE_DIR");
+  if (resource === "league")
+    return handleLeagueApi(request, path, {
+      installation,
+      account: repo,
+      defaultDirectory,
+      bridge: new HttpLeagueBridge(
+        runtimeSecret("SOLOQ_COACH_BRIDGE_URL") || "http://127.0.0.1:8767",
+        runtimeSecret("SOLOQ_COACH_BRIDGE_TOKEN") || "",
+      ),
+    });
   if (resource === "workspace" && method === "PATCH") {
     const value = parse(workspaceEntrySchema, await body(request));
     await repo.saveWorkspace(value.key, value.value);
@@ -211,9 +221,8 @@ export const handler = route(async (request, ctx) => {
       static_data: staticData || {},
       settings: {
         ...settings,
-        companion_url: companionUrlSchema.parse(
-          runtimeSecret("SOLOQ_COMPANION_URL") || DEFAULT_COMPANION_URL,
-        ),
+        league_dir: (await leagueSettings({ installation, defaultDirectory }))
+          .league_dir,
       },
       active_refresh: active ? publicJob(active) : null,
       updated_at: updated,

@@ -39,8 +39,8 @@ def main():
 
     signal.signal(signal.SIGTERM, terminate)
     print(
-        f"SoloQ Coach disponible en http://127.0.0.1:{server.server_port}; "
-        "autenticación privada habilitada.",
+        f"Servicio interno de SoloQ Lab en http://127.0.0.1:{server.server_port}; "
+        "coaching y League integrados.",
         flush=True,
     )
     try:

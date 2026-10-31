@@ -50,6 +50,8 @@ def configure(path: Path, app_url: str | None = None, bridge_url: str | None = N
         ),
     }
     updated = old
+    for retired in ("SOLOQ_COMPANION_URL", "RIOT_COMPANION_TOKEN"):
+        updated = re.sub(rf"^(?:export\s+)?{retired}\s*=.*\n?", "", updated, flags=re.MULTILINE)
     for key, value in updates.items():
         line = f"{key}={json.dumps(value, ensure_ascii=False)}"
         pattern = re.compile(rf"^(?:export\s+)?{key}\s*=.*$", re.MULTILINE)
@@ -81,8 +83,14 @@ def main() -> None:
     configure(ROOT / "web" / ".dev.vars", args.app_url, args.bridge_url)
     if args.print_urls:
         settings = dotenv_values(ROOT / "web" / ".dev.vars", interpolate=False)
-        print(json.dumps({"app_url": settings["SOLOQ_COACH_APP_URL"],
-                          "bridge_url": settings["SOLOQ_COACH_BRIDGE_URL"]}))
+        print(
+            json.dumps(
+                {
+                    "app_url": settings["SOLOQ_COACH_APP_URL"],
+                    "bridge_url": settings["SOLOQ_COACH_BRIDGE_URL"],
+                }
+            )
+        )
     else:
         print("Conexión privada del coach configurada. Las claves existentes se han conservado.")
 

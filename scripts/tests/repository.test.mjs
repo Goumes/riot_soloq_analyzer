@@ -92,7 +92,7 @@ test("ignores protect private data at every depth and retain migrations, fixture
     "backups/context.json",
     "web/test-results/trace.zip",
     "soloq-coach-context.json",
-    "riot_companion/lockfile",
+    "league_client/lockfile",
     "private/account.json",
     "tls.key",
   ];

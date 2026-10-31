@@ -12,12 +12,12 @@ Este directorio contiene la interfaz React, la API TypeScript y las migraciones.
 Usa Vinext/Vite y el runtime local de Cloudflare para SQL D1 y objetos R2.
 Las dependencias y los ejecutores necesarios están declarados en este proyecto.
 
-Desde la raíz, `npm run dev` inicia web y coach en desarrollo; `npm run build`
-genera la compilación y el companion descargable. Las comprobaciones son
+Desde la raíz, `npm run dev` inicia la web y el runtime de coaching y League; `npm run build`
+genera la compilación de la aplicación. Las comprobaciones son
 `npm test`, `npm run typecheck`, `npm run lint` y `npm run test:e2e`.
 
 Los comandos equivalentes dentro de `web/` sirven para trabajar sólo con la capa
-web; no arrancan el puente del coach. Los datos persistentes viven en
+web; el arranque completo se realiza desde la raíz o el lanzador de Windows. Los datos persistentes viven en
 `.wrangler/state/` y la configuración privada en `.dev.vars`. No forman parte de
 `dist/` y deben conservarse al recompilar.
 

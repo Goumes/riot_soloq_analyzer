@@ -21,6 +21,9 @@
     "test:repository": "node --experimental-test-isolation=none --test scripts/tests/repository.test.mjs",
     "db:migrate": "node scripts/project.mjs db:migrate",
     "coach:login": "node scripts/project.mjs coach:login",
-    "companion": "node scripts/project.mjs companion"
+    "package:windows": "node scripts/project.mjs package:windows"
+  },
+  "dependencies": {
+    "@openai/codex": "0.166.0"
   }
 }

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import os
 import re
 import threading
 import time
@@ -15,8 +14,8 @@ from typing import Any, Protocol
 import requests
 from urllib3.exceptions import InsecureRequestWarning
 
-from .config import CompanionConfig, lockfile_candidates
-from .errors import CompanionError
+from .config import LeagueConfig, lockfile_candidates
+from .errors import LeagueClientError
 from .replay_policy import ReplayAvailability, availability
 
 PLATFORM_REGIONS = {
@@ -55,7 +54,7 @@ class GameReference:
             or int(match["game_id"]) > 2**64 - 1
             or (match["platform"] is not None and match["platform"] not in PLATFORM_REGIONS)
         ):
-            raise CompanionError(
+            raise LeagueClientError(
                 "invalid_match_id",
                 "Usa un match ID como EUW1_1234567890 o su game ID numérico.",
                 400,
@@ -87,7 +86,7 @@ def read_credentials(path: Path) -> LCUCredentials:
         ):
             raise ValueError
     except (OSError, ValueError, UnicodeError) as exc:
-        raise CompanionError(
+        raise LeagueClientError(
             "invalid_lockfile", "El lockfile del cliente no es legible o todavía no es válido."
         ) from exc
     return LCUCredentials(int(port), password)
@@ -130,7 +129,7 @@ class ReplayContext:
                 and (isinstance(end, bool) or not isinstance(end, int) or not 0 < end < 2**63)
             )
         ):
-            raise CompanionError(
+            raise LeagueClientError(
                 "invalid_replay_context",
                 "Envía {} o game_version y queue_id; game_end en milisegundos es opcional.",
                 400,
@@ -168,7 +167,7 @@ class LCUClient:
     No browser-supplied host, path, credentials or command is accepted.
     """
 
-    def __init__(self, config: CompanionConfig, session: requests.Session | None = None) -> None:
+    def __init__(self, config: LeagueConfig, session: requests.Session | None = None) -> None:
         self.config = config
         self.session = session or requests.Session()
         self.session.trust_env = False
@@ -178,19 +177,17 @@ class LCUClient:
         self._download_retry_until = 0.0
 
     def _credentials(self) -> LCUCredentials:
-        explicit = bool(
-            self.config.lockfile or os.environ.get("LEAGUE_LOCKFILE") or self.config.league_dir
-        )
-        failure: CompanionError | None = None
+        explicit = bool(self.config.lockfile or self.config.league_dir)
+        failure: LeagueClientError | None = None
         for path in lockfile_candidates(self.config):
             try:
                 if path.is_file():
                     return read_credentials(path)
-            except (CompanionError, OSError) as exc:
+            except (LeagueClientError, OSError) as exc:
                 failure = (
                     exc
-                    if isinstance(exc, CompanionError)
-                    else CompanionError(
+                    if isinstance(exc, LeagueClientError)
+                    else LeagueClientError(
                         "invalid_lockfile", "No se puede leer el archivo de conexión de League."
                     )
                 )
@@ -198,16 +195,15 @@ class LCUClient:
                     raise failure from None
         if failure is not None:
             raise failure
-        raise CompanionError(
+        raise LeagueClientError(
             "client_not_running",
             (
-                "No se encuentra el lockfile en la ruta configurada. Comprueba --lockfile o "
-                "--league-dir y mantén abierto el cliente de League of Legends."
+                "No se encuentra el archivo de conexión en la carpeta configurada. "
+                "Abre League o corrige su ubicación en Datos y conexiones."
                 if explicit
-                else "El Companion está enlazado, pero no encuentra League of Legends. "
-                "Debe ejecutarse en el mismo ordenador que LoL, con su pantalla de Jugar abierta. "
-                "Si ya está abierto, reinicia el Companion con --league-dir seguido de la carpeta "
-                "donde está LeagueClient.exe."
+                else "SoloQ Lab no encuentra el cliente de League of Legends. "
+                "Abre LoL hasta ver Jugar y la lista de amigos. "
+                "Si ya está abierto, indica su carpeta en Datos y conexiones de SoloQ Lab."
             ),
         )
 
@@ -226,20 +222,20 @@ class LCUClient:
                     allow_redirects=False,
                 )
         except requests.Timeout as exc:
-            raise CompanionError(
+            raise LeagueClientError(
                 "client_timeout", "El cliente de League no responde a tiempo."
             ) from exc
         except requests.RequestException as exc:
-            raise CompanionError(
+            raise LeagueClientError(
                 "client_unreachable", "No se pudo conectar con el cliente local de League."
             ) from exc
         status = response.status_code
         if status in {401, 403}:
-            raise CompanionError(
+            raise LeagueClientError(
                 "client_access_denied", "El cliente rechazó el acceso. Vuelve a abrir League."
             )
         if status == 404:
-            raise CompanionError(
+            raise LeagueClientError(
                 "replay_unavailable", "El cliente no tiene esta repetición disponible.", 404
             )
         if status == 429:
@@ -253,18 +249,18 @@ class LCUClient:
             if path.startswith("/lol-replays/"):
                 with self._lock:
                     self._download_retry_until = time.monotonic() + retry_after
-            raise CompanionError(
+            raise LeagueClientError(
                 "replay_rate_limited",
                 "Riot ha limitado las descargas. Espera antes de reintentar.",
                 429,
                 retry_after=retry_after,
             )
         if status == 409:
-            raise CompanionError(
+            raise LeagueClientError(
                 "client_busy", "El cliente no puede realizar esta acción en su estado actual.", 409
             )
         if not 200 <= status < 300:
-            raise CompanionError(
+            raise LeagueClientError(
                 "client_request_failed",
                 "El cliente rechazó la solicitud. Comprueba la repetición en su historial.",
                 502,
@@ -274,7 +270,7 @@ class LCUClient:
         try:
             return response.json()
         except (ValueError, TypeError) as exc:
-            raise CompanionError(
+            raise LeagueClientError(
                 "invalid_client_response", "El cliente devolvió una respuesta no reconocida.", 502
             ) from exc
 
@@ -282,7 +278,7 @@ class LCUClient:
         try:
             version = self._request("GET", "/riotclient/region-locale")
             if not isinstance(version, dict):
-                raise CompanionError(
+                raise LeagueClientError(
                     "invalid_client_response", "La región del cliente no está disponible.", 502
                 )
             region = version.get("region")
@@ -293,7 +289,7 @@ class LCUClient:
                 "replay_playback": "league_client",
                 "download_limit_per_hour": 10,
             }
-        except CompanionError as exc:
+        except LeagueClientError as exc:
             return {"connected": False, **exc.as_dict()}
 
     def _validate_region(self, match: GameReference) -> None:
@@ -302,11 +298,11 @@ class LCUClient:
         data = self._request("GET", "/riotclient/region-locale")
         region = data.get("region") if isinstance(data, dict) else None
         if not isinstance(region, str):
-            raise CompanionError(
+            raise LeagueClientError(
                 "client_region_unknown", "No se pudo verificar la región del cliente.", 409
             )
         if region.upper() not in {match.platform, PLATFORM_REGIONS[match.platform]}:
-            raise CompanionError(
+            raise LeagueClientError(
                 "region_mismatch",
                 "La región de la partida no coincide con la cuenta abierta en el cliente.",
                 409,
@@ -322,7 +318,7 @@ class LCUClient:
         path = f"/lol-replays/v1/metadata/{match.game_id}"
         try:
             data = self._request("GET", path)
-        except CompanionError as exc:
+        except LeagueClientError as exc:
             if exc.code != "replay_unavailable":
                 raise
             if context is None:
@@ -337,7 +333,7 @@ class LCUClient:
                 )
                 data = self._request("GET", path)
         if not isinstance(data, dict):
-            raise CompanionError(
+            raise LeagueClientError(
                 "invalid_client_response", "Los metadatos de la repetición no son válidos.", 502
             )
         # Only a whitelist is exposed. LCU responses can include local file paths
@@ -371,7 +367,7 @@ class LCUClient:
         ready = state.lower() in {"watch", "ready", "downloaded"}
         configuration = self._request("GET", "/lol-replays/v1/configuration")
         if not isinstance(configuration, dict):
-            raise CompanionError(
+            raise LeagueClientError(
                 "invalid_client_response", "No se puede verificar la configuración de repeticiones."
             )
         policy = availability(state, error_code, configuration)
@@ -411,7 +407,7 @@ class LCUClient:
             }
             key = (action, game_id)
             if key in self._last_actions:
-                raise CompanionError(
+                raise LeagueClientError(
                     "action_pending",
                     "La acción ya se ha solicitado. Espera unos segundos.",
                     429,
@@ -421,7 +417,7 @@ class LCUClient:
                 self._download_times = [t for t in self._download_times if now - t < 3600]
                 if len(self._download_times) >= 10:
                     wait = math.ceil(3600 - (now - self._download_times[0]))
-                    raise CompanionError(
+                    raise LeagueClientError(
                         "local_download_limit",
                         "Se han solicitado 10 descargas en una hora.",
                         429,
@@ -435,7 +431,7 @@ class LCUClient:
     ) -> dict[str, Any]:
         status = self.availability(match, context)
         if not status["can_download"]:
-            raise CompanionError(
+            raise LeagueClientError(
                 f"replay_{status['availability']}",
                 status["message"],
                 429 if status["retry_after_seconds"] else 409,
@@ -457,7 +453,7 @@ class LCUClient:
     def watch(self, match: GameReference) -> dict[str, Any]:
         status = self.availability(match)
         if not status["can_watch"]:
-            raise CompanionError(f"replay_{status['availability']}", status["message"], 409)
+            raise LeagueClientError(f"replay_{status['availability']}", status["message"], 409)
         self._reserve_action("watch", match.game_id)
         self._request(
             "POST",

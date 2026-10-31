@@ -7,30 +7,36 @@ repeticiones y chat con herramientas sobre tus propios datos.
 
 ## Instalar y arrancar
 
-Requisitos: **Node.js >=22.13**, **Python >=3.12** con `venv` y **Codex CLI** en `PATH`.
-La cuenta de ChatGPT debe permitir el modelo `gpt-6.1-sol` y el esfuerzo `high`.
+En Windows, abre **`Iniciar SoloQ Lab.cmd`** desde una carpeta local del proyecto.
+Requiere Node.js >=22.13 con npm y Python >=3.12 instalados en Windows.
+El primer arranque prepara las dependencias y abre la web; los siguientes reutilizan
+la instalación y aplican las actualizaciones necesarias. La web, el coaching y la
+integración de League se inician juntos. Cerrar la ventana detiene la aplicación.
+
+League debe ejecutarse en ese mismo Windows. No hacen falta otro servicio, un ZIP
+adicional ni un token para las repeticiones. En Datos y conexiones puedes consultar
+el cliente y guardar su carpeta si la detección automática no la encuentra.
+
+El coaching puede pedir que inicies sesión con ChatGPT desde la propia web.
+Se conserva el modelo `gpt-6.1-sol` con esfuerzo `high` y no se necesita una API key
+de OpenAI. [Trasladar la instalación a Windows](docs/windows.md).
+
+Para preparar y ejecutar desde una terminal:
 
 ```bash
-npm install --global @openai/codex
 npm run setup
-npm run coach:login
 npm start
 ```
 
-Abre **http://127.0.0.1:5173**. Si Codex ya tiene una sesión de ChatGPT iniciada,
-puedes omitir `coach:login`. No necesitas una API key de OpenAI.
+`setup` instala el motor de coaching fijado en `package-lock.json`, las dependencias
+Python y de la web, configura la conexión interna, aplica migraciones y compila.
+Conserva tus claves y datos. En Windows utiliza `.venv-windows`; en Linux/macOS,
+`.venv`. Para desarrollar, usa `npm run dev`; `npm run build` actualiza la compilación.
+Detén la aplicación antes de preparar dependencias o compilar. Un bloqueo de instancia
+protege la base y los archivos del proyecto frente a dos arranques simultáneos.
 
-`setup` crea `.venv`, instala las dependencias bloqueadas de la web, genera la
-configuración privada, aplica migraciones y compila tanto la web como la descarga
-del companion. Conserva las claves existentes. `npm start` inicia y supervisa la web
-y el puente del coach; `Ctrl+C` detiene ambos. La aplicación y sus datos funcionan
-en local, sin cuenta de alojamiento, publicación ni servicios del antiguo analizador.
-Riot y ChatGPT requieren conexión a sus servicios para refrescar partidas y conversar.
-
-Para desarrollar, usa `npm run dev`. Después de cambiar el código, ejecuta
-`npm run build` antes de volver a `npm start`, que sirve la compilación existente.
-En Windows usa una terminal con Python y Node instalados; los lanzadores seleccionan
-automáticamente los ejecutables del entorno virtual.
+El contenedor sigue sirviendo para desarrollar y revisar la web. El acceso al cliente
+de LoL requiere ejecutar la aplicación nativamente en Windows/macOS.
 
 ## Configuración y datos
 
@@ -73,7 +79,7 @@ Los filtros de historial y evolución, las preferencias y los borradores del coa
 objetivos y notas se guardan por cuenta. Antes de cambiar de entrenamiento se espera
 al guardado; si falla, se conserva la cuenta actual y se permite reintentar. La
 exportación completa incluye estas preferencias y borradores. Los archivos de vídeo
-locales y el token del Companion pertenecen al navegador y al equipo con League.
+locales pertenecen al navegador y al equipo con League.
 
 | Ubicación | Contenido |
 | --- | --- |
@@ -96,8 +102,9 @@ Por defecto se usan los puertos `5173` (web) y `8767` (puente privado). Puedes
 establecer `SOLOQ_PORT` y `SOLOQ_COACH_PORT` antes del arranque; el configurador guarda
 las URLs correspondientes para que ambos servicios coincidan. `SOLOQ_PYTHON`
 selecciona el Python de instalación y `SOLOQ_CODEX` un ejecutable alternativo de Codex.
-`SOLOQ_COMPANION_URL` en `web/.dev.vars` permite configurar el puerto del Companion;
-por defecto es `http://127.0.0.1:8766`. Debe ser una URL HTTP de loopback.
+La ubicación de League se guarda desde Datos y conexiones. Opcionalmente,
+`SOLOQ_LEAGUE_DIR` establece su valor inicial. El lanzador de Windows elige otro
+puerto libre si los puertos habituales están ocupados y abre la URL correcta.
 
 Si trabajas dentro de un Dev Container de VS Code, abre la web desde la pestaña
 **Puertos**, en la fila **5173 → Abrir en el navegador**. Puedes ejecutar también
@@ -122,17 +129,11 @@ contratos y recuperación de turnos.
 
 ## Repeticiones
 
-La descarga y apertura de `.rofl` requiere League of Legends en el ordenador del
-jugador. En ese equipo, descarga el companion desde la interfaz o, si tienes el
-proyecto instalado, ejecuta:
-
-```bash
-npm run companion
-```
-
-Empareja el token mostrado con la pestaña de repeticiones. League reproduce el
-`.rofl`; los VOD y highlights en vídeo pueden revisarse en la web. El servidor de
-la aplicación no sustituye al cliente de League. [Guía de repeticiones](docs/replays.md).
+La descarga y apertura de `.rofl` está integrada en la aplicación. Mantén League
+abierto hasta ver «Jugar» y la lista de amigos. SoloQ Lab comprueba la disponibilidad
+al abrir una repetición y bloquea las acciones si está caducada, no está disponible
+o Riot limita la descarga. League reproduce los `.rofl`; los VOD y highlights pueden
+revisarse dentro de la web. [Guía de repeticiones](docs/replays.md).
 
 ## Comprobaciones
 
@@ -166,7 +167,7 @@ preparar sus propios datos de prueba (al menos cinco partidas aptas para coachin
 
 - `web/`: interfaz React, casos de uso TypeScript, API y persistencia D1/R2 local.
 - `coach_bridge/`: adaptador privado entre la aplicación y Codex App Server.
-- `riot_companion/`: servicio local para las repeticiones del cliente de League.
+- `league_client/`: módulo nativo para detección, disponibilidad y repeticiones de League.
 - `scripts/`: instalación, supervisión, configuración y empaquetado reproducible.
 - `tests/`, `web/tests/`, `web/e2e/`: contratos, dominio, servicios y recorridos de usuario.
 

@@ -2,7 +2,7 @@
 
 import unittest
 
-from riot_companion.replay_policy import availability
+from league_client.replay_policy import availability
 
 
 class ReplayPolicyTests(unittest.TestCase):

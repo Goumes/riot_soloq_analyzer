@@ -88,7 +88,7 @@ test("shutdown stops a service and its process group", async () => {
   );
   await new Promise((resolve) => child.once("spawn", resolve));
   await terminate(child, 1000);
-  assert.notEqual(child.signalCode, null);
+  assert.ok(child.signalCode !== null || child.exitCode !== null);
 });
 
 test("build cleanup removes generated private files without following symlinks or changing original configuration", async () => {

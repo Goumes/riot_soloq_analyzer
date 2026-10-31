@@ -1,84 +1,68 @@
 import { expect, test, type Page } from "@playwright/test";
 
-test("pairing distinguishes a running Companion from a detected League client", async ({
+test("League connects through the application without pairing and installation settings persist", async ({
   page,
 }) => {
   let connected = false;
-  let pairingValid = true;
-  const clientMessage =
-    "El Companion no encuentra League. Indica su carpeta con --league-dir.";
-  await page.route("http://127.0.0.1:8766/**", (route) => {
-    const path = new URL(route.request().url()).pathname;
-    return route.fulfill({
-      status: path === "/status" && !pairingValid ? 401 : 200,
-      headers: {
-        "access-control-allow-origin": new URL(page.url()).origin,
-        "access-control-allow-methods": "GET, POST, OPTIONS",
-        "access-control-allow-headers": "authorization, content-type",
-        "access-control-allow-private-network": "true",
-      },
-      json:
-        path === "/health"
+  const directRequests: string[] = [];
+  page.on("request", (request) => {
+    if (/^http:\/\/127\.0\.0\.1:876[67]/.test(request.url()))
+      directRequests.push(request.url());
+  });
+  await page.route("**/api/league/status", (route) =>
+    route.fulfill({
+      json: {
+        connected,
+        host_supported: true,
+        ...(!connected
           ? {
-              service: "riot-coach-companion",
-              version: "1.1.0",
-              replay_availability: true,
+              error: {
+                code: "client_not_running",
+                message:
+                  "Abre League o configura su carpeta en esta aplicación.",
+              },
             }
-          : !pairingValid
-            ? {
-                error: {
-                  code: "pairing_required",
-                  message: "Token incorrecto",
-                },
-              }
-            : connected
-              ? { connected: true, client_region: "EUW" }
-              : {
-                  connected: false,
-                  error: { code: "client_not_running", message: clientMessage },
-                },
-    });
-  });
+          : {}),
+      },
+    }),
+  );
   await page.goto("/#data");
-  const setup = page.locator(".panel").filter({
-    has: page.getByRole("heading", { name: "SoloQ Companion", exact: true }),
-  });
-  await setup
-    .getByLabel("Token del Companion", { exact: true })
-    .fill("synthetic-pairing");
-  const check = setup.getByRole("button", {
-    name: "Comprobar conexión",
-    exact: true,
-  });
-  await check.click();
   await expect(
-    setup.getByText("LoL sin detectar", { exact: true }),
+    page.getByRole("status", { name: "Estado de League" }),
+  ).toContainText("Abre League");
+  await expect(
+    page.getByText("LoL sin detectar", { exact: true }),
   ).toBeVisible();
-  const clientStatus = setup.getByRole("status", { name: "Estado de League" });
-  await expect(clientStatus).toHaveText(clientMessage);
-  await expect(setup.getByText("LoL conectado", { exact: true })).toHaveCount(
-    0,
-  );
-
+  await expect(
+    page.getByLabel("Token del Companion", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Descargar SoloQ Companion", exact: true }),
+  ).toHaveCount(0);
   connected = true;
-  await check.click();
-  await expect(setup.getByText("LoL conectado", { exact: true })).toBeVisible();
-  await expect(clientStatus).toHaveCount(0);
-
-  pairingValid = false;
-  await check.click();
+  await page
+    .getByRole("button", { name: "Comprobar cliente de League", exact: true })
+    .click();
+  await expect(page.getByText("LoL conectado", { exact: true })).toBeVisible();
+  await page
+    .getByLabel("Carpeta de League", { exact: true })
+    .fill("E:\\Games\\League");
+  await page
+    .getByRole("button", { name: "Guardar ubicación", exact: true })
+    .click();
   await expect(
-    setup.getByText("Conexión local", { exact: true }),
+    page.getByText("Ubicación de League guardada para esta instalación.", {
+      exact: true,
+    }),
   ).toBeVisible();
-  await expect(setup.getByText("LoL conectado", { exact: true })).toHaveCount(
-    0,
-  );
+  await page.reload();
+  await expect(
+    page.getByLabel("Carpeta de League", { exact: true }),
+  ).toHaveValue("E:\\Games\\League");
+  expect(directRequests).toEqual([]);
 });
 
 async function openReplay(page: Page) {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("soloq-companion-token", "synthetic-pairing"),
-  );
   await page.goto("/#matches");
   await page.locator(".history-panel .match-row").first().click();
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
@@ -87,12 +71,6 @@ async function openReplay(page: Page) {
     .click();
   return detail;
 }
-const cors = (page: Page) => ({
-  "access-control-allow-origin": new URL(page.url()).origin,
-  "access-control-allow-methods": "GET, POST, OPTIONS",
-  "access-control-allow-headers": "authorization, content-type",
-  "access-control-allow-private-network": "true",
-});
 function replayStatus(availability: string) {
   return {
     availability,
@@ -120,25 +98,20 @@ test("an expired replay is checked automatically, cannot be downloaded and a cha
   let availability = "expired";
   const nativeDownloads: string[] = [];
   const checks: string[] = [];
-  await page.route("http://127.0.0.1:8766/**", (route) => {
+  await page.route("**/api/league/**", (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/status"))
+      return route.fulfill({ json: { connected: true, host_supported: true } });
     if (path.endsWith("/availability")) checks.push(path);
     if (path.endsWith("/download")) nativeDownloads.push(path);
     return route.fulfill({
-      headers: cors(page),
       status: path.endsWith("/download") ? 409 : 200,
-      json:
-        path === "/health"
-          ? { replay_availability: true }
-          : path.endsWith("/download")
-            ? {
-                error: {
-                  code: "replay_expired",
-                  message:
-                    "Riot ha retirado esta repetición desde la última comprobación.",
-                },
-              }
-            : replayStatus(availability),
+      json: path.endsWith("/download")
+        ? {
+            error:
+              "Riot ha retirado esta repetición desde la última comprobación.",
+          }
+        : replayStatus(availability),
     });
   });
   const detail = await openReplay(page);
@@ -184,21 +157,20 @@ test("an eligible replay goes through confirmation and download before playback 
   let state = "downloadable";
   let downloads = 0,
     watches = 0;
-  await page.route("http://127.0.0.1:8766/**", (route) => {
+  await page.route("**/api/league/**", (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/status"))
+      return route.fulfill({ json: { connected: true, host_supported: true } });
     if (path.endsWith("/download")) {
       downloads++;
       state = "downloading";
     }
     if (path.endsWith("/watch")) watches++;
     return route.fulfill({
-      headers: cors(page),
       json:
-        path === "/health"
-          ? { replay_availability: true }
-          : path.endsWith("/download") || path.endsWith("/watch")
-            ? { accepted: true }
-            : replayStatus(state),
+        path.endsWith("/download") || path.endsWith("/watch")
+          ? { accepted: true }
+          : replayStatus(state),
     });
   });
   const detail = await openReplay(page);
@@ -222,29 +194,28 @@ test("an eligible replay goes through confirmation and download before playback 
   await expect.poll(() => watches).toBe(1);
 });
 
-test("old Companions, unknown availability and rate limits cannot enable downloads", async ({
+test("unavailable runtimes, unknown states and rate limits keep replay downloads blocked", async ({
   page,
 }) => {
-  let supported = false;
-  let rateLimited = false;
-  let availabilityCalls = 0,
+  let phase = 0,
     downloadCalls = 0;
-  await page.route("http://127.0.0.1:8766/**", (route) => {
+  await page.route("**/api/league/**", (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/availability")) availabilityCalls++;
+    if (path.endsWith("/status"))
+      return route.fulfill({ json: { connected: true, host_supported: true } });
     if (path.endsWith("/download")) downloadCalls++;
     return route.fulfill({
-      headers: cors(page),
+      status: phase === 0 ? 503 : 200,
       json:
-        path === "/health"
-          ? { replay_availability: supported }
-          : rateLimited
-            ? {
+        phase === 0
+          ? { error: "La integración local no responde. Reinicia SoloQ Lab." }
+          : phase === 1
+            ? { state: "futureClientState", can_watch: false }
+            : {
                 ...replayStatus("rate_limited"),
                 availability_label: "Límite de descargas",
                 retry_after_seconds: 120,
-              }
-            : { state: "futureClientState", can_watch: false },
+              },
     });
   });
   const detail = await openReplay(page);
@@ -252,12 +223,9 @@ test("old Companions, unknown availability and rate limits cannot enable downloa
     name: "Descargar repetición",
     exact: true,
   });
-  await expect(detail.getByRole("alert")).toContainText(
-    "Actualiza SoloQ Companion",
-  );
+  await expect(detail.getByRole("alert")).toContainText("Reinicia SoloQ Lab");
   await expect(download).toBeDisabled();
-  expect(availabilityCalls).toBe(0);
-  supported = true;
+  phase = 1;
   await detail
     .getByRole("button", {
       name: "Consultar estado de repetición",
@@ -266,7 +234,7 @@ test("old Companions, unknown availability and rate limits cannot enable downloa
     .click();
   await expect(detail.getByRole("alert")).toContainText("No se pudo confirmar");
   await expect(download).toBeDisabled();
-  rateLimited = true;
+  phase = 2;
   await detail
     .getByRole("button", {
       name: "Consultar estado de repetición",

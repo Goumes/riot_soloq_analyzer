@@ -1,8 +1,14 @@
 import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
+import {
+  npmCommand,
+  pythonExecutable,
+  codexExecutable,
+} from "./node-runtime.mjs";
+import { projectLease } from "./project-lease.mjs";
 import {
   childProcess,
   terminate,
@@ -12,12 +18,8 @@ import {
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const web = join(root, "web");
-const python = join(
-  root,
-  ".venv",
-  process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
-);
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const python = pythonExecutable(root);
+const npm = npmCommand();
 const [major, minor] = process.versions.node.split(".").map(Number);
 if (major < 22 || (major === 22 && minor < 13))
   throw new Error("Se necesita Node.js >=22.13.");
@@ -27,8 +29,6 @@ function run(command, args, { capture = false, ...options } = {}) {
     cwd: root,
     stdio: capture ? "pipe" : "inherit",
     encoding: "utf8",
-    // Windows executes npm.cmd through its command processor.
-    ...(process.platform === "win32" && command === npm ? { shell: true } : {}),
     ...options,
   });
   if (result.error) throw result.error;
@@ -46,15 +46,18 @@ function checkPython() {
 }
 function checkCodex() {
   try {
-    run(process.env.SOLOQ_CODEX || "codex", ["--version"], { capture: true });
+    process.env.SOLOQ_CODEX = codexExecutable(root);
+    run(process.env.SOLOQ_CODEX, ["--version"], { capture: true });
   } catch {
     throw new Error(
-      "Instala Codex CLI (npm install -g @openai/codex) y ejecuta npm run coach:login.",
+      "Falta el motor de coaching. Ejecuta npm run setup o abre Iniciar SoloQ Lab.cmd.",
     );
   }
 }
 function webScript(script, args = []) {
-  return run(npm, ["run", script, "--", ...args], { cwd: web });
+  return run(npm.command, [...npm.args, "run", script, "--", ...args], {
+    cwd: web,
+  });
 }
 function configure() {
   checkPython();
@@ -77,8 +80,17 @@ function migrate() {
 }
 function build() {
   checkPython();
-  run(python, [join(root, "scripts/build_companion.py")]);
   webScript("build");
+}
+async function availablePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const port = server.address().port;
+      server.close(() => resolve(port));
+    });
+  });
 }
 async function assertPortAvailable(url) {
   const parsed = new URL(url);
@@ -98,7 +110,20 @@ async function assertPortAvailable(url) {
 }
 async function services(development) {
   checkCodex();
-  const config = configure();
+  let config = configure();
+  if (process.platform === "win32" && process.env.SOLOQ_OPEN_BROWSER === "1") {
+    for (const [field, variable] of [
+      ["app_url", "SOLOQ_PORT"],
+      ["bridge_url", "SOLOQ_COACH_PORT"],
+    ]) {
+      try {
+        await assertPortAvailable(config[field]);
+      } catch {
+        process.env[variable] = String(await availablePort());
+        config = configure();
+      }
+    }
+  }
   await assertPortAvailable(config.app_url);
   await assertPortAvailable(config.bridge_url);
   migrate();
@@ -169,8 +194,22 @@ async function services(development) {
       interrupted,
     ]);
     console.log(
-      `\nSoloQ Lab disponible en ${config.app_url}\nWeb y coach iniciados. Ctrl+C detiene ambos servicios.\n`,
+      `\nSoloQ Lab disponible en ${config.app_url}\nWeb, coaching y League iniciados. Ctrl+C cierra la aplicación.\n`,
     );
+    if (
+      process.platform === "win32" &&
+      process.env.SOLOQ_OPEN_BROWSER === "1"
+    ) {
+      const browser = spawn(
+        "rundll32.exe",
+        ["url.dll,FileProtocolHandler", config.app_url],
+        { stdio: "ignore", windowsHide: true },
+      );
+      browser.on("error", () =>
+        console.log(`Abre ${config.app_url} en tu navegador.`),
+      );
+      browser.unref();
+    }
     const result = await Promise.race([coachExit, appExit, signalReceived]);
     if (!closing && result.code !== 0 && !result.signal)
       process.exitCode = result.code ?? 1;
@@ -181,7 +220,14 @@ async function services(development) {
   }
 }
 
+let lease;
 try {
+  if (
+    ["setup", "build", "start", "dev", "package:windows"].includes(
+      process.argv[2],
+    )
+  )
+    lease = projectLease(root);
   switch (process.argv[2]) {
     case "setup": {
       const systemPython =
@@ -192,9 +238,14 @@ try {
         "import sys; assert sys.version_info >= (3,12), 'Python >=3.12 requerido'",
       ]);
       if (!existsSync(python))
-        run(systemPython, ["-m", "venv", join(root, ".venv")]);
+        run(systemPython, [
+          "-m",
+          "venv",
+          join(root, process.platform === "win32" ? ".venv-windows" : ".venv"),
+        ]);
       run(python, ["-m", "pip", "install", "-e", ".[dev]"]);
-      run(npm, ["ci"], { cwd: web });
+      run(npm.command, [...npm.args, "ci"]);
+      run(npm.command, [...npm.args, "ci"], { cwd: web });
       configure();
       migrate();
       build();
@@ -238,7 +289,7 @@ try {
         "ruff",
         "check",
         "coach_bridge",
-        "riot_companion",
+        "league_client",
         "scripts",
         "tests",
       ]);
@@ -258,9 +309,9 @@ try {
       checkCodex();
       run(process.env.SOLOQ_CODEX || "codex", ["login"]);
       break;
-    case "companion":
+    case "package:windows":
       checkPython();
-      run(python, ["-m", "riot_companion", "--origin", configure().app_url]);
+      run(python, [join(root, "scripts/package_windows.py")]);
       break;
     default:
       throw new Error("Comando desconocido.");
@@ -268,4 +319,6 @@ try {
 } catch (error) {
   console.error(`\n${error.message}`);
   process.exitCode = 1;
+} finally {
+  lease?.release();
 }

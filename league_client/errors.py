@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 
-class CompanionError(Exception):
+class LeagueClientError(Exception):
     def __init__(
         self, code: str, message: str, status: int = 503, *, retry_after: int | None = None
     ) -> None:

@@ -6,27 +6,21 @@ La base de datos de SoloQ Lab conserva las conversaciones, objetivos, contexto, 
 
 ## Arranque
 
-Necesitas Python 3.12 o posterior y la CLI de Codex en `PATH`. La integración se ha verificado con `codex-cli 0.162.0-alpha.17.2`. No tiene dependencias Python adicionales.
+En Windows, abre **Iniciar SoloQ Lab.cmd**. Con Node.js >=22.13 y Python >=3.12,
+el lanzador prepara las dependencias e inicia la web y su runtime interno, que
+incluye coaching y acceso local a League. Consulta [el traslado a Windows](windows.md)
+para conservar tus datos. La versión de Codex está fijada en `0.166.0` y se instala
+localmente con las dependencias; no necesita una instalación global.
 
-Desde la raíz del proyecto, `npm run setup` prepara la instalación y `npm start`
-inicia juntos la web y el puente. `npm run coach:login` conecta tu cuenta mediante
-Codex cuando sea necesario. La configuración privada se carga desde `web/.dev.vars`.
+Desde terminal, `npm run setup` prepara la instalación y `npm start` inicia la
+aplicación completa. Puedes iniciar sesión desde **Coach de IA** o con
+`npm run coach:login`. La configuración privada se carga desde `web/.dev.vars`.
 
-Para depurar solamente el puente, usa el Python del entorno virtual:
-
-```bash
-.venv/bin/python scripts/run_coach.py
-```
-
-Para una instalación manual, configura un secreto aleatorio de al menos 32 caracteres en `SOLOQ_COACH_BRIDGE_TOKEN`. El servidor web debe disponer del mismo valor. No lo incluyas en JavaScript del navegador, un repositorio ni la línea de argumentos.
-
-```bash
-python -m coach_bridge --app-url http://127.0.0.1:5173 --runtime .coach_runtime --port 8767
-```
-
-La opción `--app-url` debe coincidir con el origen que puede alcanzar el puente y con `SOLOQ_COACH_APP_URL` en el servidor web. En un despliegue privado puede ser HTTPS; HTTP sólo se admite en loopback. La web necesita acceso al puerto local 8767. Una web alojada en otro servidor no puede alcanzar automáticamente el loopback de tu ordenador: ambos servicios deben ejecutarse juntos o disponer de una conexión privada configurada.
-
-El puente escucha únicamente en `127.0.0.1`. No lo expongas como puerto público. En entornos con restricciones de sockets, el proceso necesita permiso de ejecución local fuera del sandbox de desarrollo. Las herramientas disponibles para el modelo siguen restringidas por la propia integración.
+La preparación genera el secreto privado del runtime y configura la conexión
+entre ambos procesos. El usuario no tiene que copiar tokens ni emparejar servicios.
+El runtime escucha únicamente en `127.0.0.1`; la web realiza las solicitudes
+autenticadas y el navegador accede a ellas mediante la API de la aplicación.
+Las herramientas disponibles para el modelo siguen restringidas por la integración.
 
 ## Autenticación
 
@@ -48,6 +42,8 @@ Todas las rutas excepto `/health` requieren `Authorization: Bearer <SOLOQ_COACH_
 | `POST /turn` | Inicia un turno y devuelve NDJSON en streaming |
 | `GET /runs/{run_id}` | Estado recuperable del turno sin repetir inferencia |
 | `POST /runs/{run_id}/cancel` | `{}`; solicita interrupción del turno |
+| `POST /league/status` | Estado del cliente local, independiente de la autenticación con ChatGPT |
+| `POST /league/replays/{match_id}/{availability\|download\|watch}` | Consulta de disponibilidad y operaciones de repetición del cliente local |
 
 `POST /turn` recibe `run_id`, `app_thread_id`, `prompt`, `model`, `effort`, `tool_callback_url` y `tool_callback_token`, además de `thread_id` opcional. La web normalmente omite `thread_id` y aporta el historial canónico de la base de datos en el prompt para evitar duplicar contexto. Los eventos son:
 

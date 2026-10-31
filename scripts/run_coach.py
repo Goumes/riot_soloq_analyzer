@@ -17,25 +17,24 @@ def main() -> None:
     settings = dotenv_values(ROOT / "web" / ".dev.vars", interpolate=False)
     for name in ("SOLOQ_COACH_BRIDGE_TOKEN", "SOLOQ_COACH_BRIDGE_URL", "SOLOQ_COACH_APP_URL"):
         if settings.get(name):
-            os.environ.setdefault(name, settings[name])
+            os.environ[name] = settings[name]
     bridge = urlsplit(os.environ.get("SOLOQ_COACH_BRIDGE_URL", "http://127.0.0.1:8767"))
     app_url = os.environ.get("SOLOQ_COACH_APP_URL", "http://127.0.0.1:5173")
     os.chdir(ROOT)
-    os.execv(
-        sys.executable,
-        [
-            sys.executable,
-            "-m",
-            "coach_bridge",
-            "--port",
-            str(bridge.port or 8767),
-            "--app-url",
-            app_url,
-            "--runtime",
-            str(ROOT / ".coach_runtime"),
-            *sys.argv[1:],
-        ],
-    )
+    sys.path.insert(0, str(ROOT))
+    from coach_bridge.__main__ import main as run_runtime
+
+    sys.argv = [
+        "soloq-runtime",
+        "--port",
+        str(bridge.port or 8767),
+        "--app-url",
+        app_url,
+        "--runtime",
+        str(ROOT / ".coach_runtime"),
+        *sys.argv[1:],
+    ]
+    run_runtime()
 
 
 if __name__ == "__main__":

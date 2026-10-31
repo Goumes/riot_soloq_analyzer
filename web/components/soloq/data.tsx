@@ -27,8 +27,11 @@ import {
   type ViewProps,
 } from "./shared";
 import { LeagueConnection } from "./league-connection";
+import { DesktopRiotKey, DesktopSettings } from "./desktop-settings";
+import { useDesktopApplication } from "@/lib/client/desktop";
 
 export function DataView({ data, reload, notify }: ViewProps) {
+  const desktop = useDesktopApplication();
   const { draft, capture, clear } = useFormDraft("training-profile");
   const [importing, setImporting] = useState(false);
   const [report, setReport] = useState<string[]>([]);
@@ -251,7 +254,9 @@ export function DataView({ data, reload, notify }: ViewProps) {
             <p>
               {data.settings.riot_key_configured
                 ? "La clave personal está configurada en el servidor y se comparte entre tus cuentas de entrenamiento."
-                : "Configura RIOT_API_KEY en web/.dev.vars y reinicia la aplicación para conectar Riot."}
+                : desktop
+                  ? "Introduce tu clave personal de Riot para conectar tus cuentas de entrenamiento."
+                  : "Configura RIOT_API_KEY en web/.dev.vars y reinicia la aplicación para conectar Riot."}
             </p>
           </div>
           <Button
@@ -262,8 +267,10 @@ export function DataView({ data, reload, notify }: ViewProps) {
           >
             <RefreshCw size={15} /> Comprobar conexión con Riot
           </Button>
+          <DesktopRiotKey notify={notify} />
         </Panel>
       </div>
+      <DesktopSettings notify={notify} />
       <Panel>
         <PanelTitle
           title="Repeticiones en tu ordenador"

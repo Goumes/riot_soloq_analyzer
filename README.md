@@ -7,20 +7,24 @@ repeticiones y chat con herramientas sobre tus propios datos.
 
 ## Instalar y arrancar
 
-En Windows, abre **`Iniciar SoloQ Lab.cmd`** desde una carpeta local del proyecto.
-Requiere Node.js >=22.13 con npm y Python >=3.12 instalados en Windows.
-El primer arranque prepara las dependencias y abre la web; los siguientes reutilizan
-la instalación y aplican las actualizaciones necesarias. La web, el coaching y la
-integración de League se inician juntos. Cerrar la ventana detiene la aplicación.
+En Windows, descarga **SoloQ-Lab-Setup-<versión>-x64.exe** desde las
+[Releases de GitHub](https://github.com/Goumes/riot_soloq_analyzer/releases/latest).
+Ejecuta el instalador y abre **SoloQ Lab** desde el escritorio o el menú Inicio.
+La aplicación incluye Chromium, Node, Python, el servidor y el motor del coach;
+no requiere instalaciones de herramientas, terminal, npm ni un Companion aparte.
 
-League debe ejecutarse en ese mismo Windows. No hacen falta otro servicio, un ZIP
-adicional ni un token para las repeticiones. En Datos y conexiones puedes consultar
-el cliente y guardar su carpeta si la detección automática no la encuentra.
+Para actualizar, cierra SoloQ Lab y ejecuta el nuevo instalador. Se conserva la
+misma instalación y todos tus datos, guardados fuera de la carpeta del programa.
+Antes de migrar una nueva versión se crea una copia privada automática.
 
-El coaching puede pedir que inicies sesión con ChatGPT desde la propia web.
-Se conserva el modelo `gpt-6.1-sol` con esfuerzo `high` y no se necesita una API key
-de OpenAI. [Trasladar la instalación a Windows](docs/windows.md).
+Configura Riot, importa tu instalación anterior y consulta la versión desde
+**Datos y conexiones**. El coach puede pedirte iniciar sesión con ChatGPT.
+League debe estar abierto en este mismo equipo para utilizar las repeticiones.
+[Guía de instalación, datos y actualizaciones](docs/windows.md).
 
+## Desarrollo desde el código fuente
+
+Solo el entorno de desarrollo necesita Node.js >=22.13 y Python >=3.12.
 Para preparar y ejecutar desde una terminal:
 
 ```bash
@@ -41,8 +45,9 @@ de LoL requiere ejecutar la aplicación nativamente en Windows/macOS.
 ## Configuración y datos
 
 Importa un JSON desde la pestaña de datos o restaura una exportación de SoloQ Lab.
-Para traer partidas nuevas, configura tu **Personal API Key de Riot** como
-`RIOT_API_KEY` en `web/.dev.vars`, reinicia la aplicación y pulsa **Refrescar**.
+Para traer partidas nuevas, guarda tu **Personal API Key de Riot** desde
+**Datos y conexiones** y pulsa **Refrescar**. En desarrollo, se configura como
+`RIOT_API_KEY` en `web/.dev.vars`.
 La clave sólo se lee en el servidor: no se almacena en la base de datos ni se
 devuelve al navegador. En Datos y conexiones puedes comprobar la conexión.
 

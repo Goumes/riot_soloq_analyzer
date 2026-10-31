@@ -131,12 +131,29 @@ versionarse; los datos personales, credenciales y compilaciones quedan excluidos
 `web/package-lock.json` fija el árbol JavaScript. Los ejecutores del repositorio
 usan estas dependencias locales; no requieren herramientas de un plugin externo.
 
-`Iniciar SoloQ Lab.cmd` utiliza `scripts/desktop.mjs`: prepara dependencias cuando
-cambian, recompila ante cambios de código y abre la web cuando está lista. npm se
-invoca mediante su CLI JavaScript y Codex mediante su ejecutable nativo; se evitan
-shims `.cmd` en los subprocesos. El entorno Python de Windows es independiente del
-del contenedor. Un bloqueo con propietario y latido evita escrituras simultáneas al
-mismo proyecto durante instalación, compilación y uso.
+La distribución de Windows utiliza Electron con Chromium y Node incluidos,
+un runtime Python congelado con PyInstaller y binarios nativos de Codex y workerd.
+El instalador NSIS tiene identidad estable `com.goumes.soloqlab`. Solo el código y
+las dependencias inmutables se instalan con el programa. La base, objetos,
+configuración, diario y copias viven en `%APPDATA%/SoloQ Lab/storage` y sobreviven
+a reinstalaciones y actualizaciones. El usuario único se protege con el bloqueo
+de instancia de Electron.
+
+El proceso principal arranca los servicios, selecciona puertos libres, aplica las
+migraciones después de una copia consistente y carga la web en una ventana aislada.
+El renderer no tiene Node ni acceso genérico a IPC: el preload expone cinco
+operaciones concretas y se valida su emisor y frame. Los secretos no se devuelven.
+Las rutas de configuración y estado se inyectan en los ejecutores desde el
+runtime de escritorio; el desarrollo mantiene sus rutas originales.
+
+La configuración de Riot y la importación inicial se realizan desde la interfaz.
+La importación rehúsa sobrescribir una instalación con cuentas o borradores y
+mantiene intacta la fuente. Se trasladan todas las cuentas y objetos; los caches,
+logs y credenciales de ChatGPT del ordenador anterior no se importan.
+
+GitHub Actions construye, instala y prueba el instalador en Windows sin runtimes
+de desarrollo en PATH. Reinstala y verifica la persistencia antes de publicar la
+release. [Versionado y distribución](releases.md).
 
 `npm run package:windows` genera un traslado privado bajo `backups/`, con código,
 configuración local y instantáneas SQLite coherentes junto a sus objetos. Excluye

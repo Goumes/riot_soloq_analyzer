@@ -10,8 +10,9 @@ const cli = join(web, "node_modules/wrangler/bin/wrangler.js");
 const args = process.argv.slice(2);
 if (args.length && (args.length !== 2 || args[0] !== "--persist-to"))
   throw new Error("Uso: node scripts/migrate.mjs [--persist-to directorio]");
-const state = resolve(web, args[1] || ".wrangler/state");
-const base = ["--local", "--config", join(web, "wrangler.jsonc"), "--persist-to", state];
+const state = resolve(web, args[1] || (process.env.SOLOQ_DATA_DIR
+  ? join(process.env.SOLOQ_DATA_DIR, "web/.wrangler/state") : ".wrangler/state"));
+const base = ["--local", "--config", process.env.SOLOQ_WRANGLER_CONFIG || join(web, "wrangler.jsonc"), "--persist-to", state];
 
 function wrangler(command, capture = false) {
   const result = spawnSync(process.execPath, [cli, "d1", ...command, ...base], {

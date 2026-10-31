@@ -71,7 +71,7 @@ export function codexExecutable(
   }
   if (platform === "win32")
     throw new Error(
-      "Falta el motor de coaching de Windows. Ejecuta Iniciar SoloQ Lab.cmd para preparar la aplicación.",
+      "Falta el motor de coaching de Windows. Ejecuta npm run setup para preparar el entorno de desarrollo.",
     );
   return "codex";
 }

@@ -68,6 +68,8 @@ recordings
 **/*.rej
 
 # Dependencias, pruebas y herramientas del equipo
+**/.build
+**/release
 **/.venv
 **/.venv-windows
 **/venv

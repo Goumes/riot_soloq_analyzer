@@ -50,7 +50,7 @@ function checkCodex() {
     run(process.env.SOLOQ_CODEX, ["--version"], { capture: true });
   } catch {
     throw new Error(
-      "Falta el motor de coaching. Ejecuta npm run setup o abre Iniciar SoloQ Lab.cmd.",
+      "Falta el motor de coaching. Ejecuta npm run setup para preparar el entorno de desarrollo.",
     );
   }
 }

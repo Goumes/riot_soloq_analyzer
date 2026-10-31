@@ -1,56 +1,55 @@
-# SoloQ Lab en Windows
+# SoloQ Lab para Windows
 
-La aplicación completa debe ejecutarse en el mismo Windows que League para acceder
-a sus repeticiones. El lanzador inicia la web, el coach y la integración con el juego.
+## Instalar
 
-## Iniciar
+1. Abre [la última release](https://github.com/Goumes/riot_soloq_analyzer/releases/latest).
+2. Descarga **SoloQ-Lab-Setup-<versión>-x64.exe** y ejecútalo.
+3. Abre **SoloQ Lab** desde el escritorio o el menú Inicio.
 
-Necesitas **Node.js >=22.13 con npm** y **Python >=3.12** instalados en Windows.
-No utilices los ejecutables del contenedor o de WSL. El lanzador comprueba los
-requisitos y muestra qué falta si no puede continuar.
+No necesitas Node, Python, npm, Codex ni Companion instalados. El instalador
+incluye todos los runtimes, el navegador y el servidor local. No descarga
+dependencias durante la instalación o el primer arranque. League debe estar
+instalado y abierto en el mismo equipo para utilizar las repeticiones. Riot y
+ChatGPT necesitan conexión a sus servicios y sus correspondientes credenciales.
 
-1. Extrae el proyecto o el paquete de traslado en una carpeta nueva de Windows.
-2. Abre **Iniciar SoloQ Lab.cmd**.
-3. Espera a que prepare la instalación la primera vez y abra el navegador.
-4. Mantén esa ventana abierta mientras utilizas la aplicación; al cerrarla se
-   detienen sus procesos.
+La aplicación funciona en Windows 10/11 x64. El instalador se ejecuta para tu
+usuario y no necesita privilegios de administrador. Si no se ha configurado un
+certificado de firma en la distribución, Windows puede mostrar SmartScreen;
+las releases incluyen SHA256SUMS.txt para verificar el archivo descargado.
 
-Los siguientes arranques reutilizan las dependencias. Al actualizar el código,
-se compila lo necesario; si cambian las dependencias, se vuelve a preparar la
-instalación. El motor de coaching está fijado en el archivo de dependencias y se
-instala automáticamente, sin instalación global de Codex.
+## Conservar la instalación anterior
 
-Si el puerto habitual está ocupado, el lanzador elige otro libre y abre la URL
-correcta. El runtime interno también usa un puerto local privado y solo acepta
-solicitudes autenticadas desde la aplicación.
+Si tienes el ZIP privado preparado en la sesión anterior, extráelo en una carpeta
+local. No ejecutes sus scripts ni instales herramientas de desarrollo.
 
-La cuenta de ChatGPT de Windows puede requerir iniciar sesión desde **Coach de IA**.
-Ese acceso no se copia del contenedor. La clave de Riot se conserva en
-`web/.dev.vars`, que permanece privado. La carpeta de League se puede guardar
-desde **Datos y conexiones**, y afecta a todos los entrenamientos.
+1. Cierra la aplicación anterior y el antiguo Companion.
+2. En la aplicación instalada, abre **Datos y conexiones**.
+3. Pulsa **Importar instalación anterior** y selecciona la carpeta que contiene
+   `web/.wrangler/state` y `web/.dev.vars`.
 
-## Trasladar datos del contenedor
+Se trasladan todas las cuentas, partidas, objetivos, notas, conversaciones,
+borradores y la clave de Riot. La carpeta original se conserva. La nueva
+instalación debe estar vacía para evitar sobrescribir datos existentes; si ya
+has creado cuentas, utiliza la importación JSON de la web.
 
-Con SoloQ Lab detenido en el contenedor, ejecuta:
+También puedes empezar desde cero: introduce tu Personal API Key de Riot en
+**Datos y conexiones** y añade tus cuentas desde el menú inferior izquierdo.
+El coach puede solicitar iniciar sesión con ChatGPT desde su propia pestaña.
 
-```bash
-npm run package:windows
-```
+## Actualizar
 
-El comando muestra una ruta bajo `backups/windows-.../SoloQ-Lab-Windows.zip`.
-Descarga ese archivo a Windows y extráelo en una carpeta nueva. Incluye el código,
-las cuentas, partidas, objetivos, notas, conversaciones, borradores, preferencias
-y la configuración de Riot. Las bases SQLite se copian con instantáneas verificadas
-junto a los objetos de las partidas. Se excluyen Git, los entornos instalados,
-los logs y las credenciales de ChatGPT.
+En **Ayuda → Descargar una nueva versión**, o desde **Datos y conexiones**, abre
+las releases de GitHub. Cierra SoloQ Lab, descarga el nuevo `.exe` y ejecuta el
+instalador. No desinstales ni elimines carpetas de datos.
 
-**El paquete contiene datos y configuración privados de tu instalación.** Guárdalo
-como respaldo personal; no lo publiques ni lo subas a un repositorio.
+El instalador reconoce la aplicación existente. Los datos están fuera de la
+carpeta del programa, en `%APPDATA%/SoloQ Lab/storage`. El arranque crea una copia
+privada antes de aplicar las migraciones de una nueva versión y verifica las
+migraciones ya aplicadas. Si una migración falla, se detiene el arranque y se
+conservan el estado y su copia.
 
-Después del traslado, utiliza la instalación de Windows como tu aplicación habitual.
-Si copias carpetas manualmente, conserva `web/.wrangler/state/`, `.coach_runtime/`
-y `web/.dev.vars`. No compartas `node_modules`, `.venv` ni `.venv-windows` entre
-Windows y Linux. El lanzador mantiene un entorno Python independiente para Windows.
+**Ayuda → Abrir carpeta de datos** permite acceder al historial almacenado,
+configuración y copias automáticas. Son archivos privados: no los publiques ni
+los añadas a Git. Las exportaciones por cuenta siguen disponibles en la interfaz.
 
-Un bloqueo de instancia evita instalar, compilar o arrancar dos veces en la misma
-carpeta. Detén la instancia del contenedor antes de reutilizar esa carpeta en Windows.
+El usuario final solo descarga el instalador. [Construcción y releases](releases.md).

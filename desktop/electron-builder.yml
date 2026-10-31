@@ -1,0 +1,39 @@
+appId: com.goumes.soloqlab
+productName: SoloQ Lab
+executableName: SoloQ Lab
+directories:
+  app: desktop/app
+  output: release
+asar: true
+compression: maximum
+npmRebuild: false
+files:
+  - "*.mjs"
+  - "*.cjs"
+  - "*.html"
+  - package.json
+extraResources:
+  - from: .build/native/soloq-runtime
+    to: native/soloq-runtime
+  - from: .build/native/codex
+    to: native/codex
+  - from: .build/web
+    to: web
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: SoloQ-Lab-Setup-${version}-${arch}.${ext}
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: SoloQ Lab
+  deleteAppDataOnUninstall: false
+  runAfterFinish: true
+  installerLanguages: [es_ES, en_US]
+publish: null

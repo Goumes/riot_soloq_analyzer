@@ -1,0 +1,22 @@
+"use client";
+import { useSyncExternalStore } from "react";
+
+export interface DesktopApplication {
+  info(): Promise<{ version: string }>;
+  saveRiotKey(key: string): Promise<{ ok: boolean }>;
+  importInstallation(): Promise<{ ok?: boolean; canceled?: boolean }>;
+  openDataFolder(): Promise<unknown>;
+  openReleases(): Promise<unknown>;
+}
+declare global {
+  interface Window {
+    soloqDesktop?: DesktopApplication;
+  }
+}
+export function desktopApplication() {
+  return typeof window !== "undefined" ? window.soloqDesktop : undefined;
+}
+const subscribe = () => () => {};
+export function useDesktopApplication() {
+  return useSyncExternalStore(subscribe, desktopApplication, () => undefined);
+}

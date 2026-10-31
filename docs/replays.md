@@ -5,7 +5,7 @@ se inicia junto con la aplicación. No requiere instalar otro programa, ejecutar
 otra consola ni introducir un token. Abre League hasta ver «Jugar» y la lista de
 amigos; la aplicación comprueba su estado automáticamente.
 
-La instalación completa se inicia en Windows con **Iniciar SoloQ Lab.cmd**.
+La aplicación instalada se inicia en Windows desde el acceso directo **SoloQ Lab**.
 Consulta [el traslado a Windows](windows.md) para conservar los datos existentes.
 El contenedor permite desarrollar la web, pero no puede acceder al cliente de LoL
 de Windows mediante el loopback del contenedor.

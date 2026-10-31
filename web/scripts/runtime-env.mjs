@@ -3,7 +3,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const webRoot = fileURLToPath(new URL("../", import.meta.url));
-const runtimeRoot = join(webRoot, ".runtime");
+const runtimeRoot = process.env.SOLOQ_DATA_DIR
+  ? join(process.env.SOLOQ_DATA_DIR, ".runtime")
+  : join(webRoot, ".runtime");
 const defaults = {
   CLOUDFLARE_CF_FETCH_ENABLED: "false",
   WRANGLER_SEND_METRICS: "false",

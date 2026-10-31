@@ -6,11 +6,13 @@ La base de datos de SoloQ Lab conserva las conversaciones, objetivos, contexto, 
 
 ## Arranque
 
-En Windows, abre **Iniciar SoloQ Lab.cmd**. Con Node.js >=22.13 y Python >=3.12,
-el lanzador prepara las dependencias e inicia la web y su runtime interno, que
-incluye coaching y acceso local a League. Consulta [el traslado a Windows](windows.md)
-para conservar tus datos. La versión de Codex está fijada en `0.166.0` y se instala
-localmente con las dependencias; no necesita una instalación global.
+En Windows, instala SoloQ Lab desde las [Releases](https://github.com/Goumes/riot_soloq_analyzer/releases/latest)
+y utiliza su acceso directo. Todos los runtimes están incluidos; el usuario no
+necesita instalar Node, Python ni Codex. La aplicación prepara automáticamente
+la conexión privada. [Instalación y traslado](windows.md).
+
+La versión de Codex está fijada en `0.166.0`. Los comandos siguientes corresponden
+exclusivamente al entorno de desarrollo desde el código fuente.
 
 Desde terminal, `npm run setup` prepara la instalación y `npm start` inicia la
 aplicación completa. Puedes iniciar sesión desde **Coach de IA** o con

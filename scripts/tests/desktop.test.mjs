@@ -4,9 +4,7 @@ import {
   mkdtempSync,
   mkdirSync,
   writeFileSync,
-  readFileSync,
   rmSync,
-  unlinkSync,
 } from "node:fs";
 import { tmpdir, hostname } from "node:os";
 import { join } from "node:path";
@@ -17,7 +15,6 @@ import {
   pythonExecutable,
 } from "../node-runtime.mjs";
 import { projectLease } from "../project-lease.mjs";
-import { fingerprints, preparationPlan } from "../desktop-plan.mjs";
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "soloq native space "));
@@ -103,40 +100,4 @@ test("an abandoned same-host lease can be recovered without requiring manual del
   const lease = projectLease(root, { inherited: null });
   assert.notEqual(lease.id, "abandoned");
   lease.release();
-});
-test("desktop launch prepares once, rebuilds source updates and never fingerprints credentials", (t) => {
-  const { root, put } = fixture(t);
-  put("package-lock.json", "{}");
-  put("web/package-lock.json", "{}");
-  put("pyproject.toml", "[project]");
-  put("web/app/page.tsx", "source v1");
-  put("web/.dev.vars", "private v1");
-  put("node_modules/@openai/codex-win32-x64/package.json", "{}");
-  put(
-    "node_modules/@openai/codex-win32-x64/vendor/x86_64-pc-windows-msvc/bin/codex.exe",
-  );
-  put(".venv-windows/Scripts/python.exe");
-  put("web/node_modules/wrangler/bin/wrangler.js");
-  put("web/dist/server/wrangler.json", "{}");
-  const options = { platform: "win32", arch: "x64" };
-  const original = fingerprints(root, options);
-  assert.deepEqual(preparationPlan(root, null, original, "win32"), ["setup"]);
-  assert.deepEqual(preparationPlan(root, original, original, "win32"), []);
-  put("web/.dev.vars", "private v2");
-  assert.deepEqual(fingerprints(root, options), original);
-  put("web/app/page.tsx", "source v2");
-  assert.deepEqual(
-    preparationPlan(root, original, fingerprints(root, options), "win32"),
-    ["build"],
-  );
-  put("web/package-lock.json", '{"changed":true}');
-  assert.deepEqual(
-    preparationPlan(root, original, fingerprints(root, options), "win32"),
-    ["setup"],
-  );
-  unlinkSync(join(root, ".venv-windows/Scripts/python.exe"));
-  assert.deepEqual(preparationPlan(root, original, original, "win32"), [
-    "setup",
-  ]);
-  assert.equal(readFileSync(join(root, "web/.dev.vars"), "utf8"), "private v2");
 });

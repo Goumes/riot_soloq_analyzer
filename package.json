@@ -1,6 +1,6 @@
 {
   "name": "soloq-lab",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -21,9 +21,15 @@
     "test:repository": "node --experimental-test-isolation=none --test scripts/tests/repository.test.mjs",
     "db:migrate": "node scripts/project.mjs db:migrate",
     "coach:login": "node scripts/project.mjs coach:login",
-    "package:windows": "node scripts/project.mjs package:windows"
+    "package:windows": "node scripts/project.mjs package:windows",
+    "installer:stage": "python scripts/build_installer.py",
+    "installer:dist": "electron-builder --config desktop/electron-builder.yml --win nsis --x64 --publish never"
   },
   "dependencies": {
     "@openai/codex": "0.166.0"
+  },
+  "devDependencies": {
+    "electron": "45.2.1",
+    "electron-builder": "26.18.0"
   }
 }

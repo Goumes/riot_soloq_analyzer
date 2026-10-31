@@ -83,9 +83,9 @@ def create_archive(root: Path, sources: list[str], destination: Path) -> Path:
         (snapshot / "LEEME-WINDOWS.txt").write_text(
             "SoloQ Lab para Windows\n\n"
             "1. Extrae todo el ZIP en una carpeta nueva de tu ordenador.\n"
-            "2. Abre Iniciar SoloQ Lab.cmd.\n"
-            "El primer arranque prepara las dependencias y abre la aplicación en el navegador.\n"
-            "Requiere Node.js >=22.13 con npm y Python >=3.12 instalados en Windows.\n"
+            "2. Instala SoloQ Lab desde las Releases de GitHub.\n"
+            "3. En Datos y conexiones, pulsa Importar instalación anterior y selecciona esta carpeta.\n"
+            "El instalador incluye los runtimes necesarios. No ejecutes scripts ni instales Node o Python.\n"
             "League debe estar abierto en este mismo equipo.\n"
             "El coaching puede pedir que inicies sesión con ChatGPT desde la propia web.\n\n"
             "Incluye tu historial, objetivos, conversaciones y configuración privada de Riot.\n"

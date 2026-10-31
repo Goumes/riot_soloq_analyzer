@@ -13,7 +13,7 @@ class WindowsPackageTests(unittest.TestCase):
             root = Path(folder)
             (root / "web/.wrangler/state/v3/d1").mkdir(parents=True)
             (root / "web/.dev.vars").write_text('RIOT_API_KEY="synthetic-private-setting"')
-            (root / "Iniciar SoloQ Lab.cmd").write_text("@echo off\nnode scripts/desktop.mjs\n")
+            (root / "README.md").write_text("Application source")
             (root / "node_modules").mkdir()
             (root / "node_modules/ignored.js").write_text("must stay out")
             (root / ".coach_runtime/logs").mkdir(parents=True)
@@ -28,7 +28,7 @@ class WindowsPackageTests(unittest.TestCase):
                 db.executescript(
                     "CREATE TABLE saved(value TEXT); INSERT INTO saved VALUES ('retained');"
                 )
-            path = create_archive(root, ["Iniciar SoloQ Lab.cmd"], root / "backups/windows/app.zip")
+            path = create_archive(root, ["README.md"], root / "backups/windows/app.zip")
             with ZipFile(path) as archive:
                 names = set(archive.namelist())
                 self.assertIn("SoloQ Lab/web/.dev.vars", names)

@@ -5,7 +5,7 @@ directories:
   app: desktop/app
   output: release
 asar: true
-compression: maximum
+compression: normal
 npmRebuild: false
 files:
   - "*.mjs"

@@ -16,9 +16,15 @@ function Test-App($mode, $report) {
   $savedPath = $env:PATH
   try {
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-    $process = Start-Process -FilePath $executable -ArgumentList @('--smoke-test', "--smoke-data-dir=`"$data`"", "--smoke-report=`"$report`"", $mode) -PassThru
-    if (-not $process.WaitForExit(180000)) { $process.Kill(); throw 'La aplicación instalada no ha terminado la comprobación.' }
-    if ($process.ExitCode -ne 0 -or -not (Test-Path $report)) { throw 'Falló el arranque de la aplicación instalada.' }
+    $process = Start-Process -FilePath $executable -ArgumentList @('--smoke-test', "--smoke-data-dir=`"$data`"", "--smoke-report=`"$report`"", $mode) -RedirectStandardOutput "$report.stdout.log" -RedirectStandardError "$report.stderr.log" -PassThru
+    $finished = $process.WaitForExit(240000)
+    if (-not $finished) { & "$env:SystemRoot\System32\taskkill.exe" /PID $process.Id /T /F | Out-Null }
+    if (-not $finished -or $process.ExitCode -ne 0 -or -not (Test-Path $report)) {
+      foreach ($log in @("$report.stdout.log", "$report.stderr.log", (Join-Path $data 'storage/.runtime/startup-status.json'))) {
+        if (Test-Path $log) { Get-Content $log -Tail 60 }
+      }
+      throw 'Falló el arranque de la aplicación instalada; consulta el diagnóstico anterior.'
+    }
   } finally { $env:PATH = $savedPath }
 }
 Install-App

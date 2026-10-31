@@ -54,6 +54,13 @@ export class InstalledServices {
       .replace(/\bRGAPI-[A-Za-z0-9-]{20,120}\b/g, "[privado]")
       .slice(-3000);
   }
+  phase(value) {
+    mkdirSync(join(this.data, ".runtime"), { recursive: true });
+    writeFileSync(
+      join(this.data, ".runtime/startup-status.json"),
+      JSON.stringify({ phase: value }),
+    );
+  }
   async nativeCommand(operation, args = [], input) {
     const child = spawn(
       this.native,
@@ -77,7 +84,10 @@ export class InstalledServices {
           code === 0
             ? resolve()
             : reject(
-                new Error(this.diagnostics(output) || "No se pudo completar la operación local."),
+                new Error(
+                  this.diagnostics(output) ||
+                    "No se pudo completar la operación local.",
+                ),
               ),
         );
         child.stdin.end(input ? JSON.stringify(input) : undefined);
@@ -110,7 +120,8 @@ export class InstalledServices {
     return child;
   }
   async ready(url, child) {
-    for (let attempt = 0; attempt < 180; attempt++) {
+    const deadline = Date.now() + 90_000;
+    while (Date.now() < deadline) {
       if (this.stopping || child.exitCode !== null || child.signalCode !== null)
         throw new Error(
           "Un servicio terminó durante el arranque de SoloQ Lab.\n" +
@@ -134,6 +145,7 @@ export class InstalledServices {
   async start() {
     this.stopping = false;
     this.starting = true;
+    this.phase("preparing");
     this.port = await freePort();
     let bridgePort = await freePort();
     while (bridgePort === this.port) bridgePort = await freePort();
@@ -179,6 +191,7 @@ export class InstalledServices {
       WRANGLER_WRITE_LOGS: "false",
     };
     delete env.NODE_OPTIONS;
+    this.phase("migrating");
     const migrate = this.spawn(
       this.node,
       [join(web, "scripts/migrate.mjs")],
@@ -209,6 +222,7 @@ export class InstalledServices {
             );
       });
     });
+    this.phase("starting-coach");
     const coach = this.spawn(
       this.native,
       [
@@ -222,6 +236,7 @@ export class InstalledServices {
       this.data,
     );
     await this.ready(`http://127.0.0.1:${bridgePort}/health`, coach);
+    this.phase("starting-web");
     const app = this.spawn(
       this.node,
       [join(web, "scripts/start-server.mjs"), "--port", String(this.port)],
@@ -230,6 +245,7 @@ export class InstalledServices {
     );
     await this.ready(this.url + "/api/bootstrap", app);
     this.starting = false;
+    this.phase("ready");
     return this.url;
   }
   async stop() {

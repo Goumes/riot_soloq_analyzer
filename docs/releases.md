@@ -4,7 +4,8 @@ El repositorio distribuye el instalador desde sus
 [Releases](https://github.com/Goumes/riot_soloq_analyzer/releases).
 El flujo `.github/workflows/windows-release.yml` se activa al subir cambios del
 producto a `develop`, la rama por defecto. Un cambio solo de documentación o de
-pruebas de la web no publica una versión. También admite ejecución manual.
+pruebas de la web no publica una versión. Los commits exclusivamente `docs:`,
+`test:`, `style:` o `ci:` tampoco generan otro instalador. También admite ejecución manual.
 
 ## Versionado
 

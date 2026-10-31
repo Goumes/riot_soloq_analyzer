@@ -2,6 +2,16 @@ import { readFileSync, appendFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 
+export function hasProductChanges(previous, messages) {
+  return (
+    !previous ||
+    messages.some((message) => {
+      const title = message.trim().split("\n")[0];
+      return title && !/^(?:docs|test|style|ci)(?:\([^)]*\))?:/.test(title);
+    })
+  );
+}
+
 export function nextVersion(previous, baseline, messages, requested = "auto") {
   if (!previous) return baseline;
   if (!/^\d+\.\d+\.\d+$/.test(previous))
@@ -64,6 +74,16 @@ async function main() {
     encoding: "utf8",
   }).split("\0");
   const baseline = JSON.parse(readFileSync("package.json", "utf8")).version;
+  if (
+    process.env.GITHUB_EVENT_NAME !== "workflow_dispatch" &&
+    !hasProductChanges(latest?.tag_name, messages)
+  ) {
+    appendFileSync(process.env.GITHUB_OUTPUT, "release=false\n");
+    console.log(
+      "Sin cambios del producto desde la última release; no se publica otro instalador.",
+    );
+    return;
+  }
   const version = nextVersion(
     latest?.tag_name.slice(1),
     baseline,
@@ -72,7 +92,7 @@ async function main() {
   );
   appendFileSync(
     process.env.GITHUB_OUTPUT,
-    `version=${version}\ntag=v${version}\n`,
+    `release=true\nversion=${version}\ntag=v${version}\n`,
   );
   console.log(`Preparando SoloQ Lab v${version}`);
 }

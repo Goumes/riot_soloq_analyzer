@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { nextVersion } from "../release-plan.mjs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import { InstalledServices } from "../../desktop/app/services.mjs";
+import { hasProductChanges, nextVersion } from "../release-plan.mjs";
 import { externalURL, trustedSender } from "../../desktop/app/security.mjs";
 
 test("release versions distinguish new features, fixes and breaking changes", () => {
@@ -57,4 +62,65 @@ test("external links cannot launch local programs or javascript", () => {
     "https://name:pass@example.com",
   ])
     assert.equal(externalURL(url), false, url);
+});
+
+test("startup and native-task diagnostics redact private configuration values", async (t) => {
+  const data = mkdtempSync(join(tmpdir(), "soloq private diagnostics "));
+  t.after(() => rmSync(data, { recursive: true, force: true }));
+  mkdirSync(join(data, "web"));
+  const token = randomUUID() + randomUUID();
+  const key = ["RGAPI", randomUUID()].join("-");
+  writeFileSync(
+    join(data, "web/.dev.vars"),
+    `SOLOQ_COACH_BRIDGE_TOKEN=${JSON.stringify(token)}\nRIOT_API_KEY=${JSON.stringify(key)}\n`,
+  );
+  const service = new InstalledServices({ data, native: process.execPath });
+  service.output = `Runtime failed: ${token} / ${key}`;
+  const result = service.diagnostics();
+  assert.ok(result.includes("Runtime failed"));
+  assert.ok(!result.includes(token) && !result.includes(key));
+  const fake = join(data, "native-error.cjs");
+  writeFileSync(
+    fake,
+    "console.error(require('node:fs').readFileSync(require('node:path').join(process.argv[3],'web/.dev.vars'),'utf8'));process.exit(1)",
+  );
+  await assert.rejects(
+    service.nativeCommand(fake),
+    (error) => !error.message.includes(token) && !error.message.includes(key),
+  );
+  assert.equal(service.children.size, 0);
+});
+
+test("closing the app also stops an in-progress native migration task", async (t) => {
+  const data = mkdtempSync(join(tmpdir(), "soloq owned task "));
+  t.after(() => rmSync(data, { recursive: true, force: true }));
+  const fake = join(data, "native-wait.cjs");
+  writeFileSync(fake, "setInterval(()=>{},1000)");
+  const service = new InstalledServices({ data, native: process.execPath });
+  const task = service.nativeCommand(fake).catch(() => {});
+  assert.equal(service.children.size, 1);
+  await service.stop();
+  await task;
+  assert.equal(service.children.size, 0);
+});
+
+test("documentation, CI and test-only pushes do not publish another installer", () => {
+  assert.equal(hasProductChanges(null, ["ci: prepare releases"]), true);
+  assert.equal(
+    hasProductChanges("v1.1.0", [
+      "ci: harden pipeline",
+      "test: cover startup",
+      "style: format text",
+      "docs(windows): clarify migration",
+    ]),
+    false,
+  );
+  assert.equal(
+    hasProductChanges("v1.1.0", ["test: coverage", "fix: retain training"]),
+    true,
+  );
+  assert.equal(
+    hasProductChanges("v1.1.0", ["chore(deps): update bundled runtime"]),
+    true,
+  );
 });

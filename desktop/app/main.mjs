@@ -32,6 +32,11 @@ else {
   app.on("before-quit", (event) => {
     if (closing || !services) return;
     event.preventDefault();
+    if (window && !window.isDestroyed()) {
+      // Let the existing unsaved-work guard veto closing before stopping APIs.
+      window.close();
+      return;
+    }
     closing = true;
     void services.stop().finally(() => app.quit());
   });

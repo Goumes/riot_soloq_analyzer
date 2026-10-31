@@ -9,107 +9,228 @@ app.setName("SoloQ Lab");
 app.setAppUserModelId("com.goumes.soloqlab");
 const here = dirname(fileURLToPath(import.meta.url));
 const smoke = process.argv.includes("--smoke-test");
-const argument = key => process.argv.find(value => value.startsWith(key + "="))?.slice(key.length + 1);
-if (smoke) app.setPath("userData", argument("--smoke-data-dir"));
-let window, services, origin, closing = false;
+const argument = (key) =>
+  process.argv
+    .find((value) => value.startsWith(key + "="))
+    ?.slice(key.length + 1);
+const userData = smoke
+  ? argument("--smoke-data-dir")
+  : join(app.getPath("appData"), "SoloQ Lab");
+mkdirSync(userData, { recursive: true });
+app.setPath("userData", userData);
+let window,
+  services,
+  origin,
+  closing = false;
 const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) app.quit();
 else {
-  app.on("second-instance", () => { window?.show(); window?.focus(); });
-  app.on("before-quit", event => {
+  app.on("second-instance", () => {
+    window?.show();
+    window?.focus();
+  });
+  app.on("before-quit", (event) => {
     if (closing || !services) return;
-    event.preventDefault(); closing = true;
+    event.preventDefault();
+    closing = true;
     void services.stop().finally(() => app.quit());
   });
   app.on("window-all-closed", () => app.quit());
   await app.whenReady();
   if (!smoke) {
     window = new BrowserWindow({
-      title: "SoloQ Lab", width:1440, height:960, minWidth:900, minHeight:650,
-      backgroundColor:"#0b131d",
-      webPreferences:{preload:join(here,"preload.cjs"),nodeIntegration:false,contextIsolation:true,sandbox:true},
+      title: "SoloQ Lab",
+      width: 1440,
+      height: 960,
+      minWidth: 900,
+      minHeight: 650,
+      backgroundColor: "#0b131d",
+      webPreferences: {
+        preload: join(here, "preload.cjs"),
+        nodeIntegration: false,
+        contextIsolation: true,
+        sandbox: true,
+      },
     });
-    await window.loadFile(join(here,"loading.html"));
+    await window.loadFile(join(here, "loading.html"));
   }
   const data = join(app.getPath("userData"), "storage");
   services = new InstalledServices({
-    resources: process.resourcesPath, data, node: process.execPath,
-    native: join(process.resourcesPath, "native/soloq-runtime/soloq-runtime.exe"),
+    resources: process.resourcesPath,
+    data,
+    node: process.execPath,
+    native: join(
+      process.resourcesPath,
+      "native/soloq-runtime/soloq-runtime.exe",
+    ),
     version: app.getVersion(),
     onFailure: () => {
       if (!closing) {
-        dialog.showErrorBox("SoloQ Lab", "Un servicio local se ha detenido. Cierra y vuelve a abrir la aplicación. Tus datos se conservan.");
+        dialog.showErrorBox(
+          "SoloQ Lab",
+          "Un servicio local se ha detenido. Cierra y vuelve a abrir la aplicación. Tus datos se conservan.",
+        );
         app.quit();
       }
     },
   });
   try {
-    const url = await services.start(); origin = new URL(url).origin;
+    const url = await services.start();
+    origin = new URL(url).origin;
     if (smoke) {
       const response = await fetch(url + "/api/bootstrap");
       const bootstrap = await response.json();
       if (process.argv.includes("--smoke-seed")) {
-        const result = await fetch(url + "/api/workspace", { method: "PATCH", headers: {"Content-Type":"application/json"}, body: JSON.stringify({key:"coach.chatDraft",value:"installed-update-preserves-data"}) });
-        if (!result.ok) throw new Error("No se ha podido preparar la comprobación de actualización.");
+        const result = await fetch(url + "/api/workspace", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            key: "coach.chatDraft",
+            value: "installed-update-preserves-data",
+          }),
+        });
+        if (!result.ok)
+          throw new Error(
+            "No se ha podido preparar la comprobación de actualización.",
+          );
       }
-      if (process.argv.includes("--smoke-expect-state") && bootstrap.workspace["coach.chatDraft"] !== "installed-update-preserves-data")
+      if (
+        process.argv.includes("--smoke-expect-state") &&
+        bootstrap.workspace["coach.chatDraft"] !==
+          "installed-update-preserves-data"
+      )
         throw new Error("La actualización no ha conservado los datos.");
       const league = await (await fetch(url + "/api/league/status")).json();
-      if (league.host_supported !== true) throw new Error("El módulo de League no está disponible en Windows.");
+      if (league.host_supported !== true)
+        throw new Error("El módulo de League no está disponible en Windows.");
       const report = argument("--smoke-report");
-      mkdirSync(dirname(report), {recursive:true});
-      writeFileSync(report, JSON.stringify({version:app.getVersion(),node:process.versions.node,web:true,league:true,state_preserved:process.argv.includes("--smoke-expect-state")}));
-      await services.stop(); closing = true; app.exit(0);
+      mkdirSync(dirname(report), { recursive: true });
+      writeFileSync(
+        report,
+        JSON.stringify({
+          version: app.getVersion(),
+          node: process.versions.node,
+          web: true,
+          league: true,
+          state_preserved: process.argv.includes("--smoke-expect-state"),
+        }),
+      );
+      await services.stop();
+      closing = true;
+      app.exit(0);
     } else {
-      window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-      window.webContents.setWindowOpenHandler(({url: target}) => {
+      window.webContents.session.setPermissionRequestHandler(
+        (_contents, _permission, callback) => callback(false),
+      );
+      window.webContents.setWindowOpenHandler(({ url: target }) => {
         if (externalURL(target)) void shell.openExternal(target);
         return { action: "deny" };
       });
       window.webContents.on("will-navigate", (event, target) => {
         if (new URL(target).origin !== origin) event.preventDefault();
       });
-      const handle = (channel, fn) => ipcMain.handle(channel, async (event, ...args) => {
-        if (!trustedSender(event, window, origin)) throw new Error("Solicitud no autorizada.");
-        try { return await fn(...args); }
-        catch (error) { throw new Error(error.message); }
-      });
-      handle("desktop:info", () => ({version:app.getVersion()}));
-      handle("desktop:riot-key", async key => {
-        await services.nativeCommand("key", [], {key}); app.relaunch(); app.quit(); return {ok:true};
+      const handle = (channel, fn) =>
+        ipcMain.handle(channel, async (event, ...args) => {
+          if (!trustedSender(event, window, origin))
+            throw new Error("Solicitud no autorizada.");
+          try {
+            return await fn(...args);
+          } catch (error) {
+            throw new Error(error.message);
+          }
+        });
+      handle("desktop:info", () => ({ version: app.getVersion() }));
+      handle("desktop:riot-key", async (key) => {
+        await services.nativeCommand("key", [], { key });
+        app.relaunch();
+        app.quit();
+        return { ok: true };
       });
       handle("desktop:import", async () => {
-        const selected = await dialog.showOpenDialog(window, { title:"Selecciona la instalación anterior de SoloQ Lab", properties:["openDirectory"] });
-        if (selected.canceled) return {canceled:true};
+        const selected = await dialog.showOpenDialog(window, {
+          title: "Selecciona la instalación anterior de SoloQ Lab",
+          properties: ["openDirectory"],
+        });
+        if (selected.canceled) return { canceled: true };
         await services.stop();
         try {
-          await services.nativeCommand("import", ["--source", selected.filePaths[0]]);
-          app.relaunch(); app.quit(); return {ok:true};
+          await services.nativeCommand("import", [
+            "--source",
+            selected.filePaths[0],
+          ]);
+          app.relaunch();
+          app.quit();
+          return { ok: true };
         } catch (error) {
-          await services.start(); origin = new URL(services.url).origin;
-          await window.loadURL(services.url + "/#data"); throw error;
+          await services.start();
+          origin = new URL(services.url).origin;
+          await window.loadURL(services.url + "/#data");
+          throw error;
         }
       });
       handle("desktop:data-folder", () => shell.openPath(data));
       handle("desktop:releases", () => shell.openExternal(RELEASES_URL));
-      Menu.setApplicationMenu(Menu.buildFromTemplate([
-        {label:"SoloQ Lab",submenu:[{label:"Datos y conexiones",click:()=>window.loadURL(services.url+"/#data")},{type:"separator"},{role:"quit",label:"Salir"}]},
-        {label:"Edición",submenu:[{role:"undo"},{role:"redo"},{type:"separator"},{role:"cut"},{role:"copy"},{role:"paste"},{role:"selectAll"}]},
-        {label:"Ayuda",submenu:[
-          {label:`Versión ${app.getVersion()}`,enabled:false},
-          {label:"Cómo usar SoloQ Lab",click:()=>dialog.showMessageBox(window,{
-            type:"info",title:"SoloQ Lab",message:"Tu espacio de entrenamiento",
-            detail:"Datos y conexiones: configura tu clave personal de Riot o importa la carpeta de tu instalación anterior.\n\nEl menú inferior izquierdo permite añadir y cambiar cuentas. Cada entrenamiento conserva sus partidas, objetivos, notas y conversaciones.\n\nCoach de IA: inicia sesión con ChatGPT si se solicita.\n\nRepeticiones: abre League hasta ver Jugar y la lista de amigos. Las repeticiones caducadas no se pueden descargar.\n\nActualizaciones: descarga el nuevo instalador desde Ayuda. Instalarlo de nuevo conserva tus datos; se crea una copia antes de actualizar la base.\n\nTus datos y copias están disponibles en Ayuda → Abrir carpeta de datos.",
-          })},
-          {label:"Descargar una nueva versión",click:()=>shell.openExternal(RELEASES_URL)},
-          {label:"Abrir carpeta de datos",click:()=>shell.openPath(data)},
-        ]},
-      ]));
-      await window.loadURL(url); window.show();
+      Menu.setApplicationMenu(
+        Menu.buildFromTemplate([
+          {
+            label: "SoloQ Lab",
+            submenu: [
+              {
+                label: "Datos y conexiones",
+                click: () => window.loadURL(services.url + "/#data"),
+              },
+              { type: "separator" },
+              { role: "quit", label: "Salir" },
+            ],
+          },
+          {
+            label: "Edición",
+            submenu: [
+              { role: "undo" },
+              { role: "redo" },
+              { type: "separator" },
+              { role: "cut" },
+              { role: "copy" },
+              { role: "paste" },
+              { role: "selectAll" },
+            ],
+          },
+          {
+            label: "Ayuda",
+            submenu: [
+              { label: `Versión ${app.getVersion()}`, enabled: false },
+              {
+                label: "Cómo usar SoloQ Lab",
+                click: () =>
+                  dialog.showMessageBox(window, {
+                    type: "info",
+                    title: "SoloQ Lab",
+                    message: "Tu espacio de entrenamiento",
+                    detail:
+                      "Datos y conexiones: configura tu clave personal de Riot o importa la carpeta de tu instalación anterior.\n\nEl menú inferior izquierdo permite añadir y cambiar cuentas. Cada entrenamiento conserva sus partidas, objetivos, notas y conversaciones.\n\nCoach de IA: inicia sesión con ChatGPT si se solicita.\n\nRepeticiones: abre League hasta ver Jugar y la lista de amigos. Las repeticiones caducadas no se pueden descargar.\n\nActualizaciones: descarga el nuevo instalador desde Ayuda. Instalarlo de nuevo conserva tus datos; se crea una copia antes de actualizar la base.\n\nTus datos y copias están disponibles en Ayuda → Abrir carpeta de datos.",
+                  }),
+              },
+              {
+                label: "Descargar una nueva versión",
+                click: () => shell.openExternal(RELEASES_URL),
+              },
+              {
+                label: "Abrir carpeta de datos",
+                click: () => shell.openPath(data),
+              },
+            ],
+          },
+        ]),
+      );
+      await window.loadURL(url);
+      window.show();
     }
   } catch (error) {
-    if (!smoke) dialog.showErrorBox("No se pudo iniciar SoloQ Lab", error.message);
+    if (!smoke)
+      dialog.showErrorBox("No se pudo iniciar SoloQ Lab", error.message);
     else console.error(error.message);
-    closing = true; await services.stop(); app.exit(1);
+    closing = true;
+    await services.stop();
+    app.exit(1);
   }
 }

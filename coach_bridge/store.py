@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
+from contextlib import closing, contextmanager
 from pathlib import Path
 
 
@@ -27,8 +28,10 @@ class RunStore:
                     db.execute("UPDATE runs SET payload=? WHERE id=?", (json.dumps(data), run_id))
         path.chmod(0o600)
 
+    @contextmanager
     def _connect(self):
-        return sqlite3.connect(self.path, timeout=10)
+        with closing(sqlite3.connect(self.path, timeout=10)) as db, db:
+            yield db
 
     def get(self, run_id: str) -> dict | None:
         with self._connect() as db:

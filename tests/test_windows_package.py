@@ -1,6 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -21,10 +22,10 @@ class WindowsPackageTests(unittest.TestCase):
             (root / ".coach_runtime/logs/logs_2.sqlite").write_text("host log")
             (root / ".coach_runtime/state/state_5.sqlite").write_text("host state")
             journal = root / ".coach_runtime/runs.sqlite3"
-            with sqlite3.connect(journal) as db:
+            with closing(sqlite3.connect(journal)) as db:
                 db.executescript("CREATE TABLE runs(id TEXT); INSERT INTO runs VALUES ('saved');")
             database = root / "web/.wrangler/state/v3/d1/test.sqlite"
-            with sqlite3.connect(database) as db:
+            with closing(sqlite3.connect(database)) as db:
                 db.executescript(
                     "CREATE TABLE saved(value TEXT); INSERT INTO saved VALUES ('retained');"
                 )
@@ -39,7 +40,7 @@ class WindowsPackageTests(unittest.TestCase):
                 data = archive.read("SoloQ Lab/web/.wrangler/state/v3/d1/test.sqlite")
                 restored = root / "restored.sqlite"
                 restored.write_bytes(data)
-                with sqlite3.connect(restored) as db:
+                with closing(sqlite3.connect(restored)) as db:
                     self.assertEqual(
                         db.execute("SELECT value FROM saved").fetchone()[0], "retained"
                     )

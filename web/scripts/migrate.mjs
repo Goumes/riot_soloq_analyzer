@@ -16,7 +16,8 @@ const base = ["--local", "--config", process.env.SOLOQ_WRANGLER_CONFIG || join(w
 
 function wrangler(command, capture = false) {
   const result = spawnSync(process.execPath, [cli, "d1", ...command, ...base], {
-    cwd: web, stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
+    cwd: process.env.SOLOQ_DATA_DIR ? join(process.env.SOLOQ_DATA_DIR, "web") : web,
+    stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
     encoding: "utf8", env: { ...process.env, CI: "true" },
   });
   if (result.error) throw result.error;

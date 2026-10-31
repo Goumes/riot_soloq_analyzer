@@ -8,6 +8,7 @@ import socket
 import sqlite3
 import subprocess
 import tempfile
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
@@ -21,8 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 def snapshot_file(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     if source.suffix in {".sqlite", ".sqlite3", ".db"}:
-        with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as original:
-            with sqlite3.connect(destination) as copied:
+        with closing(sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)) as original:
+            with closing(sqlite3.connect(destination)) as copied:
                 original.backup(copied)
                 if copied.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                     raise ValueError("La copia de la base de datos no es íntegra.")

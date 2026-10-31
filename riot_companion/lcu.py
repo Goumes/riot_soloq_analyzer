@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 import re
 import threading
 import time
@@ -172,12 +173,37 @@ class LCUClient:
         self._last_actions: dict[tuple[str, str], float] = {}
 
     def _credentials(self) -> LCUCredentials:
+        explicit = bool(
+            self.config.lockfile or os.environ.get("LEAGUE_LOCKFILE") or self.config.league_dir
+        )
+        failure: CompanionError | None = None
         for path in lockfile_candidates(self.config):
-            if path.is_file():
-                return read_credentials(path)
+            try:
+                if path.is_file():
+                    return read_credentials(path)
+            except (CompanionError, OSError) as exc:
+                failure = (
+                    exc
+                    if isinstance(exc, CompanionError)
+                    else CompanionError(
+                        "invalid_lockfile", "No se puede leer el archivo de conexión de League."
+                    )
+                )
+                if explicit:
+                    raise failure from None
+        if failure is not None:
+            raise failure
         raise CompanionError(
             "client_not_running",
-            "Abre League of Legends en este ordenador. Si no se detecta, configura --lockfile.",
+            (
+                "No se encuentra el lockfile en la ruta configurada. Comprueba --lockfile o "
+                "--league-dir y mantén abierto el cliente de League of Legends."
+                if explicit
+                else "El Companion está enlazado, pero no encuentra League of Legends. "
+                "Debe ejecutarse en el mismo ordenador que LoL, con su pantalla de Jugar abierta. "
+                "Si ya está abierto, reinicia el Companion con --league-dir seguido de la carpeta "
+                "donde está LeagueClient.exe."
+            ),
         )
 
     def _request(self, method: str, path: str, body: dict | None = None) -> Any:

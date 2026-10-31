@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+import runpy
 import tempfile
 import tomllib
 from pathlib import Path
@@ -15,6 +16,7 @@ DESTINATION = ROOT / "web" / "public" / "downloads" / "soloq-companion.zip"
 
 def build() -> Path:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    version = runpy.run_path(str(ROOT / "riot_companion/__init__.py"))["__version__"]
     dependencies = [item for item in project["dependencies"] if item.startswith("requests")]
     if len(dependencies) != 1:
         raise ValueError("La dependencia de requests del companion debe estar declarada una vez.")
@@ -26,16 +28,17 @@ def build() -> Path:
     files["requirements.txt"] = ("\n".join(dependencies) + "\n").encode()
     files["REPETICIONES.md"] = (ROOT / "docs" / "replays.md").read_bytes()
     files["LEEME.txt"] = (
-        f"SoloQ Lab Companion {project['version']}\n\n"
+        f"SoloQ Lab Companion {version}\n\n"
         "Ejecuta este servicio en el ordenador donde tienes League of Legends.\n"
         f"Requiere Python {project['requires-python']}.\n\n"
         "1. Extrae todos los archivos en una carpeta.\n"
         "2. Abre una terminal en esa carpeta.\n"
         "3. Instala: python -m pip install -r requirements.txt\n"
-        "4. Abre League e inicia sesión.\n"
+        "4. Abre League hasta ver Jugar y la lista de amigos; Riot Client solo no basta.\n"
         "5. Ejecuta: python -m riot_companion --origin http://127.0.0.1:5173\n"
         "6. Copia el token de la consola en los ajustes de repeticiones de la web.\n\n"
         "Si accedes a la web por otra dirección, usa su origen exacto en --origin.\n"
+        "Si no detecta LoL, añade --league-dir seguido de su carpeta de instalación.\n"
         "Consulta REPETICIONES.md para opciones y resolución de problemas.\n"
     ).encode()
     DESTINATION.parent.mkdir(parents=True, exist_ok=True)

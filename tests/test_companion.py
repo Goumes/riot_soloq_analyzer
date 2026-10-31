@@ -57,6 +57,64 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(lockfile_candidates(CompanionConfig(lockfile=path)), [path])
         with patch.dict("os.environ", {"LEAGUE_LOCKFILE": str(path)}):
             self.assertEqual(lockfile_candidates(CompanionConfig()), [path])
+        with patch.dict("os.environ", {"LEAGUE_LOCKFILE": ""}):
+            self.assertEqual(lockfile_candidates(CompanionConfig(league_dir=path.parent)), [path])
+
+    def test_riot_index_discovers_custom_folder_and_executable_paths(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            league = root / "Juegos/Riot Games/League of Legends"
+            league.mkdir(parents=True)
+            (league / "LeagueClient.exe").touch()
+            riot = root / "Riot Games"
+            riot.mkdir()
+            (riot / "RiotClientInstalls.json").write_text(
+                json.dumps(
+                    {
+                        "associated_client": {
+                            str(league).replace("/", "\\"): "C:/Riot Client/RiotClientServices.exe",
+                            str(
+                                league / "LeagueClient.exe"
+                            ): "C:/Riot Client/RiotClientServices.exe",
+                            str(root / "VALORANT/live"): "C:/Riot Client/RiotClientServices.exe",
+                            str(root / "RiotClientServices.exe"): "unused",
+                            "relative/LeagueClient.exe": "unused",
+                            "//server/share/LeagueClient.exe": "unused",
+                            "/invalid\x00/LeagueClient.exe": "unused",
+                        }
+                    }
+                ),
+                encoding="utf-8-sig",
+            )
+            with patch.dict("os.environ", {"PROGRAMDATA": str(root), "LEAGUE_LOCKFILE": ""}):
+                candidates = lockfile_candidates(CompanionConfig())
+                self.assertEqual(candidates[0], league / "lockfile")
+                self.assertEqual(candidates.count(league / "lockfile"), 1)
+                self.assertNotIn(root / "VALORANT/live/lockfile", candidates)
+                self.assertNotIn(root / "lockfile", candidates)
+                explicit = root / "Other/lockfile"
+                self.assertEqual(
+                    lockfile_candidates(CompanionConfig(lockfile=explicit)), [explicit]
+                )
+
+    def test_invalid_riot_index_keeps_conventional_discovery_available(self):
+        with tempfile.TemporaryDirectory() as folder:
+            riot = Path(folder) / "Riot Games"
+            riot.mkdir()
+            index = riot / "RiotClientInstalls.json"
+            with patch.dict("os.environ", {"PROGRAMDATA": folder, "LEAGUE_LOCKFILE": ""}):
+                baseline = lockfile_candidates(CompanionConfig())
+                for raw in (
+                    "not json",
+                    "[1,2]",
+                    '{"associated_client": []}',
+                    json.dumps({"associated_client": {str(i): "unused" for i in range(129)}}),
+                    " " * 65537,
+                    "[" * 2000,
+                ):
+                    with self.subTest(raw=raw[:60]):
+                        index.write_text(raw, encoding="utf-8")
+                        self.assertEqual(lockfile_candidates(CompanionConfig()), baseline)
 
     def test_match_reference_validates_game_id_and_platform(self):
         reference = GameReference.parse("EUW1_1234567890")
@@ -143,7 +201,34 @@ class LCUClientTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(CompanionError):
                 read_credentials(self.path)
         self.path.unlink()
-        self.assertEqual(self.client.status()["error"]["code"], "client_not_running")
+        status = self.client.status()
+        self.assertEqual(status["error"]["code"], "client_not_running")
+        self.assertIn("ruta configurada", status["error"]["message"])
+
+    def test_auto_discovery_skips_a_stale_invalid_lockfile(self):
+        stale = self.path.parent / "old-lockfile"
+        stale.write_text("incomplete client startup", encoding="utf-8")
+        self.session.request.return_value = response({"region": "EUW"})
+        client = LCUClient(CompanionConfig(), self.session)
+        with (
+            patch.dict("os.environ", {"LEAGUE_LOCKFILE": ""}),
+            patch("riot_companion.lcu.lockfile_candidates", return_value=[stale, self.path]),
+        ):
+            self.assertTrue(client.status()["connected"])
+            self.assertEqual(self.session.request.call_args.kwargs["auth"][1], "local-password")
+
+    def test_auto_discovery_error_explains_pairing_and_custom_installation(self):
+        client = LCUClient(CompanionConfig(), self.session)
+        with (
+            patch.dict("os.environ", {"LEAGUE_LOCKFILE": ""}),
+            patch("riot_companion.lcu.lockfile_candidates", return_value=[]),
+        ):
+            status = client.status()
+        self.assertFalse(status["connected"])
+        self.assertEqual(status["error"]["code"], "client_not_running")
+        self.assertIn("--league-dir", status["error"]["message"])
+        self.assertIn("mismo ordenador", status["error"]["message"])
+        self.session.request.assert_not_called()
 
     def test_client_failures_are_safe_and_actionable(self):
         for status, code in (

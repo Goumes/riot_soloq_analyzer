@@ -33,7 +33,8 @@ con `python -m pip install -r requirements.txt`; después ejecuta
 `python -m riot_companion --origin http://127.0.0.1:5173`. Su archivo de requisitos
 se genera automáticamente a partir de las dependencias del proyecto.
 
-1. Abre League of Legends e inicia sesión en la región de la partida.
+1. Abre League of Legends hasta ver «Jugar» y la lista de amigos, con sesión en
+   la región de la partida. Tener solo Riot Client abierto no basta.
 2. Ejecuta el comando anterior en tu ordenador.
 3. Copia el token mostrado en esa consola en los ajustes de repeticiones de la web.
 4. Utiliza `http://127.0.0.1:8766` como dirección del companion.
@@ -58,8 +59,12 @@ Los orígenes por defecto son solamente `http://localhost:5173` y
 
 ## Detección del cliente
 
-Se leen únicamente rutas conocidas, sin escanear procesos, leer memoria del juego
-ni ejecutar comandos del sistema:
+Primero se consultan las instalaciones registradas por Riot en
+`%ProgramData%\Riot Games\RiotClientInstalls.json` (Windows) o
+`/Users/Shared/Riot Games/RiotClientInstalls.json` (macOS). Así se detectan también
+instalaciones en otras unidades o carpetas. Solo se consideran las entradas de
+League; las de Riot Client y otros juegos se descartan. Si el índice no está
+disponible o está incompleto, se comprueban las ubicaciones habituales:
 
 - Windows: `C:\Riot Games\League of Legends\lockfile`, `D:\Riot Games\League of Legends\lockfile`
   y directorios de Riot Games bajo Program Files y LocalAppData.
@@ -69,18 +74,35 @@ ni ejecutar comandos del sistema:
   técnica; Riot no proporciona soporte oficial del juego para Linux. Utiliza el
   companion en Windows/macOS donde tengas un cliente compatible funcionando.
 
+La detección solo lee archivos locales de instalación. No escanea procesos ni
+discos, no lee memoria del juego ni ejecuta comandos del sistema.
+
 Para una instalación diferente, utiliza una ruta explícita:
 
 ```powershell
 python -m riot_companion --lockfile "E:\Juegos\League of Legends\lockfile" --origin http://localhost:5173
 ```
 
+O indica la carpeta que contiene `LeagueClient.exe` (conserva el `--origin` que
+ya utilizas para acceder a la web):
+
+```powershell
+python -m riot_companion --league-dir "E:\Juegos\League of Legends" --origin http://127.0.0.1:5173
+```
+
+El archivo `lockfile` lo crea League mientras su cliente está abierto; no lo
+crees ni lo edites. La web diferencia «LoL conectado» de «LoL sin detectar»:
+tener el Companion enlazado solo confirma la conexión con ese servicio. Si
+ves el segundo estado, comprueba que el Companion corre en Windows/macOS en tu
+PC, no dentro de WSL, Docker o un servidor remoto, y revisa la carpeta de League.
+Tras reiniciar el Companion, vuelve a enlazarlo con el token de la nueva consola.
+
 ```bash
 python -m riot_companion --league-dir '/Applications/League of Legends.app/Contents/LoL'
 ```
 
 También se admite `LEAGUE_LOCKFILE`. Precedencia: `--lockfile`, variable de
-entorno, `--league-dir`, ubicaciones conocidas. Una ruta explícita errónea se
+entorno, `--league-dir`, índice de Riot y ubicaciones conocidas. Una ruta explícita errónea se
 comunica como error; no se cambia silenciosamente a otra instalación. Las
 credenciales se vuelven a leer en cada petición para admitir reinicios del cliente.
 

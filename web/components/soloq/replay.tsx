@@ -90,7 +90,10 @@ export function CompanionSetup({
   const [draftToken, setToken] = useState<string | null>(null);
   const token = draftToken ?? existingToken;
   const [checking, setChecking] = useState(false);
-  const [connected, setConnected] = useState(false);
+  const [connection, setConnection] = useState<
+    "unchecked" | "paired" | "ready"
+  >("unchecked");
+  const [clientError, setClientError] = useState("");
   const origin = useSyncExternalStore(
     subscribeToStorage,
     browserOrigin,
@@ -99,18 +102,28 @@ export function CompanionSetup({
   async function test(e: React.FormEvent) {
     e.preventDefault();
     setChecking(true);
+    setClientError("");
     sessionStorage.setItem(tokenKey, token.trim());
     try {
       await companion(url, "/health");
       const status = await companion(url, "/status");
-      setConnected(true);
-      notify(
-        status.connected === false
-          ? "Companion conectado. Abre League of Legends para acceder a sus repeticiones."
-          : "SoloQ Companion conectado.",
-      );
+      const ready = status.connected === true;
+      setConnection(ready ? "ready" : "paired");
+      if (ready) {
+        notify("SoloQ Companion y League of Legends conectados.");
+      } else {
+        const error = status.error;
+        const message =
+          typeof error === "object" &&
+          error !== null &&
+          typeof (error as JsonRecord).message === "string"
+            ? String((error as JsonRecord).message)
+            : "El Companion está enlazado, pero no ha detectado el cliente de League of Legends en este ordenador.";
+        setClientError(message);
+        notify(message, true);
+      }
     } catch (e) {
-      setConnected(false);
+      setConnection("unchecked");
       notify((e as Error).message, true);
     } finally {
       setChecking(false);
@@ -126,8 +139,20 @@ export function CompanionSetup({
           <h3>SoloQ Companion</h3>
           <p>Descarga y abre repeticiones en tu cliente de League.</p>
         </div>
-        <Badge tone={connected ? "mint" : "muted"}>
-          {connected ? "Conectado" : "Conexión local"}
+        <Badge
+          tone={
+            connection === "ready"
+              ? "mint"
+              : connection === "paired"
+                ? "gold"
+                : "muted"
+          }
+        >
+          {connection === "ready"
+            ? "LoL conectado"
+            : connection === "paired"
+              ? "LoL sin detectar"
+              : "Conexión local"}
         </Badge>
       </div>
       <a
@@ -143,7 +168,7 @@ export function CompanionSetup({
           Instala y ejecuta el Companion en el mismo ordenador que League of
           Legends.
         </li>
-        <li>Abre el cliente de Riot e inicia sesión con tu cuenta.</li>
+        <li>Abre League of Legends hasta ver «Jugar» y la lista de amigos.</li>
         <li>
           Copia aquí el token que aparece en la terminal y comprueba la
           conexión.
@@ -173,12 +198,23 @@ export function CompanionSetup({
           Comprobar conexión
         </Button>
       </form>
+      {clientError && (
+        <div
+          className="inline-note"
+          role="status"
+          aria-label="Estado de League"
+        >
+          <Info size={14} />
+          <p>{clientError}</p>
+        </div>
+      )}
       <div className="inline-note">
         <Info size={14} />
         <p>
-          El Companion debe ejecutarse desde este proyecto. La reproducción se
-          abre en League of Legends y depende de la disponibilidad y versión del
-          parche. Un archivo .rofl requiere el cliente del juego.
+          Si LoL no se detecta, añade --league-dir seguido de la carpeta donde
+          está LeagueClient.exe al comando de inicio del Companion. Este debe
+          ejecutarse en el ordenador del juego. La repetición se abre en League
+          y depende de su disponibilidad y parche.
         </p>
       </div>
     </>

@@ -5,7 +5,8 @@ contextBridge.exposeInMainWorld(
   Object.freeze({
     info: () => ipcRenderer.invoke("desktop:info"),
     saveRiotKey: (key) => ipcRenderer.invoke("desktop:riot-key", key),
-    importInstallation: () => ipcRenderer.invoke("desktop:import"),
+    importInstallation: (kind = "folder") =>
+      ipcRenderer.invoke("desktop:import", kind),
     openDataFolder: () => ipcRenderer.invoke("desktop:data-folder"),
     openReleases: () => ipcRenderer.invoke("desktop:releases"),
   }),

@@ -6,7 +6,12 @@ test("installed application exposes private configuration, migration and version
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => {
-    const calls = { savedKey: false, imports: 0, folders: 0, releases: 0 };
+    const calls = {
+      savedKey: false,
+      imports: [] as string[],
+      folders: 0,
+      releases: 0,
+    };
     Object.assign(window, {
       __desktopCalls: calls,
       soloqDesktop: {
@@ -15,8 +20,8 @@ test("installed application exposes private configuration, migration and version
           calls.savedKey = key.startsWith("RGAPI-");
           return { ok: true };
         },
-        importInstallation: async () => {
-          calls.imports++;
+        importInstallation: async (kind = "folder") => {
+          calls.imports.push(kind);
           return { canceled: true };
         },
         openDataFolder: async () => {
@@ -41,6 +46,9 @@ test("installed application exposes private configuration, migration and version
   await expect(key).toHaveAttribute("type", "password");
   await key.fill(["RGAPI", "synthetic-private-setting-for-test"].join("-"));
   await page
+    .getByRole("button", { name: "Importar copia ZIP", exact: true })
+    .click();
+  await page
     .getByRole("button", { name: "Guardar clave y reiniciar", exact: true })
     .click();
   await expect(key).toHaveValue("");
@@ -64,7 +72,7 @@ test("installed application exposes private configuration, migration and version
   );
   expect(calls).toEqual({
     savedKey: true,
-    imports: 1,
+    imports: ["zip", "folder"],
     folders: 1,
     releases: 1,
   });

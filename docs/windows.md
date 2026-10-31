@@ -19,16 +19,22 @@ las releases incluyen SHA256SUMS.txt para verificar el archivo descargado.
 
 ## Conservar la instalación anterior
 
-Si tienes el ZIP privado preparado en la sesión anterior, extráelo en una carpeta
-local. No ejecutes sus scripts ni instales herramientas de desarrollo.
+Necesitas una copia privada de tus datos. El repositorio descargado de GitHub
+no contiene las bases de datos ni credenciales: están excluidas de Git.
+No ejecutes los scripts de la versión anterior ni instales herramientas de desarrollo.
 
 1. Cierra la aplicación anterior y el antiguo Companion.
 2. En la aplicación instalada, abre **Datos y conexiones**.
-3. Pulsa **Importar instalación anterior** y selecciona la carpeta que contiene
-   `web/.wrangler/state` y `web/.dev.vars`.
+3. Pulsa **Importar copia ZIP** y selecciona el ZIP privado de respaldo, sin extraerlo.
+   Si ya lo extrajiste, pulsa **Importar instalación anterior** y elige la carpeta
+   del proyecto o su carpeta `web`. También se admite una carpeta contenedora de
+   la extracción y el directorio de datos de otra instalación.
 
 Se trasladan todas las cuentas, partidas, objetivos, notas, conversaciones,
-borradores y la clave de Riot. La carpeta original se conserva. La nueva
+borradores y la clave de Riot. Al terminar se muestra el número de cuentas y
+partidas importadas. La carpeta original se conserva y cualquier error permanece
+visible sin cerrar la aplicación. Se valida el respaldo antes de detener los
+servicios y se guarda una copia del estado de destino antes de trasladarlo. La nueva
 instalación debe estar vacía para evitar sobrescribir datos existentes; si ya
 has creado cuentas, utiliza la importación JSON de la web.
 

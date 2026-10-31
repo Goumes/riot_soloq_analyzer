@@ -3,6 +3,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { InstalledServices } from "./services.mjs";
+import { importInstallation } from "./import-installation.mjs";
 import { externalURL, RELEASES_URL, trustedSender } from "./security.mjs";
 
 app.setName("SoloQ Lab");
@@ -80,9 +81,23 @@ else {
     },
   });
   try {
-    const url = await services.start();
+    let url = await services.start();
     origin = new URL(url).origin;
     if (smoke) {
+      const importSource = argument("--smoke-import-source");
+      if (importSource) {
+        const result = await importInstallation({
+          services,
+          source: importSource,
+          reload: async (next) => {
+            url = next;
+          },
+          showResult: async (options) => {
+            if (options.type === "error") throw new Error(options.message);
+          },
+        });
+        if (!result.ok) throw new Error("Falló la importación de prueba.");
+      }
       const response = await fetch(url + "/api/bootstrap");
       const bootstrap = await response.json();
       if (process.argv.includes("--smoke-seed")) {
@@ -98,6 +113,27 @@ else {
           throw new Error(
             "No se ha podido preparar la comprobación de actualización.",
           );
+        for (const role of ["BOTTOM", "MIDDLE"]) {
+          const created = await fetch(url + "/api/profiles", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              label: `Synthetic ${role}`,
+              role,
+              document: {
+                schema_version: 3,
+                player: {
+                  riot_id: `Synthetic${role}#TEST`,
+                  puuid: `synthetic-installed-${role}`,
+                  platform: "euw1",
+                },
+                matches: [],
+              },
+            }),
+          });
+          if (!created.ok)
+            throw new Error("No se pudieron crear las cuentas de prueba.");
+        }
       }
       if (
         process.argv.includes("--smoke-expect-state") &&
@@ -105,6 +141,17 @@ else {
           "installed-update-preserves-data"
       )
         throw new Error("La actualización no ha conservado los datos.");
+      if (importSource) {
+        const profiles = await (await fetch(url + "/api/profiles")).json();
+        if (
+          profiles.length !== 2 ||
+          bootstrap.workspace["coach.chatDraft"] !==
+            "installed-update-preserves-data"
+        )
+          throw new Error(
+            "La importación no ha conservado las cuentas y borradores.",
+          );
+      }
       const league = await (await fetch(url + "/api/league/status")).json();
       if (league.host_supported !== true)
         throw new Error("El módulo de League no está disponible en Windows.");
@@ -128,6 +175,7 @@ else {
           league: true,
           coach: true,
           state_preserved: process.argv.includes("--smoke-expect-state"),
+          import_preserved: Boolean(importSource),
         }),
       );
       await services.stop();
@@ -161,26 +209,37 @@ else {
         app.quit();
         return { ok: true };
       });
-      handle("desktop:import", async () => {
+      handle("desktop:import", async (kind = "folder") => {
+        if (kind !== "folder" && kind !== "zip")
+          throw new Error("Selecciona una carpeta o una copia ZIP.");
         const selected = await dialog.showOpenDialog(window, {
-          title: "Selecciona la instalación anterior de SoloQ Lab",
-          properties: ["openDirectory"],
+          title:
+            kind === "zip"
+              ? "Selecciona la copia ZIP privada de SoloQ Lab"
+              : "Selecciona la instalación anterior de SoloQ Lab (proyecto o web)",
+          properties: [kind === "zip" ? "openFile" : "openDirectory"],
+          ...(kind === "zip"
+            ? { filters: [{ name: "Copia ZIP", extensions: ["zip"] }] }
+            : {}),
         });
         if (selected.canceled) return { canceled: true };
-        await services.stop();
         try {
-          await services.nativeCommand("import", [
-            "--source",
-            selected.filePaths[0],
-          ]);
-          app.relaunch();
-          app.quit();
-          return { ok: true };
+          return await importInstallation({
+            services,
+            source: selected.filePaths[0],
+            reload: async (url) => {
+              origin = new URL(url).origin;
+              await window.loadURL(url + "/#data");
+            },
+            showResult: (options) => dialog.showMessageBox(window, options),
+          });
         } catch (error) {
-          await services.start();
-          origin = new URL(services.url).origin;
-          await window.loadURL(services.url + "/#data");
-          throw error;
+          await dialog.showMessageBox(window, {
+            type: "error",
+            title: "No se pudo importar la instalación",
+            message: error.message,
+          });
+          return { ok: false };
         }
       });
       handle("desktop:data-folder", () => shell.openPath(data));

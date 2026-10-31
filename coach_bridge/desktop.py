@@ -7,18 +7,18 @@ import json
 import os
 import re
 import shutil
-import socket
 import sqlite3
 import sys
 import tempfile
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
+from zipfile import BadZipFile, ZipFile
 
 from dotenv import dotenv_values
 
-from scripts.configure_coach import configure, local_url
+from scripts.configure_coach import configure
 
 
 def snapshot(source: Path, destination: Path) -> None:
@@ -115,63 +115,195 @@ def assert_empty(data: Path) -> None:
                 ]
             ):
                 raise ValueError("La aplicación ya contiene cuentas; no se sobrescribirán.")
-            if (
-                "app_meta" in tables
-                and db.execute(
-                    "SELECT count(*) FROM app_meta WHERE key LIKE 'workspace:%'"
+            if "app_meta" in tables:
+                draft_keys = {
+                    "workspace:coach.chatDraft",
+                    "workspace:coach.manualQuestion",
+                    "workspace:coach.manualTitle",
+                    "workspace:coach.manualResponse",
+                    "workspace:forms.drafts",
+                }
+                for key, value in db.execute(
+                    "SELECT key,value FROM app_meta WHERE key LIKE 'workspace:%'"
+                ):
+                    if key in draft_keys and has_draft(json.loads(value)):
+                        raise ValueError(
+                            "La aplicación contiene borradores de texto. "
+                            "Guárdalos o vacíalos en la interfaz antes de importar."
+                        )
+
+
+def has_draft(value: object) -> bool:
+    if isinstance(value, dict):
+        return any(has_draft(item) for item in value.values())
+    return isinstance(value, str) and bool(value.strip())
+
+
+IMPORT_PATHS = ("web/.wrangler/state", "web/.dev.vars", ".coach_runtime/runs.sqlite3")
+MISSING_DATA = (
+    "No hay una copia de datos de SoloQ Lab en esta carpeta. "
+    "El código descargado de GitHub no incluye tus bases de datos ni credenciales. "
+    "Selecciona el ZIP privado de respaldo o la instalación que utilizabas anteriormente."
+)
+
+
+def installation_root(selected: Path) -> Path:
+    candidates = [selected, selected / "storage"]
+    if selected.name == "web":
+        candidates.append(selected.parent)
+    exact = [path for path in candidates if (path / IMPORT_PATHS[0]).is_dir()]
+    if exact:
+        return exact[0].resolve()
+    # ZIP extraction tools may add one or two enclosing folders.
+    nested = {
+        path.parent.parent.parent.resolve()
+        for pattern in ("*/web/.wrangler/state", "*/*/web/.wrangler/state")
+        for path in selected.glob(pattern)
+        if path.is_dir()
+    }
+    if len(nested) == 1:
+        return nested.pop()
+    if nested:
+        raise ValueError(
+            "Hay varias instalaciones; selecciona la carpeta concreta de una de ellas."
+        )
+    raise ValueError(MISSING_DATA)
+
+
+@contextmanager
+def installation_source(selected: Path):
+    selected = selected.resolve()
+    if selected.is_dir():
+        yield installation_root(selected)
+        return
+    if not selected.is_file():
+        raise ValueError(MISSING_DATA)
+    try:
+        with (
+            ZipFile(selected) as archive,
+            tempfile.TemporaryDirectory(prefix="soloq-import-") as temporary,
+        ):
+            root = Path(temporary)
+            entries = archive.infolist()
+            if len(entries) > 100_000 or sum(item.file_size for item in entries) > 2 * 1024**3:
+                raise ValueError("La copia ZIP supera el tamaño admitido (2 GB).")
+            for entry in entries:
+                name = PurePosixPath(entry.filename.replace("\\", "/"))
+                if name.is_absolute() or ".." in name.parts or any(":" in p for p in name.parts):
+                    raise ValueError("La copia ZIP contiene rutas no válidas.")
+                if (entry.external_attr >> 16) & 0o170000 == 0o120000:
+                    raise ValueError("La copia ZIP contiene enlaces; utiliza la carpeta original.")
+                if entry.is_dir():
+                    continue
+                # Extract data only, never executable code, authentication caches or logs.
+                if not any(
+                    ("/" + name.as_posix()).endswith("/" + item)
+                    or "/" + item + "/" in "/" + name.as_posix()
+                    for item in IMPORT_PATHS
+                ):
+                    continue
+                destination = root.joinpath(*name.parts)
+                destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                with archive.open(entry) as original, destination.open("wb") as copied:
+                    shutil.copyfileobj(original, copied)
+                destination.chmod(0o600)
+            yield installation_root(root)
+    except BadZipFile as error:
+        raise ValueError("El archivo no es una copia ZIP válida o está dañado.") from error
+
+
+def import_summary(source: Path) -> dict[str, int]:
+    summary = {"accounts": 0, "matches": 0}
+    found = False
+    for path in (source / IMPORT_PATHS[0] / "v3/d1").rglob("*.sqlite"):
+        if path.name == "metadata.sqlite":
+            continue
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+            if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise ValueError("La base de datos de la copia está dañada.")
+            tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master")}
+            if not {"matches", "app_meta"}.issubset(tables):
+                continue
+            found = True
+            summary["matches"] += db.execute("SELECT count(*) FROM matches").fetchone()[0]
+            if "profiles" in tables:
+                summary["accounts"] += db.execute(
+                    "SELECT count(*) FROM profiles WHERE puuid IS NOT NULL"
                 ).fetchone()[0]
-            ):
-                raise ValueError("La aplicación contiene borradores; expórtalos antes de importar.")
-
-
-def import_legacy(source: Path, data: Path) -> None:
-    source = source.resolve()
-    data = data.resolve()
-    state = source / "web/.wrangler/state"
-    if source == data or source in data.parents or data in source.parents or not state.is_dir():
-        raise ValueError("Selecciona la carpeta anterior de SoloQ Lab que contiene web.")
-    assert_empty(data)
+            else:
+                summary["accounts"] += db.execute(
+                    "SELECT count(*) FROM app_meta WHERE key='player'"
+                ).fetchone()[0]
+    if not found:
+        raise ValueError(MISSING_DATA)
     settings = dotenv_values(config_path(source), interpolate=False)
     if settings.get("RIOT_API_KEY") and not re.fullmatch(
         r"RGAPI-[A-Za-z0-9-]{20,120}", settings["RIOT_API_KEY"]
     ):
         raise ValueError("La instalación anterior no contiene una clave de Riot válida.")
-    if settings.get("SOLOQ_COACH_APP_URL"):
-        url = urlsplit(local_url(settings["SOLOQ_COACH_APP_URL"]))
-        with socket.socket() as probe:
-            probe.settimeout(0.3)
-            if probe.connect_ex((url.hostname, url.port)) == 0:
-                raise ValueError("Cierra la aplicación anterior antes de importar su instalación.")
+    return summary
+
+
+def check_import(source: Path, data: Path) -> dict[str, int]:
+    with installation_source(source) as root:
+        target = data.resolve()
+        if root == target or root in target.parents or target in root.parents:
+            raise ValueError("Selecciona otra instalación; no se puede importar sobre sí misma.")
+        assert_empty(target)
+        return import_summary(root)
+
+
+def remove_import_path(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def import_legacy(source: Path, data: Path) -> dict[str, int]:
+    check_import(source, data)
+    data = data.resolve()
     data.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with tempfile.TemporaryDirectory(prefix=".import-", dir=data) as temporary:
+    with (
+        installation_source(source) as root,
+        tempfile.TemporaryDirectory(prefix=".import-", dir=data) as temporary,
+    ):
         staging = Path(temporary)
-        snapshot(state, staging / "state")
-        journal = source / ".coach_runtime/runs.sqlite3"
-        if journal.exists():
-            snapshot(journal, staging / "runs.sqlite3")
-        target = data / "web/.wrangler/state"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        # Existing state was checked to contain no player data. Keep it as a
-        # recovery copy rather than deleting it during this one-time import.
-        if target.exists():
-            backup = data / "backups"
-            backup.mkdir(exist_ok=True, mode=0o700)
-            os.replace(
-                target, backup / ("before-import-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ"))
-            )
-        os.replace(staging / "state", target)
-        if (staging / "runs.sqlite3").exists():
-            runtime = data / ".coach_runtime"
-            runtime.mkdir(exist_ok=True, mode=0o700)
-            os.replace(staging / "runs.sqlite3", runtime / "runs.sqlite3")
-        configure(config_path(data))
+        snapshot(root / IMPORT_PATHS[0], staging / IMPORT_PATHS[0])
+        snapshot(root / IMPORT_PATHS[2], staging / IMPORT_PATHS[2])
+        snapshot(config_path(data), config_path(staging))
+        configure(config_path(staging))
+        settings = dotenv_values(config_path(root), interpolate=False)
         if settings.get("RIOT_API_KEY"):
-            set_riot_key(data, settings["RIOT_API_KEY"])
+            set_riot_key(staging, settings["RIOT_API_KEY"])
+        summary = import_summary(staging)
+        backup = (
+            data / "backups" / ("before-import-" + datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ"))
+        )
+        paths = [name for name in IMPORT_PATHS if (staging / name).exists()]
+        if any((data / name).exists() for name in paths):
+            backup.mkdir(parents=True, mode=0o700)
+        for name in paths:
+            snapshot(data / name, backup / name)
+        try:
+            for name in paths:
+                target = data / name
+                target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                remove_import_path(target)
+                os.replace(staging / name, target)
+        except OSError:
+            for name in paths:
+                remove_import_path(data / name)
+                snapshot(backup / name, data / name)
+            raise
+        return summary
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("operation", choices=("prepare", "serve", "key", "import"))
+    parser.add_argument(
+        "operation", choices=("prepare", "serve", "key", "import", "inspect-import")
+    )
     parser.add_argument("--data-dir", type=Path, required=True)
     parser.add_argument("--version", default="development")
     parser.add_argument("--app-port", type=int, default=5173)
@@ -185,10 +317,11 @@ def main() -> None:
             prepare(data, args.version, args.app_port, args.bridge_port)
         elif args.operation == "key":
             set_riot_key(data, json.loads(sys.stdin.read(4096)).get("key"))
-        elif args.operation == "import":
+        elif args.operation in {"import", "inspect-import"}:
             if not args.source:
                 raise ValueError("Falta la carpeta de la instalación anterior.")
-            import_legacy(args.source, data)
+            operation = import_legacy if args.operation == "import" else check_import
+            print(json.dumps(operation(args.source, data)))
         else:
             from coach_bridge.__main__ import main as serve
 

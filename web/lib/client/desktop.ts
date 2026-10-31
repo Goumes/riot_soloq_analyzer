@@ -4,7 +4,9 @@ import { useSyncExternalStore } from "react";
 export interface DesktopApplication {
   info(): Promise<{ version: string }>;
   saveRiotKey(key: string): Promise<{ ok: boolean }>;
-  importInstallation(): Promise<{ ok?: boolean; canceled?: boolean }>;
+  importInstallation(
+    kind?: "folder" | "zip",
+  ): Promise<{ ok?: boolean; canceled?: boolean }>;
   openDataFolder(): Promise<unknown>;
   openReleases(): Promise<unknown>;
 }

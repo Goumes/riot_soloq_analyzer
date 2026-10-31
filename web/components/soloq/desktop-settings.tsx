@@ -59,6 +59,17 @@ export function DesktopSettings({ notify }: Pick<ViewProps, "notify">) {
     void desktop?.info().then((info) => setVersion(info.version));
   }, [desktop]);
   if (!desktop) return null;
+  const importInstallation = async (kind: "folder" | "zip") => {
+    setImporting(true);
+    try {
+      await flushPendingWorkspace();
+      await desktop.importInstallation(kind);
+    } catch (error) {
+      notify((error as Error).message, true);
+    } finally {
+      setImporting(false);
+    }
+  };
   return (
     <Panel>
       <PanelTitle
@@ -71,26 +82,28 @@ export function DesktopSettings({ notify }: Pick<ViewProps, "notify">) {
       />
       <div className="inline-note">
         <p>
-          Si utilizabas la versión anterior, selecciona su carpeta para
-          trasladar todas tus cuentas, partidas y configuración. Esta opción
-          requiere que la nueva instalación aún no tenga cuentas.
+          Importa el ZIP privado de respaldo directamente o selecciona la
+          carpeta del proyecto anterior, incluida su carpeta web. Se trasladan
+          todas tus cuentas, partidas y configuración. El código descargado de
+          GitHub no contiene tus datos privados. La nueva instalación debe estar
+          sin cuentas.
         </p>
       </div>
       <div className="connection-form">
         <Button
           variant="secondary"
           loading={importing}
-          onClick={async () => {
-            setImporting(true);
-            try {
-              await flushPendingWorkspace();
-              await desktop.importInstallation();
-            } catch (error) {
-              notify((error as Error).message, true);
-            } finally {
-              setImporting(false);
-            }
-          }}
+          disabled={importing}
+          onClick={() => void importInstallation("zip")}
+        >
+          <PackageOpen size={15} />
+          Importar copia ZIP
+        </Button>
+        <Button
+          variant="secondary"
+          loading={importing}
+          disabled={importing}
+          onClick={() => void importInstallation("folder")}
         >
           <PackageOpen size={15} />
           Importar instalación anterior

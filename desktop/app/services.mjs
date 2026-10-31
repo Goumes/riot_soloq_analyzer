@@ -72,7 +72,10 @@ export class InstalledServices {
     );
     this.children.add(child);
     let output = "";
-    child.stdout.on("data", () => {});
+    let result = "";
+    child.stdout.on("data", (chunk) => {
+      result = (result + chunk).slice(-4096);
+    });
     child.stderr.on("data", (chunk) => {
       output = (output + chunk).slice(-2000);
     });
@@ -80,7 +83,7 @@ export class InstalledServices {
     try {
       await new Promise((resolve, reject) => {
         child.once("error", reject);
-        child.once("exit", (code) =>
+        child.once("close", (code) =>
           code === 0
             ? resolve()
             : reject(
@@ -92,6 +95,7 @@ export class InstalledServices {
         );
         child.stdin.end(input ? JSON.stringify(input) : undefined);
       });
+      return result;
     } finally {
       clearTimeout(timeout);
       this.children.delete(child);

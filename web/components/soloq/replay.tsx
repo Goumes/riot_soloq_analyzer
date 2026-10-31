@@ -10,11 +10,18 @@ import {
   RefreshCw,
   Video,
 } from "lucide-react";
-import {
-  DEFAULT_COMPANION_URL,
-  companionUrlSchema,
-} from "@/lib/domain/companion";
+import { DEFAULT_COMPANION_URL } from "@/lib/domain/companion";
 import { api } from "@/lib/client/api";
+import {
+  companion,
+  pairingChanged,
+  serverValue,
+  storedToken,
+  subscribeToStorage,
+  tokenKey,
+  updateCompanionMessage,
+} from "@/lib/client/companion";
+import { ReplayDownload } from "./replay-download";
 import type { JsonRecord, MatchDetail } from "@/lib/domain/types";
 import {
   Badge,
@@ -26,55 +33,7 @@ import {
   type ViewProps,
 } from "./shared";
 
-export const tokenKey = "soloq-companion-token";
-const serverValue = () => "";
 const browserOrigin = () => window.location.origin;
-const storedToken = () => sessionStorage.getItem(tokenKey) || "";
-function subscribeToStorage(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
-}
-export async function companion<T = JsonRecord>(
-  url: string,
-  path: string,
-  init?: RequestInit,
-): Promise<T> {
-  const token = window.sessionStorage.getItem(tokenKey) || "";
-  let response: Response;
-  try {
-    response = await fetch(`${companionUrlSchema.parse(url)}${path}`, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...(path === "/health" ? {} : { Authorization: `Bearer ${token}` }),
-        ...init?.headers,
-      },
-      signal: AbortSignal.timeout(12000),
-    });
-  } catch {
-    throw new Error(
-      "No se pudo conectar con SoloQ Companion. Inícialo en el ordenador donde tienes League of Legends y permite el acceso a la red local en tu navegador.",
-    );
-  }
-  let value: JsonRecord;
-  try {
-    value = await response.json();
-  } catch {
-    throw new Error("El Companion no devolvió una respuesta válida.");
-  }
-  if (!response.ok) {
-    const detail =
-      typeof value.error === "object" && value.error !== null
-        ? (value.error as JsonRecord).message
-        : value.error;
-    throw new Error(
-      String(
-        detail || value.message || "El cliente no pudo completar la operación.",
-      ),
-    );
-  }
-  return value as T;
-}
 export function CompanionSetup({
   notify,
   url = DEFAULT_COMPANION_URL,
@@ -105,12 +64,16 @@ export function CompanionSetup({
     setClientError("");
     sessionStorage.setItem(tokenKey, token.trim());
     try {
-      await companion(url, "/health");
+      const health = await companion(url, "/health");
       const status = await companion(url, "/status");
+      pairingChanged();
       const ready = status.connected === true;
       setConnection(ready ? "ready" : "paired");
       if (ready) {
-        notify("SoloQ Companion y League of Legends conectados.");
+        if (health.replay_availability !== true) {
+          setClientError(updateCompanionMessage);
+          notify(updateCompanionMessage, true);
+        } else notify("SoloQ Companion y League of Legends conectados.");
       } else {
         const error = status.error;
         const message =
@@ -231,9 +194,6 @@ export function ReplayPanel({
     (a) => a.match_id === match.match_id && a.vod_url,
   );
   const { draft, capture, clear } = useFormDraft(`vod:${match.match_id}`);
-  const [status, setStatus] = useState<JsonRecord | null>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState("");
   const [url, setUrl] = useState(draft.vod_url ?? saved?.vod_url ?? "");
   const [localUrl, setLocalUrl] = useState("");
   const [offset, setOffset] = useState(
@@ -242,104 +202,11 @@ export function ReplayPanel({
   const [saving, setSaving] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const localRef = useRef("");
-  const [polling, setPolling] = useState(false);
   useEffect(() => {
     return () => {
       if (localRef.current) URL.revokeObjectURL(localRef.current);
     };
   }, []);
-  async function check() {
-    setBusy("status");
-    setError("");
-    try {
-      const s = await companion(
-        data.settings.companion_url,
-        `/replays/${encodeURIComponent(match.match_id)}`,
-      );
-      setStatus(s);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy("");
-    }
-  }
-  useEffect(() => {
-    if (!polling) return;
-    let active = true;
-    let timer: ReturnType<typeof setTimeout>;
-    let tries = 0;
-    const tick = async () => {
-      try {
-        const next = await companion(
-          data.settings.companion_url,
-          `/replays/${encodeURIComponent(match.match_id)}`,
-        );
-        if (!active) return;
-        setStatus(next);
-        if (next.can_watch === true) {
-          setPolling(false);
-          notify("La repetición está descargada y lista para abrir.");
-          return;
-        }
-        if (
-          ["failed", "error", "incompatible", "unavailable"].includes(
-            String(next.state).toLowerCase(),
-          ) ||
-          ++tries >= 90
-        ) {
-          setPolling(false);
-          return;
-        }
-      } catch (e) {
-        if (active) {
-          setError((e as Error).message);
-          setPolling(false);
-        }
-        return;
-      }
-      if (active) timer = setTimeout(tick, 2500);
-    };
-    timer = setTimeout(tick, 2000);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [polling, match.match_id, notify, data.settings.companion_url]);
-  async function action(type: "download" | "watch") {
-    setBusy(type);
-    setError("");
-    try {
-      const result = await companion(
-        data.settings.companion_url,
-        `/replays/${encodeURIComponent(match.match_id)}/${type}`,
-        {
-          method: "POST",
-          body: JSON.stringify(
-            type === "download" &&
-              typeof match.game_version === "string" &&
-              typeof match.queue_id === "number"
-              ? {
-                  game_version: match.game_version,
-                  queue_id: match.queue_id,
-                  game_end: match.game_end_timestamp,
-                }
-              : {},
-          ),
-        },
-      );
-      setStatus(result);
-      if (type === "download") setPolling(true);
-      notify(
-        type === "download"
-          ? "Descarga solicitada. Comprobaremos automáticamente su estado."
-          : "Apertura solicitada al cliente de League of Legends.",
-      );
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy("");
-    }
-  }
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (url) {
@@ -374,92 +241,15 @@ export function ReplayPanel({
   }
   const source = localUrl || url;
   const directVideo = localUrl || /\.(mp4|webm|ogg)(\?|$)/i.test(url);
-  const state = String(status?.state || status?.status || "Sin comprobar");
   return (
     <>
       <div className="detail-two-columns">
-        <Panel>
-          <PanelTitle
-            title="Repetición de League of Legends"
-            subtitle="La repetición original se descarga y reproduce en el cliente."
-          />
-          <div className="replay-cover">
-            <MonitorPlay size={42} />
-            <h3>Revisa la partida desde dentro</h3>
-            <p>
-              Cámara libre, niebla de guerra y la información que tenías al
-              decidir.
-            </p>
-            <Badge
-              tone={state.toLowerCase().includes("ready") ? "mint" : "muted"}
-            >
-              {state}
-            </Badge>
-          </div>
-          <div className="replay-actions">
-            <Button
-              loading={busy === "download"}
-              disabled={!!busy}
-              onClick={() => action("download")}
-            >
-              <Download size={16} />
-              Descargar repetición
-            </Button>
-            <Button
-              variant="secondary"
-              loading={busy === "watch"}
-              disabled={
-                !!busy ||
-                polling ||
-                (status !== null && status.can_watch !== true)
-              }
-              onClick={() => action("watch")}
-            >
-              <Play size={16} />
-              Ver en League
-            </Button>
-            <button
-              className="icon-btn"
-              aria-label="Consultar estado de repetición"
-              disabled={!!busy}
-              onClick={check}
-            >
-              <RefreshCw
-                size={17}
-                className={busy === "status" ? "spin" : ""}
-              />
-            </button>
-          </div>
-          {polling && (
-            <p className="muted">
-              Consultando descarga…{" "}
-              {typeof status?.download_percent === "number"
-                ? `${Math.round(status.download_percent)} %`
-                : ""}
-            </p>
-          )}
-          {status && (
-            <p className="muted">
-              {String(
-                status.message ||
-                  "La solicitud se procesa en el cliente de League. Comprueba el estado para ver su disponibilidad.",
-              )}
-            </p>
-          )}
-          {error && (
-            <div className="error-box" role="alert">
-              {error}
-            </div>
-          )}
-          <div className="inline-note">
-            <Info size={14} />
-            <p>
-              Riot limita qué partidas y parches tienen repetición disponible.
-              El cliente debe estar abierto y autenticado. La app no puede
-              reconstruir una repetición a partir del JSON.
-            </p>
-          </div>
-        </Panel>
+        <ReplayDownload
+          key={`${data.active_profile_id}:${match.match_id}`}
+          match={match}
+          url={data.settings.companion_url}
+          notify={notify}
+        />
         <Panel>
           <PanelTitle
             title="Conecta tu cliente"

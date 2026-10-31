@@ -40,6 +40,12 @@ se genera automáticamente a partir de las dependencias del proyecto.
 4. Utiliza `http://127.0.0.1:8766` como dirección del companion.
 5. Abre una partida y solicita su descarga; consulta su estado y después ábrela en League.
 
+La web requiere Companion **1.1.0 o posterior** para comprobar la disponibilidad
+antes de habilitar los botones. Si conservas una versión anterior, descarga el
+ZIP actualizado desde «Datos y conexiones», sustituye sus archivos y reinicia el
+Companion con los mismos argumentos (`--origin`, `--league-dir` si lo utilizas).
+Vuelve a enlazarlo con el nuevo token. Las dependencias no han cambiado.
+
 El token cambia cada vez que arranca el companion. Es un secreto de emparejamiento
 local diferente a la clave de Riot API. No compartas el token, el contenido del
 lockfile ni capturas de la consola que muestren secretos. El companion no envía
@@ -152,6 +158,7 @@ URL base por defecto: `http://127.0.0.1:8766`.
 | `GET /health` | Pública | Servicio, versión y versión de protocolo; no estado de League. |
 | `GET /status` | Token | `connected`, región del cliente y capacidades o error explicativo. |
 | `GET /replays/{match_id}` | Token | Metadatos filtrados, estado y progreso. |
+| `POST /replays/{match_id}/availability` | Token | Comprueba disponibilidad, con contexto opcional; HTTP 200 incluso si está caducada. |
 | `POST /replays/{match_id}/download` | Token | Solicitud de descarga al cliente; HTTP 202. |
 | `POST /replays/{match_id}/watch` | Token | Solicitud de apertura en League; HTTP 202. |
 | `OPTIONS` | Origen autorizado | Preflight de GET/POST; no realiza acciones. |
@@ -167,7 +174,31 @@ uint64 y, si hay prefijo, la región se contrasta con el cliente antes de operar
 Se recomienda usar siempre el ID completo exportado: los game IDs numéricos no
 identifican globalmente una región.
 
-### Descargar y preparar metadatos
+### Comprobar disponibilidad y descargar
+
+Al abrir «Repetición y VOD», la web consulta automáticamente la disponibilidad.
+Descargar y reproducir permanecen deshabilitados hasta recibir un permiso
+explícito del cliente. La capacidad `replay_availability: true` en `/health`
+identifica un Companion con esta protección; una versión antigua muestra un
+aviso de actualización y no habilita las acciones.
+
+El Companion interpreta los mismos estados que utiliza el botón del cliente:
+`download` y `retryDownload` permiten solicitar una descarga; `watch` permite
+abrirla. `checking`, `found` y `downloading` mantienen los botones bloqueados
+y se consultan de nuevo, con un máximo de 90 comprobaciones. `missingOrExpired`,
+`incompatible`, `unsupported`, `lost`, `error` y los estados desconocidos no
+permiten descargar. Se muestra el motivo y siguen disponibles estadísticas,
+notas y VOD. No se deduce la disponibilidad de una antigüedad fija ni de la
+versión más reciente de Data Dragon: decide el cliente que tienes abierto.
+
+También se comprueba `/lol-replays/v1/configuration`: una actualización de League,
+repeticiones deshabilitadas o un cliente ocupado pueden bloquear las acciones.
+Los límites locales y el `Retry-After` de Riot impiden reintentar descargas durante
+su espera. La comprobación previa no consume una solicitud de descarga.
+
+Antes de cada descarga o reproducción, el Companion **vuelve a comprobar** estos
+permisos, aunque la web ya los haya consultado. Un cambio de estado de Riot
+bloquea la operación con un error explícito y sin enviar el POST nativo de descarga.
 
 El cuerpo de descarga puede ser `{}`. Para partidas importadas que todavía no
 estén en la caché del cliente, incluye su versión y cola del JSON original:
@@ -180,9 +211,11 @@ estén en la caché del cliente, incluye su versión y cola del JSON original:
 }
 ```
 
-`game_end` es opcional y se expresa en milisegundos Unix. El companion solicita
-primero la creación de esos metadatos locales y después la descarga. No reconstruye
-ni inventa campos ausentes. `watch` solo acepta `{}`.
+El mismo cuerpo se admite en `/availability`. `game_end` es opcional y se expresa
+en milisegundos Unix. Solo si faltan los metadatos locales, el Companion los
+prepara con ese contexto y vuelve a consultar al cliente. No sobrescribe un
+estado caducado conocido, no reconstruye la repetición ni inventa campos ausentes.
+`watch` solo acepta `{}`.
 
 Un 202 confirma que **el cliente aceptó la solicitud**, no que el archivo ya se
 haya descargado o que el proceso de reproducción haya arrancado. Consulta el
@@ -201,7 +234,13 @@ Ejemplo de respuesta de estado:
   "game_version": null,
   "error_code": null,
   "downloaded": true,
-  "can_watch": true
+  "can_watch": true,
+  "can_download": false,
+  "availability": "downloaded",
+  "availability_label": "Lista para ver",
+  "message": "La repetición está descargada y el cliente permite abrirla.",
+  "should_poll": false,
+  "retry_after_seconds": 0
 }
 ```
 

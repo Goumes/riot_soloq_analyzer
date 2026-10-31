@@ -15,7 +15,7 @@ from .config import CompanionConfig
 from .errors import CompanionError
 from .lcu import GameReference, LCUClient, ReplayContext, ReplayGateway
 
-REPLAY_ROUTE = re.compile(r"/replays/([^/]+)(?:/(download|watch))?\Z")
+REPLAY_ROUTE = re.compile(r"/replays/([^/]+)(?:/(availability|download|watch))?\Z")
 MAX_BODY_BYTES = 4096
 
 
@@ -153,6 +153,7 @@ class CompanionHandler(BaseHTTPRequestHandler):
                     "version": __version__,
                     "protocol_version": 1,
                     "pairing_required": True,
+                    "replay_availability": True,
                 },
             )
         elif self.command == "GET" and path == "/status":
@@ -162,11 +163,14 @@ class CompanionHandler(BaseHTTPRequestHandler):
             action = match[2]
             if self.command == "GET" and action is None:
                 self._respond(200, self.server.gateway.metadata(reference))
-            elif self.command == "POST" and action in {"download", "watch"}:
+            elif self.command == "POST" and action in {"availability", "download", "watch"}:
                 body = self._read_body()
-                if action == "download":
+                if action in {"availability", "download"}:
                     context = ReplayContext.parse(body)
-                    self._respond(202, self.server.gateway.download(reference, context))
+                    if action == "availability":
+                        self._respond(200, self.server.gateway.availability(reference, context))
+                    else:
+                        self._respond(202, self.server.gateway.download(reference, context))
                 else:
                     if body:
                         raise CompanionError(

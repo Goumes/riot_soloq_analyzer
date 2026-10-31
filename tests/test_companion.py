@@ -165,7 +165,13 @@ class LCUClientTests(unittest.TestCase):
         self.path = Path(self.folder.name) / "lockfile"
         self.path.write_text("LeagueClient:1234:55555:local-password:https", encoding="utf-8")
         self.session = Mock()
+        self.session.request.side_effect = self.local_response
         self.client = LCUClient(CompanionConfig(lockfile=self.path), self.session)
+
+    def local_response(self, method, url, **kwargs):
+        if url.endswith("/lol-replays/v1/configuration"):
+            return response({"isReplaysEnabled": True, "isReplaysForMatchHistoryEnabled": True})
+        return self.session.request.return_value
 
     def test_credentials_scoped_to_loopback_and_never_exposed(self):
         self.session.request.return_value = response({"region": "EUW"})
@@ -234,7 +240,6 @@ class LCUClientTests(unittest.TestCase):
         for status, code in (
             (401, "client_access_denied"),
             (403, "client_access_denied"),
-            (404, "replay_unavailable"),
             (409, "client_busy"),
             (429, "replay_rate_limited"),
             (500, "client_request_failed"),
@@ -294,20 +299,25 @@ class LCUClientTests(unittest.TestCase):
         self.assertEqual(self.session.request.call_count, 1)
 
     def test_download_and_watch_use_only_numeric_id_and_known_context(self):
-        self.session.request.side_effect = [response({"region": "EUW"}), response()]
+        self.session.request.side_effect = [
+            response({"region": "EUW"}),
+            response({"state": "download"}),
+            response({"isReplaysEnabled": True}),
+            response(),
+        ]
         result = self.client.download(GameReference.parse("EUW1_1234"))
         self.assertTrue(result["accepted"])
         args, kwargs = self.session.request.call_args
         self.assertEqual(args[0], "POST")
         self.assertTrue(args[1].endswith("/lol-replays/v1/rofls/1234/download"))
         self.assertEqual(kwargs["json"], {"componentType": "riot-coach-match-review"})
-        self.session.request.side_effect = None
-        self.session.request.return_value = response()
+        self.session.request.side_effect = self.local_response
+        self.session.request.return_value = response({"state": "watch"})
         self.client.watch(GameReference.parse("1234"))
         self.assertTrue(self.session.request.call_args.args[1].endswith("/1234/watch"))
 
     def test_repeated_actions_and_bulk_downloads_are_limited(self):
-        self.session.request.return_value = response()
+        self.session.request.return_value = response({"state": "download"})
         self.client.download(GameReference.parse("1234"))
         with self.assertRaises(CompanionError) as raised:
             self.client.download(GameReference.parse("1234"))
@@ -316,18 +326,73 @@ class LCUClientTests(unittest.TestCase):
             self.client.download(GameReference.parse(str(game_id)))
         with self.assertRaises(CompanionError) as raised:
             self.client.download(GameReference.parse("1244"))
-        self.assertEqual(raised.exception.code, "local_download_limit")
+        self.assertEqual(raised.exception.code, "replay_rate_limited")
         self.assertGreater(raised.exception.retry_after, 0)
 
     def test_optional_match_context_creates_local_metadata_before_download(self):
-        self.session.request.return_value = response()
+        self.session.request.side_effect = [
+            response({}, 404),
+            response(),
+            response({"state": "download"}),
+            response({"isReplaysEnabled": True}),
+            response(),
+        ]
         context = ReplayContext("16.21.1.1234", 420, 1793200000000)
         self.client.download(GameReference.parse("1234"), context)
         calls = self.session.request.call_args_list
-        self.assertEqual(len(calls), 2)
-        self.assertTrue(calls[0].args[1].endswith("/lol-replays/v2/metadata/1234/create"))
-        self.assertEqual(calls[0].kwargs["json"]["gameEnd"], 1793200000000)
-        self.assertTrue(calls[1].args[1].endswith("/1234/download"))
+        self.assertEqual(len(calls), 5)
+        self.assertTrue(calls[1].args[1].endswith("/lol-replays/v2/metadata/1234/create"))
+        self.assertEqual(calls[1].kwargs["json"]["gameEnd"], 1793200000000)
+        self.assertTrue(calls[-1].args[1].endswith("/1234/download"))
+
+    def test_terminal_or_unknown_replay_never_downloads_or_overwrites_metadata(self):
+        context = ReplayContext("16.20.1.1234", 420)
+        for state in (
+            "missingOrExpired",
+            "incompatible",
+            "unsupported",
+            "lost",
+            "error",
+            "newState",
+        ):
+            self.session.request.return_value = response({"state": state})
+            self.session.request.reset_mock()
+            with self.subTest(state=state), self.assertRaises(CompanionError):
+                self.client.download(GameReference.parse("1234"), context)
+            self.assertTrue(
+                all(call.args[0] == "GET" for call in self.session.request.call_args_list)
+            )
+        self.assertEqual(self.client._download_times, [])
+
+    def test_availability_is_rechecked_when_download_or_watch_is_requested(self):
+        match = GameReference.parse("1234")
+        self.session.request.return_value = response({"state": "download"})
+        self.assertTrue(self.client.availability(match)["can_download"])
+        self.session.request.return_value = response({"state": "missingOrExpired"})
+        for action in (self.client.download, self.client.watch):
+            with self.assertRaises(CompanionError) as raised:
+                action(match)
+            self.assertEqual(raised.exception.code, "replay_expired")
+        self.assertFalse(
+            any(call.args[0] == "POST" for call in self.session.request.call_args_list)
+        )
+
+    def test_riot_retry_after_remains_blocked_after_rechecking_availability(self):
+        limited = response({}, 429)
+        limited.headers = {"Retry-After": "120"}
+        self.session.request.side_effect = [
+            response({"state": "download"}),
+            response({"isReplaysEnabled": True}),
+            limited,
+        ]
+        with self.assertRaises(CompanionError):
+            self.client.download(GameReference.parse("1234"))
+        self.session.request.side_effect = self.local_response
+        self.session.request.return_value = response({"state": "download"})
+        status = self.client.availability(GameReference.parse("1234"))
+        self.assertFalse(status["can_download"])
+        self.assertEqual(status["availability"], "rate_limited")
+        self.assertGreaterEqual(status["retry_after_seconds"], 119)
 
 
 class CompanionHTTPTests(unittest.TestCase):
@@ -378,10 +443,34 @@ class CompanionHTTPTests(unittest.TestCase):
         status, headers, data = self.request(path="/health")
         self.assertEqual(status, 200)
         self.assertEqual(data["protocol_version"], 1)
+        self.assertTrue(data["replay_availability"])
         self.assertNotIn("connected", data)
         self.assertNotIn(TOKEN, json.dumps(data))
         self.gateway.status.assert_not_called()
         self.assertEqual(headers["Cache-Control"], "no-store")
+
+    def test_availability_checks_are_authenticated_and_never_submit_a_download(self):
+        self.gateway.availability.return_value = {"availability": "expired", "can_download": False}
+        body = json.dumps({"game_version": "16.20.1", "queue_id": 420})
+        self.assertEqual(
+            self.request(
+                "POST",
+                "/replays/1234/availability",
+                body=body,
+                headers={"Content-Type": "application/json"},
+            )[0],
+            401,
+        )
+        status, _, result = self.request(
+            "POST",
+            "/replays/1234/availability",
+            body=body,
+            headers=self.authorized(**{"Content-Type": "application/json"}),
+        )
+        self.assertEqual(status, 200)
+        self.assertFalse(result["can_download"])
+        self.assertEqual(self.gateway.availability.call_args.args[1].queue_id, 420)
+        self.gateway.download.assert_not_called()
 
     def test_authentication_required_and_wrong_tokens_rejected(self):
         for auth in (None, "Bearer invalid", "bearer " + TOKEN, "Basic " + TOKEN):

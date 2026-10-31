@@ -4,4 +4,4 @@ The public Riot API is deliberately not involved in replay downloads. Credential
 read from the local client lockfile never leave this process.
 """
 
-__version__ = "1.0.1"
+__version__ = "1.1.0"

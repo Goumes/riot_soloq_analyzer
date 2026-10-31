@@ -10,13 +10,14 @@ import time
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol, TypedDict
+from typing import Any, Protocol
 
 import requests
 from urllib3.exceptions import InsecureRequestWarning
 
 from .config import CompanionConfig, lockfile_candidates
 from .errors import CompanionError
+from .replay_policy import ReplayAvailability, availability
 
 PLATFORM_REGIONS = {
     "BR1": "BR",
@@ -92,7 +93,7 @@ def read_credentials(path: Path) -> LCUCredentials:
     return LCUCredentials(int(port), password)
 
 
-class ReplayMetadata(TypedDict):
+class ReplayMetadata(ReplayAvailability):
     match_id: str
     game_id: str
     state: str
@@ -101,7 +102,7 @@ class ReplayMetadata(TypedDict):
     game_version: str | None
     error_code: str | None
     downloaded: bool
-    can_watch: bool
+    retry_after_seconds: int
 
 
 @dataclass(frozen=True)
@@ -150,6 +151,9 @@ class ReplayContext:
 class ReplayGateway(Protocol):
     def status(self) -> dict[str, Any]: ...
     def metadata(self, match: GameReference) -> ReplayMetadata: ...
+    def availability(
+        self, match: GameReference, context: ReplayContext | None = None
+    ) -> ReplayMetadata: ...
     def download(
         self, match: GameReference, context: ReplayContext | None = None
     ) -> dict[str, Any]: ...
@@ -171,6 +175,7 @@ class LCUClient:
         self._lock = threading.Lock()
         self._download_times: list[float] = []
         self._last_actions: dict[tuple[str, str], float] = {}
+        self._download_retry_until = 0.0
 
     def _credentials(self) -> LCUCredentials:
         explicit = bool(
@@ -238,11 +243,21 @@ class LCUClient:
                 "replay_unavailable", "El cliente no tiene esta repetición disponible.", 404
             )
         if status == 429:
+            retry_after = 3600
+            try:
+                reported = int(response.headers.get("Retry-After", "3600"))
+                if 1 <= reported <= 86400:
+                    retry_after = reported
+            except (TypeError, ValueError):
+                pass
+            if path.startswith("/lol-replays/"):
+                with self._lock:
+                    self._download_retry_until = time.monotonic() + retry_after
             raise CompanionError(
                 "replay_rate_limited",
                 "Riot ha limitado las descargas. Espera antes de reintentar.",
                 429,
-                retry_after=3600,
+                retry_after=retry_after,
             )
         if status == 409:
             raise CompanionError(
@@ -298,8 +313,29 @@ class LCUClient:
             )
 
     def metadata(self, match: GameReference) -> ReplayMetadata:
+        return self.availability(match)
+
+    def availability(
+        self, match: GameReference, context: ReplayContext | None = None
+    ) -> ReplayMetadata:
         self._validate_region(match)
-        data = self._request("GET", f"/lol-replays/v1/metadata/{match.game_id}")
+        path = f"/lol-replays/v1/metadata/{match.game_id}"
+        try:
+            data = self._request("GET", path)
+        except CompanionError as exc:
+            if exc.code != "replay_unavailable":
+                raise
+            if context is None:
+                data = {"state": "unavailable"}
+            else:
+                # Prepare missing local metadata, as League's history does.
+                # Never overwrite a known expired/incompatible replay.
+                self._request(
+                    "POST",
+                    f"/lol-replays/v2/metadata/{match.game_id}/create",
+                    context.as_lcu_payload(),
+                )
+                data = self._request("GET", path)
         if not isinstance(data, dict):
             raise CompanionError(
                 "invalid_client_response", "Los metadatos de la repetición no son válidos.", 502
@@ -333,7 +369,29 @@ class LCUClient:
             else None
         )
         ready = state.lower() in {"watch", "ready", "downloaded"}
+        configuration = self._request("GET", "/lol-replays/v1/configuration")
+        if not isinstance(configuration, dict):
+            raise CompanionError(
+                "invalid_client_response", "No se puede verificar la configuración de repeticiones."
+            )
+        policy = availability(state, error_code, configuration)
+        retry_after = 0
+        if policy["can_download"]:
+            with self._lock:
+                now = time.monotonic()
+                retry_after = max(0, math.ceil(self._download_retry_until - now))
+                recent = [when for when in self._download_times if now - when < 3600]
+                if len(recent) >= 10:
+                    retry_after = max(retry_after, 1, math.ceil(3600 - (now - min(recent))))
+            if retry_after:
+                policy.update(
+                    availability="rate_limited",
+                    availability_label="Límite de descargas alcanzado",
+                    message="Se ha alcanzado el límite de descargas. Espera antes de reintentar.",
+                    can_download=False,
+                )
         return {
+            **policy,
             "match_id": match.match_id,
             "game_id": match.game_id,
             "state": state,
@@ -342,7 +400,7 @@ class LCUClient:
             "game_version": version,
             "error_code": error_code,
             "downloaded": ready,
-            "can_watch": ready,
+            "retry_after_seconds": retry_after,
         }
 
     def _reserve_action(self, action: str, game_id: str) -> None:
@@ -375,12 +433,15 @@ class LCUClient:
     def download(
         self, match: GameReference, context: ReplayContext | None = None
     ) -> dict[str, Any]:
-        self._validate_region(match)
-        self._reserve_action("download", match.game_id)
-        if context is not None:
-            self._request(
-                "POST", f"/lol-replays/v2/metadata/{match.game_id}/create", context.as_lcu_payload()
+        status = self.availability(match, context)
+        if not status["can_download"]:
+            raise CompanionError(
+                f"replay_{status['availability']}",
+                status["message"],
+                429 if status["retry_after_seconds"] else 409,
+                retry_after=status["retry_after_seconds"] or None,
             )
+        self._reserve_action("download", match.game_id)
         self._request(
             "POST",
             f"/lol-replays/v1/rofls/{match.game_id}/download",
@@ -394,7 +455,9 @@ class LCUClient:
         }
 
     def watch(self, match: GameReference) -> dict[str, Any]:
-        self._validate_region(match)
+        status = self.availability(match)
+        if not status["can_watch"]:
+            raise CompanionError(f"replay_{status['availability']}", status["message"], 409)
         self._reserve_action("watch", match.game_id)
         self._request(
             "POST",

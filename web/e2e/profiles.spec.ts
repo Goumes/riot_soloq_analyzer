@@ -521,9 +521,14 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
         "access-control-allow-private-network": "true",
       },
       json: {
+        replay_availability: true,
         connected: true,
         state: "ready",
+        availability: "downloaded",
+        availability_label: "Lista para ver",
+        can_download: false,
         can_watch: true,
+        should_poll: false,
         message: "Cliente simulado disponible",
       },
     });

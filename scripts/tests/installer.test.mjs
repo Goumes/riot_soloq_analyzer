@@ -184,6 +184,28 @@ test("repeated internal startup failures are bounded and notify once instead of 
   await service.stop();
 });
 
+test("skipped retries do not keep the automatic recovery cooldown alive forever", async (t) => {
+  let time = 1000;
+  t.mock.method(Date, "now", () => time);
+  const service = new InstalledServices({});
+  service.persistent.set("coach", { child: null });
+  let starts = 0;
+  service.spawn = () => {
+    starts++;
+    throw new Error("synthetic unavailable runtime");
+  };
+  for (let i = 0; i < 3; i++) await service.recoverService("coach");
+  for (let i = 0; i < 5; i++) {
+    time += 10000;
+    await service.recoverService("coach");
+  }
+  assert.equal(starts, 3);
+  time = 62000;
+  await service.recoverService("coach");
+  assert.equal(starts, 4);
+  await service.stop();
+});
+
 test("documentation, CI and test-only pushes do not publish another installer", () => {
   assert.equal(hasProductChanges(null, ["ci: prepare releases"]), true);
   assert.equal(

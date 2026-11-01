@@ -30,6 +30,7 @@ export class InstalledServices {
     this.persistent = new Map();
     this.recoveries = new Map();
     this.failures = new Map();
+    this.reportedFailures = new Set();
     this.healthFailures = new Map();
   }
   diagnostics(output = this.output) {
@@ -170,8 +171,10 @@ export class InstalledServices {
     const previous = this.failures.get(role) || [];
     const recent = previous.filter((time) => Date.now() - time < 60_000);
     if (!manual && recent.length >= 3) {
-      if (previous.length < 4) this.onFailure(role);
-      this.failures.set(role, [...recent, Date.now()]);
+      if (!this.reportedFailures.has(role)) this.onFailure(role);
+      this.reportedFailures.add(role);
+      // A skipped retry must not extend the cooldown indefinitely.
+      this.failures.set(role, recent);
       return false;
     }
     this.failures.set(role, [...recent, Date.now()]);
@@ -188,6 +191,7 @@ export class InstalledServices {
       );
       await this.ready(this.healthURLs[role], child);
       this.healthFailures.delete(role);
+      this.reportedFailures.delete(role);
       return true;
     })()
       .catch(() => false)
@@ -278,6 +282,7 @@ export class InstalledServices {
     this.stopping = false;
     this.starting = true;
     this.failures.clear();
+    this.reportedFailures.clear();
     this.healthFailures.clear();
     this.phase("preparing");
     this.port = await freePort();

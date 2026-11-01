@@ -55,7 +55,8 @@ TOOL_SPECS = [
     spec(
         "propose_goal",
         "Guarda una propuesta de ejercicio para que el jugador la revise y acepte. "
-        "No activa ni modifica objetivos.",
+        "No activa ni modifica objetivos. Escribe focus, exercise y reason para un jugador, "
+        "sin IDs ni nombres de herramientas. Cita momentos con enlaces legibles de citations.",
         {
             "focus": {"type": "string", "minLength": 3, "maxLength": 300},
             "exercise": {"type": "string", "minLength": 3, "maxLength": 2000},

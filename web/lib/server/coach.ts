@@ -8,6 +8,14 @@ import type {
 } from "../domain/types.ts";
 import { cohortStats, goalProgress } from "../domain/analytics.ts";
 import { HttpError } from "./http.ts";
+import {
+  citationCatalog,
+  goalReference,
+  matchReferences,
+} from "./coach-references.ts";
+
+export const COACH_PRESENTATION =
+  "Habla como un entrenador a un jugador: frases naturales, decisiones de juego y ejemplos concretos. No narres herramientas, campos, códigos, hashes ni identificadores internos. Usa el nombre del objetivo. Di ‘has jugado las cinco partidas; falta comprobar si aplicaste el ejercicio’ en lugar de ‘bloque elegible completo, cumplimiento sin verificar’, ‘después del minuto 14’ en lugar de ‘post-14’ y explica los límites de la muestra con palabras. Enlaza la evidencia relevante con [nombre legible](soloq://reference/ID_CODIFICADO); copia los href reales de citations. Los IDs sólo van dentro del destino del enlace, nunca en el texto visible, ni siquiera si el historial pedía citar IDs. No inventes referencias ni minutos; si faltan datos, dilo sin fabricar un enlace. Usa pocas referencias, junto a la afirmación que respaldan. Separa lo que muestran los datos de lo que requiere ver la repetición. Aplica estas pautas también a focus, exercise y reason de las propuestas, sin perder precisión ni afirmar que el ejercicio está cumplido por ganar.";
 
 interface Selection {
   match_ids?: string[];
@@ -289,6 +297,24 @@ export async function coachPacket(repo: Repository, selection: Selection) {
     death_review_candidates: deaths,
     timeline_quality: timelineQuality,
     evidence: { events, snapshots },
+    citations: citationCatalog([
+      ...matches
+        .flatMap((match) =>
+          matchReferences(
+            match,
+            details.find((detail) => detail.match_id === match.match_id),
+          ),
+        )
+        .filter(
+          (ref) =>
+            ref.kind === "match" ||
+            (ref.kind === "sequence" &&
+              cases.some((sequence) => sequence.sequence_id === ref.id)) ||
+            (ref.kind === "event" && neededEvents.has(ref.id)) ||
+            (ref.kind === "snapshot" && neededSnapshots.has(ref.id)),
+        ),
+      ...(context?.active_goals ?? []).map(goalReference),
+    ]),
     selection_policy:
       "Up to one positive and one risk sequence per selected match, two early deaths and two later deaths across the selection. Only complete, reconciled timelines supply automatic event candidates. Cases are illustrative; overlapping sequences are not independent observations.",
     metric_definitions: {
@@ -318,13 +344,15 @@ export async function coachPacket(repo: Repository, selection: Selection) {
     ],
     response_contract: {
       language: "es",
-      strengths: "Una fortaleza respaldada por IDs de evidencia.",
+      presentation: COACH_PRESENTATION,
+      strengths:
+        "Una fortaleza respaldada por enlaces a momentos concretos, con nombres legibles.",
       priorities:
         "Hasta dos prioridades con ejercicio, motivo, evidencia favorable y contradictoria, y horizonte de revisión.",
       questions:
         "Separar observaciones, hipótesis y preguntas que requieren vídeo.",
       proposals:
-        "Objetos con id, focus, exercise, monitor_metrics, review_after_games y evidence_refs; mantener la historia del plan.",
+        "Usa propose_goal para una propuesta pendiente: focus, exercise y reason en lenguaje de jugador, referencias como enlaces legibles y review_after_games como horizonte de revisión. Mantén la historia del plan.",
     },
   };
 }

@@ -59,6 +59,7 @@ import {
   type ViewProps,
 } from "./shared";
 import { ReplayPanel } from "./replay";
+import { matchReferenceLabel } from "@/lib/domain/coach-references";
 
 const eventLabels: Record<string, string> = {
   CHAMPION_KILL: "Eliminación",
@@ -332,7 +333,7 @@ export function MatchDetailView(
           <ArrowLeft size={17} />
           Volver al historial
         </button>
-        <span>{matchId}</span>
+        <span>{match ? matchReferenceLabel(match) : "Detalle de partida"}</span>
         <button
           className="icon-btn"
           onClick={onClose}

@@ -437,6 +437,56 @@ test("goals remain proposals until explicit apply and repeated apply cannot dupl
   );
 });
 
+test("reference endpoint validates requests and old proposals become readable when added to the plan", async (t) => {
+  const { deps, chats, repository } = await setup(t);
+  const request = (ids: unknown[]) =>
+    new Request("http://localhost/api/coach/references", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    });
+  const response = await handleChatApi(
+    request(["EUW1_1", "protect", "EUW1_999:event:missing"]),
+    ["coach", "references"],
+    deps,
+  );
+  const { references } = (await response.json()) as {
+    references: { kind: string; label: string }[];
+  };
+  assert.deepEqual(
+    references.map((ref) => ref.kind),
+    ["match", "goal", "unavailable"],
+  );
+  assert.equal(references[1].label, "Conservar ventajas");
+  await assert.rejects(
+    handleChatApi(
+      request(Array(101).fill("EUW1_1")),
+      ["coach", "references"],
+      deps,
+    ),
+    /formato/,
+  );
+  const thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const result = (await runCoachTool(deps, thread.id, "propose_goal", {
+    focus: "Continuar protect",
+    exercise: "Revisar EUW1_1 y las muertes post-14",
+  })) as { proposal: { id: string } };
+  await applyCoachProposal(deps, result.proposal.id);
+  const goal = (await repository.context())!.active_goals.at(-1)!;
+  assert.equal(goal.focus, "Continuar Conservar ventajas");
+  assert.match(goal.exercise!, /Xayah/);
+  assert.doesNotMatch(goal.exercise!, /EUW1_|post-14/);
+  assert.match(
+    (await chats.proposals(thread.id))[0].goal.exercise,
+    /EUW1_1/,
+    "original proposal retains traceability",
+  );
+});
+
 test("conversation backup restores messages, proposals and context snapshots without reviving active turns", async (t) => {
   const original = await setup(t),
     thread = await createChatThread(original.deps, {});

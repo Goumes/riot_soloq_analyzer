@@ -105,6 +105,30 @@ No incluye correo, identificadores de cuenta, saldo monetario ni credenciales.
 
 ## Herramientas y persistencia
 
+### Lenguaje y referencias del coaching
+
+Las instrucciones del puente y de cada turno piden lenguaje de jugador: decisiones
+de juego, ejercicios concretos y límites comprensibles. Distinguen completar cinco
+partidas de comprobar que se aplicó el ejercicio. Esta pauta también cubre las
+propuestas y prevalece sobre peticiones históricas de mostrar IDs.
+
+El paquete y las herramientas devuelven un catálogo `citations` con `id`, `label`
+y `href`. El modelo cita con `[nombre legible](soloq://reference/ID_CODIFICADO)`.
+El navegador resuelve esos destinos con `POST /api/coach/references`, con hasta
+100 IDs por petición, contra el repositorio de la cuenta activa. Sólo las
+referencias existentes son interactivas; los enlaces externos del modelo no se
+ejecutan. Las etiquetas proceden de los datos guardados, no del texto del enlace
+generado. Se conservan los IDs originales para las herramientas y la auditoría.
+
+El chat reconoce también las citas antiguas sin enlaces y los IDs de objetivos
+actuales. Las fichas muestran la partida, el minuto y los datos del evento, la
+medición o la jugada; los objetivos muestran su ejercicio y permiten abrir el
+plan. No afirman que exista una repetición descargable. No se reescribe el
+historial: las referencias vuelven a resolverse al recargar. Copiar una respuesta
+produce texto con etiquetas legibles, sin códigos internos. Al aplicar una
+propuesta antigua se guarda su ejercicio con texto legible y se conserva la
+propuesta original.
+
 El modelo sólo dispone de seis herramientas: `get_coaching_context`, `list_matches`, `get_match`, `compare_recent_matches`, `get_match_evidence` y `propose_goal`. La última crea una propuesta que el jugador debe aceptar antes de activar un objetivo.
 
 La herramienta se resuelve en `POST <app-url>/api/coach/tools` mediante el mismo secreto privado, con `{thread_id: app_thread_id, run_id, name, arguments}`. El backend comprueba que el turno siga activo. Los nombres, argumentos y límites se validan de nuevo en el puente. El destino debe tener exactamente el origen autorizado y la ruta indicada; no se siguen redirecciones ni se utilizan proxies para callbacks.

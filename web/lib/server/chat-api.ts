@@ -4,6 +4,7 @@ import {
   chatThreadInputSchema,
 } from "../domain/chat.ts";
 import { body, HttpError, json } from "./http.ts";
+import { resolveCoachReferences } from "./coach-references.ts";
 import {
   applyCoachProposal,
   cancelChat,
@@ -48,6 +49,17 @@ export async function handleChatApi(
 ): Promise<Response> {
   const [, resource, id, action] = path,
     method = request.method;
+  if (resource === "references" && !id && method === "POST") {
+    const input = parse(
+      z
+        .object({ ids: z.array(z.string().min(1).max(200)).min(1).max(100) })
+        .strict(),
+      await body(request),
+    );
+    return json({
+      references: await resolveCoachReferences(deps.repository, input.ids),
+    });
+  }
   if (resource === "status" && method === "GET")
     return json(await deps.bridge.status());
   if (resource === "recover" && method === "POST") {

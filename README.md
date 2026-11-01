@@ -122,6 +122,13 @@ La pestaña Coach conserva conversaciones, objetivos, propuestas y evidencias en
 la base de datos de la aplicación. Cada turno recibe el contexto actualizado y
 herramientas limitadas para consultar partidas y proponer objetivos.
 
+El coach habla en términos de juego y acompaña sus conclusiones con enlaces a
+partidas, jugadas, situaciones de un minuto concreto u objetivos. Cada enlace abre
+sus datos dentro de la aplicación, con nombres legibles y sin mostrar códigos
+internos. También se presentan así las citas de conversaciones anteriores y las
+propuestas de entrenamiento. Las referencias se comprueban en la cuenta activa;
+si sus datos ya no existen, se indica que no están disponibles.
+
 El panel **Uso disponible para coaching** muestra por separado los porcentajes
 restantes y la fecha de reinicio que devuelve Codex para tu cuenta de ChatGPT.
 Consulta al entrar, cada minuto y al finalizar un turno; también permite refrescar

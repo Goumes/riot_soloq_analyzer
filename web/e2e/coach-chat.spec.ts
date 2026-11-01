@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { ChatMessage, ChatThread } from "../lib/domain/chat";
+import type { CoachingContext, MatchDetail } from "../lib/domain/types";
+import { momentTime, referenceHref } from "../lib/domain/coach-references";
 
 test.beforeEach(async ({ request }) => {
   await request.patch("/api/workspace", {
@@ -281,4 +283,174 @@ test("la aplicación repara la conexión y abre el acceso oficial sin terminal n
           .__coachNative.opened,
     ),
   ).toEqual(["https://auth.openai.com/authorize?state=synthetic"]);
+});
+
+test("el chat y las propuestas muestran enlaces legibles que abren los datos reales, también al recargar", async ({
+  page,
+  request,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const match = (await (
+    await request.get("/api/matches/EUW1_9000001")
+  ).json()) as MatchDetail;
+  const event = match.timeline!.events.find(
+    (event) => event.victim_participant_id === match.participant_id,
+  )!;
+  const snapshot = match.timeline!.snapshots.find(
+    (sample) => sample.timestamp_seconds >= 600,
+  )!;
+  const now = "2026-11-01T12:00:00Z";
+  const coaching = (await (
+    await request.get("/api/context")
+  ).json()) as CoachingContext;
+  coaching.active_goals.push({
+    id: "practice_map_awareness",
+    focus: "Mirar el mapa antes de avanzar",
+    exercise: "Comprueba dónde están las amenazas tras una baja",
+    status: "active",
+    review_after_games: 2,
+  });
+  expect(
+    (await request.put("/api/context", { data: coaching })).ok(),
+  ).toBeTruthy();
+  const thread: ChatThread = {
+    id: "reference-thread",
+    title: "Mi entrenamiento",
+    match_ids: [match.match_id],
+    goal_ids: [],
+    model: "gpt-6.1-sol",
+    effort: "high",
+    created_at: now,
+    updated_at: now,
+  };
+  const content = `## Tu siguiente práctica\nEl bloque elegible está completo (5/5), pero el cumplimiento sigue sin verificar. Hubo 8 muertes post-14.\nContinúa practice_map_awareness.\n[Esta jugada](${referenceHref(event.event_id)}) y \`${snapshot.snapshot_id}\`.\n| Partida | Resultado |\n| --- | --- |\n| ${match.match_id} | Victoria |\nReferencia antigua: EUW1_9999999:event:missing.\n[Referencia inventada](soloq://reference/constructor)\n[Enlace sin permiso](javascript:alert%281%29)`;
+  const message: ChatMessage = {
+    id: "reference-answer",
+    thread_id: thread.id,
+    role: "assistant",
+    content,
+    status: "completed",
+    created_at: now,
+    updated_at: now,
+  };
+  await request.patch("/api/workspace", {
+    data: { key: "coach.selectedThread", value: thread.id },
+  });
+  let referenceRequests = 0;
+  await page.route("**/api/coach/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/coach/references") {
+      referenceRequests++;
+      return route.continue();
+    }
+    if (path === "/api/coach/status")
+      return route.fulfill({
+        json: {
+          connected: true,
+          authenticated: true,
+          auth_mode: "chatgpt",
+          model_available: true,
+          high_available: true,
+          model: "gpt-6.1-sol",
+          effort: "high",
+        },
+      });
+    if (path === "/api/coach/threads") return route.fulfill({ json: [thread] });
+    if (path === `/api/coach/threads/${thread.id}`)
+      return route.fulfill({
+        json: {
+          thread,
+          messages: [message],
+          proposals: [
+            {
+              id: "proposal-ui",
+              thread_id: thread.id,
+              run_id: "run-ref",
+              kind: "goal",
+              status: "pending",
+              goal: {
+                id: "goal-ui",
+                focus: "Proteger la siguiente jugada",
+                exercise: `Revisa ${event.event_id}`,
+                review_after_games: 2,
+              },
+              reason: `Consulta ${snapshot.snapshot_id}`,
+              created_at: now,
+            },
+          ],
+        },
+      });
+    return route.continue();
+  });
+  await page.goto("/#coach");
+  const answer = page.getByLabel("Respuesta del coach");
+  await expect(answer.getByRole("link", { name: /Tu muerte/ })).toBeVisible();
+  await expect(answer).not.toContainText("EUW1_");
+  await expect(answer).not.toContainText("cumplimiento sigue sin verificar");
+  await expect(answer).toContainText("después del minuto 14");
+  await expect(answer.getByRole("table")).toBeVisible();
+  await expect(
+    answer.getByText("Referencia no disponible", { exact: true }),
+  ).toHaveCount(2);
+  await expect(
+    answer.getByRole("link", { name: "Enlace sin permiso" }),
+  ).toHaveCount(0);
+  const eventLink = answer.getByRole("link", { name: /Tu muerte/ });
+  await eventLink.click();
+  const detail = page.getByRole("dialog", { name: "Detalle de la referencia" });
+  await expect(detail).toContainText(momentTime(event.timestamp_seconds));
+  await expect(detail).toContainText("evento registrado por Riot");
+  await expect(detail).not.toContainText(event.event_id);
+  await page.screenshot({
+    path: test.info().outputPath("reference-detail.png"),
+  });
+  await page.keyboard.press("Escape");
+  await expect(eventLink).toBeFocused();
+  await answer
+    .getByRole("link", { name: "Mirar el mapa antes de avanzar" })
+    .click();
+  await expect(detail).toContainText(
+    "Comprueba dónde están las amenazas tras una baja",
+  );
+  await expect(
+    detail.getByRole("button", { name: "Ver mi plan" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await answer.getByRole("link", { name: /Situación a/ }).click();
+  await expect(detail).toContainText("Tus súbditos");
+  await expect(detail).toContainText(String(snapshot.player?.cs));
+  await page
+    .getByRole("button", { name: "Abrir partida", exact: true })
+    .click();
+  await expect(
+    page.getByRole("dialog", { name: "Detalle de partida" }),
+  ).toContainText(match.champion);
+  await page.getByRole("button", { name: "Cerrar detalle" }).click();
+  await page.getByRole("button", { name: "Copiar respuesta" }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain("Tu muerte");
+  expect(copied).not.toMatch(/EUW1_|soloq:|:snapshot:|:event:/);
+  const proposal = page.locator(".coach-chat-proposal");
+  await expect(proposal).not.toContainText("EUW1_");
+  await expect(proposal.getByRole("link", { name: /Tu muerte/ })).toBeVisible();
+  await page.reload();
+  await expect(
+    page
+      .getByLabel("Respuesta del coach")
+      .getByRole("link", { name: /Tu muerte/ }),
+  ).toBeVisible();
+  expect(referenceRequests).toBeGreaterThanOrEqual(2);
+  await page.screenshot({
+    path: test.info().outputPath("readable-coaching.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByLabel("Respuesta del coach")).not.toContainText(
+    "EUW1_",
+  );
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
 });

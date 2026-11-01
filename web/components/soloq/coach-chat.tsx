@@ -35,6 +35,11 @@ import {
 import type { ChatMessage, ChatProposal, ChatThread } from "@/lib/domain/chat";
 import { CoachUsageMeter } from "./coach-usage";
 import {
+  CoachReferences,
+  CoachMessageBody,
+  CopyCoachResponse,
+} from "./coach-references";
+import {
   Badge,
   Button,
   Champion,
@@ -75,52 +80,6 @@ function time(value: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-/** Text is always rendered as React nodes; model output is never treated as HTML. */
-function MessageBody({ text }: { text: string }) {
-  return (
-    <div className="coach-chat-message-text">
-      {text.split(/(```[\s\S]*?```)/g).map((block, i) => {
-        if (block.startsWith("```"))
-          return (
-            <pre key={i}>
-              <code>
-                {block.replace(/^```[^\n]*\n?/, "").replace(/```$/, "")}
-              </code>
-            </pre>
-          );
-        return block.split("\n").map((line, j) => {
-          const heading = line.match(/^#{1,4}\s+(.+)/);
-          const parts = (heading?.[1] ?? line)
-            .split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
-            .map((part, k) =>
-              part.startsWith("**") ? (
-                <strong key={k}>{part.slice(2, -2)}</strong>
-              ) : part.startsWith("`") ? (
-                <code key={k}>{part.slice(1, -1)}</code>
-              ) : (
-                part
-              ),
-            );
-          return (
-            <div
-              className={
-                heading
-                  ? "coach-chat-text-heading"
-                  : line
-                    ? undefined
-                    : "coach-chat-text-space"
-              }
-              key={`${i}-${j}`}
-            >
-              {parts}
-            </div>
-          );
-        });
-      })}
-    </div>
-  );
 }
 
 export function CoachChat({
@@ -714,7 +673,26 @@ export function CoachChat({
   const authUrl = officialLoginUrl(login?.auth_url ?? login?.verification_url);
 
   return (
-    <>
+    <CoachReferences
+      data={data}
+      openMatch={openMatch}
+      navigate={navigate}
+      texts={[
+        ...messages
+          .filter((message) => message.role === "assistant")
+          .map((message) => ({
+            text: message.content,
+            streaming: ["pending", "streaming"].includes(message.status),
+          })),
+        ...proposals.flatMap((proposal) =>
+          [
+            proposal.goal.focus,
+            proposal.goal.exercise,
+            proposal.reason || "",
+          ].map((text) => ({ text })),
+        ),
+      ]}
+    >
       <Heading
         eyebrow="UNA CONVERSACIÓN QUE AVANZA CONTIGO"
         title="Tu coach, dentro de SoloQ Lab"
@@ -1177,7 +1155,13 @@ export function CoachChat({
                         )}
                       </div>
                       {message.content ? (
-                        <MessageBody text={message.content} />
+                        <CoachMessageBody
+                          text={message.content}
+                          playerText={message.role === "user"}
+                          streaming={["pending", "streaming"].includes(
+                            message.status,
+                          )}
+                        />
                       ) : message.status === "pending" ||
                         message.status === "streaming" ? (
                         <div className="coach-chat-thinking">
@@ -1203,16 +1187,12 @@ export function CoachChat({
                       {message.content &&
                         message.role === "assistant" &&
                         !["pending", "streaming"].includes(message.status) && (
-                          <button
-                            type="button"
-                            className="coach-chat-copy text-link"
-                            onClick={() =>
-                              void copy(message.content, "Respuesta copiada.")
+                          <CopyCoachResponse
+                            text={message.content}
+                            onCopy={(value) =>
+                              void copy(value, "Respuesta copiada.")
                             }
-                          >
-                            <Copy size={12} />
-                            Copiar respuesta
-                          </button>
+                          />
                         )}
                     </div>
                   </article>
@@ -1234,9 +1214,15 @@ export function CoachChat({
                         <Target size={11} />
                         Propuesta para tu plan
                       </Badge>
-                      <h3>{proposal.goal.focus}</h3>
-                      <p>{proposal.goal.exercise}</p>
-                      {proposal.reason && <small>{proposal.reason}</small>}
+                      <div className="coach-chat-proposal-focus">
+                        <CoachMessageBody text={proposal.goal.focus} />
+                      </div>
+                      <CoachMessageBody text={proposal.goal.exercise} />
+                      {proposal.reason && (
+                        <div className="coach-chat-proposal-reason">
+                          <CoachMessageBody text={proposal.reason} />
+                        </div>
+                      )}
                     </div>
                     {proposal.status === "applied" ? (
                       <Badge tone="mint">
@@ -1380,6 +1366,6 @@ export function CoachChat({
           </pre>
         </Modal>
       )}
-    </>
+    </CoachReferences>
   );
 }

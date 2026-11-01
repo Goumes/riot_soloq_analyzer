@@ -12,6 +12,8 @@ export interface CoachBridge {
   usage(force?: boolean): Promise<CoachUsage>;
   login(method: "browser" | "device"): Promise<unknown>;
   logout(): Promise<unknown>;
+  recover(): Promise<unknown>;
+  cancelLogin(): Promise<unknown>;
   turn(value: Record<string, unknown>): Promise<Response>;
   cancel(runId: string): Promise<unknown>;
   run(runId: string): Promise<Record<string, unknown> | null>;
@@ -43,7 +45,7 @@ export class HttpCoachBridge implements CoachBridge {
     if (this.token.length < 32)
       throw new HttpError(
         503,
-        "Configura el servicio privado de coaching para conectar tu suscripción.",
+        "La conexión interna necesita recuperarse. Pulsa Reparar conexión.",
       );
     let response: Response;
     try {
@@ -59,7 +61,7 @@ export class HttpCoachBridge implements CoachBridge {
     } catch {
       throw new HttpError(
         503,
-        "El servicio privado de coaching no responde. Comprueba que está iniciado.",
+        "El motor de coaching no responde todavía. La aplicación intentará recuperarlo.",
       );
     }
     if (!response.ok) {
@@ -76,7 +78,7 @@ export class HttpCoachBridge implements CoachBridge {
         /* safe generic errors */
       }
       const messages: Record<number, string> = {
-        401: "El servicio de coaching no ha aceptado la conexión. Revisa su configuración.",
+        401: "La conexión interna necesita recuperarse. Pulsa Reparar conexión.",
         409: "El coach ya está respondiendo a otra solicitud. Espera o cancela el turno activo.",
         403: "Tu cuenta no tiene acceso al modelo solicitado.",
         503: "El servicio privado de coaching no está listo. Comprueba la conexión con ChatGPT.",
@@ -99,10 +101,9 @@ export class HttpCoachBridge implements CoachBridge {
       high_available: false,
     };
     try {
-      const data = (await (await this.request("/status")).json()) as Record<
-        string,
-        unknown
-      >;
+      const data = (await (
+        await this.request("/status", "GET", undefined, 45000)
+      ).json()) as Record<string, unknown>;
       const account =
         data.account && typeof data.account === "object"
           ? (data.account as Record<string, unknown>)
@@ -128,6 +129,29 @@ export class HttpCoachBridge implements CoachBridge {
         auth_mode: typeof data.auth_mode === "string" ? data.auth_mode : null,
         model_available: data.model_available === true,
         high_available: data.high_available === true,
+        can_logout: data.can_logout === true,
+        ...([
+          "ready",
+          "auth_required",
+          "model_unavailable",
+          "unavailable",
+        ].includes(String(data.state))
+          ? { state: data.state as CoachStatus["state"] }
+          : {}),
+        ...(typeof data.code === "string" && /^[a-z_]{1,60}$/.test(data.code)
+          ? { code: data.code }
+          : {}),
+        ...(data.login &&
+        typeof data.login === "object" &&
+        ["idle", "pending", "completed", "failed"].includes(
+          String((data.login as Record<string, unknown>).status),
+        )
+          ? {
+              login: {
+                status: String((data.login as Record<string, unknown>).status),
+              },
+            }
+          : {}),
         ...(message ? { message } : {}),
         ...(account && typeof account.plan_type === "string"
           ? { account: { plan_type: account.plan_type } }
@@ -166,6 +190,14 @@ export class HttpCoachBridge implements CoachBridge {
   }
   async logout() {
     await this.request("/auth/logout", "POST", {});
+    return { ok: true };
+  }
+  async recover() {
+    await this.request("/recover", "POST", {}, 60000);
+    return { ok: true };
+  }
+  async cancelLogin() {
+    await this.request("/auth/cancel", "POST", {});
     return { ok: true };
   }
   turn(value: Record<string, unknown>) {

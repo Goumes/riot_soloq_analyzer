@@ -20,6 +20,7 @@ def main():
     parser.add_argument("--port", type=int, default=8767)
     parser.add_argument("--runtime", type=Path, default=Path(".coach_runtime"))
     parser.add_argument("--codex", default="codex")
+    parser.add_argument("--managed-auth", action="store_true")
     args = parser.parse_args()
     try:
         config = Config(
@@ -28,6 +29,7 @@ def main():
             args.port,
             args.runtime,
             args.codex,
+            args.managed_auth,
         )
     except ValueError as exc:
         parser.error(str(exc))

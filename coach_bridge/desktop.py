@@ -339,6 +339,7 @@ def main() -> None:
                 str(data / ".coach_runtime"),
                 "--codex",
                 args.codex or "codex",
+                "--managed-auth",
             ]
             serve()
     except (ValueError, OSError, sqlite3.Error) as error:

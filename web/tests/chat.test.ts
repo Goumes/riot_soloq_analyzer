@@ -53,6 +53,12 @@ function ndjson(events: Record<string, unknown>[]) {
   return new Response(events.map((e) => JSON.stringify(e)).join("\n") + "\n");
 }
 class Bridge implements CoachBridge {
+  async recover() {
+    return { ok: true };
+  }
+  async cancelLogin() {
+    return { ok: true };
+  }
   async usage() {
     return unavailableCoachUsage();
   }

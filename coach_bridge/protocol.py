@@ -25,13 +25,15 @@ class CodexRpc:
         self._state_lock = threading.Lock()
         self._pending: dict[int, queue.Queue] = {}
         self._counter = 0
+        self._disconnected = threading.Event()
+        self._stderr = ""
         self.process = subprocess.Popen(
             command,
             cwd=cwd,
             env=env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             bufsize=1,
@@ -39,10 +41,31 @@ class CodexRpc:
         )
         self.reader = threading.Thread(target=self._read, name="codex-rpc", daemon=True)
         self.reader.start()
+        self.error_reader = threading.Thread(
+            target=self._read_errors, name="codex-errors", daemon=True
+        )
+        self.error_reader.start()
 
     @property
     def connected(self) -> bool:
-        return self.process.poll() is None
+        return self.process.poll() is None and not self._disconnected.is_set()
+
+    @property
+    def failure_code(self) -> str:
+        # Only a fixed classification leaves this process; raw stderr can contain private data.
+        text = self._stderr.lower()
+        if any(word in text for word in ("config.toml", "invalid config", "error parsing")):
+            return "provider_config"
+        if any(word in text for word in ("permission denied", "access is denied")):
+            return "provider_permission"
+        return "provider_disconnected"
+
+    def _read_errors(self):
+        try:
+            for line in self.process.stderr:
+                self._stderr = (self._stderr + line)[-4000:]
+        except (OSError, ValueError):
+            pass
 
     def send(self, message: dict) -> None:
         with self._write_lock:
@@ -65,11 +88,21 @@ class CodexRpc:
             try:
                 response = result.get(timeout=timeout)
             except queue.Empty as exc:
+                self.close()
                 raise RpcError("Codex tardó demasiado en responder", "provider_timeout") from exc
             if "error" in response:
                 # Provider errors may contain paths, prompts or credentials.
                 # Do not forward their raw contents.
-                raise RpcError("Codex no pudo completar la solicitud", "provider_error")
+                error = response["error"]
+                code = (
+                    self.failure_code if error.get("code") == "disconnected" else "provider_error"
+                )
+                if any(
+                    word in str(error.get("message", "")).lower()
+                    for word in ("unauthorized", "not authenticated", "not logged in")
+                ):
+                    code = "auth_required"
+                raise RpcError("No se pudo completar la conexión con ChatGPT", code)
             return response.get("result", {})
         finally:
             with self._state_lock:
@@ -97,6 +130,7 @@ class CodexRpc:
                 except (ValueError, queue.Full):
                     continue
         finally:
+            self._disconnected.set()
             with self._state_lock:
                 pending = list(self._pending.values())
             for waiter in pending:
@@ -107,14 +141,16 @@ class CodexRpc:
             self.handler({"method": "bridge/disconnected", "params": {}})
 
     def close(self) -> None:
-        if self.connected:
+        if self.process.poll() is None:
             self.process.terminate()
             try:
                 self.process.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 self.process.kill()
                 self.process.wait(timeout=5)
-        self.reader.join(timeout=2)
-        for stream in (self.process.stdin, self.process.stdout):
+        if self.reader is not threading.current_thread():
+            self.reader.join(timeout=2)
+        self.error_reader.join(timeout=2)
+        for stream in (self.process.stdin, self.process.stdout, self.process.stderr):
             if stream:
                 stream.close()

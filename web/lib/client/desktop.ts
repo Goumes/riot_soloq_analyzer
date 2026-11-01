@@ -3,6 +3,8 @@ import { useSyncExternalStore } from "react";
 
 export interface DesktopApplication {
   info(): Promise<{ version: string }>;
+  recoverCoach(): Promise<{ ok: boolean }>;
+  openCoachLogin(url: string): Promise<{ ok: boolean }>;
   saveRiotKey(key: string): Promise<{ ok: boolean }>;
   importInstallation(
     kind?: "folder" | "zip",

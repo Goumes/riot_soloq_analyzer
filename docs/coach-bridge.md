@@ -1,6 +1,9 @@
 # Coach integrado con tu cuenta de ChatGPT
 
-SoloQ Lab conecta con el `codex app-server` instalado en tu equipo mediante un pequeño servicio Python. El puente usa la autenticación normal de Codex con ChatGPT, selecciona exactamente `gpt-6.1-sol` y esfuerzo `high`, y comprueba su disponibilidad en tu cuenta. No acepta una API key como sustituto ni cambia de modelo silenciosamente.
+SoloQ Lab incluye y gestiona su propio motor Codex y el servicio local que lo
+conecta al chat. Usa la autenticación de ChatGPT, selecciona exactamente
+`gpt-6.1-sol` y esfuerzo `high`, y comprueba su disponibilidad en tu cuenta.
+No acepta una API key como sustituto ni cambia de modelo silenciosamente.
 
 La base de datos de SoloQ Lab conserva las conversaciones, objetivos, contexto, propuestas y evidencias. Cada solicitud recibe el contexto seleccionado desde esa base de datos. Las sesiones del proveedor son efímeras: no importan ni modifican conversaciones existentes de ChatGPT. El uso está sujeto a la disponibilidad y los límites de tu cuenta.
 
@@ -26,9 +29,34 @@ Las herramientas disponibles para el modelo siguen restringidas por la integraci
 
 ## Autenticación
 
-La sesión existente de `codex login` se reutiliza sin leer, copiar ni exponer `auth.json`. El estado devuelto a la aplicación contiene únicamente modo de autenticación, tipo de plan y disponibilidad del modelo. Nunca devuelve correo, identificador de cuenta, access token ni refresh token.
+La aplicación instalada conserva una sesión propia bajo su carpeta privada de
+datos, en `storage/.coach_runtime/auth`. No hereda la configuración ni modifica
+las sesiones de otras instalaciones de Codex. No se incluyen credenciales de
+ChatGPT en los instaladores, exportaciones o respaldos trasladables.
+El estado devuelto a la interfaz contiene únicamente modo de autenticación,
+tipo de plan y disponibilidad del modelo. No devuelve correo, identificador de
+cuenta, access token ni refresh token.
 
-Si es necesario, la interfaz permite iniciar el flujo oficial de navegador o dispositivo mediante `account/login/start`. Los códigos temporales se devuelven exclusivamente al flujo de inicio de sesión. El cierre de sesión global no se ejecuta desde la aplicación porque también afectaría a otros clientes de Codex: `POST /auth/logout` responde `409 shared_auth` e indica cómo ejecutar `codex logout` de forma explícita.
+**Conectar ChatGPT** abre el acceso oficial mediante el sistema operativo.
+Si no puede preparar el acceso de navegador, utiliza el flujo de código de
+dispositivo. La interfaz permite cancelar un acceso pendiente y desconectar su
+propia sesión. Codex gestiona la persistencia y renovación de las credenciales.
+La autorización del usuario sigue realizándose en la página oficial de OpenAI.
+El entorno de desarrollo puede reutilizar una sesión compartida; en ese caso
+la aplicación no cierra la sesión de otros clientes.
+
+## Recuperación automática
+
+El proceso de escritorio comprueba sus servicios locales y los reinicia en sus
+puertos originales si dejan de responder. Limita los reintentos para evitar
+bucles continuos. El chat también comprueba la conexión al volver a la aplicación
+y al recuperar Internet. **Reparar conexión** permite reintentarlo desde la
+interfaz, sin comandos ni reinstalar herramientas.
+
+Una conexión de Codex bloqueada o cerrada se descarta y se crea de nuevo. Los
+errores del catálogo de modelos se distinguen de los de autenticación. La
+reparación manual no interrumpe respuestas activas ni reenvía mensajes: las
+conversaciones y borradores permanecen en la base de datos.
 
 ## API privada
 

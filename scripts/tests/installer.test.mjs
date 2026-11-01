@@ -10,11 +10,16 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:net";
 import { InstalledServices } from "../../desktop/app/services.mjs";
 import { getFileMatchers, copyFiles } from "app-builder-lib/out/fileMatcher.js";
 import yaml from "js-yaml";
 import { hasProductChanges, nextVersion } from "../release-plan.mjs";
-import { externalURL, trustedSender } from "../../desktop/app/security.mjs";
+import {
+  externalURL,
+  officialLoginURL,
+  trustedSender,
+} from "../../desktop/app/security.mjs";
 
 test("release versions distinguish new features, fixes and breaking changes", () => {
   assert.equal(nextVersion(null, "1.1.0", []), "1.1.0");
@@ -72,6 +77,21 @@ test("external links cannot launch local programs or javascript", () => {
     assert.equal(externalURL(url), false, url);
 });
 
+test("native ChatGPT sign-in opens only official HTTPS pages without URL credentials", () => {
+  for (const url of [
+    "https://auth.openai.com/authorize?state=synthetic",
+    "https://chatgpt.com/auth/login",
+  ])
+    assert.equal(officialLoginURL(url), true);
+  for (const url of [
+    "https://openai.com.evil.test",
+    "https://person:secret@auth.openai.com",
+    "file:///C:/Windows/cmd.exe",
+    "http://auth.openai.com",
+  ])
+    assert.equal(officialLoginURL(url), false);
+});
+
 test("startup and native-task diagnostics redact private configuration values", async (t) => {
   const data = mkdtempSync(join(tmpdir(), "soloq private diagnostics "));
   t.after(() => rmSync(data, { recursive: true, force: true }));
@@ -110,6 +130,58 @@ test("closing the app also stops an in-progress native migration task", async (t
   await service.stop();
   await task;
   assert.equal(service.children.size, 0);
+});
+
+test("a stopped internal service is recovered once on its original port and closing prevents respawn", async (t) => {
+  const data = mkdtempSync(join(tmpdir(), "soloq recovery "));
+  const service = new InstalledServices({ data });
+  t.after(async () => {
+    await service.stop();
+    rmSync(data, { recursive: true, force: true });
+  });
+  const listener = createServer();
+  await new Promise((resolve) => listener.listen(0, "127.0.0.1", resolve));
+  const port = listener.address().port;
+  await new Promise((resolve) => listener.close(resolve));
+  const file = join(data, "fake-service.cjs");
+  writeFileSync(
+    file,
+    "require('node:http').createServer((req,res)=>res.end('ready')).listen(Number(process.argv[2]),'127.0.0.1')",
+  );
+  service.healthURLs = { coach: `http://127.0.0.1:${port}/health` };
+  const original = service.spawn(
+    process.execPath,
+    [file, String(port)],
+    process.env,
+    data,
+    "coach",
+  );
+  await service.ready(service.healthURLs.coach, original);
+  await service.terminate(original);
+  const results = await Promise.all([
+    service.recoverService("coach"),
+    service.recoverService("coach"),
+  ]);
+  assert.deepEqual(results, [true, true]);
+  assert.notEqual(service.persistent.get("coach").child.pid, original.pid);
+  assert.equal(service.children.size, 1);
+  assert.equal(await service.healthy("coach"), true);
+  await service.stop();
+  assert.equal(service.children.size, 0);
+  assert.equal(await service.recoverService("coach"), false);
+});
+
+test("repeated internal startup failures are bounded and notify once instead of looping", async () => {
+  let notifications = 0;
+  const service = new InstalledServices({ onFailure: () => notifications++ });
+  service.persistent.set("coach", { child: null });
+  service.spawn = () => {
+    throw new Error("synthetic unavailable runtime");
+  };
+  for (let i = 0; i < 5; i++)
+    assert.equal(await service.recoverService("coach"), false);
+  assert.equal(notifications, 1);
+  await service.stop();
 });
 
 test("documentation, CI and test-only pushes do not publish another installer", () => {

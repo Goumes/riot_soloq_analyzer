@@ -50,6 +50,14 @@ export async function handleChatApi(
     method = request.method;
   if (resource === "status" && method === "GET")
     return json(await deps.bridge.status());
+  if (resource === "recover" && method === "POST") {
+    parse(z.object({}).strict(), await body(request));
+    return json(await deps.bridge.recover());
+  }
+  if (resource === "auth" && id === "cancel" && method === "POST") {
+    parse(z.object({}).strict(), await body(request));
+    return json(await deps.bridge.cancelLogin());
+  }
   if (resource === "usage" && !id && method === "GET") {
     const query = new URL(request.url).searchParams;
     if (

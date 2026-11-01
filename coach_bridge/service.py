@@ -76,6 +76,10 @@ class CoachService:
         self._init_lock, self._active_lock = threading.Lock(), threading.RLock()
         self._close_lock = threading.Lock()
         self._closed = False
+        self._repairing = False
+        self._status_lock = threading.Lock()
+        self._last_status = None
+        self._refresh_needed = config.managed_auth
         self.rpc = None
         self.active: Run | None = None
         self.threads: set[str] = set()
@@ -111,6 +115,7 @@ class CoachService:
                         },
                         "capabilities": {"experimentalApi": True},
                     },
+                    timeout=8,
                 )
                 rpc.send({"method": "initialized", "params": {}})
             except Exception:
@@ -120,6 +125,14 @@ class CoachService:
             return rpc
 
     def status(self) -> dict:
+        with self._status_lock:
+            if self.active and self.active.turn_id and self._last_status:
+                return dict(self._last_status)
+            result = self._status()
+            self._last_status = result
+            return result
+
+    def _status(self) -> dict:
         response = {
             "connected": False,
             "authenticated": False,
@@ -128,30 +141,108 @@ class CoachService:
             "high_available": False,
             "model": MODEL,
             "effort": EFFORT,
+            "can_logout": self.config.managed_auth,
+            "state": "unavailable",
+            "login": dict(self._login),
         }
-        try:
-            rpc = self.connect()
-            account = rpc.request("account/read", {"refreshToken": False}).get("account")
-            response.update(
-                connected=True,
-                auth_mode=account.get("type") if account else None,
-                authenticated=bool(account and account.get("type") == "chatgpt"),
-            )
-            if account and account.get("type") == "chatgpt":
+        for attempt in range(2):
+            try:
+                rpc = self.connect()
+                response["connected"] = True
+                account = rpc.request(
+                    "account/read", {"refreshToken": self._refresh_needed}, timeout=8
+                ).get("account")
+                self._refresh_needed = False
+                response.update(
+                    auth_mode=account.get("type") if account else None,
+                    authenticated=bool(account and account.get("type") == "chatgpt"),
+                )
+                if not response["authenticated"]:
+                    response.update(
+                        state="auth_required",
+                        message=(
+                            "Conecta tu cuenta de ChatGPT desde esta pantalla. "
+                            "La aplicación incluye y gestiona el motor de coaching."
+                        ),
+                    )
+                    return response
                 response["account"] = {"plan_type": account.get("planType", "unknown")}
-            models = self.models(rpc)
-            selected = next(
-                (model for model in models if model["model"] == MODEL or model["id"] == MODEL), None
-            )
-            response["model_available"] = bool(selected)
-            response["high_available"] = bool(selected and EFFORT in selected["efforts"])
-            response["login"] = dict(self._login)
-        except (RpcError, OSError, ValueError):
-            response["error"] = (
-                "No se pudo conectar con Codex. "
-                "Comprueba que está instalado e inicia sesión con ChatGPT."
-            )
+                try:
+                    models = self.models(rpc)
+                except (RpcError, OSError, ValueError):
+                    response.update(
+                        code="models_unavailable",
+                        message=(
+                            "Tu sesión está conectada. No se pudo comprobar el modelo; "
+                            "volveremos a intentarlo automáticamente."
+                        ),
+                    )
+                    return response
+                selected = next(
+                    (m for m in models if m["model"] == MODEL or m["id"] == MODEL), None
+                )
+                response["model_available"] = bool(selected)
+                response["high_available"] = bool(selected and EFFORT in selected["efforts"])
+                ready = response["model_available"] and response["high_available"]
+                response.update(
+                    state="ready" if ready else "model_unavailable",
+                    message=(
+                        "Tu coach está listo."
+                        if ready
+                        else "Tu cuenta está conectada, pero GPT-6.1 Sol High no está disponible."
+                    ),
+                )
+                return response
+            except (RpcError, OSError, ValueError) as error:
+                code = getattr(error, "code", "provider_unavailable")
+                transport = code in {"provider_timeout", "provider_disconnected"}
+                if transport and attempt == 0:
+                    self._reset_connection()
+                    response["connected"] = False
+                    continue
+                if code == "auth_required":
+                    response.update(
+                        state="auth_required",
+                        code=code,
+                        message=(
+                            "Tu sesión ha caducado. Conecta de nuevo tu cuenta de ChatGPT aquí."
+                        ),
+                    )
+                else:
+                    response.update(
+                        code=code,
+                        message=(
+                            "No se pudo iniciar la conexión del coach. "
+                            "La aplicación volverá a intentarlo automáticamente. "
+                            "También puedes pulsar Reparar conexión."
+                        ),
+                    )
+                break
         return response
+
+    def _reset_connection(self):
+        with self._init_lock:
+            if self.rpc:
+                self.rpc.close()
+                self.rpc = None
+            self.threads.clear()
+            self._last_status = None
+            self._refresh_needed = self.config.managed_auth
+            self._usage_cache.invalidate()
+
+    def recover(self) -> dict:
+        with self._active_lock:
+            if self.active:
+                raise BridgeError(
+                    "Espera a que termine la respuesta antes de reparar.", "busy", 409
+                )
+            self._repairing = True
+        try:
+            self._reset_connection()
+            return self.status()
+        finally:
+            with self._active_lock:
+                self._repairing = False
 
     def models(self, rpc=None) -> list[dict]:
         rpc = rpc or self.connect()
@@ -160,7 +251,7 @@ class CoachService:
             params = {"limit": 100}
             if cursor:
                 params["cursor"] = cursor
-            result = rpc.request("model/list", params)
+            result = rpc.request("model/list", params, timeout=8)
             all_models.extend(
                 {
                     "id": model["id"],
@@ -180,6 +271,9 @@ class CoachService:
 
     def usage(self, force: bool = False) -> dict:
         def load():
+            if self.active and self.active.turn_id:
+                # A quota refresh must not interrupt a live response if the provider is busy.
+                raise RpcError("La respuesta está en curso", "busy")
             rpc = self.connect()
             account = rpc.request("account/read", {"refreshToken": False}).get("account")
             if not isinstance(account, dict) or account.get("type") != "chatgpt":
@@ -198,10 +292,13 @@ class CoachService:
         with self._active_lock:
             if self.active:
                 raise BridgeError("Espera a que termine el turno activo", "busy", 409)
-        raw = self.connect().request(
+        rpc = self.connect()
+        if self._login.get("status") == "pending":
+            self.cancel_login()
+        raw = rpc.request(
             "account/login/start",
             {"type": "chatgpt" if method == "browser" else "chatgptDeviceCode"},
-            timeout=60,
+            timeout=25,
         )
         self._login = {"status": "pending", "login_id": raw.get("loginId")}
         result = {"login_id": raw.get("loginId")}
@@ -215,13 +312,29 @@ class CoachService:
         return result
 
     def logout(self) -> dict:
+        if self.config.managed_auth:
+            with self._active_lock:
+                if self.active:
+                    raise BridgeError("Espera a que termine la respuesta.", "busy", 409)
+                self.connect().request("account/logout", {}, timeout=10)
+                self._login = {"status": "idle"}
+                self._last_status = None
+                self._usage_cache.invalidate()
+            return {"ok": True}
         # Auth belongs to the user's Codex CLI. Preserve other active clients.
         raise BridgeError(
             "Esta conexión usa la sesión compartida de Codex. "
-            "Para cerrarla, ejecuta codex logout en ese equipo.",
+            "La aplicación instalada permite gestionar su propia sesión desde esta pantalla.",
             "shared_auth",
             409,
         )
+
+    def cancel_login(self) -> dict:
+        login_id = self._login.get("login_id")
+        if self._login.get("status") == "pending" and login_id:
+            self.connect().request("account/login/cancel", {"loginId": login_id}, timeout=8)
+        self._login = {"status": "idle"}
+        return {"ok": True}
 
     def start_turn(self, data: dict) -> Run:
         required = {
@@ -263,7 +376,7 @@ class CoachService:
         except ValueError as exc:
             raise BridgeError(str(exc)) from exc
         with self._active_lock:
-            if self.active:
+            if self.active or self._repairing:
                 raise BridgeError("Ya hay una respuesta del coach en curso", "busy", 409)
             if self.store.get(data["run_id"]):
                 raise BridgeError(
@@ -481,6 +594,10 @@ class CoachService:
                 "status": "completed" if params.get("success") else "failed",
                 "login_id": params.get("loginId"),
             }
+            return
+        if method == "account/updated":
+            self._last_status = None
+            self._usage_cache.invalidate()
             return
         if method in ("account/rateLimits/updated", "bridge/disconnected"):
             # Usage notifications are sparse. Refetch rather than clearing windows

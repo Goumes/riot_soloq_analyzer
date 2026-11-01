@@ -20,13 +20,14 @@ from .service import BridgeError, CoachService
 
 def make_handler(config: Config, service: CoachService, league: LeagueService | None = None):
     league = league or LeagueService()
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "SoloQCoach/1"
         protocol_version = "HTTP/1.0"
 
         def setup(self):
             super().setup()
-            self.connection.settimeout(35)
+            self.connection.settimeout(90)
 
         def log_message(self, *_):
             pass  # Paths, login codes and bearer tokens must never enter access logs.
@@ -149,6 +150,14 @@ def make_handler(config: Config, service: CoachService, league: LeagueService | 
                 if set(data) != {"method"}:
                     raise BridgeError("Solicitud de acceso inválida")
                 self._write(200, service.login(data["method"]))
+            elif self.path == "/auth/cancel":
+                if data:
+                    raise BridgeError("La solicitud debe estar vacía")
+                self._write(200, service.cancel_login())
+            elif self.path == "/recover":
+                if data:
+                    raise BridgeError("La solicitud debe estar vacía")
+                self._write(200, service.recover())
             elif self.path == "/auth/logout":
                 if data:
                     raise BridgeError("La solicitud debe estar vacía")
@@ -251,6 +260,4 @@ class BridgeServer(ThreadingHTTPServer):
 def create_server(
     config: Config, service: CoachService, league: LeagueService | None = None
 ) -> BridgeServer:
-    return BridgeServer(
-        ("127.0.0.1", config.port), make_handler(config, service, league)
-    )
+    return BridgeServer(("127.0.0.1", config.port), make_handler(config, service, league))

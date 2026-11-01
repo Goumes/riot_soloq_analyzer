@@ -98,6 +98,8 @@ export const handler = route(async (request, ctx) => {
     : String(routeParams.path || "").split("/");
   const [resource, identifier, action] = path;
   const method = request.method;
+  if (resource === "health" && !identifier && method === "GET")
+    return json({ service: "soloq-lab", protocol: 1 });
   const profiles = profilesRepository();
   let profileId = parse(
     profileIdSchema,

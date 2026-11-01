@@ -1,4 +1,4 @@
-"""Validated configuration and subprocess isolation (never modifies Codex credentials)."""
+"""Validated configuration and subprocess isolation for managed or shared authentication."""
 
 from __future__ import annotations
 
@@ -43,6 +43,7 @@ class Config:
     port: int = 8767
     runtime: Path = Path(".coach_runtime")
     codex: str = "codex"
+    managed_auth: bool = False
 
     def __post_init__(self) -> None:
         if (
@@ -82,6 +83,11 @@ class Config:
             "project_doc_max_bytes": 0,
             "features.skip_host_skill_discovery": True,
         }
+        if self.managed_auth:
+            home = runtime / "auth"
+            home.mkdir(exist_ok=True, mode=0o700)
+            home.chmod(0o700)
+            overrides["cli_auth_credentials_store"] = "file"
         disabled = (
             "shell_tool",
             "unified_exec",
@@ -118,7 +124,11 @@ class Config:
         overrides.update({f"features.{feature}": False for feature in disabled})
         # Empty tables do not remove inherited MCP entries.
         # Disable every configured server explicitly.
-        config_home = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))
+        config_home = (
+            runtime / "auth"
+            if self.managed_auth
+            else Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))
+        )
         try:
             settings = tomllib.loads((config_home / "config.toml").read_text())
         except FileNotFoundError:
@@ -146,6 +156,8 @@ class Config:
             "TMPDIR",
             "TEMP",
             "TMP",
+            "APPDATA",
+            "LOCALAPPDATA",
             "HTTPS_PROXY",
             "HTTP_PROXY",
             "ALL_PROXY",
@@ -153,4 +165,10 @@ class Config:
             "SSL_CERT_FILE",
             "SSL_CERT_DIR",
         )
-        return {key: os.environ[key] for key in allowed if key in os.environ}
+        env = {key: os.environ[key] for key in allowed if key in os.environ}
+        if self.managed_auth:
+            env["CODEX_HOME"] = str(self.runtime.resolve() / "auth")
+            # Native app children must not inherit unrelated IDE integration.
+            env.pop("XDG_CONFIG_HOME", None)
+            env.pop("XDG_DATA_HOME", None)
+        return env

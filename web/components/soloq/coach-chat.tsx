@@ -1,5 +1,6 @@
 "use client";
 import { useWorkspaceState } from "@/lib/client/workspace";
+import { useDesktopApplication } from "@/lib/client/desktop";
 import { trainingRole } from "@/lib/domain/profiles";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -49,7 +50,6 @@ interface ThreadDetail {
   messages: ChatMessage[];
   proposals?: ChatProposal[];
 }
-const SETUP_COMMAND = "npm start";
 const QUICK_QUESTIONS = [
   {
     title: "Revisa mi último bloque",
@@ -130,6 +130,7 @@ export function CoachChat({
   openMatch,
   navigate,
 }: ViewProps) {
+  const desktop = useDesktopApplication();
   const [rememberedThread, setRememberedThread] = useWorkspaceState(
     "coach.selectedThread",
     "",
@@ -173,6 +174,7 @@ export function CoachChat({
   const composer = useRef<HTMLTextAreaElement>(null);
   const controller = useRef<AbortController | null>(null);
   const loadGeneration = useRef(0);
+  const statusRequest = useRef<Promise<CoachConnection | null> | null>(null);
   const nearBottom = useRef(true);
 
   const remember = useCallback(
@@ -231,19 +233,64 @@ export function CoachChat({
   );
 
   const checkStatus = useCallback(async () => {
-    setStatusLoading(true);
+    if (statusRequest.current) return statusRequest.current;
+    const task = (async () => {
+      setStatusLoading(true);
+      try {
+        const next = await api<CoachConnection>("/api/coach/status");
+        setStatus(next);
+        setStatusError("");
+        return next;
+      } catch (cause) {
+        setStatusError(errorText(cause));
+        return null;
+      } finally {
+        setStatusLoading(false);
+      }
+    })();
+    statusRequest.current = task;
     try {
-      const next = await api<CoachConnection>("/api/coach/status");
-      setStatus(next);
-      setStatusError("");
-      return next;
-    } catch (cause) {
-      setStatusError(errorText(cause));
-      return null;
+      return await task;
     } finally {
-      setStatusLoading(false);
+      statusRequest.current = null;
     }
   }, [setStatusLoading, setStatus, setStatusError]);
+
+  useEffect(() => {
+    if (loginPending || sending || thread?.active_run_id) return;
+    let stopped = false;
+    let checking = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      if (stopped || checking) return;
+      checking = true;
+      const next = await checkStatus();
+      checking = false;
+      if (stopped) return;
+      timer = setTimeout(poll, next?.connected ? 30000 : 5000);
+    };
+    const resume = () => {
+      if (document.visibilityState === "visible") {
+        clearTimeout(timer);
+        void poll();
+      }
+    };
+    timer = setTimeout(poll, status?.connected ? 30000 : 5000);
+    window.addEventListener("online", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener("online", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [
+    checkStatus,
+    loginPending,
+    sending,
+    thread?.active_run_id,
+    status?.connected,
+  ]);
 
   useEffect(() => {
     let disposed = false;
@@ -284,6 +331,14 @@ export function CoachChat({
         const next = await api<CoachConnection>("/api/coach/status");
         if (disposed) return;
         setStatus(next);
+        if (next.login?.status === "failed") {
+          setLoginPending(false);
+          setLogin(null);
+          setStatusError(
+            "La conexión no se completó. Puedes volver a conectar o utilizar el código de dispositivo.",
+          );
+          return;
+        }
         if (next.authenticated) {
           setLoginPending(false);
           setLogin(null);
@@ -352,18 +407,66 @@ export function CoachChat({
     setLoginLoading(true);
     setStatusError("");
     try {
-      const next = await api<CoachLogin>("/api/coach/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ method }),
-      });
+      if (!status?.connected && desktop) await desktop.recoverCoach();
+      const start = (selected: "browser" | "device") =>
+        api<CoachLogin>("/api/coach/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ method: selected }),
+        });
+      let next;
+      try {
+        next = await start(method);
+      } catch (error) {
+        if (method !== "browser") throw error;
+        next = await start("device");
+      }
       setLogin(next);
       setLoginPending(true);
       const url = officialLoginUrl(next.auth_url ?? next.verification_url);
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
+      if (url) {
+        if (desktop) await desktop.openCoachLogin(url);
+        else window.open(url, "_blank", "noopener,noreferrer");
+      }
     } catch (cause) {
       setStatusError(errorText(cause));
     } finally {
       setLoginLoading(false);
+    }
+  }
+
+  async function repair() {
+    setStatusLoading(true);
+    setStatusError("");
+    try {
+      if (desktop) await desktop.recoverCoach();
+      else await api("/api/coach/recover", { method: "POST", body: "{}" });
+      await checkStatus();
+    } catch (error) {
+      setStatusError(errorText(error));
+    } finally {
+      setStatusLoading(false);
+    }
+  }
+
+  async function disconnect() {
+    setStatusLoading(true);
+    try {
+      await api("/api/coach/auth/logout", { method: "POST", body: "{}" });
+      await checkStatus();
+    } catch (error) {
+      setStatusError(errorText(error));
+    } finally {
+      setStatusLoading(false);
+    }
+  }
+
+  async function cancelLogin() {
+    try {
+      await api("/api/coach/auth/cancel", { method: "POST", body: "{}" });
+      setLoginPending(false);
+      setLogin(null);
+    } catch (error) {
+      setStatusError(errorText(error));
     }
   }
 
@@ -645,43 +748,45 @@ export function CoachChat({
             {ready
               ? `Conectado mediante Codex en este equipo. Conversaciones y contexto guardados en SoloQ Lab.${status?.account?.plan_type ? ` Plan ${status.account.plan_type}.` : ""}`
               : status?.message ||
-                "Inicia el servicio de coaching para conectar tu suscripción y continuar aquí tus revisiones."}
+                "La aplicación está preparando la conexión del coach. Tus conversaciones y borradores se conservan."}
           </p>
         </div>
         <div className="coach-chat-connection-actions">
-          {status?.connected && !status.authenticated && !loginPending && (
-            <Button onClick={() => void connect()} loading={loginLoading}>
+          {!status?.authenticated && !loginPending && (
+            <Button
+              onClick={() => void connect()}
+              loading={loginLoading}
+              disabled={statusLoading}
+            >
               <Link2 size={14} />
               Conectar ChatGPT
             </Button>
           )}
           <Button
             variant="secondary"
-            onClick={() => void checkStatus()}
+            onClick={() => void (status?.connected ? checkStatus() : repair())}
             loading={statusLoading}
             aria-label="Comprobar conexión del coach"
           >
             <RefreshCw size={14} />
-            <span>Comprobar</span>
+            <span>{status?.connected ? "Comprobar" : "Reparar conexión"}</span>
           </Button>
+          {status?.authenticated && status.can_logout && (
+            <Button
+              variant="secondary"
+              onClick={() => void disconnect()}
+              disabled={sending || !!thread?.active_run_id}
+            >
+              Desconectar ChatGPT
+            </Button>
+          )}
         </div>
         {!status?.connected && !statusLoading && (
           <div className="coach-chat-setup">
-            <p>Reinicia la aplicación desde una terminal en este proyecto:</p>
-            <div>
-              <code>{SETUP_COMMAND}</code>
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label="Copiar comando de inicio"
-                onClick={() => void copy(SETUP_COMMAND, "Comando copiado.")}
-              >
-                <Copy size={15} />
-              </button>
-            </div>
+            <p>Estamos recuperando el motor de coaching automáticamente.</p>
             <small>
-              Después, pulsa «Comprobar» y conecta tu cuenta en la página
-              oficial de OpenAI.
+              Puedes pulsar «Reparar conexión» para reintentarlo ahora. No
+              necesitas instalar herramientas ni abrir una terminal.
             </small>
           </div>
         )}
@@ -723,10 +828,7 @@ export function CoachChat({
               <button
                 type="button"
                 className="text-link"
-                onClick={() => {
-                  setLoginPending(false);
-                  setLogin(null);
-                }}
+                onClick={() => void cancelLogin()}
               >
                 Cerrar instrucciones
               </button>

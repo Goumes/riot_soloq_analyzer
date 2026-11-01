@@ -4,7 +4,12 @@ import { fileURLToPath } from "node:url";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { InstalledServices } from "./services.mjs";
 import { importInstallation } from "./import-installation.mjs";
-import { externalURL, RELEASES_URL, trustedSender } from "./security.mjs";
+import {
+  externalURL,
+  officialLoginURL,
+  RELEASES_URL,
+  trustedSender,
+} from "./security.mjs";
 
 app.setName("SoloQ Lab");
 app.setAppUserModelId("com.goumes.soloqlab");
@@ -70,13 +75,20 @@ else {
       "native/soloq-runtime/soloq-runtime.exe",
     ),
     version: app.getVersion(),
-    onFailure: () => {
+    onFailure: (role) => {
       if (!closing) {
-        dialog.showErrorBox(
-          "SoloQ Lab",
-          "Un servicio local se ha detenido. Cierra y vuelve a abrir la aplicación. Tus datos se conservan.",
-        );
-        app.quit();
+        void dialog
+          .showMessageBox(window, {
+            type: "warning",
+            title: "Recuperar conexión",
+            message:
+              "Un servicio interno no ha podido recuperarse todavía. Tus datos se conservan.",
+            buttons: ["Reintentar", "Cerrar aviso"],
+          })
+          .then(({ response }) => {
+            if (response === 0 && role)
+              void services.recoverService(role, true);
+          });
       }
     },
   });
@@ -164,6 +176,54 @@ else {
         throw new Error(
           "El motor de coaching incluido no ha podido iniciar su protocolo local.",
         );
+      let recovered = false;
+      if (process.argv.includes("--smoke-seed")) {
+        if (
+          coach.authenticated ||
+          coach.state !== "auth_required" ||
+          !coach.can_logout
+        )
+          throw new Error(
+            "La primera conexión debe ofrecer acceso a ChatGPT dentro de la aplicación.",
+          );
+        const login = await (
+          await fetch(url + "/api/coach/auth/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ method: "browser" }),
+          })
+        ).json();
+        if (!officialLoginURL(login.auth_url))
+          throw new Error("No se pudo preparar el acceso oficial a ChatGPT.");
+        const canceled = await fetch(url + "/api/coach/auth/cancel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        if (!canceled.ok)
+          throw new Error("No se pudo cancelar el acceso pendiente.");
+        for (const role of ["coach", "web"]) {
+          await services.terminate(services.persistent.get(role).child);
+          if (!(await services.recoverService(role)))
+            throw new Error("No se pudo recuperar el servicio interno " + role);
+        }
+        await services.recoverCoach();
+        const refreshed = await (await fetch(url + "/api/bootstrap")).json();
+        if (
+          refreshed.workspace["coach.chatDraft"] !==
+            "installed-update-preserves-data" ||
+          services.url !== url
+        )
+          throw new Error(
+            "La recuperación debe conservar la ventana y los borradores.",
+          );
+        const status = await (await fetch(url + "/api/coach/status")).json();
+        if (!status.connected || status.state !== "auth_required")
+          throw new Error(
+            "El acceso a ChatGPT no está disponible tras recuperarse.",
+          );
+        recovered = true;
+      }
       const report = argument("--smoke-report");
       mkdirSync(dirname(report), { recursive: true });
       writeFileSync(
@@ -176,6 +236,7 @@ else {
           coach: true,
           state_preserved: process.argv.includes("--smoke-expect-state"),
           import_preserved: Boolean(importSource),
+          services_recovered: recovered,
         }),
       );
       await services.stop();
@@ -203,6 +264,13 @@ else {
           }
         });
       handle("desktop:info", () => ({ version: app.getVersion() }));
+      handle("desktop:coach-recover", () => services.recoverCoach());
+      handle("desktop:coach-login", async (url) => {
+        if (!officialLoginURL(url))
+          throw new Error("La conexión requiere una página oficial de OpenAI.");
+        await shell.openExternal(url);
+        return { ok: true };
+      });
       handle("desktop:riot-key", async (key) => {
         await services.nativeCommand("key", [], { key });
         app.relaunch();

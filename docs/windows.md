@@ -41,6 +41,10 @@ has creado cuentas, utiliza la importación JSON de la web.
 También puedes empezar desde cero: introduce tu Personal API Key de Riot en
 **Datos y conexiones** y añade tus cuentas desde el menú inferior izquierdo.
 El coach puede solicitar iniciar sesión con ChatGPT desde su propia pestaña.
+La conexión se abre en la página oficial y vuelve a comprobarse automáticamente.
+SoloQ Lab gestiona una sesión propia y permite desconectarla desde el chat.
+Si la conexión falla, intenta recuperar los servicios internos sin cerrar la
+ventana. **Reparar conexión** permite reintentarlo sin usar una terminal.
 
 ## Actualizar
 

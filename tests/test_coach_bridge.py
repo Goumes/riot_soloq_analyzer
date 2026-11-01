@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from coach_bridge.config import Config
-from coach_bridge.protocol import CodexRpc
+from coach_bridge.protocol import CodexRpc, RpcError
 from coach_bridge.server import BridgeServer, make_handler
 from coach_bridge.service import BridgeError, CoachService
 from coach_bridge.store import RunStore
@@ -127,6 +127,72 @@ class ServiceTests(unittest.TestCase):
         )
         self.assertEqual(status["account"], {"plan_type": "plus"})
         self.assertNotIn("private", json.dumps(status))
+
+    def test_anonymous_account_can_log_in_without_loading_model_catalog(self):
+        self.service.connect()
+        original = self.service.rpc.request
+
+        def request(method, params, timeout=40):
+            if method == "account/read":
+                return {"account": None}
+            if method == "model/list":
+                raise AssertionError("No catalog before sign-in")
+            return original(method, params, timeout)
+
+        self.service.rpc.request = request
+        status = self.service.status()
+        self.assertTrue(status["connected"])
+        self.assertFalse(status["authenticated"])
+        self.assertEqual(status["state"], "auth_required")
+        self.assertIn("login_id", self.service.login("browser"))
+
+    def test_catalog_failure_does_not_report_a_missing_codex_or_disconnected_account(self):
+        self.service.connect()
+        original = self.service.rpc.request
+
+        def request(method, params, timeout=40):
+            if method == "model/list":
+                raise RpcError("synthetic offline catalog")
+            return original(method, params, timeout)
+
+        self.service.rpc.request = request
+        status = self.service.status()
+        self.assertTrue(status["connected"] and status["authenticated"])
+        self.assertEqual(status["code"], "models_unavailable")
+
+    def test_dead_or_unresponsive_provider_is_recreated_on_next_status_check(self):
+        self.service.connect()
+        old = self.service.rpc
+        old.request = lambda *args, **kwargs: (_ for _ in ()).throw(
+            RpcError("synthetic stale connection", "provider_timeout")
+        )
+        status = self.service.status()
+        self.assertTrue(status["authenticated"])
+        self.assertIsNot(old, self.service.rpc)
+        self.assertFalse(old.connected)
+
+    def test_repair_refuses_to_interrupt_or_resubmit_an_active_response(self):
+        self.run_started()
+        rpc = self.service.rpc
+        with self.assertRaises(BridgeError) as caught:
+            self.service.recover()
+        self.assertEqual(caught.exception.code, "busy")
+        self.assertIs(self.service.rpc, rpc)
+        self.assertTrue(rpc.connected)
+
+    def test_managed_auth_can_be_disconnected_inside_application(self):
+        from dataclasses import replace
+
+        self.service.config = replace(self.config, managed_auth=True)
+        self.assertTrue(self.service.status()["can_logout"])
+        self.service.logout()
+        self.assertIn(("account/logout", {}), self.service.rpc.calls)
+
+    def test_cancel_pending_login_releases_the_provider_callback(self):
+        self.service.login("browser")
+        self.service.cancel_login()
+        self.assertEqual(self.service._login["status"], "idle")
+        self.assertIn(("account/login/cancel", {"loginId": "login1"}), self.service.rpc.calls)
 
     def test_final_text_and_usage_persisted_without_callback_token(self):
         run = self.run_started()
@@ -307,6 +373,20 @@ class ServiceTests(unittest.TestCase):
 
 
 class ConfigAndJournalTests(unittest.TestCase):
+    def test_installed_auth_is_private_and_ignores_inherited_user_configuration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            unrelated = root / "unrelated"
+            unrelated.mkdir()
+            (unrelated / "config.toml").write_text("this is not valid TOML !")
+            with patch.dict(os.environ, {"CODEX_HOME": str(unrelated)}):
+                config = Config(TOKEN, runtime=root / "runtime", managed_auth=True)
+                command = config.command()
+                env = config.process_env()
+                self.assertEqual(env["CODEX_HOME"], str(root / "runtime/auth"))
+                self.assertIn('cli_auth_credentials_store="file"', command)
+                self.assertEqual(os.environ["CODEX_HOME"], str(unrelated))
+
     def test_secrets_not_in_subprocess_environment(self):
         with patch.dict(
             os.environ,
@@ -405,6 +485,30 @@ class HttpTests(unittest.TestCase):
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_timed_out_provider_is_terminated_instead_of_left_permanently_connected(self):
+        script = "import sys,time;sys.stdin.readline();time.sleep(30)"
+        with tempfile.TemporaryDirectory() as tmp:
+            rpc = CodexRpc([sys.executable, "-u", "-c", script], tmp, dict(os.environ))
+            try:
+                with self.assertRaises(RpcError) as caught:
+                    rpc.request("initialize", {}, timeout=0.2)
+                self.assertEqual(caught.exception.code, "provider_timeout")
+                self.assertFalse(rpc.connected)
+                self.assertIsNotNone(rpc.process.poll())
+            finally:
+                rpc.close()
+
+    def test_closed_stdout_is_disconnected_even_when_the_process_still_lives(self):
+        script = "import os,time;os.close(1);time.sleep(30)"
+        with tempfile.TemporaryDirectory() as tmp:
+            rpc = CodexRpc([sys.executable, "-u", "-c", script], tmp, dict(os.environ))
+            try:
+                rpc.reader.join(timeout=3)
+                self.assertFalse(rpc.connected)
+                self.assertIsNone(rpc.process.poll())
+            finally:
+                rpc.close()
+
     def test_rpc_correlates_response_and_terminates_child_on_repeated_close(self):
         script = (
             "import sys,json\n"

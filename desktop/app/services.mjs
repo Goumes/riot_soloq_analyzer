@@ -27,6 +27,10 @@ export class InstalledServices {
     this.children = new Set();
     this.stopping = false;
     this.output = "";
+    this.persistent = new Map();
+    this.recoveries = new Map();
+    this.failures = new Map();
+    this.healthFailures = new Map();
   }
   diagnostics(output = this.output) {
     try {
@@ -114,14 +118,137 @@ export class InstalledServices {
     child.stdout.on("data", capture);
     child.stderr.on("data", capture);
     this.children.add(child);
+    if (typeof persistent === "string")
+      this.persistent.set(persistent, { child, command, args, env, cwd });
+    const failed = () => {
+      if (persistent && !this.stopping && !this.starting) {
+        if (typeof persistent === "string")
+          void this.recoverService(persistent);
+        else this.onFailure();
+      }
+    };
     child.once("error", () => {
-      if (persistent && !this.stopping && !this.starting) this.onFailure();
+      failed();
     });
     child.once("exit", () => {
       this.children.delete(child);
-      if (persistent && !this.stopping && !this.starting) this.onFailure();
+      failed();
     });
     return child;
+  }
+  async healthy(role) {
+    try {
+      const response = await fetch(this.healthURLs[role], {
+        signal: AbortSignal.timeout(2000),
+      });
+      await response.body?.cancel();
+      return response.ok;
+    } catch {
+      return false;
+    }
+  }
+  async terminate(child) {
+    if (!child?.pid || child.exitCode !== null || child.signalCode !== null)
+      return;
+    await new Promise((resolve) => {
+      child.once("exit", resolve);
+      if (process.platform === "win32") {
+        const killer = spawn(
+          "taskkill.exe",
+          ["/PID", String(child.pid), "/T", "/F"],
+          { windowsHide: true, stdio: "ignore" },
+        );
+        killer.once("error", () => child.kill());
+      } else child.kill("SIGTERM");
+    });
+  }
+  async recoverService(role, manual = false) {
+    if (this.stopping) return false;
+    if (this.recoveries.has(role)) return this.recoveries.get(role);
+    const entry = this.persistent.get(role);
+    if (!entry) throw new Error("El servicio interno aún no está preparado.");
+    const previous = this.failures.get(role) || [];
+    const recent = previous.filter((time) => Date.now() - time < 60_000);
+    if (!manual && recent.length >= 3) {
+      if (previous.length < 4) this.onFailure(role);
+      this.failures.set(role, [...recent, Date.now()]);
+      return false;
+    }
+    this.failures.set(role, [...recent, Date.now()]);
+    const task = (async () => {
+      // stop() and concurrent repairs share ownership of this exact child.
+      await this.terminate(entry.child);
+      if (this.stopping) return false;
+      const child = this.spawn(
+        entry.command,
+        entry.args,
+        entry.env,
+        entry.cwd,
+        role,
+      );
+      await this.ready(this.healthURLs[role], child);
+      this.healthFailures.delete(role);
+      return true;
+    })()
+      .catch(() => false)
+      .finally(() => this.recoveries.delete(role));
+    this.recoveries.set(role, task);
+    return task;
+  }
+  async recoverCoach() {
+    if (
+      !(await this.healthy("coach")) &&
+      !(await this.recoverService("coach", true))
+    )
+      throw new Error(
+        "No se pudo recuperar el motor. Vuelve a intentarlo desde esta pantalla o busca una actualización en Ayuda.",
+      );
+    // This native operation works even while the web service is restarting.
+    const text = readFileSync(join(this.data, "web/.dev.vars"), "utf8");
+    const raw = /^SOLOQ_COACH_BRIDGE_TOKEN=(.*)$/m.exec(text)?.[1];
+    const token = raw?.startsWith('"') ? JSON.parse(raw) : raw;
+    const response = await fetch(
+      this.healthURLs.coach.replace(/\/health$/, "/recover"),
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: "{}",
+        signal: AbortSignal.timeout(60_000),
+      },
+    );
+    if (response.status === 409)
+      throw new Error(
+        "Espera a que termine la respuesta del coach antes de reparar.",
+      );
+    if (!response.ok)
+      throw new Error(
+        "No se pudo recuperar la conexión. Tu historial se conserva.",
+      );
+    await response.body?.cancel();
+    return { ok: true };
+  }
+  monitor() {
+    clearInterval(this.watchdog);
+    const generation = this.generation;
+    this.watchdog = setInterval(() => {
+      if (this.stopping || this.starting) return;
+      for (const role of this.persistent.keys()) {
+        if (this.recoveries.has(role)) continue;
+        void this.healthy(role).then((ok) => {
+          if (this.stopping || generation !== this.generation) return;
+          if (ok) this.healthFailures.delete(role);
+          else {
+            const failures = (this.healthFailures.get(role) || 0) + 1;
+            this.healthFailures.set(role, failures);
+            if (failures >= 2) void this.recoverService(role);
+          }
+        });
+      }
+    }, 10_000);
+    this.watchdog.unref();
   }
   async ready(url, child) {
     const deadline = Date.now() + 90_000;
@@ -147,13 +274,20 @@ export class InstalledServices {
     );
   }
   async start() {
+    this.generation = (this.generation || 0) + 1;
     this.stopping = false;
     this.starting = true;
+    this.failures.clear();
+    this.healthFailures.clear();
     this.phase("preparing");
     this.port = await freePort();
     let bridgePort = await freePort();
     while (bridgePort === this.port) bridgePort = await freePort();
     this.url = `http://127.0.0.1:${this.port}`;
+    this.healthURLs = {
+      coach: `http://127.0.0.1:${bridgePort}/health`,
+      web: this.url + "/api/health",
+    };
     await this.nativeCommand("prepare", [
       "--version",
       this.version,
@@ -184,6 +318,8 @@ export class InstalledServices {
     };
     const configPath = join(installed, "wrangler.json");
     writeFileSync(configPath, JSON.stringify(config));
+    const registry = join(this.data, ".runtime/registry");
+    mkdirSync(registry, { recursive: true });
     const env = {
       ...process.env,
       SOLOQ_DATA_DIR: this.data,
@@ -192,6 +328,8 @@ export class InstalledServices {
       NO_COLOR: "1",
       WRANGLER_SEND_METRICS: "false",
       WRANGLER_WRITE_LOGS: "false",
+      WRANGLER_REGISTRY_PATH: registry,
+      MINIFLARE_REGISTRY_PATH: registry,
     };
     delete env.NODE_OPTIONS;
     this.phase("migrating");
@@ -206,8 +344,13 @@ export class InstalledServices {
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         migrate.kill();
-        reject(new Error("No se pudo actualizar la base de datos."));
-      }, 120_000);
+        reject(
+          new Error(
+            "No se pudo actualizar la base de datos. Tus datos se conservan.\n" +
+              this.diagnostics(),
+          ),
+        );
+      }, 300_000);
       migrate.once("error", (error) => {
         clearTimeout(timer);
         reject(error);
@@ -237,46 +380,34 @@ export class InstalledServices {
       ],
       { ...process.env },
       this.data,
+      "coach",
     );
-    await this.ready(`http://127.0.0.1:${bridgePort}/health`, coach);
+    await this.ready(this.healthURLs.coach, coach).catch(async (error) => {
+      if (!(await this.recoverService("coach", true))) throw error;
+    });
     this.phase("starting-web");
     const app = this.spawn(
       this.node,
       [join(web, "scripts/start-server.mjs"), "--port", String(this.port)],
       env,
       installed,
+      "web",
     );
-    await this.ready(this.url + "/api/bootstrap", app);
+    await this.ready(this.url + "/api/bootstrap", app).catch(async (error) => {
+      if (!(await this.recoverService("web", true))) throw error;
+    });
     this.starting = false;
     this.phase("ready");
+    this.monitor();
     return this.url;
   }
   async stop() {
+    this.generation = (this.generation || 0) + 1;
     this.stopping = true;
-    await Promise.all(
-      [...this.children].map(
-        (child) =>
-          new Promise((resolve) => {
-            if (
-              !child.pid ||
-              child.exitCode !== null ||
-              child.signalCode !== null
-            )
-              return resolve();
-            child.once("exit", resolve);
-            if (process.platform === "win32") {
-              const killer = spawn(
-                "taskkill.exe",
-                ["/PID", String(child.pid), "/T", "/F"],
-                { windowsHide: true, stdio: "ignore" },
-              );
-              killer.once("error", () => {
-                child.kill();
-              });
-            } else child.kill("SIGTERM");
-          }),
-      ),
-    );
+    clearInterval(this.watchdog);
+    await Promise.all([...this.children].map((child) => this.terminate(child)));
+    await Promise.allSettled([...this.recoveries.values()]);
     this.children.clear();
+    this.persistent.clear();
   }
 }

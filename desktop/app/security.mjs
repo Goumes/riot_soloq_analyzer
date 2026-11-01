@@ -17,3 +17,10 @@ export function externalURL(value) {
     return false;
   }
 }
+export function officialLoginURL(value) {
+  if (!externalURL(value)) return false;
+  const host = new URL(value).hostname;
+  return ["openai.com", "chatgpt.com"].some(
+    (name) => host === name || host.endsWith("." + name),
+  );
+}

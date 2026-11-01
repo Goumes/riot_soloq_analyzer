@@ -118,6 +118,8 @@ export function officialLoginUrl(value?: string): string | null {
     const allowed = ["openai.com", "chatgpt.com"];
     if (
       url.protocol !== "https:" ||
+      url.username ||
+      url.password ||
       !allowed.some(
         (host) => url.hostname === host || url.hostname.endsWith(`.${host}`),
       )

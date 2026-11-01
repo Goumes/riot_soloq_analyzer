@@ -109,6 +109,10 @@ export interface CoachStatus {
   effort: typeof COACH_EFFORT;
   message?: string;
   setup_required?: boolean;
+  state?: "ready" | "auth_required" | "model_unavailable" | "unavailable";
+  code?: string;
+  can_logout?: boolean;
+  login?: { status: string };
   account?: { plan_type?: string | null };
 }
 export type ChatStreamEvent =

@@ -1396,8 +1396,8 @@ export function CoachChat({
             </div>
           </form>
           <div className="coach-chat-footnote">
-            Enter para enviar · Mayús + Enter para saltar de línea. El coaching
-            te dirá cuándo necesita más información.
+            Enter para enviar · Mayús + Enter para saltar de línea. Tu coach te
+            dirá cuándo necesita más información.
           </div>
         </section>
       </div>

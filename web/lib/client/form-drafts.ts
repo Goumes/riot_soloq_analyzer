@@ -21,5 +21,10 @@ export function useFormDraft(id: string) {
       Object.fromEntries(Object.entries(old).filter(([key]) => key !== id)),
     );
   }, [id, setDrafts]);
-  return { draft: drafts[id] || {}, capture, clear };
+  const update = useCallback(
+    (values: Record<string, string>) =>
+      setDrafts((old) => ({ ...old, [id]: { ...old[id], ...values } })),
+    [id, setDrafts],
+  );
+  return { draft: drafts[id] || {}, capture, clear, update };
 }

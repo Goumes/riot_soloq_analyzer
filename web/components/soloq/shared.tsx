@@ -3,14 +3,18 @@ import { roleLabel, type TrainingRole } from "@/lib/domain/profiles";
 import {
   cloneElement,
   isValidElement,
-  useEffect,
   useRef,
   useState,
+  useId,
   type ReactElement,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { useAssetVersion } from "@/lib/client/assets";
+import { useDialogFocus } from "@/lib/client/dialog-focus";
+import type { MatchOpenOptions } from "@/lib/domain/navigation";
+export type { Section } from "@/lib/domain/navigation";
+import type { Section } from "@/lib/domain/navigation";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -20,14 +24,13 @@ import {
 } from "lucide-react";
 import type { AppBootstrap, MatchSummary } from "@/lib/domain/types";
 
-export type Section =
-  "home" | "plan" | "matches" | "evolution" | "coach" | "data";
 export interface ViewProps {
   data: AppBootstrap;
   reload: () => Promise<void>;
   notify: (message: string, error?: boolean) => void;
   navigate: (section: Section) => void;
-  openMatch: (id: string) => void;
+  openMatch: (id: string, options?: MatchOpenOptions) => void;
+  addAccount?: () => void;
 }
 export const number = (n: unknown, digits = 1): string =>
   typeof n === "number" && Number.isFinite(n)
@@ -229,7 +232,14 @@ export function Stat({
 export function Progress({ value, label }: { value: number; label?: string }) {
   return (
     <div className="progress-wrap">
-      <div className="progress-track">
+      <div
+        className="progress-track"
+        role="progressbar"
+        aria-label={label || "Partidas del bloque jugadas"}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(Math.max(0, Math.min(value, 100)))}
+      >
         <div style={{ width: `${Math.max(0, Math.min(value, 100))}%` }} />
       </div>
       {label && <span>{label}</span>}
@@ -248,51 +258,7 @@ export function Modal({
   wide?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  }, [onClose]);
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const controls = () =>
-      Array.from(
-        panel.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled),input:not(:disabled):not([type=hidden]),select:not(:disabled),textarea:not(:disabled),a[href],[tabindex="0"]',
-        ) || [],
-      );
-    (
-      panel.current?.querySelector<HTMLElement>("[autofocus]") ||
-      controls()[0] ||
-      panel.current
-    )?.focus();
-    const keys = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        close.current();
-      }
-      if (event.key === "Tab") {
-        const list = controls(),
-          first = list[0],
-          last = list.at(-1);
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }
-    };
-    document.addEventListener("keydown", keys, true);
-    return () => {
-      document.removeEventListener("keydown", keys, true);
-      document.body.style.overflow = overflow;
-      previous?.focus();
-    };
-  }, []);
+  useDialogFocus(panel, onClose);
   return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <div
@@ -325,17 +291,25 @@ export function Field({
   children: ReactNode;
   hint?: string;
 }) {
+  const hintId = useId();
   return (
     <label className="field">
       <span>{label}</span>
       {isValidElement(children) &&
       typeof children.type === "string" &&
       ["input", "select", "textarea"].includes(children.type)
-        ? cloneElement(children as ReactElement<{ "aria-label"?: string }>, {
-            "aria-label": label,
-          })
+        ? cloneElement(
+            children as ReactElement<{
+              "aria-label"?: string;
+              "aria-describedby"?: string;
+            }>,
+            {
+              "aria-label": label,
+              ...(hint ? { "aria-describedby": hintId } : {}),
+            },
+          )
         : children}
-      {hint && <small>{hint}</small>}
+      {hint && <small id={hintId}>{hint}</small>}
     </label>
   );
 }

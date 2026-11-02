@@ -30,19 +30,22 @@ import { LeagueConnection } from "./league-connection";
 import { DesktopRiotKey, DesktopSettings } from "./desktop-settings";
 import { useDesktopApplication } from "@/lib/client/desktop";
 
-export function DataView({ data, reload, notify }: ViewProps) {
+export function DataView({ data, reload, notify, addAccount }: ViewProps) {
   const desktop = useDesktopApplication();
   const { draft, capture, clear } = useFormDraft("training-profile");
   const [importing, setImporting] = useState(false);
-  const [report, setReport] = useState<string[]>([]);
+  const [report, setReport] = useState<
+    { file: string; message: string; ok: boolean }[]
+  >([]);
+  const [riotChecked, setRiotChecked] = useState(false);
   const [drag, setDrag] = useState(false);
   const [checkingRiot, setCheckingRiot] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   async function importFiles(files: FileList | File[] | null) {
-    if (!files?.length) return;
+    if (!files?.length || importing) return;
     setImporting(true);
-    const messages: string[] = [];
+    const messages: typeof report = [];
     for (const file of Array.from(files)) {
       try {
         if (file.size > 25 * 1024 * 1024)
@@ -53,19 +56,32 @@ export function DataView({ data, reload, notify }: ViewProps) {
             method: "PUT",
             body: JSON.stringify(content),
           });
-          messages.push(`${file.name}: contexto de coaching actualizado.`);
+          messages.push({
+            file: file.name,
+            message: "Contexto de coaching actualizado.",
+            ok: true,
+          });
         } else {
           const r = await api<{
             imported: number;
             updated: number;
             excluded: number;
           }>("/api/import", { method: "POST", body: JSON.stringify(content) });
-          messages.push(
-            `${file.name}: ${r.imported} partidas nuevas, ${r.updated} actualizadas, ${r.excluded} excluidas.`,
-          );
+          messages.push({
+            file: file.name,
+            message: `${r.imported} partidas nuevas, ${r.updated} actualizadas, ${r.excluded} excluidas.`,
+            ok: true,
+          });
         }
       } catch (e) {
-        messages.push(`${file.name}: ${(e as Error).message}`);
+        messages.push({
+          file: file.name,
+          message:
+            e instanceof SyntaxError
+              ? "El archivo no tiene un formato JSON válido. Utiliza una copia exportada desde SoloQ Lab o un archivo de partidas completo."
+              : (e as Error).message,
+          ok: false,
+        });
       }
     }
     try {
@@ -76,14 +92,24 @@ export function DataView({ data, reload, notify }: ViewProps) {
     setReport(messages);
     setImporting(false);
     if (input.current) input.current.value = "";
-    notify("Importación terminada. Consulta el resultado de cada archivo.");
+    const failed = messages.filter((result) => !result.ok).length;
+    notify(
+      failed === messages.length
+        ? "No se pudo importar ningún archivo. Revisa los errores indicados."
+        : failed
+          ? `Importación parcial: ${messages.length - failed} archivos importados y ${failed} con errores.`
+          : "Importación terminada. Consulta el resultado de cada archivo.",
+      failed > 0,
+    );
   }
   async function checkRiot() {
     setCheckingRiot(true);
     try {
       await api("/api/settings/riot-check", { method: "POST", body: "{}" });
+      setRiotChecked(true);
       notify("Conexión con Riot comprobada para la cuenta seleccionada.");
     } catch (cause) {
+      setRiotChecked(false);
       notify((cause as Error).message, true);
     } finally {
       setCheckingRiot(false);
@@ -136,6 +162,13 @@ export function DataView({ data, reload, notify }: ViewProps) {
         eyebrow="UNA BASE FIABLE PARA MEJORAR"
         title="Datos y conexiones"
         description="Tus partidas, tu contexto y tus notas. Todo en el mismo lugar."
+        action={
+          addAccount && (
+            <Button variant="secondary" onClick={addAccount}>
+              Añadir cuenta
+            </Button>
+          )
+        }
       />
       <div className="data-health">
         <div>
@@ -146,7 +179,7 @@ export function DataView({ data, reload, notify }: ViewProps) {
         <div>
           <FileJson size={22} />
           <strong>{coverage}</strong>
-          <span>con timeline</span>
+          <span>con cronología de eventos</span>
         </div>
         <div>
           <ShieldCheck size={22} />
@@ -156,23 +189,29 @@ export function DataView({ data, reload, notify }: ViewProps) {
         <div>
           <CheckCircle2 size={22} />
           <strong>
-            {data.settings.riot_key_configured ? "Configurada" : "Pendiente"}
+            {data.settings.riot_key_configured ? "Guardada" : "Pendiente"}
           </strong>
-          <span>conexión con Riot</span>
+          <span>clave personal de Riot</span>
         </div>
       </div>
       <div className="detail-two-columns">
         <Panel>
           <PanelTitle
             title="Importar análisis"
-            subtitle="Añade los JSON completos del analizador y conserva tu trabajo."
+            subtitle="Restaura una copia o añade tus archivos de partidas y entrenamiento."
           />
           <div
             className={`import-dropzone ${drag ? "dragging" : ""} ${importing ? "busy" : ""}`}
             role="button"
-            tabIndex={0}
+            tabIndex={importing ? -1 : 0}
+            aria-disabled={importing}
+            aria-busy={importing}
+            aria-label="Seleccionar archivos JSON para importar"
             onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") input.current?.click();
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                if (!importing) input.current?.click();
+              }
             }}
             onClick={() => !importing && input.current?.click()}
             onDragOver={(e) => {
@@ -196,7 +235,7 @@ export function DataView({ data, reload, notify }: ViewProps) {
             </h3>
             <p>O haz clic para buscar en tu ordenador</p>
             <span>
-              JSON completo v3, historial o contexto · Máx. 25 MB / archivo
+              Copia de SoloQ Lab, partidas v3 o contexto · Máx. 25 MB / archivo
             </span>
             <input
               ref={input}
@@ -208,9 +247,18 @@ export function DataView({ data, reload, notify }: ViewProps) {
             />
           </div>
           {report.length > 0 && (
-            <div className="import-report" role="status">
+            <div
+              className="import-report"
+              role={report.some((result) => !result.ok) ? "alert" : "status"}
+            >
               {report.map((r, i) => (
-                <p key={i}>{r}</p>
+                <p key={i} className={r.ok ? "mint" : "red"}>
+                  <strong>
+                    {r.ok ? "Importado" : "No importado"}: {r.file}
+                  </strong>
+                  <br />
+                  {r.message}
+                </p>
               ))}
             </div>
           )}
@@ -230,7 +278,9 @@ export function DataView({ data, reload, notify }: ViewProps) {
             action={
               <Badge tone={data.settings.riot_key_configured ? "mint" : "gold"}>
                 {data.settings.riot_key_configured
-                  ? "Configurada"
+                  ? riotChecked
+                    ? "Comprobada"
+                    : "Clave guardada"
                   : "Sin configurar"}
               </Badge>
             }
@@ -285,6 +335,7 @@ export function DataView({ data, reload, notify }: ViewProps) {
             subtitle="Lo que quieres conseguir y cómo prefieres aprender."
           />
           <form
+            key={`${data.active_profile_id}:${JSON.stringify(data.context?.player_profile)}`}
             onSubmit={saveProfile}
             onChange={capture}
             className="form-stack"
@@ -308,7 +359,7 @@ export function DataView({ data, reload, notify }: ViewProps) {
                   defaultValue={
                     draft.rank ?? data.context?.player_profile.target_rank ?? ""
                   }
-                  placeholder="Master"
+                  placeholder="Tu próximo objetivo de rango (opcional)"
                 />
               </Field>
               <Field label="Campeón principal">

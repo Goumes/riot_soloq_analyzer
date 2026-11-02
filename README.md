@@ -195,3 +195,21 @@ las plantillas públicas contienen variables vacías. Guarda exportaciones y cop
 locales en `exports/` o `backups/`.
 
 [Protecciones del repositorio y comprobaciones](docs/repository-security.md).
+
+## Revisar tu evolución
+
+En **Plan de mejora** puedes elegir la habilidad y los indicadores que quieres
+seguir en cada objetivo. Evolución se adapta al objetivo activo y al rol de la
+cuenta seleccionada; sus filtros y selecciones se conservan por cuenta. Los
+objetivos de otros roles permanecen disponibles en el plan sin ocupar el foco
+actual.
+
+Evolución separa las partidas jugadas, las reflexiones vinculadas y las partidas
+en las que declaraste aplicar el ejercicio. Permite comparar bloques, consultar
+sus datos y abrir una reflexión con el objetivo ya seleccionado. Si faltan datos,
+fecha de inicio o muestra suficiente, lo indica sin fabricar un progreso.
+**Preparar revisión con el coach** selecciona las partidas y el objetivo y prepara
+una pregunta; conserva tu borrador y espera a que tú decidas enviarla.
+
+La revisión de producto, sus decisiones y los límites de las mediciones están en
+[la auditoría de UX/UI](docs/ux-audit.md).

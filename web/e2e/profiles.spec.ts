@@ -31,7 +31,10 @@ async function chooseAccount(page: Page, label: string, waitForSwitch = true) {
   await page.getByRole("menuitemradio").filter({ hasText: label }).click();
   if (waitForSwitch)
     await expect(
-      page.getByRole("button", { name: /Cuenta activa:.*Cambiar cuenta/ }),
+      page.getByRole("button", {
+        name: /Cuenta activa:.*Cambiar cuenta/,
+        includeHidden: true,
+      }),
     ).toContainText(label);
 }
 
@@ -116,7 +119,7 @@ test("creates a mid account, switches training without mixing goals or matches a
   await expect(
     page.getByRole("heading", { name: "Vamos a por más, Mid." }),
   ).toBeVisible();
-  await expect(page.getByText("SoloQ · Mid", { exact: true })).toBeVisible();
+  await expect(page.getByText("Mid · Mid#TEST", { exact: true })).toBeVisible();
   await page.reload();
   await expect(selector).toContainText("Práctica de mid");
   const exported = await request.get("/api/export", {
@@ -220,6 +223,7 @@ test("mobile training selection fits the screen and remains independent between 
   ).toBeTruthy();
   const other = await context.newPage();
   await other.goto("/");
+  await openAccounts(other);
   await expect(
     other.getByRole("button", { name: /Cuenta activa:.*Mid móvil/ }),
   ).toBeVisible();
@@ -228,7 +232,10 @@ test("mobile training selection fits the screen and remains independent between 
   );
   await chooseAccount(other, primary.label);
   await expect(
-    other.getByRole("button", { name: /Cuenta activa:.*Cambiar cuenta/ }),
+    other.getByRole("button", {
+      name: /Cuenta activa:.*Cambiar cuenta/,
+      includeHidden: true,
+    }),
   ).toContainText(primary.label);
   await page.reload();
   await page.getByRole("button", { name: "Abrir menú", exact: true }).click();
@@ -281,10 +288,9 @@ test("filters, preferences and coaching drafts persist in the database across ac
     .getByRole("navigation")
     .getByRole("button", { name: "Mi entrenamiento", exact: true })
     .click();
-  await expect(page.locator(".hero-art img")).toHaveAttribute(
-    "src",
-    /Ahri_0\.jpg$/,
-  );
+  await expect(
+    page.getByText("Campeón principal: Ahri", { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "Coach de IA", exact: false })

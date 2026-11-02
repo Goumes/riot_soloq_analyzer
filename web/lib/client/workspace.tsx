@@ -62,6 +62,14 @@ function useStore() {
   if (!store) throw new Error("Falta el espacio de trabajo de la cuenta.");
   return store;
 }
+export function useWorkspaceHas(key: WorkspaceKey) {
+  const store = useStore();
+  return useSyncExternalStore(
+    store.subscribe,
+    () => store.get(key) !== undefined,
+    () => false,
+  );
+}
 export function useWorkspaceState<K extends WorkspaceKey>(
   key: K,
   fallback: NonNullable<Workspace[K]>,

@@ -1,0 +1,300 @@
+import { eligibleMatches, goalProgress, quantile } from "./analytics.ts";
+import { trainingRole } from "./profiles.ts";
+import {
+  goalMetrics,
+  metricValue,
+  trainingMetric,
+  type TrainingMetric,
+} from "./training-metrics.ts";
+import type { Annotation, AppBootstrap, Goal, MatchSummary } from "./types.ts";
+
+const ordered = (matches: MatchSummary[]) =>
+  eligibleMatches(matches).sort(
+    (a, b) =>
+      b.game_start_timestamp - a.game_start_timestamp ||
+      b.match_id.localeCompare(a.match_id),
+  );
+export function metricTrajectory(
+  matches: MatchSummary[],
+  metric: TrainingMetric,
+  limit = 40,
+) {
+  const points = ordered(matches)
+    .slice(0, limit)
+    .reverse()
+    .map((match, index) => ({
+      index: index + 1,
+      value: metricValue(match, metric),
+      match,
+    }));
+  const values = points.flatMap((point) =>
+    point.value === null ? [] : [point.value],
+  );
+  return {
+    points,
+    valid: values.length,
+    constant: values.length > 1 && values.every((value) => value === values[0]),
+    value: values[0] ?? null,
+  };
+}
+export function activeTrainingGoals(data: Pick<AppBootstrap, "context">) {
+  const role = trainingRole(data.context);
+  return (
+    data.context?.active_goals.filter(
+      (goal) => goal.status === "active" && (!goal.role || goal.role === role),
+    ) ?? []
+  );
+}
+export function practiceEvidence(
+  goal: Goal,
+  matches: MatchSummary[],
+  annotations: Annotation[],
+) {
+  const progress = goalProgress(goal, matches);
+  const known = new Set(progress.match_ids);
+  const latest = new Map<string, Annotation>();
+  for (const note of [...annotations].sort(
+    (a, b) =>
+      a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id),
+  ))
+    if (note.goal_id === goal.id && known.has(note.match_id)) {
+      const old = latest.get(note.match_id);
+      // An unevaluated new note does not erase a previous explicit declaration.
+      if (
+        !old ||
+        note.exercise_applied !== null ||
+        old.exercise_applied === null
+      )
+        latest.set(note.match_id, note);
+    }
+  return {
+    ...progress,
+    reviewed: latest.size,
+    applied: [...latest.values()].filter(
+      (note) => note.exercise_applied === true,
+    ).length,
+    notApplied: [...latest.values()].filter(
+      (note) => note.exercise_applied === false,
+    ).length,
+    evaluated: [...latest.values()].filter(
+      (note) => note.exercise_applied !== null,
+    ).length,
+    reviewedMatchIds: [...latest.keys()],
+  };
+}
+export function metricSample(
+  matches: MatchSummary[],
+  metric: TrainingMetric,
+  mode: "mean" | "median",
+) {
+  const observations = matches.flatMap((match) => {
+    const value = metricValue(match, metric);
+    return value === null ? [] : [{ match, value }];
+  });
+  const values = observations.map((point) => point.value).sort((a, b) => a - b);
+  const exposure = metric.numerator
+    ? observations.reduce(
+        (sum, { match }) =>
+          sum + match.game_duration_seconds - metric.phaseStart!,
+        0,
+      )
+    : null;
+  const value = !values.length
+    ? null
+    : metric.numerator
+      ? observations.reduce(
+          (sum, point) =>
+            sum +
+            point.value *
+              (point.match.game_duration_seconds - metric.phaseStart!),
+          0,
+        ) / exposure!
+      : mode === "median"
+        ? quantile(values, 0.5)
+        : values.reduce((sum, value) => sum + value, 0) / values.length;
+  return {
+    value,
+    n: values.length,
+    matchIds: observations.map((point) => point.match.match_id),
+    exposureMinutes: exposure === null ? null : exposure / 60,
+  };
+}
+export function metricComparison(
+  matches: MatchSummary[],
+  metric: TrainingMetric,
+  size: number,
+  mode: "mean" | "median",
+  afterTimestamp?: number,
+) {
+  const records = ordered(matches);
+  const currentMatches = (
+    afterTimestamp === undefined
+      ? records
+      : records.filter((match) => match.game_start_timestamp > afterTimestamp)
+  ).slice(0, size);
+  const previousStart = currentMatches.length
+    ? records.findIndex(
+        (match) => match.match_id === currentMatches.at(-1)!.match_id,
+      ) + 1
+    : 0;
+  const previousMatches = records.slice(previousStart, previousStart + size);
+  const current = metricSample(currentMatches, metric, mode),
+    previous = metricSample(previousMatches, metric, mode);
+  const exposureEnough =
+    !metric.numerator ||
+    ((current.exposureMinutes ?? 0) >= 10 &&
+      (previous.exposureMinutes ?? 0) >= 10);
+  const enough =
+    exposureEnough &&
+    currentMatches.length === size &&
+    previousMatches.length === size &&
+    current.n >= 5 &&
+    previous.n >= 5 &&
+    current.n / size >= 0.8 &&
+    previous.n / size >= 0.8;
+  const composition = (records: MatchSummary[], key: "champion" | "patch") =>
+    JSON.stringify(
+      [...new Set(records.map((match) => match[key]))]
+        .sort()
+        .map((value) => [
+          value,
+          records.filter((match) => match[key] === value).length /
+            records.length,
+        ]),
+    );
+  const validCurrent = currentMatches.filter((match) =>
+    current.matchIds.includes(match.match_id),
+  );
+  const validPrevious = previousMatches.filter((match) =>
+    previous.matchIds.includes(match.match_id),
+  );
+  const mixed =
+    validCurrent.length > 0 &&
+    validPrevious.length > 0 &&
+    (composition(validCurrent, "champion") !==
+      composition(validPrevious, "champion") ||
+      composition(validCurrent, "patch") !==
+        composition(validPrevious, "patch"));
+  const delta =
+    enough && current.value !== null && previous.value !== null
+      ? current.value - previous.value
+      : null;
+  const reason = !previousMatches.length
+    ? "Todavía no hay un bloque anterior con estos filtros."
+    : !enough
+      ? `Necesitamos dos bloques completos de ${size} partidas, al menos cinco con este dato en cada bloque y una cobertura del 80 %.${metric.numerator ? " Además, cada bloque debe aportar al menos diez minutos de esta fase." : ""} Aún no mostramos una conclusión de cambio.`
+      : mixed
+        ? "Cambian los campeones o los parches entre bloques. La diferencia describe estos grupos; no confirma una mejora del ejercicio."
+        : "Los bloques contienen partidas distintas y comparables por estos filtros. La diferencia describe tus resultados; tus reflexiones permiten valorar el ejercicio.";
+  return {
+    current,
+    previous,
+    currentMatches,
+    previousMatches,
+    delta,
+    enough,
+    mixed,
+    reason,
+  };
+}
+export function evolutionModel(
+  data: AppBootstrap,
+  filters: {
+    champion: string;
+    patch: string;
+    size: number;
+    metric: string;
+    mode: "mean" | "median";
+  },
+  goalId?: string,
+) {
+  const role = trainingRole(data.context);
+  const all = ordered(data.matches).filter((match) => match.role === role);
+  const goals = activeTrainingGoals(data);
+  const goal =
+    goalId === "general"
+      ? undefined
+      : goals.find((goal) => goal.id === goalId) || goals[0];
+  const champions = [...new Set(all.map((match) => match.champion))].sort();
+  const patches = [...new Set(all.map((match) => match.patch))]
+    .sort()
+    .reverse();
+  const champion =
+    goal?.champion ||
+    (champions.includes(filters.champion) ? filters.champion : "all");
+  const patch = patches.includes(filters.patch) ? filters.patch : "all";
+  const matches = all.filter(
+    (match) =>
+      (champion === "all" || match.champion === champion) &&
+      (patch === "all" || match.patch === patch),
+  );
+  const plan = goal ? goalMetrics(goal) : null;
+  const general = [
+    role === "UTILITY" ? "vision_score_per_min" : "cs_per_min",
+    "deaths",
+    "kill_participation_percent",
+  ].map((id) => trainingMetric(id)!);
+  const metrics = plan?.metrics.length ? plan.metrics : general;
+  const selected =
+    metrics.find((metric) => metric.id === filters.metric) ||
+    (!goal
+      ? metrics.find((metric) =>
+          matches.some((match) => metricValue(match, metric) !== null),
+        )
+      : undefined) ||
+    metrics[0];
+  const comparison = metricComparison(
+    matches,
+    selected,
+    filters.size,
+    filters.mode,
+    goal?.after_game_start_timestamp ?? undefined,
+  );
+  if (goal && goal.after_game_start_timestamp == null) {
+    comparison.delta = null;
+    comparison.enough = false;
+    comparison.reason =
+      "Falta la fecha de inicio del objetivo. Puedes explorar el historial, pero no atribuimos sus cambios a este bloque de práctica.";
+  }
+  const practice = goal ? practiceEvidence(goal, all, data.annotations) : null;
+  const reviewMatch =
+    matches.find(
+      (match) =>
+        (!goal ||
+          !practice?.match_ids.length ||
+          practice.match_ids.includes(match.match_id)) &&
+        !data.annotations.some(
+          (note) =>
+            note.match_id === match.match_id &&
+            (!goal || note.goal_id === goal.id),
+        ),
+    ) || matches[0];
+  const previousSession = data.sessions
+    .filter((session) => !goal || session.goal_ids.includes(goal.id))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  return {
+    role,
+    all,
+    goals,
+    goal,
+    champions,
+    patches,
+    champion,
+    patch,
+    matches,
+    metrics,
+    selected,
+    comparison,
+    practice,
+    plan,
+    reviewMatch,
+    previousSession,
+    comparisonIds: [
+      ...comparison.currentMatches,
+      ...comparison.previousMatches,
+    ].map((match) => match.match_id),
+    filterWasReset:
+      (champion !== filters.champion && !goal?.champion) ||
+      patch !== filters.patch,
+  };
+}

@@ -138,6 +138,7 @@ export interface MatchSummary {
   lane_opponent?: { champion: string; [key: string]: unknown } | null;
   deltas_vs_lane_opponent?: Record<string, number | null> | null;
   timeline_available: boolean;
+  timeline_valid_for_events?: boolean;
   metrics: Record<string, number | null>;
   checkpoint_deltas: Record<
     string,
@@ -167,6 +168,7 @@ export interface Goal {
   after_game_start_timestamp?: number | null;
   review_after_games?: number | null;
   monitor_metrics?: string[];
+  skill?: string;
   success_criterion?: string;
   [key: string]: unknown;
 }

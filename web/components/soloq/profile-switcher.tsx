@@ -1,5 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import {
   Check,
   ChevronDown,
@@ -23,7 +29,16 @@ import {
 import type { AppBootstrap } from "@/lib/domain/types";
 import { Button, Field, Modal } from "./shared";
 
-export function ProfileSwitcher({ data }: { data: AppBootstrap }) {
+export interface ProfileSwitcherHandle {
+  create: () => void;
+}
+export function ProfileSwitcher({
+  data,
+  actionRef,
+}: {
+  data: AppBootstrap;
+  actionRef?: Ref<ProfileSwitcherHandle>;
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
   const control = useRef<HTMLDivElement>(null);
@@ -74,6 +89,7 @@ export function ProfileSwitcher({ data }: { data: AppBootstrap }) {
     setMenuOpen(false);
     setOpen(true);
   }
+  useImperativeHandle(actionRef, () => ({ create: () => beginEdit(false) }));
   async function create(event: React.FormEvent) {
     event.preventDefault();
     setSaving(true);

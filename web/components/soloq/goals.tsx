@@ -6,7 +6,7 @@ import { useState } from "react";
 import {
   Check,
   CheckCircle2,
-  ClipboardCheck,
+  BarChart3,
   Edit3,
   Flag,
   Pause,
@@ -28,26 +28,65 @@ import {
   Progress,
   type ViewProps,
 } from "./shared";
-import { goalCount } from "./overview";
+import { goalProgress } from "@/lib/domain/analytics";
+import {
+  TRAINING_METRICS,
+  TRAINING_SKILLS,
+  goalMetrics,
+  trainingMetric,
+} from "@/lib/domain/training-metrics";
+import { CoachReviewAction } from "./coach-review-action";
+import { activeTrainingGoals, practiceEvidence } from "@/lib/domain/evolution";
 
 export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
   const [editing, setEditing] = useState<Goal | null | undefined>(undefined);
-  const { draft, capture, clear } = useFormDraft(
-    `goal:${editing?.id || "new"}`,
-  );
+  const {
+    draft,
+    capture,
+    clear,
+    update: updateDraft,
+  } = useFormDraft(`goal:${editing?.id || "new"}`);
   const [defaultStartedAt, setDefaultStartedAt] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [formDrafts] = useWorkspaceState("forms.drafts", {});
+  const [, setEvolutionGoal] = useWorkspaceState("evolution.goalId", "auto");
+  const [skill, setSkill] = useState("custom");
+  const [metricIds, setMetricIds] = useState<string[]>([]);
   const [showArchived, setShowArchived] = useWorkspaceState(
     "goals.showArchived",
+    false,
+  );
+  const [showOtherRoles, setShowOtherRoles] = useWorkspaceState(
+    "goals.showOtherRoles",
     false,
   );
   const goals = data.context?.active_goals || [];
   const matches = eligible(data.matches, trainingRole(data.context));
   const visible = goals.filter(
-    (g) => showArchived || g.status === "active" || g.status === "paused",
+    (g) =>
+      (showArchived || g.status === "active" || g.status === "paused") &&
+      (showOtherRoles || !g.role || g.role === trainingRole(data.context)),
   );
   const annotations = data.annotations;
   function openEditor(goal: Goal | null) {
+    const saved = formDrafts[`goal:${goal?.id || "new"}`] || {};
+    setSkill(saved.skill || goal?.skill || "custom");
+    let ids =
+      goal?.monitor_metrics ||
+      (goal ? goalMetrics(goal).metrics.map((metric) => metric.id) : []);
+    try {
+      if (saved.metrics) {
+        const parsed = JSON.parse(saved.metrics);
+        if (
+          Array.isArray(parsed) &&
+          parsed.every((id) => typeof id === "string")
+        )
+          ids = parsed;
+      }
+    } catch {
+      /* Keep saved goal indicators when a legacy draft has no structured value. */
+    }
+    setMetricIds(ids);
     setDefaultStartedAt(Date.now());
     setEditing(goal);
   }
@@ -60,11 +99,15 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
       exercise: String(form.get("exercise") || "").trim(),
       champion: String(form.get("champion") || "").trim() || undefined,
       role: editing?.role || trainingRole(data.context),
-      review_after_games: Number(form.get("horizon")) || 5,
+      review_after_games: String(form.get("horizon") || "").trim()
+        ? Number(form.get("horizon"))
+        : null,
+      skill,
+      monitor_metrics: metricIds,
       success_criterion: String(form.get("criterion") || "").trim(),
       after_game_start_timestamp: timestamp
         ? new Date(timestamp).getTime()
-        : Date.now(),
+        : null,
       status: editing?.status || "active",
     };
     if (!body.focus) return;
@@ -114,7 +157,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
         title="Tu plan de mejora"
         description="Convierte una observación en un hábito que puedas practicar y revisar."
         action={
-          <Button onClick={() => openEditor(null)}>
+          <Button onClick={() => openEditor(null)} disabled={!data.player}>
             <Plus size={16} />
             Nuevo objetivo
           </Button>
@@ -123,15 +166,21 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
       <div className="plan-summary">
         <div>
           <Target size={21} />
-          <strong>{goals.filter((g) => g.status === "active").length}</strong>
-          <span>focos activos</span>
+          <strong>{activeTrainingGoals(data).length}</strong>
+          <span>focos activos de este rol</span>
         </div>
         <div>
           <CheckCircle2 size={21} />
           <strong>
-            {goals.filter((g) => g.status === "completed").length}
+            {
+              goals.filter(
+                (g) =>
+                  g.status === "completed" &&
+                  (!g.role || g.role === trainingRole(data.context)),
+              ).length
+            }
           </strong>
-          <span>objetivos completados</span>
+          <span>completados en este rol</span>
         </div>
         <p>
           Entrena una o dos decisiones a la vez.
@@ -141,23 +190,43 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
       </div>
       <div className="section-caption">
         <span>OBJETIVOS DE ENTRENAMIENTO</span>
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(e) => setShowArchived(e.target.checked)}
-          />
-          Mostrar completados y retirados
-        </label>
+        <div className="goal-visibility-options">
+          {goals.some(
+            (goal) => goal.role && goal.role !== trainingRole(data.context),
+          ) && (
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={showOtherRoles}
+                onChange={(event) => setShowOtherRoles(event.target.checked)}
+              />
+              Mostrar objetivos de otros roles
+            </label>
+          )}
+          <label className="checkbox-label">
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(e) => setShowArchived(e.target.checked)}
+            />
+            Mostrar completados y retirados
+          </label>
+        </div>
       </div>
       <div className="goals-grid">
         {visible.map((goal, index) => {
-          const n = goalCount(goal, matches);
-          const total = goal.review_after_games || 5;
+          const progress = goalProgress(
+            goal,
+            goal.role ? data.matches : matches,
+          );
+          const n = progress.count;
+          const total = goal.review_after_games;
           const notes = annotations.filter((a) => a.goal_id === goal.id);
-          const applied = notes.filter(
-            (a) => a.exercise_applied === true,
-          ).length;
+          const applied = practiceEvidence(
+            goal,
+            goal.role ? data.matches : matches,
+            annotations,
+          ).applied;
           return (
             <Panel
               key={goal.id}
@@ -208,26 +277,58 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
                 <Badge>
                   {roleLabel(goal.role || trainingRole(data.context))}
                 </Badge>
-                {n !== null && n >= total && goal.status === "active" && (
+                {progress.review_due && (
                   <Badge tone="gold">Revisión pendiente</Badge>
                 )}
               </div>
               <div className="goal-progress-info">
                 <span>Bloque de práctica</span>
                 <strong>
-                  {n ?? "—"} <span>/ {total} partidas</span>
+                  {n ?? "—"} <span>{total ? `/ ${total}` : ""} partidas</span>
                 </strong>
               </div>
-              <Progress value={n === null ? 0 : (n / total) * 100} />
+              {total && n !== null && <Progress value={(n / total) * 100} />}
+              {n === null && (
+                <p className="evolution-context-note">
+                  Falta la fecha de inicio del objetivo para contar su bloque.
+                </p>
+              )}
               <p className="goal-reflection">
-                {notes.length} reflexiones vinculadas · {applied} ejercicios
-                declarados como aplicados
+                {notes.length} reflexiones vinculadas
+                {n !== null
+                  ? ` · ${applied} partidas del bloque con el ejercicio declarado como aplicado`
+                  : " · Añade una fecha de inicio para revisar el bloque"}
               </p>
               <div className="goal-actions">
-                <Button variant="secondary" onClick={() => navigate("coach")}>
-                  <ClipboardCheck size={15} />
-                  Revisar con el coach
-                </Button>
+                <CoachReviewAction
+                  goal={goal}
+                  matchIds={
+                    progress.review_batch_match_ids.length
+                      ? progress.review_batch_match_ids
+                      : matches
+                          .filter(
+                            (match) =>
+                              (!goal.champion ||
+                                match.champion === goal.champion) &&
+                              (!goal.role || match.role === goal.role),
+                          )
+                          .slice(0, 5)
+                          .map((match) => match.match_id)
+                  }
+                  navigate={navigate}
+                />
+                {goal.status === "active" && (
+                  <button
+                    className="text-link"
+                    onClick={() => {
+                      setEvolutionGoal(goal.id);
+                      navigate("evolution");
+                    }}
+                  >
+                    <BarChart3 size={15} />
+                    Ver evolución
+                  </button>
+                )}
                 {goal.status === "active" ? (
                   <>
                     <button
@@ -271,9 +372,13 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
             title="Define tu siguiente paso"
             description="Empieza con una decisión concreta: qué practicarás, en qué situación y cuándo revisarás el resultado."
             action={
-              <Button onClick={() => openEditor(null)}>
+              <Button
+                onClick={() =>
+                  data.player ? openEditor(null) : navigate("data")
+                }
+              >
                 <Plus size={16} />
-                Crear objetivo
+                {data.player ? "Crear objetivo" : "Conectar una cuenta"}
               </Button>
             }
           />
@@ -303,7 +408,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
               <input
                 name="focus"
                 defaultValue={draft.focus ?? editing?.focus}
-                placeholder="Ej. Conservar la ventaja después de una pelea"
+                placeholder="Una habilidad que quieras mejorar"
                 maxLength={180}
                 required
                 autoFocus
@@ -314,7 +419,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
                 name="exercise"
                 rows={3}
                 defaultValue={draft.exercise ?? editing?.exercise}
-                placeholder="Cuando ganemos una pelea, revisaré el siguiente objetivo y mi vía de salida antes de seguir avanzando."
+                placeholder="En qué situación practicarás, qué decisión tomarás y cómo la revisarás."
                 required
               />
             </Field>
@@ -326,15 +431,90 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
                   placeholder="Vacío para cualquier campeón"
                 />
               </Field>
+              <Field
+                label="Habilidad del objetivo"
+                hint="Organiza sus indicadores. Las estadísticas acompañan la revisión; no verifican por sí solas la habilidad."
+              >
+                <select
+                  name="skill"
+                  value={skill}
+                  onChange={(event) => {
+                    event.stopPropagation();
+                    const value = event.target.value;
+                    const recommended =
+                      TRAINING_SKILLS.find((skill) => skill.id === value)
+                        ?.metrics || [];
+                    const next = [
+                      ...metricIds.filter((id) => !trainingMetric(id)),
+                      ...recommended,
+                    ];
+                    setSkill(value);
+                    setMetricIds(next);
+                    updateDraft({
+                      skill: value,
+                      metrics: JSON.stringify(next),
+                    });
+                  }}
+                >
+                  {!TRAINING_SKILLS.some((option) => option.id === skill) && (
+                    <option value={skill}>Habilidad personalizada</option>
+                  )}
+                  {TRAINING_SKILLS.map((skill) => (
+                    <option key={skill.id} value={skill.id}>
+                      {skill.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <input
+                type="hidden"
+                name="metrics"
+                value={JSON.stringify(metricIds)}
+              />
+              <details className="disclosure goal-metric-editor">
+                <summary>
+                  Elegir qué medir en Evolución (
+                  {metricIds.filter((id) => trainingMetric(id)).length})
+                </summary>
+                <p>
+                  Puedes cambiar los indicadores sin cambiar el ejercicio. Si no
+                  hay datos fiables, se mostrará su ausencia.
+                </p>
+                <div className="goal-metric-options">
+                  {TRAINING_METRICS.map((metric) => (
+                    <label className="checkbox-label" key={metric.id}>
+                      <input
+                        type="checkbox"
+                        checked={metricIds.includes(metric.id)}
+                        onChange={(event) => {
+                          event.stopPropagation();
+                          const next = event.target.checked
+                            ? [...metricIds, metric.id]
+                            : metricIds.filter((id) => id !== metric.id);
+                          setMetricIds(next);
+                          updateDraft({ metrics: JSON.stringify(next) });
+                        }}
+                      />
+                      {metric.label}
+                    </label>
+                  ))}
+                </div>
+                {metricIds.some((id) => !trainingMetric(id)) && (
+                  <p>
+                    Este objetivo contiene criterios de revisión adicionales del
+                    coach. Se conservarán al guardar.
+                  </p>
+                )}
+              </details>
               <Field label="Revisar después de">
                 <input
                   name="horizon"
                   type="number"
                   min={1}
                   step={1}
-                  required
                   defaultValue={
-                    draft.horizon ?? editing?.review_after_games ?? 5
+                    draft.horizon ??
+                    (editing ? (editing.review_after_games ?? "") : 5)
                   }
                 />
               </Field>
@@ -356,13 +536,14 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
                 type="datetime-local"
                 defaultValue={
                   draft.started ??
-                  new Date(
-                    (editing?.after_game_start_timestamp as number) ||
-                      defaultStartedAt,
-                  )
-                    .toLocaleString("sv-SE")
-                    .slice(0, 16)
-                    .replace(" ", "T")
+                  (editing && editing.after_game_start_timestamp == null
+                    ? ""
+                    : new Date(
+                        editing?.after_game_start_timestamp ?? defaultStartedAt,
+                      )
+                        .toLocaleString("sv-SE")
+                        .slice(0, 16)
+                        .replace(" ", "T"))
                 }
               />
             </Field>

@@ -19,16 +19,11 @@ export const workspaceSchema = z
         champion: filter,
         patch: filter,
         size: z.union([z.literal(5), z.literal(10), z.literal(20)]),
-        metric: z.enum([
-          "cs_per_min",
-          "damage_per_min",
-          "deaths",
-          "kill_participation_percent",
-          "gold_per_min",
-        ]),
+        metric: z.string().regex(/^[a-z][a-z0-9_]{0,99}$/),
         mode: z.enum(["mean", "median"]),
       })
       .strict(),
+    "evolution.goalId": z.string().min(1).max(150),
     "coach.mode": z.enum(["chat", "manual"]),
     "coach.chatDraft": z.string().max(20000),
     "coach.selectedThread": z.string().max(150).nullable(),
@@ -40,6 +35,7 @@ export const workspaceSchema = z
     "coach.manualMatches": ids,
     "coach.manualGoals": ids,
     "goals.showArchived": z.boolean(),
+    "goals.showOtherRoles": z.boolean(),
     "forms.drafts": z
       .record(
         z.string().max(180),

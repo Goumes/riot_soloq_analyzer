@@ -34,6 +34,8 @@ import {
   type ViewProps,
 } from "./shared";
 import { CoachChat } from "./coach-chat";
+import { activeTrainingGoals } from "@/lib/domain/evolution";
+import { availableSelection } from "@/lib/domain/selection";
 
 export function CoachView(props: ViewProps) {
   const [tab, setTab] = useWorkspaceState("coach.mode", "chat");
@@ -104,15 +106,23 @@ function ManualCoachView({
   openMatch,
 }: ViewProps) {
   const matches = eligible(data.matches, trainingRole(data.context));
-  const goals =
-    data.context?.active_goals.filter((g) => g.status === "active") || [];
-  const [selectedMatches, setSelectedMatches] = useWorkspaceState(
+  const goals = activeTrainingGoals(data);
+  const [storedMatches, setSelectedMatches] = useWorkspaceState(
     "coach.manualMatches",
     matches.slice(0, 5).map((m) => m.match_id),
   );
-  const [selectedGoals, setSelectedGoals] = useWorkspaceState(
+  const [storedGoals, setSelectedGoals] = useWorkspaceState(
     "coach.manualGoals",
     goals.map((g) => g.id),
+  );
+  const selectedMatches = availableSelection(
+    storedMatches,
+    matches.map((match) => match.match_id),
+    matches.slice(0, 5).map((match) => match.match_id),
+  );
+  const selectedGoals = availableSelection(
+    storedGoals,
+    goals.map((goal) => goal.id),
   );
   const [question, setQuestion] = useWorkspaceState(
     "coach.manualQuestion",

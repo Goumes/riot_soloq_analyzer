@@ -1,7 +1,9 @@
 "use client";
-import { useWorkspaceState } from "@/lib/client/workspace";
+import { useWorkspaceHas, useWorkspaceState } from "@/lib/client/workspace";
 import { useDesktopApplication } from "@/lib/client/desktop";
 import { trainingRole } from "@/lib/domain/profiles";
+import { activeTrainingGoals } from "@/lib/domain/evolution";
+import { availableSelection } from "@/lib/domain/selection";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -95,10 +97,10 @@ export function CoachChat({
     "",
   );
   const initialRememberedThread = useRef(rememberedThread);
-  const initialHasSelection = useRef("coach.matchIds" in data.workspace);
+  const hasSelection = useWorkspaceHas("coach.matchIds");
+  const initialHasSelection = useRef(hasSelection);
   const matches = eligible(data.matches, trainingRole(data.context));
-  const goals =
-    data.context?.active_goals.filter((goal) => goal.status === "active") ?? [];
+  const goals = activeTrainingGoals(data);
   const [status, setStatus] = useState<CoachConnection | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [statusError, setStatusError] = useState("");
@@ -115,12 +117,21 @@ export function CoachChat({
   const [draft, setDraft] = useWorkspaceState("coach.chatDraft", "");
   const [error, setError] = useState("");
   const [tool, setTool] = useState("");
-  const [selectedMatches, setSelectedMatches] = useWorkspaceState(
+  const [storedMatches, setSelectedMatches] = useWorkspaceState(
     "coach.matchIds",
     matches.slice(0, 5).map((match) => match.match_id),
   );
-  const [selectedGoals, setSelectedGoals] = useWorkspaceState(
+  const [storedGoals, setSelectedGoals] = useWorkspaceState(
     "coach.goalIds",
+    goals.map((goal) => goal.id),
+  );
+  const selectedMatches = availableSelection(
+    storedMatches,
+    matches.map((match) => match.match_id),
+    matches.slice(0, 5).map((match) => match.match_id),
+  );
+  const selectedGoals = availableSelection(
+    storedGoals,
     goals.map((goal) => goal.id),
   );
   const [contextOpen, setContextOpen] = useState(false);

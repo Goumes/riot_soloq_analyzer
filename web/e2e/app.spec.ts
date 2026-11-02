@@ -31,7 +31,7 @@ test("el historial importado permite revisar una partida y preparar el contexto 
   await expect(
     detail.getByRole("tab", { name: "Resumen", exact: true }),
   ).toBeVisible();
-  await detail.getByRole("tab", { name: "Timeline", exact: true }).click();
+  await detail.getByRole("tab", { name: "Cronología", exact: true }).click();
   await expect(detail.locator(".loading-screen")).toHaveCount(0);
   await detail.getByRole("tab", { name: "Revisión y notas" }).click();
   await expect(

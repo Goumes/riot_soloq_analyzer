@@ -1,8 +1,17 @@
 "use client";
-import { ProfileSwitcher } from "./profile-switcher";
+import {
+  ProfileSwitcher,
+  type ProfileSwitcherHandle,
+} from "./profile-switcher";
 import { WorkspaceProvider, WorkspaceStatus } from "@/lib/client/workspace";
 import { AssetProvider } from "@/lib/client/assets";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useDialogFocus } from "@/lib/client/dialog-focus";
+import {
+  appHash,
+  readAppLocation,
+  type MatchOpenOptions,
+} from "@/lib/domain/navigation";
 import {
   BarChart3,
   CircleHelp,
@@ -63,7 +72,43 @@ export function LabApp() {
   const [error, setError] = useState("");
   const [section, setSection] = useState<Section>("home");
   const [matchId, setMatchId] = useState<string | null>(null);
+  const [matchOptions, setMatchOptions] = useState<MatchOpenOptions>({});
   const [menu, setMenu] = useState(false);
+  const sidebar = useRef<HTMLElement>(null);
+  const main = useRef<HTMLElement>(null);
+  const accountActions = useRef<ProfileSwitcherHandle>(null);
+  useDialogFocus(sidebar, () => setMenu(false), menu);
+  const restoreLocation = useCallback(() => {
+    const location = readAppLocation(window.location.hash);
+    setSection(location.section);
+    setMatchId(location.matchId);
+    setMatchOptions(location.options);
+    setMenu(false);
+  }, []);
+  const openMatch = useCallback(
+    (id: string, options: MatchOpenOptions = {}) => {
+      const location = readAppLocation(window.location.hash);
+      window.history.pushState(
+        { soloqMatch: true },
+        "",
+        appHash(location.section, id, options),
+      );
+      setMatchOptions(options);
+      setMatchId(id);
+    },
+    [],
+  );
+  const closeMatch = useCallback(() => {
+    if (window.history.state?.soloqMatch) window.history.back();
+    else {
+      window.history.replaceState(
+        null,
+        "",
+        appHash(readAppLocation(window.location.hash).section),
+      );
+      setMatchId(null);
+    }
+  }, []);
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(
     null,
   );
@@ -95,46 +140,45 @@ export function LabApp() {
   const navigate = useCallback((next: Section) => {
     setSection(next);
     setMenu(false);
-    window.history.replaceState(null, "", `#${next}`);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setMatchId(null);
+    if (window.location.hash !== appHash(next))
+      window.history.pushState(null, "", appHash(next));
+    window.scrollTo({
+      top: 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+    });
+    requestAnimationFrame(() => main.current?.focus());
   }, []);
   useEffect(() => {
     mounted.current = true;
-    reload()
-      .then(() => {
-        const hash = window.location.hash.slice(1) as Section;
-        if (mounted.current && hash in sectionLabels) setSection(hash);
-      })
+    // Restore the external URL before loading; a late response must not close a menu just opened by the player.
+    Promise.resolve()
+      .then(restoreLocation)
+      .then(reload)
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
     return () => {
       mounted.current = false;
     };
-  }, [reload]);
+  }, [reload, restoreLocation]);
   useEffect(() => {
-    const restore = () => {
-      const next = window.location.hash.slice(1) as Section;
-      setSection(next in sectionLabels ? next : "home");
-      setMatchId(null);
-    };
-    window.addEventListener("hashchange", restore);
-    window.addEventListener("popstate", restore);
+    window.addEventListener("hashchange", restoreLocation);
+    window.addEventListener("popstate", restoreLocation);
     return () => {
-      window.removeEventListener("hashchange", restore);
-      window.removeEventListener("popstate", restore);
+      window.removeEventListener("hashchange", restoreLocation);
+      window.removeEventListener("popstate", restoreLocation);
     };
-  }, []);
+  }, [restoreLocation]);
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.error) return;
     const t = setTimeout(() => setToast(null), 5500);
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
     const handle = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMatchId(null);
-        setMenu(false);
-      }
+      if (e.key === "Escape" && !e.defaultPrevented) setMenu(false);
     };
     window.addEventListener("keydown", handle);
     return () => window.removeEventListener("keydown", handle);
@@ -220,7 +264,34 @@ export function LabApp() {
     >
       <AssetProvider patch={data?.matches[0]?.patch}>
         <div className="app-shell">
-          <aside className={`sidebar ${menu ? "open" : ""}`}>
+          <a
+            className="skip-link"
+            href="#main-content"
+            onClick={(event) => {
+              event.preventDefault();
+              main.current?.focus();
+            }}
+          >
+            Saltar al contenido
+          </a>
+          <aside
+            id="main-navigation"
+            ref={sidebar}
+            tabIndex={-1}
+            className={`sidebar ${menu ? "open" : ""}`}
+            role={menu ? "dialog" : undefined}
+            aria-modal={menu ? true : undefined}
+            aria-label={menu ? "Menú de navegación" : undefined}
+          >
+            {menu && (
+              <button
+                className="icon-btn mobile-menu-close"
+                onClick={() => setMenu(false)}
+                aria-label="Cerrar menú"
+              >
+                <X size={20} />
+              </button>
+            )}
             <a
               href="#home"
               className="brand"
@@ -245,11 +316,11 @@ export function LabApp() {
                   key={item.id}
                   className={`nav-link ${section === item.id ? "active" : ""}`}
                   onClick={() => navigate(item.id)}
+                  aria-current={section === item.id ? "page" : undefined}
                 >
                   <item.icon size={18} />
                   <span>{item.label}</span>
                   {section === item.id && <span className="nav-dot" />}
-                  {item.id === "coach" && <span className="nav-new">AI</span>}
                 </button>
               ))}
             </nav>
@@ -270,11 +341,18 @@ export function LabApp() {
                 <Database size={18} />
                 <span>Datos y conexiones</span>
               </button>
-              {data && !loading && <ProfileSwitcher data={data} />}
+              {data && !loading && (
+                <ProfileSwitcher data={data} actionRef={accountActions} />
+              )}
             </div>
           </aside>
           {menu && (
-            <div className="sidebar-overlay" onClick={() => setMenu(false)} />
+            <button
+              className="sidebar-overlay"
+              aria-label="Cerrar menú de navegación"
+              tabIndex={-1}
+              onClick={() => setMenu(false)}
+            />
           )}
           <div className="main-wrap">
             <header className="topbar">
@@ -282,6 +360,8 @@ export function LabApp() {
                 <button
                   className="icon-btn mobile-menu"
                   aria-label="Abrir menú"
+                  aria-controls="main-navigation"
+                  aria-expanded={menu}
                   onClick={() => setMenu(true)}
                 >
                   <Menu size={20} />
@@ -315,7 +395,13 @@ export function LabApp() {
                 </button>
               </div>
             </header>
-            <main className="main-content">
+            <main
+              ref={main}
+              id="main-content"
+              className="main-content"
+              tabIndex={-1}
+              aria-busy={loading}
+            >
               {loading ? (
                 <div className="loading-screen">
                   <LoaderCircle size={28} className="spin" />
@@ -347,7 +433,8 @@ export function LabApp() {
                     reload={reload}
                     notify={notify}
                     navigate={navigate}
-                    openMatch={setMatchId}
+                    openMatch={openMatch}
+                    addAccount={() => accountActions.current?.create()}
                   />
                 )
               )}
@@ -364,7 +451,7 @@ export function LabApp() {
           {toast && (
             <div
               className={`toast ${toast.error ? "error" : ""}`}
-              role="status"
+              role={toast.error ? "alert" : "status"}
             >
               {toast.error ? <AlertCircle size={18} /> : <Check size={18} />}
               <span>{toast.text}</span>
@@ -375,14 +462,15 @@ export function LabApp() {
           )}
           {matchId && data && (
             <MatchDetailView
-              key={matchId}
+              key={`${matchId}:${matchOptions.tab || "summary"}:${matchOptions.goalId || ""}`}
               data={data}
               reload={reload}
               notify={notify}
               navigate={navigate}
-              openMatch={setMatchId}
+              openMatch={openMatch}
               matchId={matchId}
-              onClose={() => setMatchId(null)}
+              initial={matchOptions}
+              onClose={closeMatch}
             />
           )}
         </div>

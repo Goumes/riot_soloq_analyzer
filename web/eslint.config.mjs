@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     ".vinext/**",
     ".wrangler/**",
     ".runtime/**",
+    "test-results/**",
+    "playwright-report/**",
   ]),
 ]);
 

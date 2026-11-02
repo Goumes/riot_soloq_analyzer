@@ -36,6 +36,7 @@ import type {
   Annotation,
   JsonRecord,
   MatchDetail,
+  MatchSummary,
   TimelineEvent,
 } from "@/lib/domain/types";
 import {
@@ -59,7 +60,16 @@ import {
   type ViewProps,
 } from "./shared";
 import { ReplayPanel } from "./replay";
-import { matchReferenceLabel } from "@/lib/domain/coach-references";
+import {
+  gameEventLabel,
+  matchReferenceLabel,
+} from "@/lib/domain/coach-references";
+import { useDialogFocus } from "@/lib/client/dialog-focus";
+import {
+  appHash,
+  readAppLocation,
+  type MatchOpenOptions,
+} from "@/lib/domain/navigation";
 
 const eventLabels: Record<string, string> = {
   CHAMPION_KILL: "Eliminación",
@@ -84,18 +94,11 @@ const sequenceLabels: Record<string, string> = {
   no_recorded_death: "Sin muerte registrada",
   death_after_anchor: "Muerte en la ventana posterior",
   player_death_in_window: "Muerte en la ventana posterior",
+  death_after_advantage_event: "Muerte después de conseguir una ventaja",
+  context_only: "Jugada para revisar con su contexto",
 };
-function eventLabel(event: TimelineEvent) {
-  if (event.type === "CHAMPION_KILL")
-    return `${event.killer_champion || "Jugador"} → ${event.victim_champion || "jugador"}`;
-  if (event.monster_type)
-    return eventLabels[event.monster_type] || event.monster_type;
-  if (event.building_type)
-    return eventLabels[event.building_type] || event.building_type;
-  if (event.item_id)
-    return `${eventLabels[event.type] || event.type} · objeto ${event.item_id}`;
-  return eventLabels[event.type] || event.type;
-}
+const eventLabel = (event: TimelineEvent, match: MatchSummary) =>
+  gameEventLabel(event, match);
 export function MatchesView({ data, openMatch }: ViewProps) {
   const [filters, setFilters] = useWorkspaceState("matches.filters", {
     champion: "all",
@@ -124,10 +127,12 @@ export function MatchesView({ data, openMatch }: ViewProps) {
         .sort((a, b) => b.game_start_timestamp - a.game_start_timestamp);
   const champions = [...new Set(matches.map((m) => m.champion))].sort();
   const patches = [...new Set(matches.map((m) => m.patch))].sort().reverse();
+  const selectedChampion = champions.includes(champion) ? champion : "all";
+  const selectedPatch = patches.includes(patch) ? patch : "all";
   const filtered = matches.filter(
     (m) =>
-      (champion === "all" || m.champion === champion) &&
-      (patch === "all" || m.patch === patch) &&
+      (selectedChampion === "all" || m.champion === selectedChampion) &&
+      (selectedPatch === "all" || m.patch === selectedPatch) &&
       (result === "all" || m.win === (result === "win")) &&
       (review === "all" ||
         (review === "reviewed") ===
@@ -163,7 +168,7 @@ export function MatchesView({ data, openMatch }: ViewProps) {
         </div>
         <select
           aria-label="Filtrar campeón"
-          value={champion}
+          value={selectedChampion}
           onChange={(e) => {
             setChampion(e.target.value);
             setPage(1);
@@ -176,7 +181,7 @@ export function MatchesView({ data, openMatch }: ViewProps) {
         </select>
         <select
           aria-label="Filtrar parche"
-          value={patch}
+          value={selectedPatch}
           onChange={(e) => {
             setPatch(e.target.value);
             setPage(1);
@@ -226,7 +231,8 @@ export function MatchesView({ data, openMatch }: ViewProps) {
               setPage(1);
             }}
           />
-          Solo {roleLabel(trainingRole(data.context))} elegibles
+          Solo partidas de mi entrenamiento (
+          {roleLabel(trainingRole(data.context))})
         </label>
       </div>
       <Panel className="history-panel">
@@ -289,14 +295,34 @@ export function MatchesView({ data, openMatch }: ViewProps) {
 
 type DetailTab = "summary" | "timeline" | "review" | "replay" | "raw";
 export function MatchDetailView(
-  props: ViewProps & { matchId: string; onClose: () => void },
+  props: ViewProps & {
+    matchId: string;
+    onClose: () => void;
+    initial?: MatchOpenOptions;
+  },
 ) {
   const { matchId, onClose, data } = props;
   const [match, setMatch] = useState<MatchDetail | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<DetailTab>("summary");
-  const [selectedTime, setSelectedTime] = useState<number | null>(null);
+  const [tab, setTab] = useState<DetailTab>(props.initial?.tab || "summary");
+  const [selectedTime, setSelectedTime] = useState<number | null>(
+    props.initial?.time ?? null,
+  );
+  const selectTab = (next: DetailTab) => {
+    setTab(next);
+    window.history.replaceState(
+      window.history.state,
+      "",
+      appHash(readAppLocation(window.location.hash).section, matchId, {
+        ...props.initial,
+        tab: next,
+        ...(selectedTime !== null ? { time: selectedTime } : {}),
+      }),
+    );
+  };
   const closeRef = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialog, onClose);
   useEffect(() => {
     let alive = true;
     api<MatchDetail>(`/api/matches/${encodeURIComponent(matchId)}`)
@@ -306,23 +332,21 @@ export function MatchDetailView(
       .catch((e) => {
         if (alive) setError(e.message);
       });
-    closeRef.current?.focus();
-    const before = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     return () => {
       alive = false;
-      document.body.style.overflow = before;
     };
   }, [matchId]);
   const tabs: { id: DetailTab; label: string; icon: typeof Swords }[] = [
     { id: "summary", label: "Resumen", icon: Swords },
-    { id: "timeline", label: "Timeline", icon: Clock3 },
+    { id: "timeline", label: "Cronología", icon: Clock3 },
     { id: "review", label: "Revisión y notas", icon: BookOpen },
     { id: "replay", label: "Repetición y VOD", icon: Play },
     { id: "raw", label: "Datos completos", icon: Code2 },
   ];
   return (
     <div
+      ref={dialog}
+      tabIndex={-1}
       className="detail-overlay"
       role="dialog"
       aria-modal="true"
@@ -331,7 +355,7 @@ export function MatchDetailView(
       <div className="detail-top">
         <button ref={closeRef} className="back-button" onClick={onClose}>
           <ArrowLeft size={17} />
-          Volver al historial
+          Volver
         </button>
         <span>{match ? matchReferenceLabel(match) : "Detalle de partida"}</span>
         <button
@@ -391,10 +415,36 @@ export function MatchDetailView(
             {tabs.map((t) => (
               <button
                 role="tab"
+                id={`match-tab-${t.id}`}
+                aria-controls={`match-panel-${t.id}`}
+                tabIndex={tab === t.id ? 0 : -1}
                 aria-selected={tab === t.id}
                 key={t.id}
                 className={tab === t.id ? "active" : ""}
-                onClick={() => setTab(t.id)}
+                onClick={() => selectTab(t.id)}
+                onKeyDown={(event) => {
+                  const index = tabs.findIndex((option) => option.id === t.id);
+                  if (
+                    ["ArrowLeft", "ArrowRight", "Home", "End"].includes(
+                      event.key,
+                    )
+                  ) {
+                    event.preventDefault();
+                    const next =
+                      event.key === "Home"
+                        ? 0
+                        : event.key === "End"
+                          ? tabs.length - 1
+                          : (index +
+                              (event.key === "ArrowRight" ? 1 : -1) +
+                              tabs.length) %
+                            tabs.length;
+                    selectTab(tabs[next].id);
+                    document
+                      .getElementById(`match-tab-${tabs[next].id}`)
+                      ?.focus();
+                  }
+                }}
               >
                 <t.icon size={15} />
                 {t.label}
@@ -409,51 +459,61 @@ export function MatchDetailView(
               </button>
             ))}
           </div>
-          {tab === "summary" && (
-            <MatchSummaryPanel
-              match={match}
-              selectedTime={selectedTime}
-              onSelect={setSelectedTime}
-            />
-          )}
-          {tab === "timeline" && (
-            <TimelinePanel
-              match={match}
-              selectedTime={selectedTime}
-              onSelect={setSelectedTime}
-            />
-          )}
-          {tab === "review" && (
-            <ReviewPanel
-              {...props}
-              match={match}
-              selectedTime={selectedTime}
-              onSelect={setSelectedTime}
-            />
-          )}
-          {tab === "replay" && (
-            <ReplayPanel {...props} match={match} selectedTime={selectedTime} />
-          )}
-          {tab === "raw" && (
-            <Panel>
-              <PanelTitle
-                title="Datos originales de la partida"
-                subtitle="La fuente completa para auditar cada observación."
-                action={
-                  <Button
-                    variant="secondary"
-                    onClick={() => downloadJson(`${matchId}.json`, match)}
-                  >
-                    <Download size={15} />
-                    Descargar JSON
-                  </Button>
-                }
+          <div
+            role="tabpanel"
+            id={`match-panel-${tab}`}
+            aria-labelledby={`match-tab-${tab}`}
+          >
+            {tab === "summary" && (
+              <MatchSummaryPanel
+                match={match}
+                selectedTime={selectedTime}
+                onSelect={setSelectedTime}
               />
-              <pre className="json-inspector">
-                {JSON.stringify(match, null, 2)}
-              </pre>
-            </Panel>
-          )}
+            )}
+            {tab === "timeline" && (
+              <TimelinePanel
+                match={match}
+                selectedTime={selectedTime}
+                onSelect={setSelectedTime}
+              />
+            )}
+            {tab === "review" && (
+              <ReviewPanel
+                {...props}
+                match={match}
+                selectedTime={selectedTime}
+                onSelect={setSelectedTime}
+              />
+            )}
+            {tab === "replay" && (
+              <ReplayPanel
+                {...props}
+                match={match}
+                selectedTime={selectedTime}
+              />
+            )}
+            {tab === "raw" && (
+              <Panel>
+                <PanelTitle
+                  title="Datos originales de la partida"
+                  subtitle="La fuente completa para auditar cada observación."
+                  action={
+                    <Button
+                      variant="secondary"
+                      onClick={() => downloadJson(`${matchId}.json`, match)}
+                    >
+                      <Download size={15} />
+                      Descargar JSON
+                    </Button>
+                  }
+                />
+                <pre className="json-inspector">
+                  {JSON.stringify(match, null, 2)}
+                </pre>
+              </Panel>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -604,8 +664,8 @@ function MatchSummaryPanel({
           </>
         ) : (
           <Empty
-            title="Timeline no disponible"
-            description="Esta partida conserva sus estadísticas finales. Importa una exportación con timeline para consultar la evolución."
+            title="Cronología no disponible"
+            description="Esta partida conserva sus estadísticas finales. Añade sus datos de eventos para consultar lo que pasó durante el juego."
           />
         )}
       </Panel>
@@ -673,20 +733,40 @@ function MatchSummaryPanel({
                 <ItemIcon id={id} key={`${id}-${i}`} />
               ))}
           </div>
-          <div className="bot-matchup">
-            <span>MATCHUP DE BOT</span>
-            <div>
-              {Object.entries(match.bot_lane || {})
-                .filter(([, v]) => v?.champion)
-                .map(([key, v]) => (
-                  <div key={key}>
-                    <Champion name={v!.champion} />
-                    <small>{key.replaceAll("_", " ")}</small>
-                    <strong>{v!.champion}</strong>
-                  </div>
-                ))}
+          {Object.values(match.bot_lane || {}).some(
+            (value) => value?.champion,
+          ) ? (
+            <div className="bot-matchup">
+              <span>DUPLAS DE LA CALLE INFERIOR</span>
+              <div>
+                {Object.entries(match.bot_lane || {})
+                  .filter(([, v]) => v?.champion)
+                  .map(([key, v]) => (
+                    <div key={key}>
+                      <Champion name={v!.champion} />
+                      <small>
+                        {key === "ally_support"
+                          ? "Tu support"
+                          : key === "enemy_support"
+                            ? "Support rival"
+                            : key.includes("enemy")
+                              ? "Rival"
+                              : "Aliado"}
+                      </small>
+                      <strong>{v!.champion}</strong>
+                    </div>
+                  ))}
+              </div>
             </div>
-          </div>
+          ) : match.lane_opponent?.champion ? (
+            <div className="bot-matchup">
+              <span>RIVAL DEL MISMO ROL</span>
+              <div>
+                <Champion name={match.lane_opponent.champion} />
+                <strong>{match.lane_opponent.champion}</strong>
+              </div>
+            </div>
+          ) : null}
         </Panel>
       </div>
       {roster.length > 0 && (
@@ -770,7 +850,8 @@ function TimelinePanel({
     )
     .filter(
       (e) =>
-        !query || eventLabel(e).toLowerCase().includes(query.toLowerCase()),
+        !query ||
+        eventLabel(e, match).toLowerCase().includes(query.toLowerCase()),
     );
   return (
     <>
@@ -844,9 +925,9 @@ function TimelinePanel({
                 )}
               </span>
               <span>
-                <strong>{eventLabel(e)}</strong>
+                <strong>{eventLabel(e, match)}</strong>
                 <small>
-                  {eventLabels[e.type] || e.type}
+                  {eventLabels[e.type] || "Evento de la partida"}
                   {e.victim_participant_id === match.participant_id
                     ? " · Tu muerte"
                     : ""}
@@ -859,7 +940,7 @@ function TimelinePanel({
         {!filtered.length && (
           <Empty
             title="No hay eventos para este filtro"
-            description="Prueba otra categoría. Las partidas sin timeline no incluyen eventos."
+            description="Prueba otra categoría. Las partidas sin cronología no incluyen eventos."
           />
         )}
         {filtered.length > 300 && (
@@ -875,6 +956,7 @@ function TimelinePanel({
 function ReviewPanel(
   props: ViewProps & {
     match: MatchDetail;
+    initial?: MatchOpenOptions;
     selectedTime: number | null;
     onSelect: (n: number) => void;
   },
@@ -1012,7 +1094,7 @@ function ReviewPanel(
             </div>
             {!deaths.length && (
               <p className="muted">
-                No hay muertes registradas en el timeline.
+                No hay muertes registradas en la cronología disponible.
               </p>
             )}
             <div className="subsection-label">
@@ -1040,7 +1122,7 @@ function ReviewPanel(
                     </strong>
                     <small>
                       {sequenceLabels[s.category] ||
-                        s.category.replaceAll("_", " ")}
+                        "Jugada que necesita contexto"}
                     </small>
                     <div className="sample-quality">
                       Ventana {clock(s.review_window_seconds[0])}–
@@ -1069,7 +1151,7 @@ function ReviewPanel(
           <Panel className="reflection-form-panel">
             <PanelTitle
               title={editing ? "Editar reflexión" : "Revisa una decisión"}
-              subtitle="Tu explicación completa lo que el JSON no puede observar."
+              subtitle="Tu explicación completa lo que las estadísticas no pueden observar."
             />
             <form
               key={formKey}
@@ -1140,7 +1222,12 @@ function ReviewPanel(
               <Field label="Vincular a un objetivo">
                 <select
                   name="goal"
-                  defaultValue={draft.goal ?? editing?.goal_id ?? ""}
+                  defaultValue={
+                    draft.goal ??
+                    editing?.goal_id ??
+                    props.initial?.goalId ??
+                    ""
+                  }
                 >
                   <option value="">Sin objetivo vinculado</option>
                   {goals.map((g) => (

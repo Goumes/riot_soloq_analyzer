@@ -133,6 +133,24 @@ export function validateContext(
   }
   for (const g of c.active_goals as JsonRecord[]) {
     if (
+      g.monitor_metrics !== undefined &&
+      (!Array.isArray(g.monitor_metrics) ||
+        g.monitor_metrics.length > 40 ||
+        g.monitor_metrics.some(
+          (metric) => typeof metric !== "string" || metric.length > 150,
+        ))
+    )
+      throw new ValidationError(
+        "Los indicadores del objetivo deben ser una lista de nombres válidos.",
+      );
+    if (
+      g.skill !== undefined &&
+      (typeof g.skill !== "string" || g.skill.length > 100)
+    )
+      throw new ValidationError(
+        "La habilidad del objetivo no tiene un formato válido.",
+      );
+    if (
       !["active", "completed", "paused", "retired"].includes(
         String(g.status),
       ) ||
@@ -275,6 +293,10 @@ export function summarizeMatch(source: MatchDetail | JsonRecord): MatchSummary {
     turret_damage: finite(m.turret_damage),
     kill_participation_percent: finite(m.kill_participation_percent),
     final_gold_delta: finite(m.deltas_vs_lane_opponent?.gold),
+    vision_score: finite(m.vision_score),
+    wards_placed: finite(m.wards_placed),
+    wards_killed: finite(m.wards_killed),
+    control_wards: finite(m.control_wards),
   };
   for (const key of [
     "deaths_before_or_at_14",
@@ -288,7 +310,7 @@ export function summarizeMatch(source: MatchDetail | JsonRecord): MatchSummary {
   for (const minute of [5, 10, 14, 15, 20]) {
     const cp = tl?.checkpoints?.[minute];
     const sample = cp?.sample ? samples.get(cp.sample.snapshot_id) : null;
-    const deltas = sample?.deltas_vs_lane_opponent;
+    const deltas = valid ? sample?.deltas_vs_lane_opponent : null;
     checkpoints[minute] = {
       gold: finite(deltas?.gold),
       cs: finite(deltas?.cs),
@@ -305,6 +327,7 @@ export function summarizeMatch(source: MatchDetail | JsonRecord): MatchSummary {
     metrics,
     checkpoint_deltas: checkpoints,
     timeline_available: !!tl,
+    timeline_valid_for_events: valid,
   } as MatchSummary;
 }
 export function normalizeMatch(value: unknown, player: Player): MatchDetail {

@@ -1,4 +1,5 @@
 import { PROFILE_HEADER } from "../domain/profiles.ts";
+import { appHash, readAppLocation } from "../domain/navigation.ts";
 const PROFILE_STORAGE_KEY = "soloq.training.profile";
 let memoryProfile: string | null = null;
 let flushWorkspace: (() => Promise<void>) | null = null;
@@ -42,6 +43,11 @@ export async function switchTrainingProfile(id: string) {
     body: JSON.stringify({ id }),
   });
   adoptTrainingProfile(id);
+  window.history.replaceState(
+    null,
+    "",
+    appHash(readAppLocation(window.location.hash).section),
+  );
   window.location.reload();
 }
 export function profileHeaders(): Record<string, string> {

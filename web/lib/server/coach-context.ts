@@ -7,7 +7,6 @@ import {
   TRAINING_METRICS,
   TRAINING_SKILLS,
 } from "../domain/training-metrics.ts";
-import { cohortStats } from "../domain/analytics.ts";
 import type { Repository } from "./repository.ts";
 import { coachPacket, referencedIds, scopedComparison } from "./coach.ts";
 import {
@@ -350,7 +349,6 @@ export async function buildPlayerContext(
         .filter((m) => m.data_quality.eligible_for_coaching)
         .slice(0, 5);
       packet.comparison = scopedComparison(roleMatches, current);
-      packet.recent_cohort = cohortStats(current);
     }
   }
   packet.citations = citationCatalog([

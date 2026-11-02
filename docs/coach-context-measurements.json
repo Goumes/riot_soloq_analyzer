@@ -357,7 +357,7 @@
           "scenario": "new_player",
           "application_characters": 7847,
           "estimated_application_tokens": 1962,
-          "context_build_ms": 40.52,
+          "context_build_ms": 34.04,
           "sections_characters": {
             "schema_version": 1,
             "intent": 10,
@@ -375,7 +375,7 @@
           "scenario": "general",
           "application_characters": 5298,
           "estimated_application_tokens": 1325,
-          "context_build_ms": 8.96,
+          "context_build_ms": 5.36,
           "sections_characters": {
             "schema_version": 1,
             "intent": 9,
@@ -396,7 +396,7 @@
           "scenario": "latest_match",
           "application_characters": 21185,
           "estimated_application_tokens": 5297,
-          "context_build_ms": 12.4,
+          "context_build_ms": 6.46,
           "sections_characters": {
             "schema_version": 1,
             "intent": 7,
@@ -415,13 +415,13 @@
         },
         {
           "scenario": "progress",
-          "application_characters": 15625,
-          "estimated_application_tokens": 3907,
-          "context_build_ms": 20.76,
+          "application_characters": 13421,
+          "estimated_application_tokens": 3356,
+          "context_build_ms": 6.99,
           "sections_characters": {
             "schema_version": 1,
             "intent": 10,
-            "packet": 9623,
+            "packet": 7419,
             "focus_match_ids": 2,
             "conversation": 209,
             "previous_dialogues": 873
@@ -438,7 +438,7 @@
           "scenario": "goal",
           "application_characters": 9397,
           "estimated_application_tokens": 2350,
-          "context_build_ms": 9.65,
+          "context_build_ms": 4.23,
           "sections_characters": {
             "schema_version": 1,
             "intent": 10,
@@ -459,7 +459,7 @@
           "scenario": "long_8",
           "application_characters": 13560,
           "estimated_application_tokens": 3390,
-          "context_build_ms": 8.21,
+          "context_build_ms": 4.69,
           "sections_characters": {
             "schema_version": 1,
             "intent": 14,
@@ -478,15 +478,15 @@
         },
         {
           "scenario": "long_32",
-          "application_characters": 13561,
-          "estimated_application_tokens": 3391,
-          "context_build_ms": 5.53,
+          "application_characters": 11935,
+          "estimated_application_tokens": 2984,
+          "context_build_ms": 4.77,
           "sections_characters": {
             "schema_version": 1,
             "intent": 14,
             "packet": 859,
             "focus_match_ids": 2,
-            "conversation": 7785,
+            "conversation": 6159,
             "previous_dialogues": 2
           },
           "tools_characters": {
@@ -501,7 +501,7 @@
           "scenario": "prior_decision",
           "application_characters": 6860,
           "estimated_application_tokens": 1715,
-          "context_build_ms": 7.87,
+          "context_build_ms": 3.94,
           "sections_characters": {
             "schema_version": 1,
             "intent": 14,
@@ -519,6 +519,12 @@
           }
         }
       ]
+    },
+    "last_pass": {
+      "scenario": "progress",
+      "before_characters": 15625,
+      "after_characters": 13421,
+      "change": "Remove duplicate current-cohort statistics; comparison.current preserves the same data."
     }
   }
 }

@@ -41,7 +41,10 @@ const composition = (
   );
 
 /** Compare selected matches only against earlier observations under explicit controls. */
-function scopedComparison(all: MatchSummary[], selected: MatchSummary[]) {
+export function scopedComparison(
+  all: MatchSummary[],
+  selected: MatchSummary[],
+) {
   const currentMatches = selected.filter(
     (m) => m.data_quality.eligible_for_coaching,
   );
@@ -129,7 +132,7 @@ function scopedComparison(all: MatchSummary[], selected: MatchSummary[]) {
   };
 }
 
-function referencedIds(
+export function referencedIds(
   value: unknown,
   events: Set<string>,
   snapshots: Set<string>,

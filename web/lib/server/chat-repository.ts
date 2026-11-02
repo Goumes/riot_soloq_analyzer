@@ -75,6 +75,15 @@ export class ChatRepository {
       ).all<PayloadRow>()
     ).results.map((r) => JSON.parse(r.payload));
   }
+  async snapshot(id: string): Promise<Record<string, unknown> | null> {
+    const row = await this.query(
+      "SELECT payload_key FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      id,
+    ).first<{ payload_key: string }>();
+    if (!row) return null;
+    const object = await this.bucket.get(row.payload_key);
+    return object ? JSON.parse(await object.text()) : null;
+  }
   async requestMessage(
     threadId: string,
     requestId: string,

@@ -137,7 +137,7 @@ produce texto con etiquetas legibles, sin códigos internos. Al aplicar una
 propuesta antigua se guarda su ejercicio con texto legible y se conserva la
 propuesta original.
 
-El modelo dispone de siete herramientas: `get_coaching_context`, `list_matches`, `get_match`, `compare_recent_matches`, `get_match_evidence`, `propose_goal` y `save_training_plan`. La propuesta sigue siendo una sugerencia pendiente. Cuando el jugador pide preparar o guardar su plan en el chat, la última herramienta activa uno o dos objetivos con ejercicio, habilidad, indicadores y forma de revisarlos. No requiere rellenar formularios ni pulsar Aplicar.
+El modelo dispone de ocho herramientas: `get_coaching_context`, `list_matches`, `get_match`, `compare_recent_matches`, `get_match_evidence`, `get_conversation_memory`, `propose_goal` y `save_training_plan`. La propuesta sigue siendo una sugerencia pendiente. Cuando el jugador pide preparar o guardar su plan en el chat, la última herramienta activa uno o dos objetivos con ejercicio, habilidad, indicadores y forma de revisarlos. No requiere rellenar formularios ni pulsar Aplicar.
 
 El guardado del plan valida todo antes de cambiar el contexto. Los objetivos y
 sus propuestas se activan en una transacción con control de edición concurrente;
@@ -155,7 +155,7 @@ Los límites son un turno activo, 30 herramientas por turno, 15 minutos por resp
 
 ## Aislamiento
 
-El proceso Codex utiliza un directorio de trabajo vacío dentro de `.coach_runtime`, `sandbox: read-only` y aprobaciones denegadas. Se deshabilitan terminal, shell, navegador, búsqueda web, apps, plugins, MCP configurados, hooks, skills del host y agentes adicionales. El motor local de herramientas de Codex se mantiene habilitado porque es necesario para despachar las siete herramientas dinámicas. Todas las solicitudes de aprobación o capacidades desconocidas se rechazan desde el transporte RPC.
+El proceso Codex utiliza un directorio de trabajo vacío dentro de `.coach_runtime`, `sandbox: read-only` y aprobaciones denegadas. Se deshabilitan terminal, shell, navegador, búsqueda web, apps, plugins, MCP configurados, hooks, skills del host y agentes adicionales. El motor local de herramientas de Codex se mantiene habilitado porque es necesario para despachar las herramientas dinámicas permitidas. Todas las solicitudes de aprobación o capacidades desconocidas se rechazan desde el transporte RPC.
 
 El entorno del proceso no recibe secretos de Riot, del servidor web, API keys ni el token del puente. `HOME` y `CODEX_HOME` mantienen sus valores originales. Sólo las rutas documentadas `sqlite_home` y `log_dir` se sitúan bajo el runtime privado. No se registra el contenido de solicitudes, respuestas del proveedor ni códigos de acceso. `.coach_runtime/` debe permanecer fuera del control de versiones y las copias públicas.
 
@@ -168,3 +168,5 @@ npm test
 Las pruebas cubren aislamiento, filtrado de cuenta, validación de herramientas, callback limitado al origen, DNS rebinding, autenticación HTTP, interrupción, idempotencia, recuperación y persistencia terminal. Además se realizó una inferencia real autenticada con ChatGPT, `gpt-6.1-sol` y `high`, que consultó correctamente una herramienta dinámica y recibió el resultado de la aplicación.
 
 La implementación sigue el protocolo JSON-RPC generado por la CLI instalada con `codex app-server generate-json-schema --experimental`. Referencias oficiales: [Codex App Server](https://learn.chatgpt.com/docs/app-server) y [configuración de Codex](https://learn.chatgpt.com/docs/config-file/config-reference).
+
+La construcción selectiva del contexto, las métricas del turno y la comparación de consumo se describen en [la auditoría de contexto](coach-context-audit.md).

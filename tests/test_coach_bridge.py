@@ -242,7 +242,63 @@ class ServiceTests(unittest.TestCase):
             }
         )
         self.notification("turn/completed", turn={"id": "provider_turn", "status": "completed"})
-        self.assertEqual(self.service.get_run("run_1")["usage"], {"inputTokens": 123})
+        self.assertEqual(self.service.get_run("run_1")["usage"]["inputTokens"], 123)
+        self.assertEqual(self.service.get_run("run_1")["usage"]["scope"], "last_model_request")
+
+    def test_cumulative_usage_includes_all_requests_without_double_counting_reports(self):
+        self.run_started()
+        for total, last in ((500, 500), (1400, 900), (1400, 900)):
+            self.notification(
+                "thread/tokenUsage/updated",
+                tokenUsage={
+                    "total": {"inputTokens": total, "outputTokens": 50, "cachedInputTokens": 300},
+                    "last": {"inputTokens": last, "outputTokens": 10},
+                },
+            )
+        self.notification("turn/completed", turn={"id": "provider_turn", "status": "completed"})
+        usage = self.service.get_run("run_1")["usage"]
+        self.assertEqual(usage["inputTokens"], 1400)
+        self.assertEqual(usage["cachedInputTokens"], 300)
+        self.assertEqual(usage["scope"], "app_turn")
+        self.assertEqual(usage["diagnostics"]["usage_reports"], 2)
+        self.assertEqual(usage["diagnostics"]["app_turns"], 1)
+
+    def test_an_old_turn_cannot_replace_usage_and_failed_turn_keeps_partial_counters(self):
+        self.run_started()
+        self.notification("thread/tokenUsage/updated", tokenUsage={"total": {"inputTokens": 600}})
+        self.notification(
+            "thread/tokenUsage/updated",
+            turnId="old_turn",
+            tokenUsage={"total": {"inputTokens": 99999}},
+        )
+        self.notification("turn/completed", turn={"id": "provider_turn", "status": "failed"})
+        self.assertEqual(self.service.get_run("run_1")["usage"]["inputTokens"], 600)
+        self.assertEqual(self.service.get_run("run_1")["status"], "failed")
+
+    def test_stable_application_policy_is_sent_once_as_developer_instructions(self):
+        self.service.start_turn(self.payload(instructions="Stable coaching policy"))
+        deadline = time.monotonic() + 3
+        while not self.service.active.turn_id and time.monotonic() < deadline:
+            time.sleep(0.001)
+        params = next(p for method, p in self.service.rpc.calls if method == "thread/start")
+        self.assertEqual(params["developerInstructions"], "Stable coaching policy")
+        self.assertNotEqual(params["baseInstructions"], params["developerInstructions"])
+        self.assertTrue(params["ephemeral"])
+        self.assertFalse(params["allowProviderModelFallback"])
+
+    def test_targeted_and_memory_tools_validate_their_paging_arguments(self):
+        self.assertEqual(
+            validate_arguments("get_match_evidence", {"match_id": "EUW1_123", "at_seconds": 990}),
+            {"match_id": "EUW1_123", "at_seconds": 990},
+        )
+        for name, args in (
+            ("get_conversation_memory", {"query": "perseguir", "limit": 99}),
+            ("get_coaching_context", {"section": "secrets"}),
+            ("get_match", {"match_id": "EUW1_123", "section": "shell"}),
+            ("list_matches", {"offset": -1}),
+        ):
+            with self.assertRaises(ValueError):
+                validate_arguments(name, args)
 
     def test_completion_callback_is_bound_to_original_app_and_run(self):
         run = self.run_started()

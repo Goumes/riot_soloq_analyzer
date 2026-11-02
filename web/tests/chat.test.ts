@@ -17,6 +17,7 @@ import {
 } from "../lib/server/chat-bridge.ts";
 import {
   chatDetail,
+  cancelChat,
   completeChatRun,
   createChatThread,
   runCoachTool,
@@ -172,8 +173,7 @@ test("a coaching turn stores its exact context, streams tokens and deduplicates 
   const backup = await chats.backup();
   assert.equal(backup.snapshots.length, 1);
   assert.equal(
-    (backup.snapshots[0].data as { packet: { question: string } }).packet
-      .question,
+    (backup.snapshots[0].data as { question: string }).question,
     question.content,
   );
   const retry = await sendChatMessage(deps, thread.id, question);
@@ -297,12 +297,11 @@ test("new conversations remember previous completed dialogues without resuming g
   const memory = (await runCoachTool(
     deps,
     third.id,
-    "get_coaching_context",
+    "get_conversation_memory",
     {},
-  )) as { previous_dialogues: { thread_id: string; exchanges: unknown[] }[] };
-  assert.equal(memory.previous_dialogues.length, 2);
-  assert.ok(memory.previous_dialogues.some((t) => t.thread_id === first.id));
-  assert.equal(memory.previous_dialogues[0].exchanges.length, 1);
+  )) as { messages: { thread_id: string }[] };
+  assert.ok(memory.messages.some((m) => m.thread_id === first.id));
+  assert.ok(memory.messages.some((m) => m.thread_id === second.id));
 });
 
 test("parallel requests obtain one lease and one user/assistant pair", async (t) => {
@@ -884,8 +883,35 @@ test("a connected new account can ask the coach for a first plan before importin
   });
   await response.text();
   await Promise.all(work);
-  const prompt = String(bridge.calls[0].prompt);
-  assert.match(prompt, /save_training_plan/);
-  assert.match(prompt, /sin inventar estadísticas/);
-  assert.match(prompt, /monitor_metrics/);
+  assert.match(String(bridge.calls[0].instructions), /save_training_plan/);
+  assert.match(
+    String(bridge.calls[0].instructions),
+    /sin inventar estadísticas/,
+  );
+  assert.match(String(bridge.calls[0].instructions), /monitor_metrics/);
+});
+
+test("cancelled and recovered failed turns retain their measured usage without inference retries", async (t) => {
+  const { deps, chats, bridge } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  const start = await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  bridge.retained = {
+    status: "interrupted",
+    text: "Contenido parcial",
+    usage: {
+      inputTokens: 600,
+      outputTokens: 20,
+      scope: "app_turn",
+      diagnostics: { elapsed_ms: 3000 },
+    },
+  };
+  await cancelChat(deps, thread.id);
+  const message = await chats.activeMessage(thread.id, start.message.run_id!);
+  assert.equal(message!.usage!.inputTokens, 600);
+  assert.equal(message!.status, "interrupted");
+  assert.equal(bridge.calls.length, 0);
 });

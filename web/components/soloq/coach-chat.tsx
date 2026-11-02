@@ -919,8 +919,8 @@ export function CoachChat({
           <div className="coach-chat-memory-note">
             <ClipboardList size={17} />
             <p>
-              Tu perfil, objetivos, reflexiones y revisiones anteriores
-              acompañan al coach.
+              El coach consulta tus partidas, objetivos y notas según lo que
+              necesites. Puedes retomar decisiones de conversaciones anteriores.
             </p>
           </div>
         </aside>

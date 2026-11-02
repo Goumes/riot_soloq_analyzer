@@ -43,18 +43,50 @@ GOAL_PROPERTIES = {
 TOOL_SPECS = [
     spec(
         "get_coaching_context",
-        "Lee el perfil, objetivos activos, hipótesis y revisiones del jugador.",
-        {},
+        "Recupera sólo el contexto que falte o haya cambiado. Por defecto devuelve entrenamiento "
+        "actual y progreso; section=goals recupera también objetivos archivados. "
+        "Otras secciones paginan historial, hipótesis, notas y sesiones. "
+        "section=details y field recuperan campos originales por páginas de texto.",
+        {
+            "section": {
+                "type": "string",
+                "enum": [
+                    "training",
+                    "goals",
+                    "details",
+                    "profile",
+                    "history",
+                    "hypotheses",
+                    "feedback",
+                    "sessions",
+                ],
+                "maxLength": 20,
+            },
+            "offset": {"type": "integer", "minimum": 0, "maximum": 2000000},
+            "field": STRING,
+            "limit": {"type": "integer", "minimum": 1, "maximum": 5},
+        },
     ),
     spec(
         "list_matches",
         "Lista partidas reales recientes del jugador, con sus métricas.",
-        {"champion": STRING, "limit": {"type": "integer", "minimum": 1, "maximum": 30}},
+        {
+            "champion": STRING,
+            "limit": {"type": "integer", "minimum": 1, "maximum": 30},
+            "offset": {"type": "integer", "minimum": 0, "maximum": 1000000},
+        },
     ),
     spec(
         "get_match",
-        "Lee el detalle completo de una partida real por su identificador.",
-        {"match_id": STRING},
+        "Lee el resumen de una partida real. section=details recupera campos del original "
+        "por páginas; field selecciona un campo concreto. "
+        "Los eventos se consultan con get_match_evidence.",
+        {
+            "match_id": STRING,
+            "section": {"type": "string", "enum": ["overview", "details"], "maxLength": 20},
+            "field": STRING,
+            "offset": {"type": "integer", "minimum": 0, "maximum": 2000000},
+        },
         ("match_id",),
     ),
     spec(
@@ -64,9 +96,31 @@ TOOL_SPECS = [
     ),
     spec(
         "get_match_evidence",
-        "Lee evidencias trazables de muertes, ventajas y eventos de una partida.",
-        {"match_id": STRING},
+        "Recupera jugadas de una partida si faltan en el contexto. event_id busca un evento; "
+        "at_seconds amplía un minuto concreto; offset pagina todos los eventos. "
+        "No repitas datos ya presentes.",
+        {
+            "match_id": STRING,
+            "event_id": STRING,
+            "at_seconds": {"type": "integer", "minimum": 0, "maximum": 14400},
+            "offset": {"type": "integer", "minimum": 0, "maximum": 100000},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 30},
+        },
         ("match_id",),
+    ),
+    spec(
+        "get_conversation_memory",
+        "Busca decisiones o mensajes originales de esta cuenta, incluidos chats antiguos. "
+        "query busca palabras; thread_id limita a un chat; "
+        "message_id y offset recuperan texto completo por páginas. "
+        "Lo dicho por el coach es interpretación, no un hecho confirmado.",
+        {
+            "query": STRING,
+            "thread_id": STRING,
+            "message_id": STRING,
+            "offset": {"type": "integer", "minimum": 0, "maximum": 500000},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 6},
+        },
     ),
     spec(
         "propose_goal",

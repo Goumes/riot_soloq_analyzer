@@ -109,7 +109,7 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
                 <strong>
                   {practice?.count === null ? "—" : (practice?.applied ?? 0)}
                 </strong>
-                <span>partidas en las que declaraste aplicar el ejercicio</span>
+                <span>partidas en las que marcaste que lo probaste</span>
               </div>
             </div>
             {practice?.count !== null && goal.review_after_games && (
@@ -119,10 +119,10 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
             )}
             <p className="evolution-context-note">
               {practice?.count === null
-                ? "Falta indicar cuándo empezaste el objetivo. Puedes añadir la fecha en tu plan; no suponemos que todas tus partidas pertenezcan al bloque."
+                ? "Añade la fecha de inicio en tu plan para saber qué partidas cuentan para este objetivo."
                 : practice?.review_due
-                  ? "Ya has jugado el bloque previsto. Ahora revisa tus decisiones; completar las partidas no confirma que hayas cumplido el ejercicio."
-                  : "Jugar partidas y aplicar el ejercicio son cosas distintas. Las reflexiones aportan el contexto que no tienen las estadísticas."}
+                  ? "Ya has jugado las partidas previstas. Revisa cómo te fue con el ejercicio antes de cambiarlo."
+                  : "Después de jugar, apunta si pudiste probar el ejercicio y qué pasó."}
             </p>
             <button className="text-link" onClick={() => navigate("plan")}>
               Ajustar el objetivo y sus indicadores <ArrowRight size={14} />
@@ -149,8 +149,8 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
       <div className="evolution-section-title">
         <h2>¿Qué muestran tus partidas?</h2>
         <p>
-          Elige grupos comparables. Una variación no demuestra por sí sola que
-          hayas aprendido el ejercicio.
+          Compara tus partidas y revisa qué ha cambiado. Tus notas ayudan a
+          entender por qué.
         </p>
       </div>
       <Panel className="evolution-controls">
@@ -262,9 +262,9 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
         <p>
           {goal
             ? practice?.review_due
-              ? "Revisa una decisión del bloque antes de cambiar el ejercicio. Contrasta lo que muestran las partidas con lo que realmente intentaste hacer."
-              : "Practica el ejercicio en tu siguiente partida y guarda una reflexión: qué viste, qué elegiste y si pudiste aplicarlo."
-            : "Elige una decisión que quieras practicar. Las estadísticas generales dan contexto, pero un objetivo concreto permite revisar el proceso."}
+              ? "Antes de cambiar de ejercicio, abre una partida y revisa qué intentaste hacer y cómo salió."
+              : "Prueba el ejercicio en tu próxima partida. Después apunta qué viste, qué hiciste y cómo salió."
+            : "Elige algo concreto para practicar. Puedes pedir al coach que te prepare un plan."}
         </p>
         <div className="evolution-next-actions">
           {model.reviewMatch && (
@@ -316,7 +316,7 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
             )}
             {hypotheses.map((item) => (
               <p key={String(item.id)}>
-                <Badge>Hipótesis por comprobar</Badge> {String(item.statement)}
+                <Badge>Una idea para comprobar</Badge> {String(item.statement)}
               </p>
             ))}
           </details>

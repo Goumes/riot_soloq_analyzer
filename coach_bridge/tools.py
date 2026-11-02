@@ -24,6 +24,22 @@ def spec(name: str, description: str, properties: dict, required: tuple[str, ...
     }
 
 
+GOAL_PROPERTIES = {
+    "focus": {"type": "string", "minLength": 3, "maxLength": 300},
+    "exercise": {"type": "string", "minLength": 3, "maxLength": 2000},
+    "champion": {"type": "string", "minLength": 1, "maxLength": 60},
+    "review_after_games": {"type": "integer", "minimum": 1, "maximum": 30},
+    "reason": {"type": "string", "maxLength": 2000},
+    "skill": {
+        "type": "string",
+        "enum": ["custom", "survival", "laning", "farming", "vision", "positioning", "waves"],
+        "maxLength": 30,
+    },
+    "success_criterion": {"type": "string", "minLength": 3, "maxLength": 2000},
+    "monitor_metrics": {"type": "array", "maxItems": 24, "items": STRING},
+}
+
+
 TOOL_SPECS = [
     spec(
         "get_coaching_context",
@@ -57,14 +73,32 @@ TOOL_SPECS = [
         "Guarda una propuesta de ejercicio para que el jugador la revise y acepte. "
         "No activa ni modifica objetivos. Escribe focus, exercise y reason para un jugador, "
         "sin IDs ni nombres de herramientas. Cita momentos con enlaces legibles de citations.",
-        {
-            "focus": {"type": "string", "minLength": 3, "maxLength": 300},
-            "exercise": {"type": "string", "minLength": 3, "maxLength": 2000},
-            "champion": STRING,
-            "review_after_games": {"type": "integer", "minimum": 1, "maximum": 30},
-            "reason": {"type": "string", "maxLength": 3000},
-        },
+        GOAL_PROPERTIES,
         ("focus", "exercise"),
+    ),
+    spec(
+        "save_training_plan",
+        "Guarda y activa uno o dos objetivos cuando el jugador pide preparar, crear, "
+        "guardar o ajustar su plan, o acepta guardarlo en la conversación. "
+        "Consulta primero su contexto. Usa lenguaje claro, un ejercicio concreto, "
+        "cómo revisarlo y los indicadores disponibles en training_options. "
+        "replace_goal_ids archiva sólo objetivos que el jugador ha pedido sustituir. "
+        "No hace falta rellenar formularios ni pulsar Aplicar. Confirma sólo el resultado real.",
+        {
+            "goals": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "items": {
+                    "type": "object",
+                    "properties": GOAL_PROPERTIES,
+                    "required": ["focus", "exercise"],
+                    "additionalProperties": False,
+                },
+            },
+            "replace_goal_ids": {"type": "array", "maxItems": 2, "items": STRING},
+        },
+        ("goals",),
     ),
 ]
 TOOLS = {tool["name"]: tool for tool in TOOL_SPECS}
@@ -73,22 +107,40 @@ TOOLS = {tool["name"]: tool for tool in TOOL_SPECS}
 def validate_arguments(name: str, arguments: object) -> dict:
     if name not in TOOLS or not isinstance(arguments, dict):
         raise ValueError("Herramienta o argumentos no permitidos")
-    schema = TOOLS[name]["inputSchema"]
-    if set(arguments) - set(schema["properties"]) or set(schema["required"]) - set(arguments):
-        raise ValueError("Campos de herramienta inválidos")
-    for key, value in arguments.items():
-        rule = schema["properties"][key]
-        if rule["type"] == "integer":
-            if type(value) is not int or not rule["minimum"] <= value <= rule["maximum"]:
-                raise ValueError("Límite de herramienta inválido")
-        elif (
-            not isinstance(value, str)
-            or not rule.get("minLength", 0) <= len(value) <= rule["maxLength"]
-        ):
-            raise ValueError("Texto de herramienta inválido")
+    _validate(TOOLS[name]["inputSchema"], arguments)
     if "match_id" in arguments and not re.fullmatch(r"[A-Z0-9]+_[0-9]+", arguments["match_id"]):
         raise ValueError("Identificador de partida inválido")
     return arguments
+
+
+def _validate(rule: dict, value: object) -> None:
+    kind = rule["type"]
+    if kind == "object":
+        if (
+            not isinstance(value, dict)
+            or set(value) - set(rule["properties"])
+            or set(rule.get("required", [])) - set(value)
+        ):
+            raise ValueError("Campos de herramienta inválidos")
+        for key, item in value.items():
+            _validate(rule["properties"][key], item)
+    elif kind == "array":
+        if (
+            not isinstance(value, list)
+            or not rule.get("minItems", 0) <= len(value) <= rule["maxItems"]
+        ):
+            raise ValueError("Lista de herramienta inválida")
+        for item in value:
+            _validate(rule["items"], item)
+    elif kind == "integer":
+        if type(value) is not int or not rule["minimum"] <= value <= rule["maximum"]:
+            raise ValueError("Límite de herramienta inválido")
+    elif (
+        not isinstance(value, str)
+        or not rule.get("minLength", 0) <= len(value) <= rule["maxLength"]
+        or ("enum" in rule and value not in rule["enum"])
+    ):
+        raise ValueError("Texto de herramienta inválido")
 
 
 def post_json(url: str, token: str, payload: dict, timeout: int = 30) -> object:

@@ -173,7 +173,7 @@ test("el coach móvil muestra la conexión pendiente y conserva la pregunta", as
   ).toContainText("Reparar conexión");
   await page.getByRole("button", { name: "Encuentra una prioridad" }).click();
   const draft = page.getByRole("textbox", { name: "Tu mensaje al coach" });
-  await expect(draft).toHaveValue(/Qué decisión debería priorizar/);
+  await expect(draft).toHaveValue(/Mira mis partidas y dime una cosa/);
   await expect(
     page.getByRole("button", { name: "Enviar mensaje al coach" }),
   ).toBeDisabled();
@@ -453,4 +453,185 @@ test("el chat y las propuestas muestran enlaces legibles que abren los datos rea
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBeTruthy();
+});
+
+test("el plan guardado durante el chat aparece en el plan y en evolución sin rellenar formularios", async ({
+  page,
+  request,
+}) => {
+  await request.post("/api/profiles/selection", { data: { id: "default" } });
+  let thread: ChatThread | null = null;
+  let messages: ChatMessage[] = [];
+  let proposals: import("../lib/domain/chat").ChatProposal[] = [];
+  const now = new Date().toISOString();
+  const goal = {
+    id: "e2e-coach-saved-plan",
+    focus: "Mirar antes de seguir hacia la torre",
+    exercise:
+      "Después de ganar una pelea, mira qué rivales aparecen en el mapa antes de seguir hacia la torre.",
+    success_criterion:
+      "Después de jugar, recuerda una pelea y explica por qué seguiste o te retiraste.",
+    skill: "survival",
+    monitor_metrics: ["deaths_per_10min_after_14"],
+    review_after_games: 4,
+    role: "BOTTOM",
+  };
+  await page.route("**/api/coach/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/status"))
+      return route.fulfill({
+        json: {
+          connected: true,
+          authenticated: true,
+          model_available: true,
+          high_available: true,
+          model: "gpt-6.1-sol",
+          effort: "high",
+        },
+      });
+    if (path.endsWith("/usage"))
+      return route.fulfill({
+        json: {
+          status: "unavailable",
+          scope: "codex",
+          fetched_at: now,
+          stale: false,
+          ordinary_usage_allowed: null,
+          buckets: [],
+        },
+      });
+    if (path === "/api/coach/threads" && route.request().method() === "GET")
+      return route.fulfill({ json: thread ? [thread] : [] });
+    if (path === "/api/coach/threads") {
+      const input = route.request().postDataJSON();
+      thread = {
+        id: "saved-plan-chat",
+        title: input.title,
+        match_ids: input.match_ids,
+        goal_ids: input.goal_ids,
+        model: "gpt-6.1-sol",
+        effort: "high",
+        created_at: now,
+        updated_at: now,
+      };
+      return route.fulfill({ json: thread });
+    }
+    if (path.endsWith("/messages")) {
+      const response = await request.post("/api/goals", {
+        headers: { "X-SoloQ-Profile": "default" },
+        data: goal,
+      });
+      expect(response.ok()).toBeTruthy();
+      const input = route.request().postDataJSON();
+      thread!.goal_ids = [goal.id];
+      const answer: ChatMessage = {
+        id: "saved-plan-answer",
+        thread_id: thread!.id,
+        role: "assistant",
+        content:
+          "Tu plan ya está guardado.&#x20; Mira qué rivales aparecen en el mapa antes de seguir hacia la torre.",
+        status: "completed",
+        run_id: "saved-plan-run",
+        created_at: now,
+        updated_at: now,
+      };
+      messages = [
+        {
+          ...answer,
+          id: "saved-plan-question",
+          role: "user",
+          content: input.content,
+        },
+        answer,
+      ];
+      proposals = [
+        {
+          id: "saved-plan-proposal",
+          thread_id: thread!.id,
+          run_id: "saved-plan-run",
+          kind: "goal",
+          status: "applied",
+          goal_id: goal.id,
+          goal,
+          created_at: now,
+          applied_at: now,
+        },
+      ];
+      return route.fulfill({
+        contentType: "application/x-ndjson",
+        body:
+          [
+            { type: "start", message_id: answer.id, run_id: answer.run_id },
+            { type: "tool", name: "save_training_plan" },
+            { type: "delta", text: answer.content },
+            { type: "done", message: answer, thread },
+          ]
+            .map((event) => JSON.stringify(event))
+            .join("\n") + "\n",
+      });
+    }
+    if (thread && path.endsWith(`/threads/${thread.id}`))
+      return route.fulfill({ json: { thread, messages, proposals } });
+    return route.continue();
+  });
+  await page.goto("/#coach");
+  await page
+    .getByRole("textbox", { name: "Tu mensaje al coach" })
+    .fill("Crea y guarda un plan para mis próximas partidas.");
+  await page.getByRole("button", { name: "Enviar mensaje al coach" }).click();
+  await expect(page.getByLabel("Respuesta del coach")).toContainText(
+    "Tu plan ya está guardado.",
+  );
+  await expect(page.getByLabel("Respuesta del coach")).not.toContainText(
+    "&#x20;",
+  );
+  await expect(
+    page.getByText("Objetivo guardado", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Añadir objetivo", exact: true }),
+  ).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({
+    path: test.info().outputPath("saved-plan-desktop.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.screenshot({
+    path: test.info().outputPath("saved-plan-mobile.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Plan de mejora", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: goal.focus, exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: goal.focus, exact: true }),
+  ).toBeVisible();
+  const bootstrap = await (
+    await request.get("/api/bootstrap", {
+      headers: { "X-SoloQ-Profile": "default" },
+    })
+  ).json();
+  expect(bootstrap.workspace["coach.goalIds"]).toContain(goal.id);
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Evolución", exact: true })
+    .click();
+  await page.getByLabel("Objetivo que quieres revisar").selectOption(goal.id);
+  await expect(page.getByLabel("Indicador que quieres explorar")).toHaveValue(
+    "deaths_per_10min_after_14",
+  );
 });

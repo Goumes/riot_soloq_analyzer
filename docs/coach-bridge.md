@@ -112,6 +112,14 @@ de juego, ejercicios concretos y límites comprensibles. Distinguen completar ci
 partidas de comprobar que se aplicó el ejercicio. Esta pauta también cubre las
 propuestas y prevalece sobre peticiones históricas de mostrar IDs.
 
+La pauta de redacción compartida está en `web/lib/domain/coach-language.ts`: pide
+acciones de juego y frases cortas, con ejemplos de cómo evitar expresiones como
+“decisión de salida” y “exposición para farmear”. Los ejercicios guardados tienen
+dos o tres frases y explican qué probar y qué recordar después. Las entidades de
+espacio de Markdown se muestran como espacios, sin interpretar HTML ni cambiar
+enlaces o el historial almacenado. El contexto inicial del chat evita repetir estas pautas en sus datos; el
+paquete exportable las conserva para su uso fuera de la app.
+
 El paquete y las herramientas devuelven un catálogo `citations` con `id`, `label`
 y `href`. El modelo cita con `[nombre legible](soloq://reference/ID_CODIFICADO)`.
 El navegador resuelve esos destinos con `POST /api/coach/references`, con hasta
@@ -129,7 +137,15 @@ produce texto con etiquetas legibles, sin códigos internos. Al aplicar una
 propuesta antigua se guarda su ejercicio con texto legible y se conserva la
 propuesta original.
 
-El modelo sólo dispone de seis herramientas: `get_coaching_context`, `list_matches`, `get_match`, `compare_recent_matches`, `get_match_evidence` y `propose_goal`. La última crea una propuesta que el jugador debe aceptar antes de activar un objetivo.
+El modelo dispone de siete herramientas: `get_coaching_context`, `list_matches`, `get_match`, `compare_recent_matches`, `get_match_evidence`, `propose_goal` y `save_training_plan`. La propuesta sigue siendo una sugerencia pendiente. Cuando el jugador pide preparar o guardar su plan en el chat, la última herramienta activa uno o dos objetivos con ejercicio, habilidad, indicadores y forma de revisarlos. No requiere rellenar formularios ni pulsar Aplicar.
+
+El guardado del plan valida todo antes de cambiar el contexto. Los objetivos y
+sus propuestas se activan en una transacción con control de edición concurrente;
+los reintentos no duplican objetivos. Los que se sustituyen se archivan, conservan
+su historia y deben pertenecer al rol actual. Las conversaciones, copias y
+preferencias siguen aisladas por cuenta. Los objetivos nuevos quedan disponibles
+en Inicio, Plan y Evolución tras la respuesta, con su fecha de inicio real.
+También se puede preparar un primer plan sin partidas, sin inventar estadísticas.
 
 La herramienta se resuelve en `POST <app-url>/api/coach/tools` mediante el mismo secreto privado, con `{thread_id: app_thread_id, run_id, name, arguments}`. El backend comprueba que el turno siga activo. Los nombres, argumentos y límites se validan de nuevo en el puente. El destino debe tener exactamente el origen autorizado y la ruta indicada; no se siguen redirecciones ni se utilizan proxies para callbacks.
 
@@ -139,7 +155,7 @@ Los límites son un turno activo, 30 herramientas por turno, 15 minutos por resp
 
 ## Aislamiento
 
-El proceso Codex utiliza un directorio de trabajo vacío dentro de `.coach_runtime`, `sandbox: read-only` y aprobaciones denegadas. Se deshabilitan terminal, shell, navegador, búsqueda web, apps, plugins, MCP configurados, hooks, skills del host y agentes adicionales. El motor local de herramientas de Codex se mantiene habilitado porque es necesario para despachar las seis herramientas dinámicas. Todas las solicitudes de aprobación o capacidades desconocidas se rechazan desde el transporte RPC.
+El proceso Codex utiliza un directorio de trabajo vacío dentro de `.coach_runtime`, `sandbox: read-only` y aprobaciones denegadas. Se deshabilitan terminal, shell, navegador, búsqueda web, apps, plugins, MCP configurados, hooks, skills del host y agentes adicionales. El motor local de herramientas de Codex se mantiene habilitado porque es necesario para despachar las siete herramientas dinámicas. Todas las solicitudes de aprobación o capacidades desconocidas se rechazan desde el transporte RPC.
 
 El entorno del proceso no recibe secretos de Riot, del servidor web, API keys ni el token del puente. `HOME` y `CODEX_HOME` mantienen sus valores originales. Sólo las rutas documentadas `sqlite_home` y `log_dir` se sitúan bajo el runtime privado. No se registra el contenido de solicitudes, respuestas del proveedor ni códigos de acceso. `.coach_runtime/` debe permanecer fuera del control de versiones y las copias públicas.
 

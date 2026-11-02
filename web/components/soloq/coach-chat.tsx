@@ -57,6 +57,17 @@ interface ThreadDetail {
   messages: ChatMessage[];
   proposals?: ChatProposal[];
 }
+function savedPlanSelection(detail: ThreadDetail) {
+  const last = detail.messages
+    .filter((message) => message.role === "assistant")
+    .at(-1);
+  return detail.proposals?.some(
+    (proposal) =>
+      proposal.status === "applied" && proposal.run_id === last?.run_id,
+  )
+    ? detail.thread.goal_ids
+    : null;
+}
 const QUICK_QUESTIONS = [
   {
     title: "Revisa mi último bloque",
@@ -64,11 +75,11 @@ const QUICK_QUESTIONS = [
   },
   {
     title: "Encuentra una prioridad",
-    text: "¿Qué decisión debería priorizar ahora? Apóyate en las evidencias disponibles, señala qué no podemos concluir y elige una fortaleza que conservar.",
+    text: "Mira mis partidas y dime una cosa que me esté saliendo bien y otra que debería practicar. Si te falta información, dímelo.",
   },
   {
     title: "Prepara mi próxima sesión",
-    text: "Prepara una sesión de práctica para avanzar en mis objetivos: una intención antes de jugar, un ejercicio y una pregunta breve para reflexionar después.",
+    text: "Prepara y guarda mi plan para las próximas partidas. Consulta qué estoy entrenando y elige uno o dos ejercicios: cuándo probarlos, qué hacer y qué revisar después. Conserva los objetivos que todavía encajen.",
   },
 ];
 
@@ -353,6 +364,8 @@ export function CoachChat({
         if (!detail.thread.active_run_id) {
           setTool("");
           setUsageRevision((value) => value + 1);
+          const saved = savedPlanSelection(detail);
+          if (saved) setSelectedGoals(saved);
           void reload();
           return;
         }
@@ -366,7 +379,14 @@ export function CoachChat({
       disposed = true;
       clearTimeout(timer);
     };
-  }, [thread?.id, thread?.active_run_id, sending, updateThread, reload]);
+  }, [
+    thread?.id,
+    thread?.active_run_id,
+    sending,
+    updateThread,
+    reload,
+    setSelectedGoals,
+  ]);
 
   useEffect(() => {
     if (nearBottom.current && scroll.current)
@@ -580,6 +600,8 @@ export function CoachChat({
       updateThread(detail.thread);
       setMessages(detail.messages);
       setProposals(detail.proposals ?? []);
+      const saved = savedPlanSelection(detail);
+      if (saved) setSelectedGoals(saved);
       void reload();
     } catch (cause) {
       if (cause instanceof Error && cause.name === "AbortError") return;
@@ -699,6 +721,7 @@ export function CoachChat({
           [
             proposal.goal.focus,
             proposal.goal.exercise,
+            proposal.goal.success_criterion || "",
             proposal.reason || "",
           ].map((text) => ({ text })),
         ),
@@ -1211,7 +1234,9 @@ export function CoachChat({
                 {busy && tool && (
                   <div className="coach-chat-tool" role="status">
                     <LoaderCircle size={13} className="spin" />
-                    Consultando datos y objetivos…
+                    {tool === "save_training_plan"
+                      ? "Guardando tu plan…"
+                      : "Revisando tus partidas y tu plan…"}
                   </div>
                 )}
               </div>
@@ -1223,12 +1248,26 @@ export function CoachChat({
                     <div>
                       <Badge tone="gold">
                         <Target size={11} />
-                        Propuesta para tu plan
+                        {proposal.status === "applied"
+                          ? "Objetivo guardado"
+                          : "Una idea para tu plan"}
                       </Badge>
                       <div className="coach-chat-proposal-focus">
                         <CoachMessageBody text={proposal.goal.focus} />
                       </div>
                       <CoachMessageBody text={proposal.goal.exercise} />
+                      {proposal.goal.success_criterion && (
+                        <div>
+                          <strong>Qué revisar: </strong>
+                          <CoachMessageBody
+                            text={proposal.goal.success_criterion}
+                          />
+                        </div>
+                      )}
+                      <p>
+                        Lo revisamos después de{" "}
+                        {proposal.goal.review_after_games} partidas.
+                      </p>
                       {proposal.reason && (
                         <div className="coach-chat-proposal-reason">
                           <CoachMessageBody text={proposal.reason} />
@@ -1358,7 +1397,7 @@ export function CoachChat({
           </form>
           <div className="coach-chat-footnote">
             Enter para enviar · Mayús + Enter para saltar de línea. El coaching
-            distingue datos observados de hipótesis.
+            te dirá cuándo necesita más información.
           </div>
         </section>
       </div>

@@ -182,10 +182,10 @@ export function metricComparison(
   const reason = !previousMatches.length
     ? "Todavía no hay un bloque anterior con estos filtros."
     : !enough
-      ? `Necesitamos dos bloques completos de ${size} partidas, al menos cinco con este dato en cada bloque y una cobertura del 80 %.${metric.numerator ? " Además, cada bloque debe aportar al menos diez minutos de esta fase." : ""} Aún no mostramos una conclusión de cambio.`
+      ? `Necesitamos dos bloques completos de ${size} partidas, al menos cinco con este dato en cada bloque y ese dato en al menos el 80 % de las partidas.${metric.numerator ? " Además, cada bloque debe aportar al menos diez minutos de esta fase." : ""} Todavía no hay datos suficientes para valorar el cambio.`
       : mixed
-        ? "Cambian los campeones o los parches entre bloques. La diferencia describe estos grupos; no confirma una mejora del ejercicio."
-        : "Los bloques contienen partidas distintas y comparables por estos filtros. La diferencia describe tus resultados; tus reflexiones permiten valorar el ejercicio.";
+        ? "Has jugado con distintos campeones o parches en cada grupo. Eso puede influir en el resultado; revisa también tus jugadas."
+        : "Comparamos partidas distintas con estos filtros. Revisa tus notas para entender qué cambió en tu forma de jugar.";
   return {
     current,
     previous,
@@ -254,7 +254,7 @@ export function evolutionModel(
     comparison.delta = null;
     comparison.enough = false;
     comparison.reason =
-      "Falta la fecha de inicio del objetivo. Puedes explorar el historial, pero no atribuimos sus cambios a este bloque de práctica.";
+      "Falta la fecha de inicio del objetivo. Puedes ver tu historial, pero aún no sabemos qué partidas jugaste mientras lo practicabas.";
   }
   const practice = goal ? practiceEvidence(goal, all, data.annotations) : null;
   const reviewMatch =

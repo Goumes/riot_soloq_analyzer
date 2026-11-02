@@ -1,3 +1,4 @@
+import { applyCoachProposal } from "./coach-plan.ts";
 import { z } from "zod";
 import {
   chatMessageInputSchema,
@@ -6,7 +7,6 @@ import {
 import { body, HttpError, json } from "./http.ts";
 import { resolveCoachReferences } from "./coach-references.ts";
 import {
-  applyCoachProposal,
   cancelChat,
   chatDetail,
   completeChatRun,

@@ -61,27 +61,6 @@ export function cohortStats(input: MatchSummary[]): CohortStats {
     match_ids: matches.map((m) => m.match_id),
   };
 }
-export function compareWindows(input: MatchSummary[], size = 10) {
-  if (!Number.isInteger(size) || size < 1)
-    throw new Error("El tamaño del bloque debe ser positivo.");
-  const ordered = eligibleMatches(input).sort(
-    (a, b) =>
-      a.game_start_timestamp - b.game_start_timestamp ||
-      a.match_id.localeCompare(b.match_id),
-  );
-  const current = cohortStats(ordered.slice(-size));
-  const reference = cohortStats(ordered.slice(-size * 2, -size));
-  const delta: Record<string, number | null> = {};
-  for (const k of new Set([
-    ...Object.keys(current.metrics),
-    ...Object.keys(reference.metrics),
-  ])) {
-    const a = reference.metrics[k]?.mean,
-      b = current.metrics[k]?.mean;
-    delta[k] = numeric(a) && numeric(b) ? b - a : null;
-  }
-  return { current, reference, delta, overlap: 0 };
-}
 export function goalProgress(goal: Goal, matches: MatchSummary[]) {
   const activation = goal.after_game_start_timestamp;
   const hasActivation = numeric(activation);

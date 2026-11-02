@@ -185,7 +185,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
         <p>
           Entrena una o dos decisiones a la vez.
           <br />
-          <span>Revisa el proceso junto al resultado.</span>
+          <span>Revisa cómo jugaste, además del resultado.</span>
         </p>
       </div>
       <div className="section-caption">
@@ -270,7 +270,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
               <div className="goal-label">CÓMO LO REVISAREMOS</div>
               <p>
                 {goal.success_criterion ||
-                  "Compara tus decisiones y las evidencias al terminar el bloque."}
+                  "Después de estas partidas, revisa qué probaste y cómo salió."}
               </p>
               <div className="goal-tags">
                 <Badge>{goal.champion || "Todos los campeones"}</Badge>
@@ -296,7 +296,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
               <p className="goal-reflection">
                 {notes.length} reflexiones vinculadas
                 {n !== null
-                  ? ` · ${applied} partidas del bloque con el ejercicio declarado como aplicado`
+                  ? ` · ${applied} partidas en las que marcaste que lo probaste`
                   : " · Añade una fecha de inicio para revisar el bloque"}
               </p>
               <div className="goal-actions">
@@ -419,7 +419,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
                 name="exercise"
                 rows={3}
                 defaultValue={draft.exercise ?? editing?.exercise}
-                placeholder="En qué situación practicarás, qué decisión tomarás y cómo la revisarás."
+                placeholder="Cuándo probarlo, qué hacer y qué revisar después."
                 required
               />
             </Field>
@@ -433,7 +433,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
               </Field>
               <Field
                 label="Habilidad del objetivo"
-                hint="Organiza sus indicadores. Las estadísticas acompañan la revisión; no verifican por sí solas la habilidad."
+                hint="Elige qué estás practicando para ver los indicadores relacionados."
               >
                 <select
                   name="skill"

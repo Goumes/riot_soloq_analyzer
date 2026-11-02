@@ -297,11 +297,10 @@ export class ChatRepository {
     return (await this.proposal(value.id))!;
   }
   /** Applying a goal uses a compare-and-swap, so another profile edit is never overwritten. */
-  async applyGoal(
-    proposal: ChatProposal,
+  async applyGoals(
+    entries: { proposal: ChatProposal; goal: Goal }[],
     previous: CoachingContext,
     next: CoachingContext,
-    goal: Goal,
   ) {
     const stamp = now(),
       revisionId = crypto.randomUUID(),
@@ -309,12 +308,15 @@ export class ChatRepository {
     await this.bucket.put(key, JSON.stringify(previous), {
       httpMetadata: { contentType: "application/json" },
     });
-    const applied = {
-      ...proposal,
-      status: "applied" as const,
-      goal_id: goal.id,
-      applied_at: stamp,
-    };
+    const applied = entries.map(({ proposal, goal }) => ({
+      proposal: {
+        ...proposal,
+        status: "applied" as const,
+        goal_id: goal.id,
+        applied_at: stamp,
+      },
+      goal,
+    }));
     const revisionsRow = await this.query(
       "SELECT value FROM app_meta WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND key='context_revisions'",
     ).first<{ value: string }>();
@@ -329,11 +331,31 @@ export class ChatRepository {
         stamp,
         JSON.stringify(previous),
       ),
-      this.query(
-        "UPDATE chat_proposals SET payload=? WHERE chat_proposals.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND EXISTS (SELECT 1 FROM app_meta,json_each(app_meta.value,'$.active_goals') WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND app_meta.key='context' AND json_extract(json_each.value,'$.id')=?)",
-        JSON.stringify(applied),
-        proposal.id,
-        goal.id,
+      ...applied.map(({ proposal }) =>
+        this.query(
+          "UPDATE chat_proposals SET payload=? WHERE chat_proposals.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND EXISTS (SELECT 1 FROM app_meta WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND key='context' AND value=?)",
+          JSON.stringify(proposal),
+          proposal.id,
+          JSON.stringify(next),
+        ),
+      ),
+      ...[...new Set(entries.map((entry) => entry.proposal.thread_id))].map(
+        (threadId) =>
+          this.query(
+            "UPDATE chat_threads SET payload=json_set(payload,'$.goal_ids',json(?)) WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND EXISTS (SELECT 1 FROM app_meta WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND key='context' AND value=?)",
+            JSON.stringify(
+              next.active_goals
+                .filter(
+                  (goal) =>
+                    goal.status === "active" &&
+                    (!goal.role || goal.role === entries[0].goal.role),
+                )
+                .slice(0, 30)
+                .map((goal) => goal.id),
+            ),
+            threadId,
+            JSON.stringify(next),
+          ),
       ),
       this.query(
         "INSERT INTO app_meta(profile_id,key,value,updated_at) SELECT (SELECT profile_id FROM current_profile),'context_revisions',?,? WHERE EXISTS (SELECT 1 FROM app_meta WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND key='context' AND value=?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
@@ -342,12 +364,15 @@ export class ChatRepository {
         JSON.stringify(next),
       ),
     ]);
-    if (!results[1].meta.changes)
+    if (
+      !results[0].meta.changes ||
+      applied.some((_, index) => !results[index + 1].meta.changes)
+    )
       throw new HttpError(
         409,
         "El perfil cambió durante la revisión. Vuelve a aplicar la propuesta.",
       );
-    return { proposal: applied, goal };
+    return applied;
   }
   async backup(): Promise<ChatBackup> {
     const threads = await this.listThreads();

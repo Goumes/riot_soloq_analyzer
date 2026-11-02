@@ -55,7 +55,7 @@ export function EvolutionEvidence({
           }
           subtitle={
             goal && !model.plan?.metrics.length
-              ? "Este objetivo se sigue revisando decisiones. Estos indicadores generales aportan contexto y no miden esa habilidad."
+              ? "Para revisar este objetivo, hay que mirar las jugadas. Estos datos generales te ayudan a situarte."
               : model.plan?.inferred
                 ? "Incluye indicadores relacionados con el contenido del objetivo. Puedes cambiar lo que mides en el plan; no equivalen a comprobar la habilidad."
                 : "Los indicadores se calculan con los datos guardados de esta cuenta."
@@ -166,7 +166,7 @@ export function EvolutionEvidence({
             </strong>
             <small>
               {comparison.delta === null
-                ? "Todavía no hay muestra suficiente"
+                ? "Aún faltan partidas con datos"
                 : selected.unit}
             </small>
           </div>
@@ -182,7 +182,7 @@ export function EvolutionEvidence({
         </div>
         {selected.numerator && (
           <p className="evolution-context-note">
-            Tasa conjunta según el tiempo disponible:{" "}
+            Tiempo de juego usado en el cálculo:{" "}
             {number(comparison.previous.exposureMinutes)} minutos en el bloque
             anterior y {number(comparison.current.exposureMinutes)} en el
             reciente.

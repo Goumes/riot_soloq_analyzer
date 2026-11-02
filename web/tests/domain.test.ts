@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import {
-  cohortStats,
-  compareWindows,
-  goalProgress,
-} from "../lib/domain/analytics.ts";
+import { cohortStats, goalProgress } from "../lib/domain/analytics.ts";
 import {
   defaultContext,
   normalizeMatch,
@@ -190,37 +186,6 @@ test("empty cohorts and missing metrics do not become zero performance", async (
     },
   });
   assert.equal(cohortStats([invalid]).n, 0);
-});
-
-test("comparison windows are chronological, non-overlapping and exclude ineligible matches", async () => {
-  const matches = await Promise.all(
-    [4, 1, 3, 2].map((n) =>
-      summary(n, n * 1000, { metrics: { cs_per_min: n } }),
-    ),
-  );
-  matches.push(
-    await summary(5, 5000, {
-      data_quality: {
-        eligible_for_coaching: false,
-        exclusion_reasons: ["incomplete_game"],
-      },
-    }),
-  );
-  const comparison = compareWindows(matches, 2);
-  assert.deepEqual(comparison.reference.match_ids, ["EUW1_1", "EUW1_2"]);
-  assert.deepEqual(comparison.current.match_ids, ["EUW1_3", "EUW1_4"]);
-  assert.equal(comparison.delta.cs_per_min, 2);
-  assert.equal(comparison.overlap, 0);
-  assert.throws(() => compareWindows(matches, 0));
-});
-
-test("duplicate IDs cannot leak the same match into both comparison groups", async () => {
-  const match = await summary(1, 1000),
-    comparison = compareWindows([match, structuredClone(match)], 1);
-  const overlap = comparison.current.match_ids.filter((id) =>
-    comparison.reference.match_ids.includes(id),
-  );
-  assert.equal(overlap.length, 0);
 });
 
 test("goal progress starts strictly after activation and honors champion and role scope", async () => {

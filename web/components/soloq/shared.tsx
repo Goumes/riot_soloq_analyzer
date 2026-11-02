@@ -56,15 +56,7 @@ export const eligible = (
   matches
     .filter((m) => m.data_quality.eligible_for_coaching && m.role === role)
     .sort((a, b) => b.game_start_timestamp - a.game_start_timestamp);
-export const average = (
-  matches: MatchSummary[],
-  fn: (m: MatchSummary) => unknown,
-) => {
-  const xs = matches
-    .map(fn)
-    .filter((n): n is number => typeof n === "number" && Number.isFinite(n));
-  return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
-};
+
 export function Champion({ name, size = 40 }: { name: string; size?: number }) {
   const [failed, setFailed] = useState<string | null>(null);
   const version = useAssetVersion();

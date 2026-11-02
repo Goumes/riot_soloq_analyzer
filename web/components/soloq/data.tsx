@@ -419,7 +419,7 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
               <strong>{data.player?.riot_id || "—"}</strong>
             </div>
             <div>
-              <span>Partidas elegibles para coaching</span>
+              <span>Partidas que cuentan para el entrenamiento</span>
               <strong>
                 {
                   data.matches.filter(

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TRAINING_SKILLS, trainingMetric } from "./training-metrics.ts";
 
 export const COACH_MODEL = "gpt-6.1-sol" as const;
 export const COACH_EFFORT = "high" as const;
@@ -59,6 +60,21 @@ export const proposedGoalSchema = z
     champion: z.string().trim().min(1).max(60).optional(),
     review_after_games: z.number().int().min(1).max(30).default(5),
     reason: z.string().trim().max(2000).optional(),
+    skill: z
+      .string()
+      .refine((id) => TRAINING_SKILLS.some((skill) => skill.id === id))
+      .optional(),
+    success_criterion: z.string().trim().min(3).max(2000).optional(),
+    monitor_metrics: z
+      .array(z.string().refine((id) => !!trainingMetric(id)))
+      .max(24)
+      .optional(),
+  })
+  .strict();
+export const trainingPlanSchema = z
+  .object({
+    goals: z.array(proposedGoalSchema).min(1).max(2),
+    replace_goal_ids: z.array(identifier).max(2).default([]),
   })
   .strict();
 export const chatProposalSchema = z.object({

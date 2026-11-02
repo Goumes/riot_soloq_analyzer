@@ -1,3 +1,4 @@
+import { applyCoachProposal } from "../lib/server/coach-plan.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -15,7 +16,6 @@ import {
   type CoachBridge,
 } from "../lib/server/chat-bridge.ts";
 import {
-  applyCoachProposal,
   chatDetail,
   completeChatRun,
   createChatThread,
@@ -670,4 +670,222 @@ test("usage API forwards explicit refresh only and rejects unsupported query par
       /formato válido/,
     );
   }
+});
+
+test("the coach saves a complete plan during a turn and retries do not duplicate goals", async (t) => {
+  const { deps, chats, repository } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const plan = {
+    goals: [
+      {
+        focus: "Volver a base después de la pelea",
+        exercise:
+          "Después de ganar una pelea, mira el mapa y decide si puedes seguir o te conviene volver a base.",
+        success_criterion:
+          "Revisa una pelea y apunta qué rivales veías antes de seguir.",
+        skill: "survival",
+        monitor_metrics: ["deaths_per_10min_after_14"],
+        review_after_games: 4,
+      },
+      {
+        focus: "No perder súbditos al volver",
+        exercise: "Antes de volver a base, mira dónde está tu oleada.",
+        skill: "waves",
+        monitor_metrics: [],
+        review_after_games: 4,
+      },
+    ],
+    replace_goal_ids: ["protect"],
+  };
+  const first = (await runCoachTool(
+    deps,
+    thread.id,
+    "save_training_plan",
+    plan,
+  )) as { goals: import("../lib/domain/types.ts").Goal[] };
+  assert.equal(first.goals.length, 2);
+  const context = (await repository.context())!;
+  assert.equal(
+    context.active_goals.find((goal) => goal.id === "protect")!.status,
+    "retired",
+  );
+  const active = context.active_goals.filter(
+    (goal) => goal.status === "active",
+  );
+  assert.equal(active.length, 2);
+  assert.ok(
+    active.every(
+      (goal) =>
+        goal.role === "BOTTOM" &&
+        goal.after_game_start_timestamp! > sample.game_start_timestamp,
+    ),
+  );
+  assert.equal(active[0].success_criterion, plan.goals[0].success_criterion);
+  assert.deepEqual(active[0].monitor_metrics, ["deaths_per_10min_after_14"]);
+  assert.deepEqual(active[1].monitor_metrics, []);
+  assert.deepEqual(
+    (await chats.thread(thread.id))!.goal_ids,
+    active.map((goal) => goal.id),
+  );
+  assert.ok(
+    (await chats.proposals(thread.id)).every(
+      (proposal) => proposal.status === "applied",
+    ),
+  );
+  await runCoachTool(deps, thread.id, "save_training_plan", plan);
+  assert.deepEqual(
+    (await repository.context())!.active_goals,
+    context.active_goals,
+  );
+  assert.equal(
+    (await repository.meta<unknown[]>("context_revisions"))!.length,
+    1,
+  );
+  assert.equal(chatBackupSchema.safeParse(await chats.backup()).success, true);
+});
+
+test("invalid or foreign-role plans leave the stored training unchanged", async (t) => {
+  const { deps, chats, repository } = await setup(t),
+    thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const before = (await repository.context())!;
+  before.active_goals.push({
+    id: "mid-only",
+    status: "active",
+    role: "MIDDLE",
+    focus: "Preparar una vuelta a base",
+  });
+  await repository.saveContextRecord(before);
+  const goal = {
+    focus: "Revisar el mapa",
+    exercise: "Mira dónde están los rivales antes de avanzar.",
+  };
+  for (const input of [
+    { goals: [] },
+    { goals: [goal, goal, goal] },
+    { goals: [{ ...goal, skill: "invented" }] },
+    { goals: [{ ...goal, monitor_metrics: ["made_up_score"] }] },
+    { goals: [goal], replace_goal_ids: ["not-this-account"] },
+    { goals: [goal], replace_goal_ids: ["mid-only"] },
+  ])
+    await assert.rejects(
+      runCoachTool(deps, thread.id, "save_training_plan", input),
+    );
+  assert.deepEqual(await repository.context(), before);
+  assert.equal((await chats.proposals(thread.id)).length, 0);
+});
+
+test("saving a suggested goal through chat reuses its pending proposal", async (t) => {
+  const { deps, chats, repository } = await setup(t),
+    thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const goal = {
+    focus: "Mirar antes de avanzar",
+    exercise: "Después de tirar una torre, busca a los rivales en el mapa.",
+    review_after_games: 3,
+  };
+  await runCoachTool(deps, thread.id, "propose_goal", {
+    ...goal,
+    reason: "Una cosa concreta para probar",
+  });
+  await runCoachTool(deps, thread.id, "save_training_plan", { goals: [goal] });
+  await runCoachTool(deps, thread.id, "save_training_plan", { goals: [goal] });
+  assert.equal((await chats.proposals(thread.id)).length, 1);
+  assert.equal((await chats.proposals(thread.id))[0].status, "applied");
+  assert.equal(
+    (await repository.context())!.active_goals.filter(
+      (item) => item.focus === goal.focus,
+    ).length,
+    1,
+  );
+});
+
+test("a concurrent context edit prevents a plan from partially overwriting it", async (t) => {
+  const { deps, chats, repository } = await setup(t),
+    thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const current = await chats.thread(thread.id);
+  const pending = (await runCoachTool(deps, thread.id, "propose_goal", {
+    focus: "Revisar una pelea",
+    exercise: "Mira el mapa antes de seguir.",
+  })) as { proposal: import("../lib/domain/chat.ts").ChatProposal };
+  const before = (await repository.context())!;
+  const edited = {
+    ...before,
+    player_profile: { ...before.player_profile, primary_champion: "Jinx" },
+  };
+  await repository.saveContextRecord(edited);
+  const goal = {
+    ...pending.proposal.goal,
+    status: "active" as const,
+    role: "BOTTOM",
+  };
+  await assert.rejects(
+    chats.applyGoals([{ proposal: pending.proposal, goal }], before, {
+      ...before,
+      active_goals: [...before.active_goals, goal],
+    }),
+    /perfil cambió/,
+  );
+  assert.deepEqual(await repository.context(), edited);
+  assert.equal((await chats.proposal(pending.proposal.id))!.status, "pending");
+  assert.deepEqual(
+    (await chats.thread(thread.id))!.goal_ids,
+    current!.goal_ids,
+  );
+});
+
+test("a connected new account can ask the coach for a first plan before importing matches", async (t) => {
+  const { deps, repository, bridge, work } = await setup(t);
+  const empty = defaultContext(player);
+  await repository.importDocument(
+    parseDocument({
+      schema_version: 3,
+      player,
+      matches: [],
+      coaching_context: empty,
+    }),
+  );
+  // Remove the original fixture match to simulate a genuinely new installation.
+  const isolated = new SQLiteD1(),
+    bucket = new MemoryR2();
+  t.after(() => isolated.close());
+  deps.repository = new Repository(isolated.asD1(), bucket.asR2());
+  deps.chats = new ChatRepository(isolated.asD1(), bucket.asR2());
+  await deps.repository.importDocument(
+    parseDocument({
+      schema_version: 3,
+      player,
+      matches: [],
+      coaching_context: empty,
+    }),
+  );
+  const thread = await createChatThread(deps, {});
+  const response = await sendChatMessage(deps, thread.id, {
+    ...question,
+    content: "Créame un primer plan para mid; todavía no tengo partidas.",
+  });
+  await response.text();
+  await Promise.all(work);
+  const prompt = String(bridge.calls[0].prompt);
+  assert.match(prompt, /save_training_plan/);
+  assert.match(prompt, /sin inventar estadísticas/);
+  assert.match(prompt, /monitor_metrics/);
 });

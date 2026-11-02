@@ -95,6 +95,8 @@ export type CoachTextPart = { text: string; referenceId?: string };
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // This is a compatibility layer for old transcripts, not a replacement for the coach's language instructions.
 function readableLegacyText(text: string) {
+  // Decode whitespace in text only; links and stored history retain their original contents.
+  text = text.replace(/&(?:nbsp|#0*32|#0*160|#x0*20|#x0*a0);/gi, " ");
   const words: [RegExp, string][] = [
     [/\bget_coaching_context\b/g, "tu historial y tu plan"],
     [/\bcompare_recent_matches\b/g, "la comparación de tus últimas partidas"],
@@ -102,6 +104,7 @@ function readableLegacyText(text: string) {
     [/\bget_match\b/g, "el detalle de la partida"],
     [/\blist_matches\b/g, "tu historial de partidas"],
     [/\bpropose_goal\b/g, "la propuesta de entrenamiento"],
+    [/\bsave_training_plan\b/g, "tu plan de entrenamiento"],
     [/\bpost-?14\b/gi, "después del minuto 14"],
     [/\bpost-?20\b/gi, "a partir del minuto 20"],
     [/\bbloque elegible\b/gi, "bloque de entrenamiento"],

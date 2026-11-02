@@ -56,11 +56,6 @@ export function AssetProvider({
 export function useAssetVersion() {
   return useContext(Context);
 }
-export function championArtwork(champion: unknown) {
-  return typeof champion === "string" && /^[A-Za-z0-9]+$/.test(champion)
-    ? `${CDN}/img/champion/splash/${champion}_0.jpg`
-    : null;
-}
 export function ItemIcon({ id }: { id: number }) {
   const version = useAssetVersion();
   const [failed, setFailed] = useState<string | null>(null);

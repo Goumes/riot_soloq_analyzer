@@ -313,6 +313,44 @@ class ServiceTests(unittest.TestCase):
             {"id": 2, "method": "item/permissions/requestApproval", "params": {}}
         )
         self.assertEqual(self.service.rpc.sent[-1]["result"]["permissions"], {})
+
+    def test_plan_tool_reaches_the_application_with_validated_nested_goals(self):
+        self.run_started()
+        plan = {
+            "goals": [
+                {
+                    "focus": "Volver a base",
+                    "exercise": "Mira tu oleada antes de volver.",
+                    "skill": "waves",
+                    "monitor_metrics": [],
+                    "review_after_games": 4,
+                }
+            ]
+        }
+        self.service._server_request(
+            {
+                "id": 90,
+                "method": "item/tool/call",
+                "params": {
+                    "threadId": "provider_thread",
+                    "turnId": "provider_turn",
+                    "tool": "save_training_plan",
+                    "arguments": plan,
+                },
+            }
+        )
+        self.assertEqual(self.callbacks[0][3], "save_training_plan")
+        self.assertEqual(self.callbacks[0][4], plan)
+        self.assertTrue(self.service.rpc.sent[-1]["result"]["success"])
+        for invalid in [
+            {"goals": []},
+            {"goals": plan["goals"] * 3},
+            {"goals": [{**plan["goals"][0], "review_after_games": True}]},
+            {"goals": [{**plan["goals"][0], "monitor_metrics": "deaths"}]},
+            {"goals": [{**plan["goals"][0], "execute_shell": "unexpected"}]},
+        ]:
+            with self.assertRaises(ValueError):
+                validate_arguments("save_training_plan", invalid)
         self.service._server_request({"id": 3, "method": "secrets/read", "params": {}})
         self.assertEqual(self.service.rpc.sent[-1]["error"]["code"], -32601)
 

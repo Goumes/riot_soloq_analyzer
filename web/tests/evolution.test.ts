@@ -245,6 +245,14 @@ test("comparisons require full disjoint windows and at least five valid observat
   const result = metricComparison(records, metric("deaths"), 5, "mean");
   assert.equal(result.delta, -3);
   assert.equal(result.enough, true);
+  const duplicate = metricComparison(
+    [records[0], structuredClone(records[0])],
+    metric("deaths"),
+    5,
+    "mean",
+  );
+  assert.equal(duplicate.current.n, 1);
+  assert.equal(duplicate.previous.n, 0);
   assert.ok(
     !result.current.matchIds.some((id) =>
       result.previous.matchIds.includes(id),

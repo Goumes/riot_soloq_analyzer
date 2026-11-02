@@ -211,3 +211,18 @@ test("coaching packets retain original evidence and supply valid readable citati
   }
   assert.ok(Object.keys(packet.evidence.events).length > 0);
 });
+
+test("generated whitespace entities read naturally without decoding HTML or changing links", () => {
+  const text =
+    "**Antes de volver a base**&#x20; mira tu oleada.&nbsp;Después anota qué pasó. <script>texto</script>";
+  const readable = readableCoachText(text, {});
+  assert.equal(
+    readable,
+    "**Antes de volver a base**  mira tu oleada. Después anota qué pasó. <script>texto</script>",
+  );
+  const href = referenceHref("EUW1_1:event:a");
+  assert.equal(
+    coachTextParts(`[Revisar](${href})`)[0].referenceId,
+    "EUW1_1:event:a",
+  );
+});

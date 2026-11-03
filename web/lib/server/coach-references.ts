@@ -1,5 +1,7 @@
 import {
   gameEventLabel,
+  coachTextParts,
+  readableCoachText,
   matchReferenceLabel,
   momentTime,
   referenceHref,
@@ -8,6 +10,53 @@ import {
 } from "../domain/coach-references.ts";
 import type { Goal, MatchDetail, MatchSummary } from "../domain/types.ts";
 import type { Repository } from "./repository.ts";
+import type { TrainingReviewDefinition } from "../domain/training-review.ts";
+
+/** Reuse the same reference labels in saved UI text and chat messages. */
+export async function readableCoachFields(
+  repository: Repository,
+  texts: string[],
+  knownIds: string[] = [],
+) {
+  const ids = texts.flatMap((text) =>
+    coachTextParts(text, knownIds).flatMap((part) =>
+      part.referenceId ? [part.referenceId] : [],
+    ),
+  );
+  const references = Object.fromEntries(
+    (await resolveCoachReferences(repository, [...new Set(ids)])).map((ref) => [
+      ref.id,
+      ref,
+    ]),
+  );
+  return texts.map((text) => readableCoachText(text, references, knownIds));
+}
+export async function readableReviewDefinition(
+  repository: Repository,
+  definition: TrainingReviewDefinition,
+  knownIds: string[],
+) {
+  const texts = definition.sections.flatMap((section) => [
+    section.title,
+    section.explanation ?? "",
+    ...(section.kind === "reflections" ? section.questions : []),
+  ]);
+  const readable = await readableCoachFields(repository, texts, knownIds);
+  const clean = (text: string) => readable[texts.indexOf(text)];
+  return {
+    ...definition,
+    sections: definition.sections.map((section) => ({
+      ...section,
+      title: clean(section.title),
+      ...(section.explanation
+        ? { explanation: clean(section.explanation) }
+        : {}),
+      ...(section.kind === "reflections"
+        ? { questions: section.questions.map(clean) }
+        : {}),
+    })),
+  };
+}
 
 export function matchReferences(
   match: MatchSummary,
@@ -60,6 +109,7 @@ export async function resolveCoachReferences(
   repo: Repository,
   ids: string[],
 ): Promise<CoachReference[]> {
+  if (!ids.length) return [];
   const [matches, context] = await Promise.all([
     repo.listMatches(),
     repo.context(),

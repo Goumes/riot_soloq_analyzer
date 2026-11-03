@@ -482,3 +482,161 @@ test("constant trajectories and missing observations are distinguished from an i
   assert.equal(result.points.length, 3);
   assert.equal(result.points[2].value, null);
 });
+
+test("custom training has meaningful reflections without presenting general stats as its skill score", async () => {
+  const {
+    reviewDefinition,
+    currentReviewDefinition,
+    goalReviewBasis,
+    reviewDefinitionSchema,
+  } = await import("../lib/domain/training-review.ts");
+  const goal: Goal = {
+    ...survival,
+    skill: "custom",
+    monitor_metrics: [],
+    exercise: "Antes de aceptar una pelea, explica qué rivales ves.",
+    success_criterion: "Anota qué sabías antes de entrar.",
+  };
+  const fallback = reviewDefinition(goal);
+  assert.deepEqual(
+    fallback.sections.map((s) => s.kind),
+    ["reflections"],
+  );
+  assert.match(
+    (fallback.sections[0] as { questions: string[] }).questions[0],
+    /sabías/,
+  );
+  const definition = reviewDefinitionSchema.parse({
+    version: 1,
+    sections: [
+      {
+        kind: "metrics",
+        title: "Súbditos al empezar",
+        metric_ids: ["cs_per_min"],
+      },
+      {
+        kind: "moments",
+        title: "Momentos para investigar",
+        sources: ["objective_events"],
+      },
+    ],
+  });
+  const configured: Goal = {
+    ...goal,
+    evolution_definition: definition,
+    evolution_basis: goalReviewBasis(goal),
+  };
+  const model = evolutionModel(await data([await match(0)], [configured]), {
+    champion: "all",
+    patch: "all",
+    size: 5,
+    metric: "auto",
+    mode: "mean",
+  });
+  assert.deepEqual(
+    model.metrics.map((m) => m.id),
+    ["cs_per_min"],
+  );
+  assert.equal(
+    currentReviewDefinition({ ...configured, exercise: "Otro ejercicio" }),
+    null,
+  );
+  assert.equal(
+    reviewDefinitionSchema.safeParse({
+      version: 1,
+      sections: [...definition.sections, definition.sections[0]],
+    }).success,
+    false,
+  );
+});
+
+test("coach readings become stale after new matches, corrected metrics, notes or exercise changes, but not reordered JSON", async () => {
+  const { evolutionSourceVersion } =
+    await import("../lib/domain/training-review.ts");
+  const matches = [await match(0)];
+  const original = await evolutionSourceVersion(survival, matches, []);
+  assert.notEqual(
+    await evolutionSourceVersion(survival, [...matches, await match(1)], []),
+    original,
+  );
+  assert.notEqual(
+    await evolutionSourceVersion(
+      survival,
+      [{ ...matches[0], cs_per_min: 2.5 }],
+      [],
+    ),
+    original,
+  );
+  assert.notEqual(
+    await evolutionSourceVersion(
+      { ...survival, exercise: "Ejercicio nuevo" },
+      matches,
+      [],
+    ),
+    original,
+  );
+  const note: Annotation = {
+    id: "note",
+    event_id: null,
+    timestamp_seconds: null,
+    exercise_applied: null,
+    vod_url: null,
+    vod_offset_seconds: 0,
+    match_id: matches[0].match_id,
+    goal_id: survival.id,
+    kind: "reflection",
+    body: "Entré sin ver al jungla.",
+    created_at: "2026-11-03T12:00:00Z",
+    updated_at: "2026-11-03T12:00:00Z",
+  };
+  assert.notEqual(
+    await evolutionSourceVersion(survival, matches, [note]),
+    original,
+  );
+  assert.equal(
+    await evolutionSourceVersion(survival, matches, [
+      { ...note, goal_id: "another-goal" },
+    ]),
+    original,
+  );
+  assert.equal(
+    await evolutionSourceVersion(
+      survival,
+      [
+        Object.fromEntries(
+          Object.entries(matches[0]).reverse(),
+        ) as unknown as MatchSummary,
+      ],
+      [],
+    ),
+    original,
+  );
+  assert.equal(
+    await evolutionSourceVersion(
+      survival,
+      [...matches, await match(1, { role: "MIDDLE" })],
+      [],
+    ),
+    original,
+  );
+});
+
+test("training moments use verified timeline records, never classify an avoidable death from a proxy", async () => {
+  const { trainingMoments } = await import("../lib/domain/training-review.ts");
+  const detail = structuredClone(await base);
+  const moments = trainingMoments(detail, [
+    "player_deaths",
+    "objective_events",
+  ]);
+  assert.ok(moments.length > 0 && moments.length <= 3);
+  assert.ok(
+    moments.every(
+      (m) =>
+        m.source === "recorded_event" &&
+        Number.isFinite(m.seconds) &&
+        !/evitable|mala pelea/i.test(m.label),
+    ),
+  );
+  detail.timeline!.data_quality.valid_for_event_metrics = false;
+  assert.deepEqual(trainingMoments(detail, ["player_deaths"]), []);
+});

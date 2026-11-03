@@ -4,20 +4,19 @@ import {
   type ChatProposal,
   type ChatThread,
 } from "../domain/chat.ts";
-import {
-  coachTextParts,
-  readableCoachText,
-} from "../domain/coach-references.ts";
 import { validateContext } from "../domain/importer.ts";
 import { trainingRole } from "../domain/profiles.ts";
 import type { Goal } from "../domain/types.ts";
 import {
-  resolveCoachReferences,
+  readableCoachFields,
+  readableReviewDefinition,
   citationCatalog,
   goalReference,
 } from "./coach-references.ts";
 import type { ChatDependencies } from "./chat.ts";
 import { HttpError } from "./http.ts";
+import { goalReviewBasis } from "../domain/training-review.ts";
+import { updateConversationTitle } from "./coaching-workspace.ts";
 
 type PlanStore = Pick<ChatDependencies, "repository" | "chats">;
 type GoalInput = ChatProposal["goal"];
@@ -75,28 +74,23 @@ async function readableGoal(
   role: string,
 ): Promise<Goal> {
   const texts = [input.focus, input.exercise, input.success_criterion || ""];
-  const ids = texts.flatMap((text) =>
-    coachTextParts(text, knownIds).flatMap((part) =>
-      part.referenceId ? [part.referenceId] : [],
-    ),
-  );
-  const refs = Object.fromEntries(
-    (await resolveCoachReferences(deps.repository, ids)).map((ref) => [
-      ref.id,
-      ref,
-    ]),
-  );
-  return {
+  const readable = await readableCoachFields(deps.repository, texts, knownIds);
+  const goal: Goal = {
     ...input,
-    focus: readableCoachText(input.focus, refs, knownIds),
-    exercise: readableCoachText(input.exercise, refs, knownIds),
-    ...(input.success_criterion
+    ...(input.evolution_definition
       ? {
-          success_criterion: readableCoachText(
-            input.success_criterion,
-            refs,
+          evolution_definition: await readableReviewDefinition(
+            deps.repository,
+            input.evolution_definition,
             knownIds,
           ),
+        }
+      : {}),
+    focus: readable[0],
+    exercise: readable[1],
+    ...(input.success_criterion
+      ? {
+          success_criterion: readable[2],
         }
       : {}),
     role,
@@ -104,6 +98,8 @@ async function readableGoal(
     after_game_start_timestamp: Date.now(),
     source: "integrated_coach",
   };
+  if (goal.evolution_definition) goal.evolution_basis = goalReviewBasis(goal);
+  return goal;
 }
 function equivalent(a: Goal, b: Goal) {
   const plain = (text?: string) =>
@@ -142,6 +138,7 @@ export async function saveCoachTrainingPlan(
   const drafts = await Promise.all(
     parsed.data.goals.map((goal) => proposal(thread, goal)),
   );
+  await updateConversationTitle(deps, thread, parsed.data.conversation_title);
   const retained = await Promise.all(
     drafts.map((draft) => deps.chats.proposal(draft.id)),
   );
@@ -201,10 +198,18 @@ export async function saveCoachTrainingPlan(
     const chosen = recorded || draft;
     if (recorded)
       candidate = { ...candidate, id: recorded.goal_id || recorded.goal.id };
-    const goal = nextGoals.find(
+    let goal = nextGoals.find(
       (goal) => goal.id === candidate.id || equivalent(goal, candidate),
     ) || { ...candidate, proposal_id: chosen.id };
-    if (!nextGoals.some((item) => item.id === goal.id)) nextGoals.push(goal);
+    if (candidate.evolution_definition)
+      goal = {
+        ...goal,
+        evolution_definition: candidate.evolution_definition,
+        evolution_basis: goalReviewBasis(goal),
+      };
+    const existingIndex = nextGoals.findIndex((item) => item.id === goal.id);
+    if (existingIndex < 0) nextGoals.push(goal);
+    else nextGoals[existingIndex] = goal;
     if (!entries.some((entry) => entry.goal.id === goal.id))
       entries.push({ proposal: chosen, goal });
   }

@@ -116,10 +116,12 @@ test("creates a mid account, switches training without mixing goals or matches a
     .getByRole("navigation")
     .getByRole("button", { name: "Mi entrenamiento", exact: true })
     .click();
+  await expect(page.getByRole("heading", { name: "Mid" })).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Vamos a por más, Mid." }),
+    page
+      .getByRole("region", { name: "Tu perfil de jugador" })
+      .getByText("Mid#TEST", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Mid · Mid#TEST", { exact: true })).toBeVisible();
   await page.reload();
   await expect(selector).toContainText("Práctica de mid");
   const exported = await request.get("/api/export", {
@@ -178,7 +180,7 @@ test("creates a mid account, switches training without mixing goals or matches a
   );
   await expect(
     page.getByRole("heading", {
-      name: `Vamos a por más, ${baseline.player.riot_id.split("#")[0]}.`,
+      name: baseline.player.riot_id.split("#")[0],
     }),
   ).toBeVisible();
   const restored = await (await request.get("/api/bootstrap")).json();
@@ -213,9 +215,7 @@ test("mobile training selection fits the screen and remains independent between 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await chooseAccount(page, "Mid móvil");
-  await expect(
-    page.getByRole("heading", { name: "Vamos a por más, MobileMid." }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "MobileMid" })).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -289,8 +289,10 @@ test("filters, preferences and coaching drafts persist in the database across ac
     .getByRole("button", { name: "Mi entrenamiento", exact: true })
     .click();
   await expect(
-    page.getByText("Campeón principal: Ahri", { exact: true }),
-  ).toBeVisible();
+    page
+      .getByRole("region", { name: "Tu perfil de jugador" })
+      .locator(".player-banner-champion"),
+  ).toContainText("Ahri");
   await page
     .getByRole("navigation")
     .getByRole("button", { name: "Coach de IA", exact: false })

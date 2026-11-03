@@ -24,7 +24,52 @@ def spec(name: str, description: str, properties: dict, required: tuple[str, ...
     }
 
 
+REVIEW_DEFINITION = {
+    "type": "object",
+    "properties": {
+        "version": {"type": "integer", "minimum": 1, "maximum": 1},
+        "sections": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "enum": ["metrics", "reflections", "moments"],
+                        "maxLength": 20,
+                    },
+                    "title": {"type": "string", "minLength": 3, "maxLength": 240},
+                    "explanation": {"type": "string", "maxLength": 500},
+                    "metric_ids": {"type": "array", "minItems": 1, "maxItems": 4, "items": STRING},
+                    "questions": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 3,
+                        "items": {"type": "string", "minLength": 3, "maxLength": 240},
+                    },
+                    "sources": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 2,
+                        "items": {
+                            "type": "string",
+                            "maxLength": 30,
+                            "enum": ["advantage_followups", "player_deaths", "objective_events"],
+                        },
+                    },
+                },
+                "required": ["kind", "title"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["version", "sections"],
+    "additionalProperties": False,
+}
 GOAL_PROPERTIES = {
+    "evolution_definition": REVIEW_DEFINITION,
     "focus": {"type": "string", "minLength": 3, "maxLength": 300},
     "exercise": {"type": "string", "minLength": 3, "maxLength": 2000},
     "champion": {"type": "string", "minLength": 1, "maxLength": 60},
@@ -151,8 +196,59 @@ TOOL_SPECS = [
                 },
             },
             "replace_goal_ids": {"type": "array", "maxItems": 2, "items": STRING},
+            "conversation_title": {"type": "string", "minLength": 3, "maxLength": 80},
         },
         ("goals",),
+    ),
+    spec(
+        "update_coaching_workspace",
+        "Guarda un título representativo de esta conversación y/o la vista de Evolución de "
+        "uno o dos objetivos activos. No cambia el ejercicio. Sólo componentes existentes: "
+        "metrics usa metric_ids del catálogo; reflections usa questions; moments usa sources "
+        "de eventos registrados, nunca errores demostrados. Cada sección usa sólo los campos "
+        "de su tipo. Una assessment requiere source_version actual de evolution_reviews, "
+        "y distingue hechos, notas del jugador e interpretación. No consulta ni llama al LLM.",
+        {
+            "conversation_title": {"type": "string", "minLength": 3, "maxLength": 80},
+            "evolution_reviews": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "goal_id": STRING,
+                        "definition": REVIEW_DEFINITION,
+                        "assessment": {
+                            "type": "object",
+                            "properties": {
+                                "source_version": {
+                                    "type": "string",
+                                    "minLength": 64,
+                                    "maxLength": 64,
+                                },
+                                "summary": {"type": "string", "minLength": 3, "maxLength": 1200},
+                                "recommendation": {
+                                    "type": "string",
+                                    "minLength": 3,
+                                    "maxLength": 1000,
+                                },
+                                "match_ids": {"type": "array", "maxItems": 10, "items": STRING},
+                            },
+                            "required": [
+                                "source_version",
+                                "summary",
+                                "recommendation",
+                                "match_ids",
+                            ],
+                            "additionalProperties": False,
+                        },
+                    },
+                    "required": ["goal_id"],
+                    "additionalProperties": False,
+                },
+            },
+        },
     ),
 ]
 TOOLS = {tool["name"]: tool for tool in TOOL_SPECS}

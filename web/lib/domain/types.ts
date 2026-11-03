@@ -1,3 +1,7 @@
+import type {
+  TrainingReviewDefinition,
+  CoachAssessment,
+} from "./training-review.ts";
 export type JsonRecord = Record<string, unknown>;
 export interface Player {
   riot_id: string;
@@ -106,6 +110,7 @@ export interface MatchTimeline {
   [key: string]: unknown;
 }
 export interface MatchSummary {
+  evidence_version?: string | null;
   match_id: string;
   game_start_timestamp: number;
   champion: string;
@@ -159,6 +164,9 @@ export interface MatchDetail extends MatchSummary {
   [key: string]: unknown;
 }
 export interface Goal {
+  evolution_definition?: TrainingReviewDefinition;
+  evolution_basis?: string;
+  coach_assessment?: CoachAssessment;
   id: string;
   status: "active" | "completed" | "paused" | "retired";
   focus: string;

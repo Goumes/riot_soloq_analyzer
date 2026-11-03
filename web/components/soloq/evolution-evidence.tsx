@@ -35,11 +35,15 @@ export function EvolutionEvidence({
   filters,
   update,
   openMatch,
+  title,
+  explanation,
 }: {
   model: ReturnType<typeof evolutionModel>;
   filters: Filters;
   update: (values: Partial<Filters>) => void;
   openMatch: ViewProps["openMatch"];
+  title?: string;
+  explanation?: string;
 }) {
   const { goal, selected, comparison, matches } = model;
   const trajectory = metricTrajectory(matches, selected);
@@ -49,16 +53,12 @@ export function EvolutionEvidence({
       <Panel className="evolution-comparison">
         <PanelTitle
           title={
-            goal && model.plan?.metrics.length
-              ? "Indicadores para este objetivo"
-              : "Contexto general"
+            title ||
+            (goal ? "Indicadores para este objetivo" : "Contexto general")
           }
           subtitle={
-            goal && !model.plan?.metrics.length
-              ? "Para revisar este objetivo, hay que mirar las jugadas. Estos datos generales te ayudan a situarte."
-              : model.plan?.inferred
-                ? "Incluye indicadores relacionados con el contenido del objetivo. Puedes cambiar lo que mides en el plan; no equivalen a comprobar la habilidad."
-                : "Los indicadores se calculan con los datos guardados de esta cuenta."
+            explanation ||
+            "Los indicadores se calculan con los datos guardados de esta cuenta."
           }
         />
         <Field label="Indicador que quieres explorar">

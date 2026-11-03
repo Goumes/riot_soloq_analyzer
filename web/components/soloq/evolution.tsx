@@ -7,6 +7,7 @@ import { hasReliableTimeline } from "@/lib/domain/training-metrics";
 import { roleLabel } from "@/lib/domain/profiles";
 import { CoachReviewAction } from "./coach-review-action";
 import { EvolutionEvidence } from "./evolution-evidence";
+import { TrainingEvolution } from "./training-evolution";
 import {
   Badge,
   Button,
@@ -56,6 +57,34 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
         title="Tu evolución"
         description="Qué estás practicando, qué muestran tus partidas y cuál es el siguiente paso."
       />
+      <div
+        className="evolution-view-switch"
+        role="group"
+        aria-label="Vista de evolución"
+      >
+        {model.goals.length > 0 && (
+          <Button
+            variant={goal ? "primary" : "secondary"}
+            aria-pressed={!!goal}
+            onClick={() => {
+              setGoalId(model.goals[0].id);
+              update({ metric: "auto" });
+            }}
+          >
+            Mi entrenamiento
+          </Button>
+        )}
+        <Button
+          variant={!goal ? "primary" : "secondary"}
+          aria-pressed={!goal}
+          onClick={() => {
+            setGoalId("general");
+            update({ metric: "auto" });
+          }}
+        >
+          Visión general
+        </Button>
+      </div>
       <Panel className="evolution-focus">
         <div className="evolution-focus-heading">
           <Target size={20} />
@@ -71,9 +100,7 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
                 update({ metric: "auto" });
               }}
             >
-              <option value="general">
-                Indicadores generales de mi entrenamiento
-              </option>
+              <option value="general">Visión general de mis partidas</option>
               {model.goals.map((goal) => (
                 <option value={goal.id} key={goal.id}>
                   {goal.focus}
@@ -149,8 +176,9 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
       <div className="evolution-section-title">
         <h2>¿Qué muestran tus partidas?</h2>
         <p>
-          Compara tus partidas y revisa qué ha cambiado. Tus notas ayudan a
-          entender por qué.
+          {goal
+            ? "Revisa lo que estás practicando con tus datos y tus reflexiones. Cada apartado indica qué se puede comprobar."
+            : "Compara tus partidas y revisa qué ha cambiado. Tus notas ayudan a entender por qué."}
         </p>
       </div>
       <Panel className="evolution-controls">
@@ -216,7 +244,16 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
           </p>
         )}
       </Panel>
-      {!matches.length ? (
+      {goal ? (
+        <TrainingEvolution
+          data={data}
+          model={model}
+          filters={filters}
+          update={update}
+          openMatch={openMatch}
+          navigate={navigate}
+        />
+      ) : !matches.length ? (
         <Panel>
           <Empty
             icon={<BarChart3 />}
@@ -279,7 +316,7 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
               Revisar una decisión <ArrowRight size={15} />
             </Button>
           )}
-          {matches.length > 0 && (
+          {(matches.length > 0 || goal) && (
             <CoachReviewAction
               goal={goal}
               matchIds={reviewIds}

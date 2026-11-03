@@ -1,3 +1,4 @@
+import { reviewDefinitionSchema } from "./training-review.ts";
 import { z } from "zod";
 import { TRAINING_SKILLS, trainingMetric } from "./training-metrics.ts";
 
@@ -23,6 +24,10 @@ export const chatMessageInputSchema = chatSelectionSchema
 export const chatThreadSchema = z.object({
   id: identifier,
   title: z.string().min(1).max(120),
+  title_source: z.enum(["automatic", "manual"]).optional(),
+  title_revision: z.number().int().min(0).optional(),
+  title_auto_updates: z.number().int().min(0).max(2).optional(),
+  title_auto_turn: z.number().int().min(0).optional(),
   model: z.literal(COACH_MODEL),
   effort: z.literal(COACH_EFFORT),
   match_ids: z.array(identifier).max(30),
@@ -32,6 +37,25 @@ export const chatThreadSchema = z.object({
   provider_thread_id: z.string().max(300).optional(),
   active_run_id: identifier.nullish(),
 });
+/** Stream completions can arrive after a manual rename response. */
+export function mergeChatThread(
+  previous: ChatThread | undefined | null,
+  incoming: ChatThread,
+): ChatThread {
+  if (
+    previous?.id !== incoming.id ||
+    (previous.title_revision ?? 0) <= (incoming.title_revision ?? 0)
+  )
+    return incoming;
+  return {
+    ...incoming,
+    title: previous.title,
+    title_source: previous.title_source,
+    title_revision: previous.title_revision,
+    title_auto_updates: previous.title_auto_updates,
+    title_auto_turn: previous.title_auto_turn,
+  };
+}
 export const chatMessageSchema = z.object({
   id: identifier,
   thread_id: identifier,
@@ -55,6 +79,7 @@ export const chatMessageSchema = z.object({
 });
 export const proposedGoalSchema = z
   .object({
+    evolution_definition: reviewDefinitionSchema.optional(),
     focus: z.string().trim().min(3).max(300),
     exercise: z.string().trim().min(3).max(2000),
     champion: z.string().trim().min(1).max(60).optional(),
@@ -75,6 +100,7 @@ export const trainingPlanSchema = z
   .object({
     goals: z.array(proposedGoalSchema).min(1).max(2),
     replace_goal_ids: z.array(identifier).max(2).default([]),
+    conversation_title: z.string().trim().min(3).max(80).optional(),
   })
   .strict();
 export const chatProposalSchema = z.object({

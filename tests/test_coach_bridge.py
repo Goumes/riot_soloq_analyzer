@@ -410,6 +410,45 @@ class ServiceTests(unittest.TestCase):
         self.service._server_request({"id": 3, "method": "secrets/read", "params": {}})
         self.assertEqual(self.service.rpc.sent[-1]["error"]["code"], -32601)
 
+    def test_workspace_tool_accepts_finite_sections_and_rejects_unbounded_content(self):
+        data = {
+            "conversation_title": "Elegir cuándo pelear",
+            "evolution_reviews": [
+                {
+                    "goal_id": "goal-1",
+                    "definition": {
+                        "version": 1,
+                        "sections": [
+                            {
+                                "kind": "reflections",
+                                "title": "Qué viste antes de entrar",
+                                "questions": ["¿A qué rivales veías?"],
+                            }
+                        ],
+                    },
+                }
+            ],
+        }
+        self.assertEqual(validate_arguments("update_coaching_workspace", data), data)
+        for invalid in [
+            {"execute_shell": "unexpected"},
+            {"evolution_reviews": []},
+            {"conversation_title": "x" * 81},
+            {
+                "evolution_reviews": [
+                    {
+                        "goal_id": "goal-1",
+                        "definition": {
+                            "version": 1,
+                            "sections": [{"kind": "code", "title": "Execute"}],
+                        },
+                    }
+                ]
+            },
+        ]:
+            with self.assertRaises(ValueError):
+                validate_arguments("update_coaching_workspace", invalid)
+
     def test_busy_and_duplicate_runs_never_infer_twice(self):
         self.run_started()
         with self.assertRaises(BridgeError) as caught:

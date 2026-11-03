@@ -23,13 +23,14 @@ import {
   metricTrajectory,
 } from "@/lib/domain/evolution";
 import { roleLabel } from "@/lib/domain/profiles";
+import { reviewDefinition } from "@/lib/domain/training-review";
 import type { Goal, MatchSummary } from "@/lib/domain/types";
 import { CoachReviewAction } from "./coach-review-action";
+import { PlayerBanner } from "./player-banner";
 import {
   axisStyle,
   Badge,
   Button,
-  Champion,
   chartTooltip,
   date,
   Empty,
@@ -69,7 +70,11 @@ export function Dashboard({
   ).size;
   const trajectory = metricTrajectory(model.matches, model.selected, 10);
   const chart = trajectory.points;
-  const player = data.player?.riot_id.split("#")[0] || "jugador";
+  const hasGoalMetric =
+    priority &&
+    reviewDefinition(priority).sections.some(
+      (section) => section.kind === "metrics",
+    );
   const currentProgress = priority ? goalProgress(priority, model.all) : null;
   const showEvolution = () => {
     setEvolutionGoal(priority?.id || "general");
@@ -77,17 +82,19 @@ export function Dashboard({
   };
   return (
     <div className="dashboard-view">
-      <Heading
-        eyebrow="TU ENTRENAMIENTO DE HOY"
-        title={`Vamos a por más, ${player}.`}
-        description="Una decisión para practicar. Datos y reflexiones para revisarla."
-        action={
-          <Badge>
-            {roleLabel(model.role)}
-            {data.player ? ` · ${data.player.riot_id}` : ""}
-          </Badge>
-        }
-      />
+      {data.player ? (
+        <PlayerBanner
+          data={data}
+          champion={priority?.champion}
+          navigate={navigate}
+        />
+      ) : (
+        <Heading
+          eyebrow="TU ENTRENAMIENTO DE HOY"
+          title="Tu espacio de entrenamiento"
+          description="Una decisión para practicar. Datos y reflexiones para revisarla."
+        />
+      )}
       {!data.player ? (
         <Panel>
           <Empty
@@ -156,18 +163,6 @@ export function Dashboard({
                 Ver mi evolución <ArrowRight size={16} />
               </Button>
             </div>
-            {data.context?.player_profile.primary_champion && (
-              <div className="training-identity">
-                <Champion
-                  name={data.context.player_profile.primary_champion}
-                  size={28}
-                />
-                <span>
-                  Campeón principal:{" "}
-                  {data.context.player_profile.primary_champion}
-                </span>
-              </div>
-            )}
           </section>
           <div className="section-caption">
             <span>CONTEXTO DE TUS ÚLTIMAS PARTIDAS</span>
@@ -257,7 +252,11 @@ export function Dashboard({
             <Panel>
               <PanelTitle
                 title={
-                  priority ? "Una señal de tu objetivo" : "Un punto de partida"
+                  hasGoalMetric
+                    ? "Una señal de tu objetivo"
+                    : priority
+                      ? "Contexto general de tus partidas"
+                      : "Un punto de partida"
                 }
                 subtitle={model.selected.label}
                 action={

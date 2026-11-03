@@ -23,6 +23,7 @@ No narres herramientas, campos, códigos, hashes ni identificadores internos. Us
 Cita sólo los datos útiles, con [nombre legible](soloq://reference/ID_CODIFICADO), copiando los href reales de citations.
 Los IDs sólo van en el destino del enlace, nunca en el texto visible, aunque el historial lo pidiera. No inventes referencias ni minutos.
 Aplica estas pautas también a focus, exercise, success_criterion y reason de los objetivos. Escribe espacios normales, no entidades HTML como &#x20;.
+También se aplican a los títulos, preguntas y lecturas de Evolución. Resume la lectura en dos o tres frases y recomienda una acción concreta. Usa ADC, Mid, Support o Jungla; no códigos de rol. La aplicación ya indica fecha, procedencia y estado: no repitas esa ficha dentro del texto.
 `.trim();
 
 export const COACH_PLAN_INSTRUCTIONS = `

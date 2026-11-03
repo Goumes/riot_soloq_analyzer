@@ -2,6 +2,8 @@
 
 Auditoría del 2 de noviembre de 2026. Modelo conservado: `gpt-6.1-sol`, esfuerzo `high`. [Mediciones completas](coach-context-measurements.json), con datos sintéticos y sin exportaciones personales.
 
+Estas mediciones corresponden a v1.5.0. La siguiente iteración añade títulos y definiciones de Evolución dentro de la conversación normal; su contrato, actualización y límites se describen en [Conversaciones y evolución del entrenamiento](dynamic-coaching-workspace.md). No inicia inferencia al visitar la página.
+
 ## Diagnóstico y recorrido
 
 `coach-chat.tsx` envía pregunta, selección e identificador de petición mediante el cliente de coaching. `chat-api.ts` valida la solicitud y resuelve el repositorio de la cuenta. `sendChatMessage` reconcilia turnos, deduplica peticiones, construye el contexto y guarda en D1/R2 el turno y su instantánea antes de invocar `HttpCoachBridge`. El servicio Python abre un hilo efímero de Codex y un turno con Sol High; las herramientas vuelven al endpoint privado, que comprueba cuenta y turno activo. La respuesta se persiste por streaming, callback terminal o recuperación del diario. Sondeo de estado, cuota y recuperación no generan inferencia. No se reenvía automáticamente una pregunta tras desconexión.
@@ -23,12 +25,12 @@ Además, sólo se conservaba `tokenUsage.last`. En la prueba de guardar un plan,
 
 Misma cuenta/modelo/esfuerzo, cuarenta copias sintéticas del fixture de Match-V5, un objetivo inicial y tres mensajes consecutivos. Almacenamiento y runtime independientes por ejecución. Las copias prueban volumen y funcionamiento; no demuestran evolución de un jugador.
 
-| Turno | Entrada antes → después | Salida antes → después | Consultas a datos antes → después | Tiempo antes → después |
-| --- | ---: | ---: | ---: | ---: |
-| Analizar última partida | 69.835 → 12.737 | 748 → 753 | 0 → 0 | 23,5 → 24,7 s |
-| Explicar la persecución | 70.312 → 8.987 | 640 → 359 | 0 → 0 | 23,5 → 15,7 s |
-| Crear y guardar nuevo plan | 330.465 → 19.488 | 1.244 → 544 | 3 → 1 | 34,8 → 16,2 s |
-| **Total** | **470.612 → 41.212** | **2.632 → 1.656** | **3 → 1** | **81,8 → 56,6 s** |
+| Turno                      | Entrada antes → después | Salida antes → después | Consultas a datos antes → después | Tiempo antes → después |
+| -------------------------- | ----------------------: | ---------------------: | --------------------------------: | ---------------------: |
+| Analizar última partida    |         69.835 → 12.737 |              748 → 753 |                             0 → 0 |          23,5 → 24,7 s |
+| Explicar la persecución    |          70.312 → 8.987 |              640 → 359 |                             0 → 0 |          23,5 → 15,7 s |
+| Crear y guardar nuevo plan |        330.465 → 19.488 |            1.244 → 544 |                             3 → 1 |          34,8 → 16,2 s |
+| **Total**                  |    **470.612 → 41.212** |      **2.632 → 1.656** |                         **3 → 1** |      **81,8 → 56,6 s** |
 
 Son **contadores reales del proveedor**, incluida la salida de razonamiento. Reducción de entrada: **91,2 %**. Se mantuvieron tres turnos de aplicación; se observaron seis solicitudes con informe de uso antes y cuatro después. Eso no cuenta reintentos internos de transporte que el proveedor no informa. La primera iteración consumió 50.581 tokens de entrada; evitar repetir evidencia y preparar indicadores en código lo redujo después a 41.212. Una última revisión retiró un resumen estadístico duplicado de las consultas de progreso: 15625 → 13421 caracteres de contexto, con los mismos datos conservados en `comparison.current` y sin otra llamada al modelo.
 

@@ -1,3 +1,7 @@
+import {
+  reviewDefinitionSchema,
+  coachAssessmentSchema,
+} from "./training-review.ts";
 import { type TrainingRole, trainingRoleSchema } from "./profiles.ts";
 import { workspaceSchema, type Workspace } from "./workspace.ts";
 import { annotationRecordSchema, sessionRecordSchema } from "./records.ts";
@@ -132,6 +136,16 @@ export function validateContext(
       throw new ValidationError(`Hay identificadores duplicados en ${name}.`);
   }
   for (const g of c.active_goals as JsonRecord[]) {
+    if (
+      (g.evolution_definition !== undefined &&
+        !reviewDefinitionSchema.safeParse(g.evolution_definition).success) ||
+      (g.coach_assessment !== undefined &&
+        !coachAssessmentSchema.safeParse(g.coach_assessment).success) ||
+      (g.evolution_basis !== undefined && typeof g.evolution_basis !== "string")
+    )
+      throw new ValidationError(
+        "La definición de evolución o su lectura no es válida.",
+      );
     if (
       g.monitor_metrics !== undefined &&
       (!Array.isArray(g.monitor_metrics) ||

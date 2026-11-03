@@ -161,14 +161,6 @@ body {
   font-size: 14px;
   line-height: 1.8;
 }
-.training-identity {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin-top: 18px;
-  color: #adbec8;
-  font-size: 12px;
-}
 .dashboard-context-stats {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -738,4 +730,215 @@ body {
     border-top: 1px solid var(--border);
     padding-top: 18px;
   }
+}
+
+/* Account identity stays visible without competing with the next exercise. */
+.player-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  min-height: 258px;
+  padding: 32px;
+  border: 1px solid #615e48;
+  border-radius: 14px;
+  margin-bottom: 24px;
+  background: radial-gradient(ellipse at 80% 15%, #334a53, #14232f 65%);
+}
+.player-banner-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 70% 35%;
+  z-index: -2;
+}
+.player-banner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(
+      90deg,
+      #0b1625fa 3%,
+      #0c182ce8 37%,
+      #0e192a80 70%,
+      #101c2d38
+    ),
+    linear-gradient(0deg, #0c1522d9, transparent 85%);
+}
+.player-banner-content {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 190px;
+}
+.player-banner-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 96px;
+  width: 96px;
+  height: 96px;
+  padding: 3px;
+  border: 1px solid #b39b65;
+  border-radius: 17px;
+  background: #101e2c;
+  color: var(--gold);
+  box-shadow: 0 10px 35px #0005;
+}
+.player-banner-avatar .champion-avatar {
+  border-radius: 12px;
+}
+.player-banner-identity {
+  min-width: 0;
+  flex: 1;
+}
+.player-banner-eyebrow {
+  font-size: 10px;
+  letter-spacing: 1.5px;
+  color: #d1be8a;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.player-banner h1 {
+  font-size: clamp(25px, 2.7vw, 37px);
+  font-weight: 600;
+  letter-spacing: -0.7px;
+  line-height: 1.2;
+  color: #f1eee5;
+  margin: 0 0 15px;
+  max-width: 720px;
+  overflow-wrap: anywhere;
+}
+.player-banner-details {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  color: #bccad7;
+  font-size: 12px;
+}
+.player-banner-details .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #dece9f;
+  border-color: #b39b655c;
+  background: #14212bd9;
+}
+.player-banner-champion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  margin-top: 15px;
+  font-size: 12px;
+  color: #aabdcf;
+}
+.player-banner-champion strong {
+  font-size: 16px;
+  font-weight: 500;
+  color: #e5e5dd;
+}
+.player-banner-context {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px;
+  margin-top: 16px;
+  color: #aabdcf;
+  font-size: 11px;
+}
+.player-banner-edit {
+  align-self: flex-end;
+  white-space: nowrap;
+  background: #10202ce6 !important;
+  border-color: #8b8b7059 !important;
+}
+@media (max-width: 1100px) {
+  .player-banner {
+    padding: 25px;
+  }
+  .player-banner-content {
+    gap: 18px;
+  }
+  .player-banner-avatar {
+    width: 78px;
+    height: 78px;
+    flex-basis: 78px;
+  }
+  .player-banner-avatar .champion-avatar {
+    width: 70px !important;
+    height: 70px !important;
+  }
+  .player-banner-edit {
+    position: absolute;
+    right: 20px;
+    bottom: 20px;
+  }
+  .player-banner-context {
+    padding-right: 145px;
+  }
+  .player-banner-art {
+    object-position: 65% 35%;
+  }
+}
+@media (max-width: 720px) {
+  .player-banner {
+    padding: 23px 19px;
+    min-height: 300px;
+  }
+  .player-banner-content {
+    display: block;
+    min-height: 0;
+  }
+  .player-banner-avatar {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 18px;
+    border-radius: 12px;
+  }
+  .player-banner-avatar .champion-avatar {
+    width: 56px !important;
+    height: 56px !important;
+    border-radius: 8px;
+  }
+  .player-banner h1 {
+    font-size: 27px;
+    max-width: 100%;
+  }
+  .player-banner-eyebrow {
+    font-size: 9px;
+    letter-spacing: 1px;
+    max-width: 90%;
+  }
+  .player-banner-art {
+    object-position: 64% center;
+  }
+  .player-banner::after {
+    background:
+      linear-gradient(90deg, #0d182ee8, #0e192cac),
+      linear-gradient(0deg, #0d1727f5, transparent 95%);
+  }
+  .player-banner-details {
+    gap: 9px;
+    font-size: 11px;
+  }
+  .player-banner-context {
+    padding-right: 0;
+    gap: 9px;
+  }
+  .player-banner-edit {
+    position: static;
+    margin-top: 20px;
+  }
+  .player-banner-champion {
+    margin-top: 13px;
+  }
+}
+
+.player-banner-details > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  max-width: 100%;
 }

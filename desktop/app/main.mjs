@@ -1,4 +1,12 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  shell,
+} from "electron";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -48,6 +56,8 @@ else {
   });
   app.on("window-all-closed", () => app.quit());
   await app.whenReady();
+  Menu.setApplicationMenu(null);
+  nativeTheme.themeSource = "dark";
   if (!smoke) {
     window = new BrowserWindow({
       title: "SoloQ Lab",
@@ -56,6 +66,7 @@ else {
       minWidth: 900,
       minHeight: 650,
       backgroundColor: "#0b131d",
+      autoHideMenuBar: true,
       webPreferences: {
         preload: join(here, "preload.cjs"),
         nodeIntegration: false,
@@ -312,58 +323,6 @@ else {
       });
       handle("desktop:data-folder", () => shell.openPath(data));
       handle("desktop:releases", () => shell.openExternal(RELEASES_URL));
-      Menu.setApplicationMenu(
-        Menu.buildFromTemplate([
-          {
-            label: "SoloQ Lab",
-            submenu: [
-              {
-                label: "Datos y conexiones",
-                click: () => window.loadURL(services.url + "/#data"),
-              },
-              { type: "separator" },
-              { role: "quit", label: "Salir" },
-            ],
-          },
-          {
-            label: "Edición",
-            submenu: [
-              { role: "undo" },
-              { role: "redo" },
-              { type: "separator" },
-              { role: "cut" },
-              { role: "copy" },
-              { role: "paste" },
-              { role: "selectAll" },
-            ],
-          },
-          {
-            label: "Ayuda",
-            submenu: [
-              { label: `Versión ${app.getVersion()}`, enabled: false },
-              {
-                label: "Cómo usar SoloQ Lab",
-                click: () =>
-                  dialog.showMessageBox(window, {
-                    type: "info",
-                    title: "SoloQ Lab",
-                    message: "Tu espacio de entrenamiento",
-                    detail:
-                      "Datos y conexiones: configura tu clave personal de Riot o importa la carpeta de tu instalación anterior.\n\nEl menú inferior izquierdo permite añadir y cambiar cuentas. Cada entrenamiento conserva sus partidas, objetivos, notas y conversaciones.\n\nCoach de IA: inicia sesión con ChatGPT si se solicita.\n\nRepeticiones: abre League hasta ver Jugar y la lista de amigos. Las repeticiones caducadas no se pueden descargar.\n\nActualizaciones: descarga el nuevo instalador desde Ayuda. Instalarlo de nuevo conserva tus datos; se crea una copia antes de actualizar la base.\n\nTus datos y copias están disponibles en Ayuda → Abrir carpeta de datos.",
-                  }),
-              },
-              {
-                label: "Descargar una nueva versión",
-                click: () => shell.openExternal(RELEASES_URL),
-              },
-              {
-                label: "Abrir carpeta de datos",
-                click: () => shell.openPath(data),
-              },
-            ],
-          },
-        ]),
-      );
       await window.loadURL(url);
       window.show();
     }

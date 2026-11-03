@@ -18,6 +18,7 @@ import {
   Link2,
   LoaderCircle,
   MessageSquareText,
+  Pencil,
   Plus,
   RefreshCw,
   Send,
@@ -35,6 +36,7 @@ import {
   type CoachLogin,
 } from "@/lib/client/coach";
 import type { ChatMessage, ChatProposal, ChatThread } from "@/lib/domain/chat";
+import { mergeChatThread } from "@/lib/domain/chat";
 import { CoachUsageMeter } from "./coach-usage";
 import {
   CoachReferences,
@@ -48,6 +50,7 @@ import {
   date,
   eligible,
   Heading,
+  Field,
   Modal,
   type ViewProps,
 } from "./shared";
@@ -151,6 +154,11 @@ export function CoachChat({
   const [applying, setApplying] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [usageRevision, setUsageRevision] = useState(0);
+  const [renaming, setRenaming] = useState<ChatThread | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameError, setRenameError] = useState("");
+  const [renameSaving, setRenameSaving] = useState(false);
+  const [automaticName, setAutomaticName] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const controller = useRef<AbortController | null>(null);
@@ -165,11 +173,15 @@ export function CoachChat({
 
   const updateThread = useCallback(
     (next: ChatThread) => {
-      setThread(next);
+      setThread((previous) => mergeChatThread(previous, next));
       setThreads((previous) =>
-        [next, ...previous.filter((item) => item.id !== next.id)].sort((a, b) =>
-          b.updated_at.localeCompare(a.updated_at),
-        ),
+        [
+          mergeChatThread(
+            previous.find((item) => item.id === next.id),
+            next,
+          ),
+          ...previous.filter((item) => item.id !== next.id),
+        ].sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
       );
       remember(next.id);
     },
@@ -508,7 +520,6 @@ export function CoachChat({
         activeThread = await api<ChatThread>("/api/coach/threads", {
           method: "POST",
           body: JSON.stringify({
-            title: content.slice(0, 90),
             match_ids: selectedMatches,
             goal_ids: selectedGoals,
           }),
@@ -891,23 +902,37 @@ export function CoachChat({
           </div>
           <div className="coach-chat-thread-list">
             {threads.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={thread?.id === item.id ? "selected" : ""}
-                onClick={() => void loadThread(item.id)}
-                disabled={busy || loading}
-                aria-current={thread?.id === item.id ? "true" : undefined}
-              >
-                <MessageSquareText size={15} />
-                <span>
-                  <strong>{item.title}</strong>
-                  <small>
-                    {date(item.updated_at)} · {item.match_ids.length} partidas
-                    {item.active_run_id ? " · En curso" : ""}
-                  </small>
-                </span>
-              </button>
+              <div className="coach-thread-row" key={item.id}>
+                <button
+                  type="button"
+                  className={thread?.id === item.id ? "selected" : ""}
+                  onClick={() => void loadThread(item.id)}
+                  disabled={busy || loading}
+                  aria-current={thread?.id === item.id ? "true" : undefined}
+                >
+                  <MessageSquareText size={15} />
+                  <span>
+                    <strong>{item.title}</strong>
+                    <small>
+                      {date(item.updated_at)} · {item.match_ids.length} partidas
+                      {item.active_run_id ? " · En curso" : ""}
+                    </small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn coach-thread-rename"
+                  aria-label={`Renombrar ${item.title}`}
+                  onClick={() => {
+                    setRenaming(item);
+                    setRenameValue(item.title);
+                    setRenameError("");
+                    setAutomaticName(false);
+                  }}
+                >
+                  <Pencil size={14} />
+                </button>
+              </div>
             ))}
             {!threads.length && (
               <p>
@@ -1401,6 +1426,96 @@ export function CoachChat({
           </div>
         </section>
       </div>
+      {renaming && (
+        <Modal
+          title="Renombrar conversación"
+          onClose={() => {
+            if (!renameSaving) setRenaming(null);
+          }}
+        >
+          <form
+            onSubmit={async (event) => {
+              event.preventDefault();
+              if (renameSaving || !renameValue.trim()) return;
+              setRenameSaving(true);
+              setRenameError("");
+              try {
+                const saved = await api<ChatThread>(
+                  `/api/coach/threads/${encodeURIComponent(renaming.id)}`,
+                  {
+                    method: "PATCH",
+                    body: JSON.stringify({
+                      title: renameValue.trim(),
+                      automatic: automaticName,
+                    }),
+                  },
+                );
+                setThreads((previous) =>
+                  previous.map((item) =>
+                    item.id === saved.id ? mergeChatThread(item, saved) : item,
+                  ),
+                );
+                setThread((previous) =>
+                  previous?.id === saved.id
+                    ? mergeChatThread(previous, saved)
+                    : previous,
+                );
+                setRenaming(null);
+              } catch (cause) {
+                setRenameError(errorText(cause));
+              } finally {
+                setRenameSaving(false);
+              }
+            }}
+          >
+            <Field
+              label="Nombre de la conversación"
+              hint="Este nombre se guardará y el coach no lo cambiará."
+            >
+              <input
+                autoFocus
+                maxLength={120}
+                value={renameValue}
+                onChange={(event) => setRenameValue(event.target.value)}
+                disabled={renameSaving}
+              />
+            </Field>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={automaticName}
+                onChange={(event) => setAutomaticName(event.target.checked)}
+                disabled={renameSaving}
+              />
+              Dejar que el coach proponga el nombre en su próxima respuesta
+            </label>
+            {automaticName && (
+              <p className="muted">
+                Se conservará el nombre actual hasta que vuelvas a conversar.
+                Esto no inicia una consulta de IA.
+              </p>
+            )}
+            {renameError && <p role="alert">{renameError}</p>}
+            <div className="form-actions">
+              <Button
+                type="submit"
+                loading={renameSaving}
+                disabled={!renameValue.trim()}
+              >
+                Guardar nombre
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setRenaming(null)}
+                disabled={renameSaving}
+              >
+                Cancelar
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
       {packet !== null && (
         <Modal
           title="Contexto de tu próxima revisión"

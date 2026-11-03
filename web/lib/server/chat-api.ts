@@ -108,6 +108,20 @@ export async function handleChatApi(
     );
   if (resource === "threads" && id && !action && method === "GET")
     return json(await chatDetail(deps, id));
+  if (resource === "threads" && id && !action && method === "PATCH") {
+    const input = parse(
+      z
+        .object({
+          title: z.string().trim().min(1).max(120),
+          automatic: z.boolean().optional(),
+        })
+        .strict(),
+      await body(request),
+    );
+    return json(
+      await deps.chats.renameThread(id, input.title, input.automatic),
+    );
+  }
   if (
     resource === "threads" &&
     id &&

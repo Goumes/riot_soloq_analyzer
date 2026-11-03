@@ -56,9 +56,12 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
       return route.fulfill({ json: thread ? [thread] : [] });
     if (path === "/api/coach/threads" && request.method() === "POST") {
       const input = request.postDataJSON();
+      expect(input.title).toBeUndefined();
       thread = {
         id: "browser-test-thread",
-        title: input.title,
+        title: "Nueva conversación",
+        title_source: "automatic",
+        title_revision: 0,
         match_ids: input.match_ids,
         goal_ids: input.goal_ids,
         model: "gpt-6.1-sol",
@@ -70,6 +73,13 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
     }
     if (path.endsWith("/messages")) {
       sends++;
+      if (thread)
+        thread = {
+          ...thread,
+          title: "Cuándo dejar de perseguir",
+          title_revision: 1,
+          title_auto_updates: 1,
+        };
       const input = request.postDataJSON();
       expect(input.client_request_id).toBeTruthy();
       expect(input.match_ids).toHaveLength(5);
@@ -122,6 +132,9 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
   await expect(
     page.getByLabel("Respuesta del coach").getByText("Conserva la ventaja."),
   ).toBeVisible();
+  await expect(page.locator(".coach-chat-main-header")).toContainText(
+    "Cuándo dejar de perseguir",
+  );
   await expect(
     page.getByRole("button", { name: "Copiar respuesta" }),
   ).toBeVisible();

@@ -226,3 +226,65 @@ test("generated whitespace entities read naturally without decoding HTML or chan
     "EUW1_1:event:a",
   );
 });
+
+test("saved evolution text uses player roles and readable reference labels", async () => {
+  const { readableCoachFields, readableReviewDefinition } =
+    await import("../lib/server/coach-references.ts");
+  const match = await base;
+  const repo = {
+    listMatches: async () => [match],
+    context: async () => null,
+  } as unknown as Repository;
+  const fields = await readableCoachFields(repo, [
+    `En BOTTOM revisamos ${match.match_id}.`,
+    "En MIDDLE y UTILITY se revisa otra decisión.",
+  ]);
+  assert.match(fields[0], /En ADC revisamos/);
+  assert.doesNotMatch(fields[0], /EUW1_|BOTTOM/);
+  assert.equal(fields[1], "En Mid y Support se revisa otra decisión.");
+  const definition = await readableReviewDefinition(
+    repo,
+    {
+      version: 1,
+      sections: [
+        {
+          kind: "reflections",
+          title: "Revisión de BOTTOM",
+          questions: ["¿Qué viste en MIDDLE?"],
+        },
+      ],
+    },
+    [],
+  );
+  assert.equal(definition.sections[0].title, "Revisión de ADC");
+});
+
+test("a corrected timeline invalidates a saved reading even when its scoreboard metrics stay identical", async (t) => {
+  const { SQLiteD1, MemoryR2 } = await import("./helpers/storage.ts");
+  const { Repository } = await import("../lib/server/repository.ts");
+  const { parseDocument } = await import("../lib/domain/importer.ts");
+  const { evolutionSourceVersion } =
+    await import("../lib/domain/training-review.ts");
+  const db = new SQLiteD1(),
+    bucket = new MemoryR2();
+  t.after(() => db.close());
+  const repository = new Repository(db.asD1(), bucket.asR2());
+  const detail = structuredClone(await base);
+  await repository.importDocument(
+    parseDocument({ schema_version: 3, player, matches: [detail] }),
+  );
+  const before = await repository.listMatches();
+  const goal: Goal = {
+    id: "review-correction",
+    focus: "Revisar una decisión",
+    status: "active",
+    role: detail.role,
+  };
+  const version = await evolutionSourceVersion(goal, before, []);
+  detail.timeline!.events[0].position = { x: 1234, y: 5678 };
+  await repository.saveMatch(detail);
+  const after = await repository.listMatches();
+  assert.deepEqual(before[0].metrics, after[0].metrics);
+  assert.notEqual(before[0].evidence_version, after[0].evidence_version);
+  assert.notEqual(version, await evolutionSourceVersion(goal, after, []));
+});

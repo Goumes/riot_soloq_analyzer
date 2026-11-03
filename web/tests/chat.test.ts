@@ -27,6 +27,11 @@ import {
 import { handleChatApi, validCoachToken } from "../lib/server/chat-api.ts";
 import { MemoryR2, SQLiteD1 } from "./helpers/storage.ts";
 import { unavailableCoachUsage } from "../lib/domain/usage.ts";
+import {
+  evolutionSourceVersion,
+  currentReviewDefinition,
+} from "../lib/domain/training-review.ts";
+import { mergeChatThread } from "../lib/domain/chat.ts";
 
 const player = {
   riot_id: "Synthetic#TEST",
@@ -914,4 +919,285 @@ test("cancelled and recovered failed turns retain their measured usage without i
   assert.equal(message!.usage!.inputTokens, 600);
   assert.equal(message!.status, "interrupted");
   assert.equal(bridge.calls.length, 0);
+});
+
+test("automatic titles describe a topic within the normal turn, are bounded and manual renames win races", async (t) => {
+  const { deps, chats, bridge } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  assert.equal(thread.title_source, "automatic");
+  const begun = await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  await assert.rejects(
+    runCoachTool(deps, thread.id, "update_coaching_workspace", {
+      conversation_title: question.content,
+    }),
+    /título breve/,
+  );
+  await runCoachTool(deps, thread.id, "update_coaching_workspace", {
+    conversation_title: "Elegir cuándo seguir peleando",
+  });
+  const generated = (await chats.thread(thread.id))!;
+  assert.equal(generated.title, "Elegir cuándo seguir peleando");
+  assert.equal(generated.title_auto_updates, 1);
+  await runCoachTool(deps, thread.id, "update_coaching_workspace", {
+    conversation_title: "Plan para controlar las oleadas",
+  });
+  assert.equal(
+    (await chats.thread(thread.id))!.title,
+    generated.title,
+    "no renaming every turn",
+  );
+  const renamed = await chats.renameThread(thread.id, "Mi bloque de noviembre");
+  await chats.automaticTitle(generated, "Un título en vuelo", 3);
+  await chats.saveProviderThread(
+    thread.id,
+    begun.message.run_id!,
+    "provider-thread",
+  );
+  await chats.finish(begun.message, "completed", {
+    content: "Tu ejercicio está preparado.",
+  });
+  const saved = (await chats.thread(thread.id))!;
+  assert.equal(saved.title, renamed.title);
+  assert.equal(saved.title_source, "manual");
+  assert.equal(saved.provider_thread_id, "provider-thread");
+  assert.equal(mergeChatThread(renamed, generated).title, renamed.title);
+  assert.equal(
+    bridge.calls.length,
+    0,
+    "metadata tools and renames never call the LLM themselves",
+  );
+  await assert.rejects(
+    chats.renameThread("unknown-thread", "Otro nombre"),
+    /no existe/,
+  );
+});
+
+test("manual titles persist in backups and stale begin/finish writes cannot overwrite them", async (t) => {
+  const { deps, chats, db, bucket } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  await handleChatApi(
+    new Request(`http://app/api/coach/threads/${thread.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title: "Mi plan personal" }),
+    }),
+    ["coach", "threads", thread.id],
+    deps,
+  );
+  const begun = await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  assert.equal(begun.thread.title, "Mi plan personal");
+  const fresh = new ChatRepository(db.asD1(), bucket.asR2());
+  assert.equal((await fresh.thread(thread.id))!.title_source, "manual");
+  const backup = chatBackupSchema.parse(await chats.backup());
+  assert.equal(backup.threads[0].title, "Mi plan personal");
+  const foreign = new ChatRepository(
+    db.asD1(),
+    bucket.asR2(),
+    "foreign-profile",
+  );
+  await assert.rejects(
+    foreign.renameThread(thread.id, "Cuenta ajena"),
+    /no existe/,
+  );
+  await assert.rejects(
+    runCoachTool(
+      { ...deps, chats: foreign },
+      thread.id,
+      "update_coaching_workspace",
+      { conversation_title: "Otro título" },
+    ),
+    /turno activo/,
+  );
+  await chats.finish(begun.message, "completed");
+  assert.equal((await fresh.thread(thread.id))!.title, "Mi plan personal");
+});
+
+test("evolution definitions and dated readings are validated, account scoped and reject stale data", async (t) => {
+  const { deps, chats, repository, bridge } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const goal = (await repository.context())!.active_goals[0];
+  const matches = await repository.listMatches();
+  const source = await evolutionSourceVersion(goal, matches, []);
+  const definition = {
+    version: 1,
+    sections: [
+      {
+        kind: "reflections",
+        title: "Lo que sabías antes de pelear",
+        questions: ["¿Qué rivales veías antes de avanzar?"],
+      },
+      {
+        kind: "moments",
+        title: "Ventajas que conviene revisar",
+        sources: ["advantage_followups"],
+      },
+    ],
+  };
+  const assessment = {
+    source_version: source,
+    summary: "Faltan notas para saber qué viste antes de decidir.",
+    recommendation: "Revisa una pelea y cuenta qué sabías.",
+    match_ids: [sample.match_id],
+  };
+  const update = (payload: unknown) =>
+    runCoachTool(deps, thread.id, "update_coaching_workspace", payload);
+  await update({
+    evolution_reviews: [{ goal_id: goal.id, definition, assessment }],
+  });
+  const saved = (await repository.context())!.active_goals[0];
+  assert.deepEqual(currentReviewDefinition(saved), definition);
+  assert.deepEqual(
+    [saved.exercise, saved.after_game_start_timestamp, saved.status],
+    [goal.exercise, goal.after_game_start_timestamp, goal.status],
+  );
+  assert.equal(saved.coach_assessment!.summary, assessment.summary);
+  assert.ok(saved.coach_assessment!.created_at);
+  assert.equal(
+    await evolutionSourceVersion(saved, matches, []),
+    source,
+    "presentation does not change source facts",
+  );
+  for (const invalid of [
+    { goal_id: "foreign-goal", definition },
+    {
+      goal_id: goal.id,
+      definition: {
+        version: 1,
+        sections: [
+          { kind: "code", title: "Ejecutar código", html: "<script>" },
+        ],
+      },
+    },
+    {
+      goal_id: goal.id,
+      definition: {
+        version: 1,
+        sections: [
+          {
+            kind: "metrics",
+            title: "Peleas buenas",
+            metric_ids: ["avoidable_deaths"],
+          },
+        ],
+      },
+    },
+    {
+      goal_id: goal.id,
+      assessment: { ...assessment, match_ids: ["EUW1_999"] },
+    },
+    {
+      goal_id: goal.id,
+      assessment: { ...assessment, source_version: "0".repeat(64) },
+    },
+  ])
+    await assert.rejects(update({ evolution_reviews: [invalid] }));
+  assert.deepEqual((await repository.context())!.active_goals[0], saved);
+  assert.equal(bridge.calls.length, 0);
+  assert.equal(
+    currentReviewDefinition({ ...saved, exercise: "Nuevo ejercicio" }),
+    null,
+  );
+});
+
+test("creating a plan persists its reusable evolution sections and generated title in one tool", async (t) => {
+  const { deps, chats, repository } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  await runCoachTool(deps, thread.id, "save_training_plan", {
+    conversation_title: "Cuándo aceptar una pelea",
+    goals: [
+      {
+        focus: "Elegir peleas con información",
+        exercise: "Antes de entrar mira dónde están los rivales.",
+        skill: "custom",
+        monitor_metrics: [],
+        evolution_definition: {
+          version: 1,
+          sections: [
+            {
+              kind: "reflections",
+              title: "Qué viste al decidir",
+              questions: ["¿A qué rivales veías?"],
+            },
+          ],
+        },
+      },
+    ],
+    replace_goal_ids: ["protect"],
+  });
+  const goal = (await repository.context())!.active_goals.find(
+    (g) => g.status === "active",
+  )!;
+  assert.equal(
+    currentReviewDefinition(goal)!.sections[0].title,
+    "Qué viste al decidir",
+  );
+  assert.equal(
+    (await chats.thread(thread.id))!.title,
+    "Cuándo aceptar una pelea",
+  );
+});
+
+test("a topic can change once later in a conversation, while legacy names need an explicit opt-in", async (t) => {
+  const { deps, chats } = await setup(t);
+  const thread = await createChatThread(deps, {
+    title: "Mi conversación anterior",
+  });
+  let current = thread;
+  const title = (text: string) =>
+    runCoachTool(deps, thread.id, "update_coaching_workspace", {
+      conversation_title: text,
+    });
+  let begun = await chats.beginTurn(
+    current,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  await title("Revisar las persecuciones");
+  assert.equal((await chats.thread(thread.id))!.title, thread.title);
+  await chats.renameThread(thread.id, thread.title, true);
+  await title("Revisar las persecuciones");
+  for (let turn = 2; turn <= 4; turn++) {
+    await chats.finish(begun.message, "completed", {
+      content: "Respuesta de control.",
+    });
+    current = (await chats.thread(thread.id))!;
+    begun = await chats.beginTurn(
+      current,
+      {
+        ...question,
+        client_request_id: `request-turn-${turn}`,
+        match_ids: [],
+        goal_ids: [],
+      },
+      {},
+    );
+    await title(
+      turn === 4 ? "Controlar las oleadas" : "Preparar las siguientes peleas",
+    );
+    assert.equal(
+      (await chats.thread(thread.id))!.title_auto_updates,
+      turn === 2 ? 1 : 2,
+    );
+  }
+  assert.equal(
+    (await chats.thread(thread.id))!.title,
+    "Preparar las siguientes peleas",
+  );
 });

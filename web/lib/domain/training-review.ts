@@ -1,0 +1,228 @@
+import { z } from "zod";
+import { goalMetrics, trainingMetric } from "./training-metrics.ts";
+import type { Annotation, Goal, MatchDetail, MatchSummary } from "./types.ts";
+
+const words = z.string().trim().min(3).max(240);
+const base = {
+  title: words,
+  explanation: z.string().trim().max(500).optional(),
+};
+export const reviewDefinitionSchema = z
+  .object({
+    version: z.literal(1).default(1),
+    sections: z
+      .array(
+        z.discriminatedUnion("kind", [
+          z
+            .object({
+              ...base,
+              kind: z.literal("metrics"),
+              metric_ids: z
+                .array(z.string().refine((id) => !!trainingMetric(id)))
+                .min(1)
+                .max(4),
+            })
+            .strict(),
+          z
+            .object({
+              ...base,
+              kind: z.literal("reflections"),
+              questions: z.array(words).min(1).max(3),
+            })
+            .strict(),
+          z
+            .object({
+              ...base,
+              kind: z.literal("moments"),
+              sources: z
+                .array(
+                  z.enum([
+                    "advantage_followups",
+                    "player_deaths",
+                    "objective_events",
+                  ]),
+                )
+                .min(1)
+                .max(2),
+            })
+            .strict(),
+        ]),
+      )
+      .min(1)
+      .max(3),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (
+      new Set(value.sections.map((s) => s.kind)).size !== value.sections.length
+    )
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Usa una sola sección de cada tipo.",
+      });
+    for (const section of value.sections) {
+      const entries =
+        section.kind === "metrics"
+          ? section.metric_ids
+          : section.kind === "reflections"
+            ? section.questions
+            : section.sources;
+      if (new Set(entries).size !== entries.length)
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "No repitas indicadores, preguntas ni fuentes.",
+        });
+    }
+  });
+export const coachAssessmentInputSchema = z
+  .object({
+    source_version: z.string().regex(/^[a-f0-9]{64}$/),
+    summary: z.string().trim().min(3).max(1200),
+    recommendation: z.string().trim().min(3).max(1000),
+    match_ids: z.array(z.string().min(1).max(150)).max(10),
+  })
+  .strict();
+export const coachAssessmentSchema = coachAssessmentInputSchema.extend({
+  created_at: z.string().datetime({ offset: true }),
+});
+export type TrainingReviewDefinition = z.infer<typeof reviewDefinitionSchema>;
+export type CoachAssessment = z.infer<typeof coachAssessmentSchema>;
+
+/** Presentation definitions do not change activation, status or the exercise itself. */
+export function goalReviewBasis(goal: Goal) {
+  return JSON.stringify([
+    goal.id,
+    goal.focus,
+    goal.exercise ?? null,
+    goal.success_criterion ?? null,
+    goal.role ?? null,
+    goal.champion ?? null,
+    goal.after_game_start_timestamp ?? null,
+    goal.monitor_metrics ?? null,
+    goal.skill ?? null,
+  ]);
+}
+export function currentReviewDefinition(
+  goal: Goal,
+): TrainingReviewDefinition | null {
+  const value = reviewDefinitionSchema.safeParse(goal.evolution_definition);
+  return value.success && goal.evolution_basis === goalReviewBasis(goal)
+    ? value.data
+    : null;
+}
+export function reviewDefinition(goal: Goal): TrainingReviewDefinition {
+  const saved = currentReviewDefinition(goal);
+  if (saved) return saved;
+  const metrics = goalMetrics(goal)
+    .metrics.map((m) => m.id)
+    .slice(0, 4);
+  return {
+    version: 1,
+    sections: [
+      {
+        kind: "reflections",
+        title: "Lo que intentaste en tus partidas",
+        questions: [
+          goal.success_criterion ||
+            "¿En qué momento pudiste probar el ejercicio, qué decidiste y qué ocurrió?",
+        ],
+      },
+      ...(metrics.length
+        ? [
+            {
+              kind: "metrics" as const,
+              title: "Indicadores relacionados con tu objetivo",
+              explanation:
+                "Aportan contexto; no demuestran por sí solos que hayas aplicado el ejercicio.",
+              metric_ids: metrics,
+            },
+          ]
+        : []),
+    ],
+  };
+}
+
+/** Hash only the data and goal that support a reading; no LLM or time-based expiry. */
+export async function evolutionSourceVersion(
+  goal: Goal,
+  matches: MatchSummary[],
+  notes: Annotation[],
+  role = goal.role ?? matches[0]?.role ?? null,
+) {
+  const records = matches
+    .filter(
+      (m) =>
+        (!goal.role || m.role === goal.role) &&
+        (!goal.champion || m.champion === goal.champion),
+    )
+    .sort((a, b) => a.match_id.localeCompare(b.match_id));
+  const annotations = notes
+    .filter((n) => n.goal_id === goal.id)
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const bytes = new TextEncoder().encode(
+    JSON.stringify(
+      [goalReviewBasis(goal), role, records, annotations],
+      (_key, value) =>
+        value && typeof value === "object" && !Array.isArray(value)
+          ? Object.fromEntries(
+              Object.entries(value).sort(([a], [b]) => a.localeCompare(b)),
+            )
+          : value,
+    ),
+  );
+  return Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+    (b) => b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+export interface TrainingMoment {
+  match_id: string;
+  reference_id: string;
+  seconds: number;
+  label: string;
+  source: "recorded_event";
+}
+export function trainingMoments(
+  detail: MatchDetail,
+  sources: string[],
+): TrainingMoment[] {
+  const timeline = detail.timeline;
+  if (!timeline?.data_quality.valid_for_event_metrics) return [];
+  const items: TrainingMoment[] = [];
+  if (sources.includes("advantage_followups"))
+    for (const sequence of timeline.review_sequences)
+      if (sequence.category === "death_after_advantage_event")
+        items.push({
+          match_id: detail.match_id,
+          reference_id: sequence.sequence_id,
+          seconds: sequence.start_seconds,
+          label: "Una ventaja seguida de una muerte",
+          source: "recorded_event",
+        });
+  if (sources.includes("player_deaths"))
+    for (const death of timeline.player_deaths)
+      items.push({
+        match_id: detail.match_id,
+        reference_id: death.event_id,
+        seconds: death.timestamp_seconds,
+        label: "Muerte registrada; revisa qué opciones tenías",
+        source: "recorded_event",
+      });
+  if (sources.includes("objective_events"))
+    for (const event of timeline.events)
+      if (["ELITE_MONSTER_KILL", "BUILDING_KILL"].includes(event.type))
+        items.push({
+          match_id: detail.match_id,
+          reference_id: event.event_id,
+          seconds: event.timestamp_seconds,
+          label:
+            event.type === "BUILDING_KILL"
+              ? "Estructura destruida"
+              : "Objetivo neutral registrado",
+          source: "recorded_event",
+        });
+  return [...new Map(items.map((m) => [m.reference_id, m])).values()]
+    .sort((a, b) => b.seconds - a.seconds)
+    .slice(0, 3);
+}

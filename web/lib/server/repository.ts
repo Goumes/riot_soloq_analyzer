@@ -128,11 +128,13 @@ export class Repository {
   }
   async listMatches(): Promise<MatchSummary[]> {
     const rows = await this.query(
-      "SELECT summary,review_status FROM matches WHERE matches.profile_id=(SELECT profile_id FROM current_profile) ORDER BY start_time DESC,id DESC",
-    ).all<{ summary: string; review_status: string }>();
+      "SELECT summary,review_status,payload_key FROM matches WHERE matches.profile_id=(SELECT profile_id FROM current_profile) ORDER BY start_time DESC,id DESC",
+    ).all<{ summary: string; review_status: string; payload_key: string }>();
     return rows.results.map((row) => ({
       ...JSON.parse(row.summary),
       review_status: row.review_status,
+      evidence_version:
+        row.payload_key.match(/\/([a-f0-9]{24})\.json$/)?.[1] ?? null,
     }));
   }
   async match(id: string): Promise<MatchDetail | null> {

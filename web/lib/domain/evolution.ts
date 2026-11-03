@@ -1,5 +1,6 @@
 import { eligibleMatches, goalProgress, quantile } from "./analytics.ts";
 import { trainingRole } from "./profiles.ts";
+import { reviewDefinition } from "./training-review.ts";
 import {
   goalMetrics,
   metricValue,
@@ -234,7 +235,14 @@ export function evolutionModel(
     "deaths",
     "kill_participation_percent",
   ].map((id) => trainingMetric(id)!);
-  const metrics = plan?.metrics.length ? plan.metrics : general;
+  const definitionMetrics = goal
+    ? reviewDefinition(goal).sections.find((s) => s.kind === "metrics")
+    : undefined;
+  const configured =
+    definitionMetrics?.kind === "metrics"
+      ? definitionMetrics.metric_ids.map((id) => trainingMetric(id)!)
+      : [];
+  const metrics = configured.length ? configured : general;
   const selected =
     metrics.find((metric) => metric.id === filters.metric) ||
     (!goal

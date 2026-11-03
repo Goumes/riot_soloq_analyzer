@@ -16,7 +16,7 @@ test("el historial importado permite revisar una partida y preparar el contexto 
   await page.goto("/");
   await expect(
     page.getByRole("heading", {
-      name: `Vamos a por más, ${data.player.riot_id.split("#")[0]}.`,
+      name: data.player.riot_id.split("#")[0],
     }),
   ).toBeVisible();
   await page

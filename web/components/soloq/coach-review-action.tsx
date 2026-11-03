@@ -28,7 +28,7 @@ export function CoachReviewAction({
         setMatches(matchIds.slice(0, 30));
         setGoals(goal ? [goal.id] : []);
         const question = goal
-          ? `Revisa cómo me va con «${goal.focus}» usando estas partidas y mis notas. Cuéntame qué ha cambiado desde la última revisión y qué debería practicar ahora. Si necesitas ver una jugada para saberlo, dímelo.`
+          ? `Revisa cómo me va con «${goal.focus}» usando estas partidas y mis notas. Cuéntame qué ha cambiado desde la última revisión y qué debería practicar ahora. Elige qué conviene mostrar en mi página de Evolución y guarda una lectura con tus conclusiones. Si necesitas ver una jugada para saberlo, dímelo.`
           : "Revisa estas partidas y mi entrenamiento actual. Señala una fortaleza, una prioridad y un siguiente paso, sin afirmar mejoras que la muestra no permita confirmar.";
         setDraft((old) =>
           old.includes(question)

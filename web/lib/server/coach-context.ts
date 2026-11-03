@@ -1,9 +1,19 @@
 import type { ChatMessage, ChatThread } from "../domain/chat.ts";
-import type { CoachingContext, Goal, MatchSummary } from "../domain/types.ts";
+import type {
+  Annotation,
+  CoachingContext,
+  Goal,
+  MatchSummary,
+} from "../domain/types.ts";
 import { trainingRole } from "../domain/profiles.ts";
+import {
+  currentReviewDefinition,
+  evolutionSourceVersion,
+  reviewDefinition,
+} from "../domain/training-review.ts";
 import { metricComparison, practiceEvidence } from "../domain/evolution.ts";
 import {
-  goalMetrics,
+  trainingMetric,
   TRAINING_METRICS,
   TRAINING_SKILLS,
 } from "../domain/training-metrics.ts";
@@ -122,6 +132,89 @@ export function trainingOptions() {
     metrics: TRAINING_METRICS.map(({ id, label }) => ({ id, label })),
   };
 }
+async function evolutionReviews(
+  goals: Goal[],
+  matches: MatchSummary[],
+  notes: Annotation[],
+  role: string,
+) {
+  const relevant = matches.filter((m) => m.role === role);
+  return Promise.all(
+    goals.map(async (goal) => {
+      const version = await evolutionSourceVersion(goal, relevant, notes, role);
+      const practice = new Set(
+        practiceEvidence(goal, relevant, notes).match_ids,
+      );
+      return {
+        goal_id: goal.id,
+        source_version: version,
+        definition: currentReviewDefinition(goal),
+        player_reflections: notes
+          .filter((n) => n.goal_id === goal.id && practice.has(n.match_id))
+          .slice(0, 3)
+          .map((n) => ({
+            source: "player_reflection_not_verified",
+            match_id: n.match_id,
+            body: n.body.slice(0, 400),
+            exercise_applied: n.exercise_applied,
+            truncated: n.body.length > 400,
+          })),
+        last_assessment: goal.coach_assessment
+          ? {
+              ...goal.coach_assessment,
+              current: goal.coach_assessment.source_version === version,
+            }
+          : null,
+      };
+    }),
+  );
+}
+function goalMetricReadings(
+  goals: Goal[],
+  matches: MatchSummary[],
+  role: string,
+) {
+  return goals.map((goal) => {
+    const section = reviewDefinition(goal).sections.find(
+      (s) => s.kind === "metrics",
+    );
+    return {
+      goal_id: goal.id,
+      metrics: (section?.kind === "metrics" ? section.metric_ids : []).map(
+        (id) => {
+          const metric = trainingMetric(id)!;
+          const comparable = matches.filter(
+            (m) =>
+              m.role === role &&
+              (!goal.champion || m.champion === goal.champion),
+          );
+          const { current, previous, delta, enough, mixed, reason } =
+            metricComparison(
+              comparable,
+              metric,
+              5,
+              "mean",
+              goal.after_game_start_timestamp ?? undefined,
+            );
+          return {
+            id,
+            label: metric.label,
+            unit: metric.unit,
+            current,
+            previous,
+            delta: goal.after_game_start_timestamp == null ? null : delta,
+            enough: goal.after_game_start_timestamp != null && enough,
+            mixed,
+            reason:
+              goal.after_game_start_timestamp == null
+                ? "Falta la fecha de inicio del objetivo."
+                : reason,
+          };
+        },
+      ),
+    };
+  });
+}
 
 /** Export packets remain complete; integrated chat receives only this match's selected evidence. */
 export async function coachingEvidence(
@@ -225,6 +318,8 @@ export async function trainingContext(repo: Repository, goalIds?: string[]) {
       ),
     })),
     training_options: trainingOptions(),
+    evolution_reviews: await evolutionReviews(goals, all, notes, role),
+    goal_metrics: goalMetricReadings(goals, all, role),
     citations: citationCatalog(goals.map(goalReference)),
   };
 }
@@ -306,6 +401,7 @@ export async function buildPlayerContext(
   }
   if (intent === "training" || intent === "progress") {
     const notes = await repo.listAnnotations();
+    packet.evolution_reviews = await evolutionReviews(goals, all, notes, role);
     packet.goal_progress = goals.map((g) => ({
       goal_id: g.id,
       ...practiceEvidence(
@@ -316,33 +412,7 @@ export async function buildPlayerContext(
     }));
     packet.hypotheses = context?.hypotheses.slice(-3) ?? [];
     packet.recent_feedback = context?.player_feedback.slice(-3) ?? [];
-    packet.goal_metrics = goals.map((goal) => ({
-      goal_id: goal.id,
-      metrics: goalMetrics(goal).metrics.map((metric) => {
-        const comparable = roleMatches.filter(
-          (m) => !goal.champion || m.champion === goal.champion,
-        );
-        const { current, previous, delta, enough, mixed, reason } =
-          metricComparison(
-            comparable,
-            metric,
-            5,
-            "mean",
-            goal.after_game_start_timestamp ?? undefined,
-          );
-        return {
-          id: metric.id,
-          label: metric.label,
-          unit: metric.unit,
-          current,
-          previous,
-          delta,
-          enough,
-          mixed,
-          reason,
-        };
-      }),
-    }));
+    packet.goal_metrics = goalMetricReadings(goals, all, role);
     if (intent === "training") packet.training_options = trainingOptions();
     if (intent === "progress") {
       const current = roleMatches

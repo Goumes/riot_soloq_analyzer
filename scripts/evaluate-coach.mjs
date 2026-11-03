@@ -1,7 +1,7 @@
-// Explicit opt-in: this evaluates three synthetic turns with your ChatGPT account.
+// Explicit opt-in: evaluate synthetic coaching turns with your ChatGPT account.
 if (!process.argv.includes("--live")) {
   console.log(
-    "Use node --experimental-transform-types scripts/evaluate-coach.mjs --live [output.json]. Uses synthetic temporary storage and consumes ChatGPT quota.",
+    "Use node --experimental-transform-types scripts/evaluate-coach.mjs --live [--workspace] [output.json]. Uses synthetic temporary storage and consumes ChatGPT quota.",
   );
   process.exit(0);
 }
@@ -22,7 +22,7 @@ import { seedCoachScenario } from "../web/tests/helpers/coach-scenario.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const outputPath =
-  process.argv.find((arg, index) => index > 1 && arg !== "--live") ||
+  process.argv.find((arg, index) => index > 1 && !arg.startsWith("--")) ||
   join(tmpdir(), "soloq-coach-evaluation.json");
 const runtime = mkdtempSync(join(tmpdir(), "soloq-coach-eval-"));
 const token = crypto.randomUUID() + crypto.randomUUID();
@@ -116,11 +116,16 @@ try {
     !status?.high_available
   )
     throw new Error("La sesión no permite la evaluación real con Sol High.");
-  const cases = [
-    "Analicemos mi última partida. Resume dos cosas útiles y la jugada más importante.",
-    "No sabía dónde estaba el jungla y seguí persiguiendo al rival porque parecía una baja gratis. ¿Qué debería haber hecho?",
-    "Crea y guarda un nuevo plan más general para elegir cuándo pelear y cuándo parar. Sustituye el objetivo que tengo activo.",
-  ];
+  const cases = process.argv.includes("--workspace")
+    ? [
+        "¿Cómo va mi entrenamiento de decidir cuándo dejar de perseguir? Revisa mi progreso y dime qué practicar ahora.",
+        "Prepara y guarda un nuevo plan para elegir qué peleas aceptar según los rivales que veo y la ayuda que tengo. Sustituye mi objetivo activo y prepara una revisión que me ayude a practicarlo.",
+      ]
+    : [
+        "Analicemos mi última partida. Resume dos cosas útiles y la jugada más importante.",
+        "No sabía dónde estaba el jungla y seguí persiguiendo al rival porque parecía una baja gratis. ¿Qué debería haber hecho?",
+        "Crea y guarda un nuevo plan más general para elegir cuándo pelear y cuándo parar. Sustituye el objetivo que tengo activo.",
+      ];
   const thread = await createChatThread(deps, {});
   for (const [index, content] of cases.entries()) {
     const started = performance.now();
@@ -157,6 +162,7 @@ try {
         .filter((event) => event.type === "tool")
         .map((event) => event.name),
       goals: (await repository.context()).active_goals,
+      thread: await chats.thread(thread.id),
       proposals: await chats.proposals(thread.id),
       usage: answer.usage,
       milliseconds: Math.round(performance.now() - started),

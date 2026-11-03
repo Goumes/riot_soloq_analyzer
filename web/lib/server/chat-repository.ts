@@ -75,6 +75,28 @@ export class ChatRepository {
       ).all<PayloadRow>()
     ).results.map((r) => JSON.parse(r.payload));
   }
+  async renameThread(id: string, title: string, automatic = false) {
+    const result = await this.query(
+      "UPDATE chat_threads SET payload=json_set(payload,'$.title',?,'$.title_source',?,'$.title_revision',coalesce(json_extract(payload,'$.title_revision'),0)+1,'$.title_auto_updates',0,'$.title_auto_turn',0) WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      title,
+      automatic ? "automatic" : "manual",
+      id,
+    ).run();
+    if (!result.meta.changes)
+      throw new HttpError(404, "La conversación no existe.");
+    return (await this.thread(id))!;
+  }
+  async automaticTitle(thread: ChatThread, title: string, userTurn: number) {
+    await this.query(
+      "UPDATE chat_threads SET payload=json_set(payload,'$.title',?,'$.title_revision',coalesce(json_extract(payload,'$.title_revision'),0)+1,'$.title_auto_updates',coalesce(json_extract(payload,'$.title_auto_updates'),0)+1,'$.title_auto_turn',?) WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=? AND json_extract(payload,'$.title_source')='automatic' AND coalesce(json_extract(payload,'$.title_revision'),0)=? AND coalesce(json_extract(payload,'$.title_auto_updates'),0)<2",
+      title,
+      userTurn,
+      thread.id,
+      thread.active_run_id,
+      thread.title_revision ?? 0,
+    ).run();
+    return (await this.thread(thread.id))!;
+  }
   async snapshot(id: string): Promise<Record<string, unknown> | null> {
     const row = await this.query(
       "SELECT payload_key FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
@@ -111,12 +133,9 @@ export class ChatRepository {
     runId: string,
     providerId: string,
   ) {
-    const thread = await this.thread(threadId);
-    if (!thread || thread.active_run_id !== runId) return;
-    thread.provider_thread_id = providerId;
     await this.query(
-      "UPDATE chat_threads SET payload=? WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?",
-      JSON.stringify(thread),
+      "UPDATE chat_threads SET payload=json_set(payload,'$.provider_thread_id',?) WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?",
+      providerId,
       threadId,
       runId,
     ).run();
@@ -173,17 +192,13 @@ export class ChatRepository {
     await this.bucket.put(key, JSON.stringify(snapshot), {
       httpMetadata: { contentType: "application/json" },
     });
-    const next = {
-      ...thread,
-      match_ids: input.match_ids,
-      goal_ids: input.goal_ids,
-      active_run_id: runId,
-      updated_at: stamp,
-    };
     const rows = [
       this.query(
-        "UPDATE chat_threads SET payload=?,active_run_id=?,lease_until=?,updated_at=? WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id IS NULL AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND thread_id=? AND request_id=? AND role='assistant')",
-        JSON.stringify(next),
+        "UPDATE chat_threads SET payload=json_set(payload,'$.match_ids',json(?),'$.goal_ids',json(?),'$.active_run_id',?,'$.updated_at',?),active_run_id=?,lease_until=?,updated_at=? WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id IS NULL AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND thread_id=? AND request_id=? AND role='assistant')",
+        JSON.stringify(input.match_ids),
+        JSON.stringify(input.goal_ids),
+        runId,
+        stamp,
         runId,
         Date.now() + LEASE_MS,
         stamp,
@@ -233,7 +248,7 @@ export class ChatRepository {
         "Ya hay una respuesta en curso en esta conversación.",
       );
     }
-    return { created: true, message, thread: next };
+    return { created: true, message, thread: (await this.thread(thread.id))! };
   }
   async progress(message: ChatMessage) {
     const updated = {
@@ -257,8 +272,7 @@ export class ChatRepository {
     const thread = await this.thread(message.thread_id);
     if (!thread || thread.active_run_id !== message.run_id) return null;
     const stamp = now(),
-      nextMessage = { ...message, ...extra, status, updated_at: stamp },
-      nextThread = { ...thread, active_run_id: null, updated_at: stamp };
+      nextMessage = { ...message, ...extra, status, updated_at: stamp };
     const result = await this.db.batch([
       this.query(
         "UPDATE chat_messages SET payload=? WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND EXISTS (SELECT 1 FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?)",
@@ -268,15 +282,18 @@ export class ChatRepository {
         message.run_id,
       ),
       this.query(
-        "UPDATE chat_threads SET payload=?,active_run_id=NULL,lease_until=0,updated_at=? WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?",
-        JSON.stringify(nextThread),
+        "UPDATE chat_threads SET payload=json_set(payload,'$.active_run_id',NULL,'$.updated_at',?),active_run_id=NULL,lease_until=0,updated_at=? WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?",
+        stamp,
         stamp,
         message.thread_id,
         message.run_id,
       ),
     ]);
     return result[0].meta.changes
-      ? { message: nextMessage, thread: nextThread }
+      ? {
+          message: nextMessage,
+          thread: (await this.thread(message.thread_id))!,
+        }
       : null;
   }
   async proposals(threadId: string): Promise<ChatProposal[]> {

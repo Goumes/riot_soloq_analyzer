@@ -354,9 +354,7 @@ test("el teclado queda en los diálogos y Atrás recupera la pantalla y el foco"
   await expect(detail).toHaveCount(0);
   await expect(row).toBeFocused();
   await page.goBack();
-  await expect(
-    page.getByRole("heading", { name: "Vamos a por más, Risk." }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Risk" })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Abrir menú", exact: true }).click();
   const menu = page.getByRole("dialog", { name: "Menú de navegación" });
@@ -428,5 +426,331 @@ test("una importación fallida muestra su error y el estado vacío ofrece un alt
     .click();
   await expect(
     page.getByRole("dialog", { name: "Añadir cuenta de entrenamiento" }),
+  ).toBeVisible();
+});
+
+test("el scroll del chat encadena con la página y los nombres manuales persisten", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const profile = await training(request, "BOTTOM", "survival");
+  const headers = { [PROFILE_HEADER]: profile.id };
+  const created = await request.post("/api/coach/threads", {
+    headers,
+    data: {},
+  });
+  expect(created.ok()).toBeTruthy();
+  const thread = await created.json();
+  await selectProfile(request, profile.id);
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto("/#coach");
+  await page
+    .getByRole("button", { name: "Renombrar Nueva conversación", exact: true })
+    .click();
+  const modal = page.getByRole("dialog", { name: "Renombrar conversación" });
+  await modal
+    .getByLabel("Nombre de la conversación")
+    .fill("Mis decisiones antes de pelear");
+  await modal
+    .getByRole("button", { name: "Guardar nombre", exact: true })
+    .click();
+  await expect(modal).not.toBeVisible();
+  await expect(page.locator(".coach-chat-main-header")).toContainText(
+    "Mis decisiones antes de pelear",
+  );
+  await page.reload();
+  await expect(
+    page.getByRole("button", {
+      name: "Renombrar Mis decisiones antes de pelear",
+      exact: true,
+    }),
+  ).toBeVisible();
+  const detail = await (
+    await request.get(`/api/coach/threads/${thread.id}`, { headers })
+  ).json();
+  expect(detail.thread.title_source).toBe("manual");
+  const chat = page.getByLabel("Mensajes del coach", { exact: true });
+  await chat.scrollIntoViewIfNeeded();
+  await chat.evaluate((element) => {
+    element.scrollTop = 0;
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+  });
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  const before = await page.evaluate(() => window.scrollY);
+  await chat.hover();
+  await page.mouse.wheel(0, -450);
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeLessThan(before);
+  expect(
+    await chat.evaluate(
+      (element) => getComputedStyle(element).overscrollBehaviorY,
+    ),
+  ).toBe("auto");
+  // When a long conversation has room, its native scroller consumes the gesture.
+  await page.route(`**/api/coach/threads/${thread.id}`, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    await route.fulfill({
+      json: {
+        ...detail,
+        messages: [
+          {
+            id: "long-answer",
+            thread_id: thread.id,
+            role: "assistant",
+            content:
+              "Revisa qué rivales veías antes de entrar y qué elegiste hacer.\n\n".repeat(
+                100,
+              ),
+            status: "completed",
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        ],
+      },
+    });
+  });
+  await page.reload();
+  await expect(page.locator(".coach-chat-message-list")).toContainText(
+    "Revisa qué rivales",
+  );
+  await chat.evaluate((element) => {
+    element.scrollIntoView({ block: "center", behavior: "instant" });
+    element.scrollTop = 0;
+  });
+  expect(
+    await chat.evaluate(
+      (element) => element.scrollHeight > element.clientHeight,
+    ),
+  ).toBeTruthy();
+  await chat.hover();
+  const outerBeforeInnerScroll = await page.evaluate(() => window.scrollY);
+  await page.mouse.wheel(0, 200);
+  await expect
+    .poll(() => chat.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(
+    outerBeforeInnerScroll,
+  );
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    const touchPage = await mobile.newPage();
+    await touchPage.goto(new URL("/#coach", page.url()).href);
+    const touchChat = touchPage.getByLabel("Mensajes del coach", {
+      exact: true,
+    });
+    await expect(touchChat).toBeVisible();
+    await expect(touchPage.locator(".coach-chat-welcome")).toBeVisible();
+    await touchChat.evaluate((element) => {
+      element.scrollTop = 0;
+      element.scrollIntoView({ block: "center", behavior: "instant" });
+    });
+    const touchBefore = await touchPage.evaluate(() => window.scrollY);
+    expect(touchBefore).toBeGreaterThan(0);
+    const bounds = (await touchChat.boundingBox())!;
+    const x = bounds.x + bounds.width / 2,
+      y = Math.max(40, Math.min(480, bounds.y + bounds.height / 2));
+    const cdp = await mobile.newCDPSession(touchPage);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    for (let step = 1; step <= 10; step++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y + step * 25 }],
+      });
+      await touchPage.waitForTimeout(20);
+    }
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await expect
+      .poll(() => touchPage.evaluate(() => window.scrollY))
+      .toBeLessThan(touchBefore);
+    await cdp.detach();
+    await expect(
+      touchPage.getByRole("button", {
+        name: "Renombrar Mis decisiones antes de pelear",
+        exact: true,
+      }),
+    ).toBeVisible();
+    expect(
+      await touchPage.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+  } finally {
+    await mobile.close();
+  }
+});
+
+test("un ejercicio de decisiones muestra su revisión, sus eventos y una lectura que caduca al añadir notas", async ({
+  page,
+  request,
+}) => {
+  const { goalReviewBasis, evolutionSourceVersion } =
+    await import("../lib/domain/training-review");
+  const profile = await training(request, "BOTTOM", "survival");
+  const headers = { [PROFILE_HEADER]: profile.id };
+  const bootstrap: AppBootstrap = await (
+    await request.get("/api/bootstrap", { headers })
+  ).json();
+  const goal = bootstrap.context!.active_goals[0];
+  goal.focus = "Saber si puedo aceptar la pelea";
+  goal.exercise =
+    "Antes de entrar, mira qué rivales ves y decide si tienes ayuda.";
+  goal.skill = "custom";
+  goal.monitor_metrics = [];
+  goal.evolution_definition = {
+    version: 1,
+    sections: [
+      {
+        kind: "reflections",
+        title: "Qué sabías antes de entrar",
+        questions: ["¿Qué rivales veías y quién podía ayudarte?"],
+      },
+      {
+        kind: "moments",
+        title: "Muertes para revisar con calma",
+        sources: ["player_deaths"],
+      },
+    ],
+  };
+  goal.evolution_basis = goalReviewBasis(goal);
+  goal.coach_assessment = {
+    source_version: await evolutionSourceVersion(goal, bootstrap.matches, []),
+    created_at: new Date().toISOString(),
+    summary: "Tenemos eventos, pero aún falta tu explicación de la pelea.",
+    recommendation: "Revisa una muerte y cuenta qué rivales veías.",
+    match_ids: [bootstrap.matches[0].match_id],
+  };
+  expect(
+    (
+      await request.put("/api/context", { headers, data: bootstrap.context })
+    ).ok(),
+  ).toBeTruthy();
+  await selectProfile(request, profile.id);
+  const inference: string[] = [];
+  page.on("request", (r) => {
+    if (
+      r.method() === "POST" &&
+      /\/api\/coach\/threads\/[^/]+\/messages/.test(r.url())
+    )
+      inference.push(r.url());
+  });
+  await page.goto("/#evolution");
+  await expect(
+    page.getByRole("heading", { name: "Qué sabías antes de entrar" }),
+  ).toBeVisible();
+  await expect(
+    page.getByLabel("Indicador que quieres explorar", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("Lectura sobre tus datos actuales", { exact: true }),
+  ).toBeVisible();
+  const moment = page.locator(".training-moment").first();
+  await expect(moment).toBeVisible();
+  await moment.click();
+  const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+  await expect(
+    detail.getByRole("tab", { name: "Cronología", exact: true }),
+  ).toHaveAttribute("aria-selected", "true");
+  await detail.getByRole("button", { name: "Cerrar detalle" }).click();
+  expect(
+    (
+      await request.post("/api/annotations", {
+        headers,
+        data: {
+          match_id: bootstrap.matches[0].match_id,
+          goal_id: goal.id,
+          kind: "reflection",
+          body: "Entré sin saber dónde estaba su jungla.",
+          exercise_applied: true,
+        },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  await page.reload();
+  await expect(
+    page.getByText("Hay datos o un objetivo distintos desde esta lectura", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.locator(".training-notes")).toContainText(
+    "Entré sin saber dónde estaba su jungla.",
+  );
+  await page
+    .getByRole("button", { name: "Visión general", exact: true })
+    .click();
+  await expect(
+    page.getByLabel("Indicador que quieres explorar", { exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("group", { name: "Vista de evolución" })
+    .getByRole("button", { name: "Mi entrenamiento", exact: true })
+    .click();
+  await expect(
+    page.getByLabel("Indicador que quieres explorar", { exact: true }),
+  ).toHaveCount(0);
+  expect(inference).toHaveLength(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.screenshot({
+    path: test.info().outputPath("training-evolution-mobile.png"),
+    fullPage: true,
+  });
+});
+
+test("el banner recupera campeón, identidad y rol de cada cuenta y funciona sin la imagen", async ({
+  page,
+  request,
+}) => {
+  const adc = await training(request, "BOTTOM", "survival"),
+    support = await training(request, "UTILITY", "vision");
+  await page.route("**/cdn/img/champion/splash/*", (route) =>
+    route.fulfill({ status: 404, body: "Not available" }),
+  );
+  await selectProfile(request, adc.id);
+  await page.goto("/#home");
+  const banner = page.getByRole("region", { name: "Tu perfil de jugador" });
+  await expect(banner).toContainText("Xayah");
+  await expect(banner).toContainText("ADC");
+  await expect(banner).toContainText(adc.label);
+  await expect(banner.locator(".player-banner-art")).toHaveCount(0);
+  await switchTo(page, support.label);
+  await expect(banner).toContainText("Lux");
+  await expect(banner).toContainText("Support");
+  await expect(banner).toContainText(support.label);
+  await expect(banner).not.toContainText("Xayah");
+  await page.reload();
+  await expect(banner).toContainText("Lux");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+  await page.screenshot({
+    path: test.info().outputPath("player-banner-mobile.png"),
+    fullPage: true,
+  });
+  await banner
+    .getByRole("button", { name: "Editar perfil", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Datos y conexiones", exact: true }),
   ).toBeVisible();
 });

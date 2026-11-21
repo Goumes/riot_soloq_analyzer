@@ -1,5 +1,6 @@
 import { ApiError, profileHeaders } from "./api.ts";
 import type { ChatStreamEvent, CoachStatus } from "../domain/chat.ts";
+import { PROFILE_HEADER } from "../domain/profiles.ts";
 
 export type CoachConnection = CoachStatus;
 
@@ -94,13 +95,14 @@ export async function sendCoachMessage(
   },
   onEvent: (event: CoachStreamEvent) => void,
   signal?: AbortSignal,
+  profileId?: string,
 ) {
   const response = await fetch(
     `/api/coach/threads/${encodeURIComponent(threadId)}/messages`,
     {
       method: "POST",
       headers: {
-        ...profileHeaders(),
+        ...(profileId ? { [PROFILE_HEADER]: profileId } : profileHeaders()),
         "Content-Type": "application/json",
         Accept: "application/x-ndjson",
       },

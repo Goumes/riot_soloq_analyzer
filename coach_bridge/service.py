@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from urllib.parse import urlsplit, urlunsplit
 
-from .config import EFFORT, MAX_OUTPUT, MODEL, TURN_SECONDS, Config
+from .config import EFFORT, MAX_OUTPUT, MODEL, MODEL_LABEL, MODEL_PROVIDER, TURN_SECONDS, Config
 from .protocol import CodexRpc, RpcError
 from .store import RunStore
 from .tools import TOOL_SPECS, call_tool, post_json, validate_arguments
@@ -32,6 +32,9 @@ No solicites ni expongas claves, autenticación, secretos o razonamiento interno
 Usa save_training_plan cuando el jugador pida crear o guardar su plan;
 propose_goal deja sólo una propuesta. No confirmes cambios sin resultado correcto.
 """
+MODEL_UNAVAILABLE_MESSAGE = (
+    f"{MODEL_LABEL} con razonamiento {EFFORT} no está disponible en tu cuenta."
+)
 
 
 class BridgeError(Exception):
@@ -181,19 +184,13 @@ class CoachService:
                         ),
                     )
                     return response
-                selected = next(
-                    (m for m in models if m["model"] == MODEL or m["id"] == MODEL), None
-                )
+                selected = next((m for m in models if m["model"] == MODEL), None)
                 response["model_available"] = bool(selected)
                 response["high_available"] = bool(selected and EFFORT in selected["efforts"])
                 ready = response["model_available"] and response["high_available"]
                 response.update(
                     state="ready" if ready else "model_unavailable",
-                    message=(
-                        "Tu coach está listo."
-                        if ready
-                        else "Tu cuenta está conectada, pero GPT-6.1 Sol High no está disponible."
-                    ),
+                    message=("Tu coach está listo." if ready else MODEL_UNAVAILABLE_MESSAGE),
                 )
                 return response
             except (RpcError, OSError, ValueError) as error:
@@ -251,7 +248,7 @@ class CoachService:
         rpc = rpc or self.connect()
         all_models, cursor = [], None
         for _ in range(10):
-            params = {"limit": 100}
+            params = {"limit": 100, "modelProvider": MODEL_PROVIDER}
             if cursor:
                 params["cursor"] = cursor
             result = rpc.request("model/list", params, timeout=8)
@@ -357,7 +354,9 @@ class CoachService:
             raise BridgeError("Solicitud de coaching inválida")
         if data["model"] != MODEL or data["effort"] != EFFORT:
             raise BridgeError(
-                "Esta conexión requiere GPT-6.1 Sol con esfuerzo high", "model_unavailable"
+                f"Esta conexión requiere {MODEL_LABEL} con razonamiento {EFFORT}",
+                "model_mismatch",
+                409,
             )
         for key in ("run_id", "app_thread_id"):
             if not isinstance(data[key], str) or not re.fullmatch(
@@ -495,15 +494,24 @@ class CoachService:
     def _run(self, run: Run, data: dict) -> None:
         try:
             status = self.status()
+            if not status["connected"]:
+                raise BridgeError(
+                    status.get("message", "No se pudo iniciar la conexión del coach."),
+                    status.get("code", "provider_unavailable"),
+                    503,
+                )
             if not status["authenticated"]:
                 raise BridgeError(
-                    "Inicia sesión con tu cuenta de ChatGPT para utilizar el coach",
+                    status.get(
+                        "message", "Inicia sesión con tu cuenta de ChatGPT para utilizar el coach."
+                    ),
                     "auth_required",
                     401,
                 )
             if not status["model_available"] or not status["high_available"]:
                 raise BridgeError(
-                    "GPT-6.1 Sol High no está disponible en esta cuenta", "model_unavailable"
+                    status.get("message", MODEL_UNAVAILABLE_MESSAGE),
+                    status.get("code", "model_unavailable"),
                 )
             rpc = self.connect()
             requested = data.get("thread_id")
@@ -514,7 +522,7 @@ class CoachService:
                     "thread/start",
                     {
                         "model": MODEL,
-                        "modelProvider": "openai",
+                        "modelProvider": MODEL_PROVIDER,
                         "allowProviderModelFallback": False,
                         "cwd": str(self.config.runtime.resolve() / "cwd"),
                         "approvalPolicy": "never",
@@ -526,10 +534,15 @@ class CoachService:
                         "config": {"model_reasoning_effort": EFFORT},
                     },
                 )
-                if response.get("model", MODEL) != MODEL:
+                if (
+                    response.get("model") != MODEL
+                    or response.get("modelProvider") != MODEL_PROVIDER
+                    or response.get("reasoningEffort") != EFFORT
+                ):
                     raise BridgeError(
-                        "Codex no pudo seleccionar GPT-6.1 Sol; no se utilizará otro modelo",
-                        "model_unavailable",
+                        f"Codex no confirmó {MODEL_LABEL} con razonamiento {EFFORT}. "
+                        "Pulsa Reparar conexión y vuelve a intentarlo.",
+                        "model_mismatch",
                     )
                 run.thread_id = response["thread"]["id"]
                 self.threads.add(run.thread_id)
@@ -671,7 +684,21 @@ class CoachService:
                 and params.get("turnId", params.get("turn", {}).get("id")) != run.turn_id
             ):
                 return
-            if method == "item/agentMessage/delta":
+            if method == "model/rerouted" and params.get("toModel") != MODEL:
+                if not run.turn_id and isinstance(params.get("turnId"), str):
+                    run.turn_id = params["turnId"]
+                # The transport reader must remain free to receive the interrupt response.
+                self._finish(
+                    run,
+                    {
+                        "type": "error",
+                        "message": f"El proveedor cambió el modelo solicitado ({MODEL_LABEL}) "
+                        "durante la respuesta y se detuvo el turno.",
+                        "code": "model_rerouted",
+                    },
+                )
+                threading.Thread(target=self._interrupt_provider, args=(run,), daemon=True).start()
+            elif method == "item/agentMessage/delta":
                 delta = params.get("delta", "")
                 if isinstance(delta, str) and len(run.text) + len(delta) <= MAX_OUTPUT:
                     if run.first_output_ms is None:
@@ -725,19 +752,12 @@ class CoachService:
                 else:
                     error = turn.get("error") or {}
                     raw_code = error.get("codexErrorInfo")
-                    code = (
-                        raw_code
-                        if isinstance(raw_code, str)
-                        and raw_code
-                        in (
-                            "usageLimitExceeded",
-                            "rateLimitExceeded",
-                            "unauthorized",
-                            "contextWindowExceeded",
-                        )
-                        else "provider_error"
-                    )
                     messages = {
+                        "modelNotFound": MODEL_UNAVAILABLE_MESSAGE,
+                        "policyCapacityUnavailable": (
+                            f"{MODEL_LABEL} no tiene capacidad disponible en este momento. "
+                            "Vuelve a intentarlo más tarde."
+                        ),
                         "usageLimitExceeded": (
                             "Has alcanzado el límite de uso de tu suscripción de ChatGPT"
                         ),
@@ -752,6 +772,11 @@ class CoachService:
                             "abre una conversación nueva"
                         ),
                     }
+                    code = (
+                        raw_code
+                        if isinstance(raw_code, str) and raw_code in messages
+                        else "provider_error"
+                    )
                     self._finish(
                         run,
                         {

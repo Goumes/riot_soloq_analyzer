@@ -1,5 +1,7 @@
 import type { Goal, MatchSummary } from "./types.ts";
 
+export const LATE_GAME_START_SECONDS = 20 * 60;
+
 export interface TrainingMetric {
   id: string;
   label: string;
@@ -88,7 +90,7 @@ export const TRAINING_METRICS: TrainingMetric[] = [
     "muertes",
     "Recuento de muertes desde el minuto 20. Las partidas que terminan antes no cuentan como cero muertes.",
     "down",
-    { timeline: true, phaseStart: 1200 },
+    { timeline: true, phaseStart: LATE_GAME_START_SECONDS },
   ),
   metric(
     "deaths_per_10min_after_14",
@@ -104,7 +106,11 @@ export const TRAINING_METRICS: TrainingMetric[] = [
     "muertes / 10 min",
     "Cuántas veces mueres por cada diez minutos desde el minuto 20. Cuenta también el tiempo que pasas muerto. Sólo usamos partidas que llegaron a ese minuto y tienen datos fiables.",
     "down",
-    { timeline: true, phaseStart: 1200, numerator: "deaths_at_or_after_20" },
+    {
+      timeline: true,
+      phaseStart: LATE_GAME_START_SECONDS,
+      numerator: "deaths_at_or_after_20",
+    },
   ),
   metric(
     "short_death_intervals_under_120s",
@@ -176,6 +182,12 @@ const byId = new Map(TRAINING_METRICS.map((value) => [value.id, value]));
 export const trainingMetric = (id: string) => byId.get(id);
 export const TRAINING_SKILLS = [
   { id: "custom", label: "Decisiones y revisión de jugadas", metrics: [] },
+  { id: "fight_selection", label: "Elección de peleas", metrics: [] },
+  {
+    id: "late_survival",
+    label: "Supervivencia en juego tardío",
+    metrics: ["deaths_per_10min_after_20", "deaths_at_or_after_20"],
+  },
   {
     id: "survival",
     label: "Supervivencia y gestión del riesgo",
@@ -277,6 +289,30 @@ const aliases: Record<string, string> = {
   death_rate_post14: "deaths_per_10min_after_14",
   death_rate_post20: "deaths_per_10min_after_20",
 };
+
+export function goalReviewFocus(goal: Goal) {
+  const text = `${goal.focus} ${goal.exercise || ""}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (
+    goal.skill === "fight_selection" ||
+    ((!goal.skill || goal.skill === "custom") &&
+      /(?:que|cuando|elegir|escoger|decidir|aceptar|evitar)[^.!?]{0,48}\bpelea|\bpelea[^.!?]{0,36}(?:elegir|evitar|aceptar)|(?:when to|whether to|choos\w*)[^.!?]{0,30}\bfight/.test(
+        text,
+      ))
+  )
+    return "fight_selection";
+  if (
+    goal.skill === "late_survival" ||
+    ((!goal.skill || goal.skill === "custom" || goal.skill === "survival") &&
+      /superviv|sobreviv|morir|muerte|riesgo|surviv|death/.test(text) &&
+      /tardi|late.game|min(?:uto)?\.?\s*20|fase final/.test(text))
+  )
+    return "late_survival";
+  return null;
+}
+
 export function goalMetrics(goal: Goal) {
   const explicit = (
     Array.isArray(goal.monitor_metrics) ? goal.monitor_metrics : []
@@ -294,9 +330,10 @@ export function goalMetrics(goal: Goal) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
-  const inferred = skill
-    ? skill.id
-    : /vision|guardian|ward/.test(text)
+  const inferred =
+    goalReviewFocus(goal) ??
+    skill?.id ??
+    (/vision|guardian|ward/.test(text)
       ? "vision"
       : /superviv|morir|muert|sobreviv|surviv|death|riesgo/.test(text)
         ? "survival"
@@ -308,7 +345,7 @@ export function goalMetrics(goal: Goal) {
               ? "waves"
               : /posicion/.test(text)
                 ? "positioning"
-                : "custom";
+                : "custom");
   const related = TRAINING_SKILLS.find(
     (skill) => skill.id === inferred,
   )!.metrics.map((key) => byId.get(key)!);
@@ -323,6 +360,7 @@ export function goalMetrics(goal: Goal) {
     inferred: !configured && !skill && related.length > 0,
     manualReview:
       inferred === "custom" ||
+      inferred === "fight_selection" ||
       inferred === "positioning" ||
       inferred === "waves" ||
       metrics.length === 0 ||

@@ -1,10 +1,18 @@
-import { COACH_EFFORT, COACH_MODEL, type CoachStatus } from "../domain/chat.ts";
+import {
+  COACH_EFFORT,
+  COACH_MODEL,
+  COACH_MODEL_LABEL,
+  type CoachStatus,
+} from "../domain/chat.ts";
 import { HttpError } from "./http.ts";
 import {
   coachUsageSchema,
   unavailableCoachUsage,
   type CoachUsage,
 } from "../domain/usage.ts";
+
+const MODEL_MISMATCH = `El servicio de coaching debe usar ${COACH_MODEL_LABEL} con razonamiento ${COACH_EFFORT}. Pulsa Reparar conexión y comprueba que la aplicación esté actualizada.`;
+const MODEL_UNAVAILABLE = `${COACH_MODEL_LABEL} con razonamiento ${COACH_EFFORT} no está disponible en tu cuenta.`;
 
 export type BridgeEvent = { type: string; [key: string]: unknown };
 export interface CoachBridge {
@@ -85,8 +93,12 @@ export class HttpCoachBridge implements CoachBridge {
       };
       throw new HttpError(
         response.status >= 500 ? 503 : response.status,
-        messages[response.status] ||
-          `No se pudo completar la solicitud del coach${code ? ` (${code.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80)})` : ""}.`,
+        code === "model_mismatch"
+          ? MODEL_MISMATCH
+          : code === "model_unavailable"
+            ? MODEL_UNAVAILABLE
+            : messages[response.status] ||
+              `No se pudo completar la solicitud del coach${code ? ` (${code.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 80)})` : ""}.`,
       );
     }
     return response;
@@ -122,13 +134,18 @@ export class HttpCoachBridge implements CoachBridge {
         ?.replaceAll(this.token, "[oculto]")
         .replace(/Bearer\s+\S+/gi, "Bearer [oculto]")
         .slice(0, 1000);
+      const connected = data.connected === true;
+      const modelMatches =
+        data.model === COACH_MODEL && data.effort === COACH_EFFORT;
       return {
         ...base,
-        connected: data.connected === true,
+        connected,
         authenticated: data.authenticated === true,
         auth_mode: typeof data.auth_mode === "string" ? data.auth_mode : null,
-        model_available: data.model_available === true,
-        high_available: data.high_available === true,
+        model_available:
+          connected && modelMatches && data.model_available === true,
+        high_available:
+          connected && modelMatches && data.high_available === true,
         can_logout: data.can_logout === true,
         ...([
           "ready",
@@ -155,6 +172,13 @@ export class HttpCoachBridge implements CoachBridge {
         ...(message ? { message } : {}),
         ...(account && typeof account.plan_type === "string"
           ? { account: { plan_type: account.plan_type } }
+          : {}),
+        ...(connected && !modelMatches
+          ? {
+              state: "model_unavailable",
+              code: "model_mismatch",
+              message: MODEL_MISMATCH,
+            }
           : {}),
       };
     } catch (error) {

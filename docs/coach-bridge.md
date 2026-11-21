@@ -1,9 +1,10 @@
 # Coach integrado con tu cuenta de ChatGPT
 
 SoloQ Lab incluye y gestiona su propio motor Codex y el servicio local que lo
-conecta al chat. Usa la autenticación de ChatGPT, selecciona exactamente
-`gpt-6.1-sol` y esfuerzo `high`, y comprueba su disponibilidad en tu cuenta.
-No acepta una API key como sustituto ni cambia de modelo silenciosamente.
+conecta al chat. Usa la autenticación de ChatGPT y solicita
+`gpt-6.2-sol` con esfuerzo `high` en cada turno. Comprueba el catálogo de tu
+cuenta y la selección confirmada por Codex. Si falla la selección o el proveedor
+redirige el turno a otro modelo, el chat muestra el error.
 
 La base de datos de SoloQ Lab conserva las conversaciones, objetivos, contexto, propuestas y evidencias. Cada solicitud recibe el contexto seleccionado desde esa base de datos. Las sesiones del proveedor son efímeras: no importan ni modifican conversaciones existentes de ChatGPT. El uso está sujeto a la disponibilidad y los límites de tu cuenta.
 
@@ -14,7 +15,7 @@ y utiliza su acceso directo. Todos los runtimes están incluidos; el usuario no
 necesita instalar Node, Python ni Codex. La aplicación prepara automáticamente
 la conexión privada. [Instalación y traslado](windows.md).
 
-La versión de Codex está fijada en `0.166.0`. Los comandos siguientes corresponden
+La versión de Codex está fijada en `0.169.1`. Los comandos siguientes corresponden
 exclusivamente al entorno de desarrollo desde el código fuente.
 
 Desde terminal, `npm run setup` prepara la instalación y `npm start` inicia la
@@ -165,8 +166,10 @@ El entorno del proceso no recibe secretos de Riot, del servidor web, API keys ni
 npm test
 ```
 
-Las pruebas cubren aislamiento, filtrado de cuenta, validación de herramientas, callback limitado al origen, DNS rebinding, autenticación HTTP, interrupción, idempotencia, recuperación y persistencia terminal. Además se realizó una inferencia real autenticada con ChatGPT, `gpt-6.1-sol` y `high`, que consultó correctamente una herramienta dinámica y recibió el resultado de la aplicación.
+Las pruebas cubren aislamiento, filtrado de cuenta, validación de herramientas, callback limitado al origen, DNS rebinding, autenticación HTTP, interrupción, idempotencia, recuperación y persistencia terminal. También verifican que las conversaciones y las copias creadas con GPT‑6.1 Sol se puedan abrir y continuar. Cada turno nuevo solicita GPT‑6.2 Sol. La actualización de títulos, objetivos y vistas de Evolución utiliza las herramientas del mismo turno.
 
-La implementación sigue el protocolo JSON-RPC generado por la CLI instalada con `codex app-server generate-json-schema --experimental`. Referencias oficiales: [Codex App Server](https://learn.chatgpt.com/docs/app-server) y [configuración de Codex](https://learn.chatgpt.com/docs/config-file/config-reference).
+Para comprobar la inferencia con una cuenta conectada desde desarrollo, ejecuta `node --experimental-transform-types scripts/evaluate-coach.mjs --live --workspace`. Usa datos sintéticos y la cuota de la sesión de ChatGPT.
+
+La implementación sigue el protocolo JSON-RPC generado por la CLI instalada con `codex app-server generate-json-schema --experimental`. El binario 0.169.1 confirmó el modelo, el proveedor `openai` y el esfuerzo `high` al registrar las herramientas en un hilo efímero. La inferencia necesita una cuenta conectada con acceso al modelo. [Codex App Server](https://learn.chatgpt.com/docs/app-server) · [Configuración de Codex](https://learn.chatgpt.com/docs/config-file/config-reference)
 
 La construcción selectiva del contexto, las métricas del turno y la comparación de consumo se describen en [la auditoría de contexto](coach-context-audit.md).

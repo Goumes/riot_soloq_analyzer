@@ -107,13 +107,36 @@ jobs:
             release/SoloQ-Lab-Setup-*-x64.exe
             release/SHA256SUMS.txt
           if-no-files-found: error
+  browser:
+    needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefix web
+      - run: npm --prefix web exec -- playwright install --with-deps chromium
+      - run: npm --prefix web run build
+      - run: npm --prefix web run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: web/test-results/
+          if-no-files-found: ignore
   publish:
-    needs: [plan, build]
+    needs: [plan, build, browser]
     if: needs.plan.outputs.release == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: windows-installer
@@ -125,4 +148,10 @@ jobs:
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           RELEASE_SHA: ${{ github.sha }}
         run: |
-          gh release create "$RELEASE_TAG" installer/* --target "$RELEASE_SHA" --title "SoloQ Lab $RELEASE_TAG" --generate-notes --notes "Instalador completo para Windows x64. Incluye los runtimes necesarios; no requiere Node, Python, npm ni Companion externos. Ejecuta el instalador para instalar o actualizar. Los datos existentes se conservan fuera de la carpeta del programa."
+          notes="docs/release-notes/$RELEASE_TAG.md"
+          if [[ -f "$notes" ]]; then
+            body=(--notes-file "$notes")
+          else
+            body=(--notes "Instalador completo para Windows x64. Incluye los runtimes necesarios. Cierra SoloQ Lab y ejecuta el instalador para instalar o actualizar. Los datos existentes se conservan fuera de la carpeta del programa.")
+          fi
+          gh release create "$RELEASE_TAG" installer/* --target "$RELEASE_SHA" --title "SoloQ Lab $RELEASE_TAG" --generate-notes "${body[@]}"

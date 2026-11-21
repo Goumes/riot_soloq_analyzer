@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COACH_MODEL_LABEL } from "./chat.ts";
 
 const percent = z.number().finite().min(0).max(100).nullable();
 const timestamp = z.string().datetime({ offset: true }).nullable();
@@ -19,7 +20,7 @@ export const coachUsageSchema = z.object({
     .array(
       z.object({
         id: z.string().regex(/^bucket-\d+$/),
-        name: z.enum(["Codex", "GPT‑6.1 Sol", "Otro cupo de Codex"]),
+        name: z.enum(["Codex", COACH_MODEL_LABEL, "Otro cupo de Codex"]),
         applies_to_coach: z.literal(true).nullable(),
         primary: windowSchema.nullable(),
         secondary: windowSchema.nullable(),

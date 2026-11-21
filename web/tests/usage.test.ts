@@ -53,6 +53,7 @@ test("usage bridge keeps independent quota windows and strips identity, tokens a
         access_token: "private",
         buckets: snapshot.buckets.map((bucket) => ({
           ...bucket,
+          name: "GPT‑6.2 Sol",
           accountId: "private-account",
           credits: { ...bucket.credits, balance: "private" },
         })),
@@ -60,6 +61,7 @@ test("usage bridge keeps independent quota windows and strips identity, tokens a
     },
   );
   const first = await bridge.usage();
+  assert.equal(first.buckets[0].name, "GPT‑6.2 Sol");
   assert.equal(first.buckets[0].primary!.remaining_percent, 0);
   assert.equal(first.buckets[0].secondary!.remaining_percent, 88);
   await bridge.usage(true);

@@ -9,6 +9,7 @@ import { synchronizeRiotIdentity } from "./riot-identity.ts";
 
 const PAGE_SIZE = 100;
 const MAX_HISTORY_MATCHES = 1000;
+const MAX_SAVED_TIMELINE_REPAIRS = 10;
 interface RefreshCoverage {
   scanned: number;
   boundary_found: boolean;
@@ -127,6 +128,20 @@ export function createRefreshService(
         break;
       }
     }
+    // A role change can make an older saved match relevant again even when
+    // the first known ID is on Riot's latest page. Spend a bounded number of
+    // requests on those saved matches after importing the new ones.
+    const repairs = [...known.values()]
+      .filter(
+        (match) =>
+          match.role === role &&
+          match.data_quality.eligible_for_coaching &&
+          !match.timeline_available &&
+          !pending.has(match.match_id),
+      )
+      .slice(0, MAX_SAVED_TIMELINE_REPAIRS)
+      .map((match) => match.match_id);
+    const ids = [...pending].reverse().concat(repairs);
     coverage.limit_reached = !coverage.boundary_found && !coverage.exhausted;
     let message: string | undefined;
     if (coverage.limit_reached)
@@ -137,22 +152,22 @@ export function createRefreshService(
     const created = timestamp();
     const job: CoveredJob = {
       id: dependencies.uuid(),
-      status: pending.size ? "pending" : "completed",
-      total: pending.size,
+      status: ids.length ? "pending" : "completed",
+      total: ids.length,
       processed: 0,
       added: 0,
       skipped: 0,
       errors: [],
-      remaining: pending.size,
+      remaining: ids.length,
       created_at: created,
       updated_at: created,
-      ids: [...pending].reverse(),
+      ids,
       cursor: 0,
       player,
       coverage,
       ...(message ? { message } : {}),
     };
-    if (!pending.size) {
+    if (!ids.length) {
       await repo.setMeta("updated_at", created);
       await repo.setMeta("refresh_coverage", coverage);
       return job;

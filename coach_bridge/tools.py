@@ -56,7 +56,12 @@ REVIEW_DEFINITION = {
                         "items": {
                             "type": "string",
                             "maxLength": 30,
-                            "enum": ["advantage_followups", "player_deaths", "objective_events"],
+                            "enum": [
+                                "advantage_followups",
+                                "player_deaths",
+                                "late_player_deaths",
+                                "objective_events",
+                            ],
                         },
                     },
                 },
@@ -77,7 +82,17 @@ GOAL_PROPERTIES = {
     "reason": {"type": "string", "maxLength": 2000},
     "skill": {
         "type": "string",
-        "enum": ["custom", "survival", "laning", "farming", "vision", "positioning", "waves"],
+        "enum": [
+            "custom",
+            "fight_selection",
+            "late_survival",
+            "survival",
+            "laning",
+            "farming",
+            "vision",
+            "positioning",
+            "waves",
+        ],
         "maxLength": 30,
     },
     "success_criterion": {"type": "string", "minLength": 3, "maxLength": 2000},

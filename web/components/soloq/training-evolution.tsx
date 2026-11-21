@@ -2,16 +2,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client/api";
 import {
-  currentReviewDefinition,
   evolutionSourceVersion,
   reviewDefinition,
   trainingMoments,
 } from "@/lib/domain/training-review";
-import { matchReferenceLabel } from "@/lib/domain/coach-references";
+import { matchReferenceLabel, momentTime } from "@/lib/domain/coach-references";
 import type { evolutionModel } from "@/lib/domain/evolution";
 import type { MatchDetail } from "@/lib/domain/types";
 import type { Workspace } from "@/lib/domain/workspace";
-import { CoachReviewAction } from "./coach-review-action";
 import { EvolutionEvidence } from "./evolution-evidence";
 import {
   Badge,
@@ -30,7 +28,12 @@ export function TrainingEvolution({
   update,
   openMatch,
   navigate,
-}: Pick<ViewProps, "data" | "openMatch" | "navigate"> & {
+  refreshHistory,
+  historyLoading,
+}: Pick<
+  ViewProps,
+  "data" | "openMatch" | "navigate" | "refreshHistory" | "historyLoading"
+> & {
   model: Model;
   filters: NonNullable<Workspace["evolution.filters"]>;
   update: (value: Partial<NonNullable<Workspace["evolution.filters"]>>) => void;
@@ -42,14 +45,29 @@ export function TrainingEvolution({
     [model.practice],
   );
   const relevant = model.matches.filter((m) => practiceIds.has(m.match_id));
+  const relevantById = new Map(
+    relevant.map((match) => [match.match_id, match]),
+  );
   const linked = data.annotations
-    .filter(
-      (n) =>
-        n.goal_id === goal.id &&
-        relevant.some((m) => m.match_id === n.match_id),
-    )
+    .filter((n) => n.goal_id === goal.id && relevantById.has(n.match_id))
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const [readingVersion, setReadingVersion] = useState("");
+  const assessment = goal.coach_assessment;
+  const readingSource = useMemo(
+    () =>
+      assessment
+        ? {
+            goal,
+            matches: data.matches.filter((m) => m.role === model.role),
+            annotations: data.annotations,
+            role: model.role,
+          }
+        : null,
+    [assessment, goal, data.matches, data.annotations, model.role],
+  );
+  const [reading, setReading] = useState<{
+    source: NonNullable<typeof readingSource>;
+    version: string | null;
+  } | null>(null);
   const [details, setDetails] = useState<{
     key: string;
     matches: MatchDetail[];
@@ -57,39 +75,54 @@ export function TrainingEvolution({
   } | null>(null);
   const [retry, setRetry] = useState(0);
   const momentSection = definition.sections.find((s) => s.kind === "moments");
-  const idsKey = momentSection
-    ? relevant
-        .slice(0, 5)
-        .map((m) => m.match_id)
-        .join(",")
+  const momentMatches = momentSection ? relevant.slice(0, 5) : [];
+  const availableMoments = momentMatches.filter(
+    (match) => match.timeline_available,
+  );
+  const sourceKey = availableMoments.length
+    ? JSON.stringify(
+        availableMoments.map((match) => [
+          match.match_id,
+          match.evidence_version ?? data.updated_at,
+        ]),
+      )
     : "";
-  const requestKey = `${goal.id}:${idsKey}:${data.updated_at ?? ""}:${retry}`;
+  const requestKey = JSON.stringify([
+    data.active_profile_id,
+    goal.id,
+    sourceKey,
+    retry,
+  ]);
   useEffect(() => {
+    if (!readingSource) return;
     let current = true;
     evolutionSourceVersion(
-      goal,
-      data.matches.filter((m) => m.role === model.role),
-      data.annotations,
-      model.role,
+      readingSource.goal,
+      readingSource.matches,
+      readingSource.annotations,
+      readingSource.role,
     )
       .then((version) => {
-        if (current) setReadingVersion(version);
+        if (current) setReading({ source: readingSource, version });
       })
       .catch(() => {
-        if (current) setReadingVersion("");
+        if (current) setReading({ source: readingSource, version: null });
       });
     return () => {
       current = false;
     };
-  }, [goal, data.matches, data.annotations, model.role]);
+  }, [readingSource]);
   useEffect(() => {
-    if (!idsKey) return;
+    if (!sourceKey) return;
     const abort = new AbortController();
+    const records = JSON.parse(sourceKey) as [string, string | null][];
     Promise.allSettled(
-      idsKey.split(",").map((id) =>
-        api<MatchDetail>(`/api/matches/${encodeURIComponent(id)}`, {
-          signal: abort.signal,
-        }),
+      records.map(([id]) =>
+        api<MatchDetail>(
+          `/api/matches/${encodeURIComponent(id)}`,
+          { signal: abort.signal },
+          data.active_profile_id,
+        ),
       ),
     ).then((results) => {
       if (!abort.signal.aborted)
@@ -102,11 +135,21 @@ export function TrainingEvolution({
         });
     });
     return () => abort.abort();
-  }, [idsKey, requestKey]);
+  }, [data.active_profile_id, requestKey, sourceKey]);
   const loaded = details?.key === requestKey ? details : null;
-  const assessment = goal.coach_assessment;
-  const stale =
-    !readingVersion || assessment?.source_version !== readingVersion;
+  const readingCheck = reading?.source === readingSource ? reading : null;
+  const stale = assessment?.source_version !== readingCheck?.version;
+  const moments =
+    momentSection && loaded
+      ? loaded.matches
+          .flatMap((detail) =>
+            trainingMoments(detail, momentSection.sources).map((moment) => ({
+              ...moment,
+              detail,
+            })),
+          )
+          .slice(0, 6)
+      : [];
   const missingChampion =
     model.all.length > 0 &&
     !!goal.champion &&
@@ -117,23 +160,36 @@ export function TrainingEvolution({
         <Panel>
           <PanelTitle
             title="Faltan partidas para esta selección"
-            subtitle="El ejercicio y tus notas siguen guardados. No rellenamos esta revisión con partidas de otro rol."
+            subtitle={
+              missingChampion
+                ? `Este objetivo está vinculado a ${goal.champion}. Importa partidas con ese campeón o ajusta el alcance en tu plan.`
+                : model.all.length
+                  ? "Prueba con otro parche o campeón para ampliar la muestra."
+                  : "Añade partidas del rol que estás entrenando para empezar la revisión."
+            }
           />
           <Button
             variant="secondary"
+            disabled={!model.all.length && !!refreshHistory && historyLoading}
             onClick={() =>
               missingChampion
                 ? navigate("plan")
                 : model.all.length
                   ? update({ champion: "all", patch: "all" })
-                  : navigate("data")
+                  : refreshHistory
+                    ? refreshHistory()
+                    : navigate("data")
             }
           >
             {missingChampion
               ? "Revisar el campeón del objetivo"
               : model.all.length
                 ? "Quitar filtros de partidas"
-                : "Añadir partidas"}
+                : refreshHistory
+                  ? historyLoading
+                    ? "Actualizando historial…"
+                    : "Actualizar historial"
+                  : "Añadir partidas"}
           </Button>
         </Panel>
       )}
@@ -144,18 +200,17 @@ export function TrainingEvolution({
             el ejercicio en tus próximas partidas y actualiza el historial para
             revisarlas aquí.
           </p>
-          <Button variant="secondary" onClick={() => navigate("matches")}>
-            Ir a mis partidas
-          </Button>
-        </Panel>
-      )}
-      {!currentReviewDefinition(goal) && (
-        <Panel>
-          <p>
-            Esta revisión parte de tu ejercicio y de los indicadores de tu plan.
-            Puedes pedir al coach que elija qué destacar para este
-            entrenamiento.
-          </p>
+          {refreshHistory && (
+            <Button
+              variant="secondary"
+              onClick={refreshHistory}
+              disabled={historyLoading}
+            >
+              {historyLoading
+                ? "Actualizando historial…"
+                : "Actualizar historial"}
+            </Button>
+          )}
         </Panel>
       )}
       {definition.sections.map((section) =>
@@ -166,6 +221,7 @@ export function TrainingEvolution({
             filters={filters}
             update={update}
             openMatch={openMatch}
+            navigate={navigate}
             title={section.title}
             explanation={section.explanation}
           />
@@ -212,11 +268,7 @@ export function TrainingEvolution({
                           })
                         }
                       >
-                        {matchReferenceLabel(
-                          data.matches.find(
-                            (m) => m.match_id === note.match_id,
-                          )!,
-                        )}{" "}
+                        {matchReferenceLabel(relevantById.get(note.match_id)!)}{" "}
                         · {date(note.created_at)}
                       </button>
                     </article>
@@ -236,11 +288,11 @@ export function TrainingEvolution({
                 ocurrió. Si no pudiste probarlo, cuéntalo también.
               </p>
             )}
-            {relevant[0] && (
+            {model.reviewMatch && (
               <Button
                 variant="secondary"
                 onClick={() =>
-                  openMatch(relevant[0].match_id, {
+                  openMatch(model.reviewMatch!.match_id, {
                     tab: "review",
                     goalId: goal.id,
                   })
@@ -259,11 +311,32 @@ export function TrainingEvolution({
                 "Son momentos registrados que pueden ayudarte a revisar. No demuestran que una pelea fuera mala ni una muerte evitable."
               }
             />
-            {!idsKey ? (
+            {!momentMatches.length ? (
               <p>
-                Aún no hay partidas del objetivo en esta selección. Las jugadas
-                aparecerán al incorporar partidas posteriores a su inicio.
+                {model.practice?.count === null
+                  ? "Fija la fecha de inicio en el plan para identificar las partidas en las que practicaste el ejercicio."
+                  : "Las jugadas aparecerán al incorporar partidas de esta selección posteriores al inicio del objetivo."}
               </p>
+            ) : !sourceKey ? (
+              <>
+                <p>
+                  Estas partidas no tienen cronología guardada. Actualizar el
+                  historial puede incorporar eventos disponibles de Riot.
+                  También puedes guardar una reflexión en el detalle de la
+                  partida.
+                </p>
+                {refreshHistory && (
+                  <Button
+                    variant="secondary"
+                    onClick={refreshHistory}
+                    disabled={historyLoading}
+                  >
+                    {historyLoading
+                      ? "Actualizando historial…"
+                      : "Actualizar historial"}
+                  </Button>
+                )}
+              </>
             ) : !loaded ? (
               <p role="status">
                 Buscando momentos en tus últimas partidas del ejercicio…
@@ -285,40 +358,27 @@ export function TrainingEvolution({
                   </div>
                 )}
                 <div className="training-moments">
-                  {loaded.matches
-                    .flatMap((detail) =>
-                      trainingMoments(detail, section.sources).map(
-                        (moment) => ({ ...moment, detail }),
-                      ),
-                    )
-                    .slice(0, 6)
-                    .map((moment) => (
-                      <button
-                        className="training-moment"
-                        key={moment.reference_id}
-                        onClick={() =>
-                          openMatch(moment.match_id, {
-                            tab: "timeline",
-                            goalId: goal.id,
-                            time: moment.seconds,
-                          })
-                        }
-                      >
-                        <strong>
-                          {moment.label} · {Math.floor(moment.seconds / 60)}:
-                          {String(Math.floor(moment.seconds % 60)).padStart(
-                            2,
-                            "0",
-                          )}
-                        </strong>
-                        <span>{matchReferenceLabel(moment.detail)}</span>
-                        <small>Ver los eventos y sus límites</small>
-                      </button>
-                    ))}
+                  {moments.map((moment) => (
+                    <button
+                      className="training-moment"
+                      key={moment.reference_id}
+                      onClick={() =>
+                        openMatch(moment.match_id, {
+                          tab: "timeline",
+                          goalId: goal.id,
+                          time: moment.seconds,
+                        })
+                      }
+                    >
+                      <strong>
+                        {moment.label} · {momentTime(moment.seconds)}
+                      </strong>
+                      <span>{matchReferenceLabel(moment.detail)}</span>
+                      <small>Ver los eventos y sus límites</small>
+                    </button>
+                  ))}
                 </div>
-                {!loaded.matches.some(
-                  (detail) => trainingMoments(detail, section.sources).length,
-                ) && (
+                {!moments.length && loaded.matches.length > 0 && (
                   <p>
                     No hay momentos de este tipo con cronología comprobada en
                     las últimas cinco partidas del ejercicio. Puedes revisar una
@@ -327,12 +387,13 @@ export function TrainingEvolution({
                 )}
               </>
             )}
-            <p className="source-note">
-              Mostramos hasta seis momentos de las últimas cinco partidas del
-              ejercicio. La cronología no muestra toda la información que
-              tenías, las órdenes que diste ni tu intención. Usa estos enlaces
-              para investigar, no como una lista automática de errores.
-            </p>
+            {moments.length > 0 && (
+              <p className="source-note">
+                Mostramos hasta seis momentos de las últimas cinco partidas del
+                ejercicio. Revisa la partida para recuperar el contexto de la
+                decisión.
+              </p>
+            )}
           </Panel>
         ),
       )}
@@ -343,13 +404,19 @@ export function TrainingEvolution({
         />
         {assessment ? (
           <>
-            <Badge>
-              {stale
-                ? "Hay datos o un objetivo distintos desde esta lectura"
-                : "Lectura sobre tus datos actuales"}
-            </Badge>
+            {!readingCheck ? (
+              <p role="status">Comprobando los datos de esta lectura…</p>
+            ) : (
+              <Badge>
+                {readingCheck.version === null
+                  ? "No pudimos comprobar si la lectura sigue vigente"
+                  : stale
+                    ? "Hay datos o un objetivo distintos desde esta lectura"
+                    : "Lectura sobre tus datos actuales"}
+              </Badge>
+            )}
             <p className="muted">Guardada el {date(assessment.created_at)}</p>
-            {stale ? (
+            {!readingCheck || stale ? (
               <details className="disclosure">
                 <summary>Ver la lectura anterior</summary>
                 <p>{assessment.summary}</p>
@@ -388,16 +455,6 @@ export function TrainingEvolution({
             inicia ninguna consulta de IA.
           </p>
         )}
-        <CoachReviewAction
-          goal={goal}
-          matchIds={relevant.slice(0, 5).map((m) => m.match_id)}
-          navigate={navigate}
-          label={
-            assessment
-              ? "Preparar una nueva lectura"
-              : "Preparar lectura con el coach"
-          }
-        />
       </Panel>
     </div>
   );

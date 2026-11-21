@@ -53,6 +53,22 @@ body {
 .breadcrumb {
   font-size: 12px;
 }
+.breadcrumb > .breadcrumb-account {
+  display: none;
+}
+@media (max-width: 720px) {
+  .breadcrumb {
+    min-width: 0;
+  }
+  .breadcrumb > .breadcrumb-account {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--muted);
+  }
+}
 .app-footer {
   font-size: 11px;
 }

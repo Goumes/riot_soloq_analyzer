@@ -85,6 +85,7 @@ export function ProfileSwitcher({
     setRole(edit ? active?.role || "BOTTOM" : active?.role || "MIDDLE");
     setFile(null);
     setRiotId("");
+    setSource(data.settings.riot_key_configured ? "riot" : "json");
     setError("");
     setMenuOpen(false);
     setOpen(true);
@@ -119,7 +120,10 @@ export function ProfileSwitcher({
         method: "POST",
         body: JSON.stringify(input),
       });
-      await switchTrainingProfile(created.id);
+      await switchTrainingProfile(
+        created.id,
+        source === "riot" ? "home" : undefined,
+      );
     } catch (cause) {
       setError((cause as Error).message);
       setSaving(false);
@@ -215,7 +219,7 @@ export function ProfileSwitcher({
               } else if (event.key === "Tab") setMenuOpen(false);
             }}
           >
-            <div className="account-menu-heading">Tus entrenamientos</div>
+            <div className="account-menu-heading">Tus cuentas</div>
             <div className="account-menu-list">
               {profiles.map((profile) => (
                 <button

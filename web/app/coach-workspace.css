@@ -1,0 +1,198 @@
+.coach-chat-layout {
+  grid-template-columns: 230px minmax(0, 1fr);
+  min-height: 0;
+}
+
+.coach-chat-history {
+  min-width: 0;
+}
+
+.coach-chat-history-top {
+  display: grid;
+  justify-items: stretch;
+  gap: 12px;
+}
+
+.coach-chat-history-top h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.coach-chat-history-toggle,
+.coach-chat-new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid #3a5462;
+  border-radius: 8px;
+  background: #192c39;
+  color: #dce6eb;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.coach-chat-history-toggle {
+  display: none;
+}
+
+.coach-chat-thread-list {
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  overflow: auto;
+}
+
+.coach-thread-row {
+  flex-basis: auto;
+}
+
+.coach-thread-row > button:first-child {
+  width: auto;
+  min-height: 48px;
+}
+
+.coach-thread-row > button:first-child strong {
+  font-size: 13px;
+}
+
+.coach-thread-row > button:first-child small {
+  font-size: 11px;
+}
+
+.coach-chat-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 10px clamp(12px, 2vw, 20px);
+  border-bottom: 1px solid #283747;
+  color: #becbd5;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.coach-chat-scope-goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: #c6d7ab;
+}
+
+.coach-chat-scope-goal svg {
+  flex-shrink: 0;
+}
+
+.coach-chat-scroll {
+  height: clamp(350px, 57dvh, 650px);
+  overscroll-behavior-y: auto;
+}
+
+.coach-chat-message-text,
+.coach-chat-composer > textarea {
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.coach-chat-message-meta > time,
+.coach-chat-connection-copy > p,
+.coach-chat-context-heading p,
+.coach-chat-footnote,
+.coach-chat-context-foot > small,
+.coach-chat-composer-bottom > span {
+  font-size: 12px;
+}
+
+.coach-chat-context-toggle,
+.coach-chat-goal-options > label,
+.coach-chat-match-options > label {
+  font-size: 13px;
+}
+
+.coach-chat-context-toggle {
+  min-height: 36px;
+}
+
+.coach-chat-welcome {
+  min-height: 100%;
+}
+
+.coach-chat-welcome > p,
+.coach-chat-starters > button {
+  font-size: 13px;
+}
+
+@media (max-width: 1100px) {
+  .coach-chat-layout {
+    grid-template-columns: 186px minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 980px) {
+  .coach-chat-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .coach-chat-history {
+    display: block;
+  }
+
+  .coach-chat-history-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .coach-chat-history-top h2 {
+    display: none;
+  }
+
+  .coach-chat-history-toggle {
+    display: flex;
+  }
+
+  .coach-chat-thread-list {
+    display: none;
+    max-height: min(42dvh, 320px);
+    margin-top: 8px;
+  }
+
+  .coach-chat-history.is-open .coach-chat-thread-list {
+    display: grid;
+  }
+
+  .coach-thread-row > button:first-child {
+    width: auto;
+  }
+}
+
+@media (max-width: 720px) {
+  .coach-chat-scroll {
+    height: clamp(320px, 54dvh, 460px);
+  }
+
+  .coach-chat-main-header > div {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+
+  .coach-chat-composer > textarea {
+    font-size: 16px;
+  }
+
+  .coach-chat-composer-bottom .btn,
+  .coach-chat-connection-actions .btn {
+    min-height: 38px;
+    font-size: 12px;
+  }
+
+  .coach-chat-context-foot .btn,
+  .coach-chat-match-options > label small {
+    font-size: 11px;
+  }
+}

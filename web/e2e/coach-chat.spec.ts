@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
-import type { ChatMessage, ChatThread } from "../lib/domain/chat";
+import {
+  COACH_MODEL,
+  type ChatMessage,
+  type ChatThread,
+} from "../lib/domain/chat";
 import type { CoachingContext, MatchDetail } from "../lib/domain/types";
 import { momentTime, referenceHref } from "../lib/domain/coach-references";
 
@@ -12,6 +16,136 @@ test.beforeEach(async ({ request }) => {
     headers: { "X-SoloQ-Profile": "default" },
     data: { key: "coach.chatDraft", value: "" },
   });
+});
+
+test("ignora un historial tardío y guarda el borrador y contexto de cada conversación", async ({
+  page,
+  request,
+}) => {
+  const headers = { "X-SoloQ-Profile": "default" };
+  const createdAt = "2026-10-30T12:00:00Z";
+  const details = await (
+    await request.get("/api/bootstrap", { headers })
+  ).json();
+  const matchIds = details.matches
+    .slice(0, 2)
+    .map((match: MatchDetail) => match.match_id);
+  expect(matchIds).toHaveLength(2);
+  const alpha: ChatThread = {
+    id: "conversation-alpha",
+    title: "Hilo A",
+    model: COACH_MODEL,
+    effort: "high",
+    match_ids: [matchIds[0]],
+    goal_ids: [],
+    created_at: createdAt,
+    updated_at: createdAt,
+  };
+  const beta: ChatThread = {
+    ...alpha,
+    id: "conversation-beta",
+    title: "Hilo B",
+    match_ids: [matchIds[1]],
+  };
+  for (const [key, value] of [
+    ["coach.selectedThread", alpha.id],
+    ["coach.chatDraft", "Borrador A"],
+    ["coach.matchIds", alpha.match_ids],
+    ["coach.goalIds", []],
+    ["coach.threadWorkspace", {}],
+  ]) {
+    const response = await request.patch("/api/workspace", {
+      headers,
+      data: { key, value },
+    });
+    expect(response.ok()).toBeTruthy();
+  }
+  await page.addInitScript(() =>
+    sessionStorage.setItem("soloq.training.profile", "default"),
+  );
+  let releaseAlpha!: () => void;
+  const holdAlpha = new Promise<void>((resolve) => {
+    releaseAlpha = resolve;
+  });
+  let tries = 0;
+  await page.route(/\/api\/coach\/threads(?:\/[^/]+)?$/, async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/threads"))
+      return route.fulfill({ json: [alpha, beta] });
+    const thread = path.endsWith(alpha.id) ? alpha : beta;
+    const delayed = thread === alpha && ++tries === 1;
+    if (delayed) await holdAlpha;
+    const message: ChatMessage = {
+      id: `message-${thread.id}`,
+      thread_id: thread.id,
+      role: "assistant",
+      status: "completed",
+      content: `Respuesta de ${thread.title}`,
+      created_at: createdAt,
+      updated_at: createdAt,
+    };
+    try {
+      await route.fulfill({ json: { thread, messages: [message] } });
+    } catch (error) {
+      if (!delayed) throw error;
+    }
+  });
+  await page.setViewportSize({ width: 900, height: 720 });
+  const firstAlpha = page.waitForRequest(`**/api/coach/threads/${alpha.id}`);
+  await page.goto("/#coach");
+  await firstAlpha;
+  const draft = page.getByRole("textbox", { name: "Tu mensaje al coach" });
+  const history = page.getByRole("button", {
+    name: "Conversaciones",
+    exact: true,
+  });
+  async function openThread(name: "A" | "B") {
+    await history.click();
+    await page
+      .getByRole("button", { name: new RegExp(`^Hilo ${name}`) })
+      .click();
+    await expect(
+      page.getByText(`Respuesta de Hilo ${name}`, { exact: true }),
+    ).toBeVisible();
+  }
+  try {
+    await openThread("B");
+  } finally {
+    releaseAlpha();
+  }
+  await expect(page.getByText("Respuesta de Hilo A")).toHaveCount(0);
+  await draft.fill("Borrador B");
+  await openThread("A");
+  await expect(draft).toHaveValue("Borrador A");
+  await page.getByRole("button", { name: "1 partida · 0 objetivos" }).click();
+  await page.getByRole("button", { name: "Limpiar", exact: true }).click();
+  await openThread("B");
+  await expect(draft).toHaveValue("Borrador B");
+  await expect(
+    page.getByRole("button", { name: "1 partida · 0 objetivos" }),
+  ).toBeVisible();
+  await openThread("A");
+  await expect(draft).toHaveValue("Borrador A");
+  await expect(
+    page.getByRole("button", { name: "0 partidas · 0 objetivos" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Nueva conversación", exact: true })
+    .click();
+  await draft.fill("Siguiente conversación");
+  await expect
+    .poll(async () => {
+      const workspace = await (
+        await request.get("/api/workspace", { headers })
+      ).json();
+      return [workspace["coach.selectedThread"], workspace["coach.chatDraft"]];
+    })
+    .toEqual(["", "Siguiente conversación"]);
+  await page.reload();
+  await expect(draft).toHaveValue("Siguiente conversación");
+  await expect(
+    page.getByText("¿Qué quieres revisar?", { exact: true }),
+  ).toBeVisible();
 });
 
 test("el coach conserva la conversación y el contexto al recargar", async ({
@@ -48,7 +182,7 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
           auth_mode: "chatgpt",
           model_available: true,
           high_available: true,
-          model: "gpt-6.1-sol",
+          model: COACH_MODEL,
           effort: "high",
         },
       });
@@ -64,7 +198,7 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
         title_revision: 0,
         match_ids: input.match_ids,
         goal_ids: input.goal_ids,
-        model: "gpt-6.1-sol",
+        model: COACH_MODEL,
         effort: "high",
         created_at: now,
         updated_at: now,
@@ -170,7 +304,7 @@ test("el coach móvil muestra la conexión pendiente y conserva la pregunta", as
         authenticated: false,
         model_available: false,
         high_available: false,
-        model: "gpt-6.1-sol",
+        model: COACH_MODEL,
         effort: "high",
         setup_required: true,
       },
@@ -243,7 +377,7 @@ test("la aplicación repara la conexión y abre el acceso oficial sin terminal n
           can_logout: true,
           model_available: authenticated,
           high_available: authenticated,
-          model: "gpt-6.1-sol",
+          model: COACH_MODEL,
           effort: "high",
         },
       });
@@ -332,7 +466,7 @@ test("el chat y las propuestas muestran enlaces legibles que abren los datos rea
     title: "Mi entrenamiento",
     match_ids: [match.match_id],
     goal_ids: [],
-    model: "gpt-6.1-sol",
+    model: COACH_MODEL,
     effort: "high",
     created_at: now,
     updated_at: now,
@@ -365,7 +499,7 @@ test("el chat y las propuestas muestran enlaces legibles que abren los datos rea
           auth_mode: "chatgpt",
           model_available: true,
           high_available: true,
-          model: "gpt-6.1-sol",
+          model: COACH_MODEL,
           effort: "high",
         },
       });
@@ -498,7 +632,7 @@ test("el plan guardado durante el chat aparece en el plan y en evolución sin re
           authenticated: true,
           model_available: true,
           high_available: true,
-          model: "gpt-6.1-sol",
+          model: COACH_MODEL,
           effort: "high",
         },
       });
@@ -522,7 +656,7 @@ test("el plan guardado durante el chat aparece en el plan y en evolución sin re
         title: input.title,
         match_ids: input.match_ids,
         goal_ids: input.goal_ids,
-        model: "gpt-6.1-sol",
+        model: COACH_MODEL,
         effort: "high",
         created_at: now,
         updated_at: now,
@@ -588,6 +722,9 @@ test("el plan guardado durante el chat aparece en el plan y en evolución sin re
     return route.continue();
   });
   await page.goto("/#coach");
+  await expect(
+    page.getByText("GPT‑6.2 Sol · high", { exact: true }),
+  ).toBeVisible();
   await page
     .getByRole("textbox", { name: "Tu mensaje al coach" })
     .fill("Crea y guarda un plan para mis próximas partidas.");

@@ -55,6 +55,7 @@ export function CoachView(props: ViewProps) {
           tabIndex={tab === "chat" ? 0 : -1}
           onKeyDown={(event) => {
             if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+              event.preventDefault();
               setTab("manual");
               document.getElementById("coach-manual-tab")?.focus();
             }
@@ -73,6 +74,7 @@ export function CoachView(props: ViewProps) {
           tabIndex={tab === "manual" ? 0 : -1}
           onKeyDown={(event) => {
             if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+              event.preventDefault();
               setTab("chat");
               document.getElementById("coach-chat-tab")?.focus();
             }
@@ -128,7 +130,18 @@ function ManualCoachView({
     "coach.manualQuestion",
     "¿Qué decisiones debería revisar en estas partidas para avanzar en mis objetivos activos? Señala evidencias favorables y contradictorias y propone un ejercicio concreto.",
   );
-  const [packet, setPacket] = useState<unknown>(null);
+  const [packetResult, setPacketResult] = useState<{
+    scope: string;
+    value: unknown;
+  } | null>(null);
+  const packetScope = JSON.stringify([
+    data.active_profile_id,
+    question,
+    selectedMatches,
+    selectedGoals,
+  ]);
+  const packet =
+    packetResult?.scope === packetScope ? packetResult.value : null;
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showSave, setShowSave] = useState(false);
@@ -148,20 +161,23 @@ function ManualCoachView({
     set(
       list.includes(value) ? list.filter((x) => x !== value) : [...list, value],
     );
-    setPacket(null);
   }
   async function generate() {
     setGenerating(true);
     try {
-      const next = await api("/api/coach/packet", {
-        method: "POST",
-        body: JSON.stringify({
-          match_ids: selectedMatches,
-          goal_ids: selectedGoals,
-          question,
-        }),
-      });
-      setPacket(next);
+      const next = await api(
+        "/api/coach/packet",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            match_ids: selectedMatches,
+            goal_ids: selectedGoals,
+            question,
+          }),
+        },
+        data.active_profile_id,
+      );
+      setPacketResult({ scope: packetScope, value: next });
       notify("Paquete preparado con tus objetivos, evidencias y reflexiones.");
     } catch (e) {
       notify((e as Error).message, true);
@@ -181,15 +197,19 @@ function ManualCoachView({
     e.preventDefault();
     setSaving(true);
     try {
-      await api("/api/sessions", {
-        method: "POST",
-        body: JSON.stringify({
-          title,
-          body: response,
-          match_ids: selectedMatches,
-          goal_ids: selectedGoals,
-        }),
-      });
+      await api(
+        "/api/sessions",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            title,
+            body: response,
+            match_ids: selectedMatches,
+            goal_ids: selectedGoals,
+          }),
+        },
+        data.active_profile_id,
+      );
       await reload();
       setShowSave(false);
       setResponse("");
@@ -257,6 +277,10 @@ function ManualCoachView({
                   <input
                     type="checkbox"
                     checked={selectedGoals.includes(g.id)}
+                    disabled={
+                      !selectedGoals.includes(g.id) &&
+                      selectedGoals.length >= 30
+                    }
                     onChange={() =>
                       toggle(g.id, selectedGoals, setSelectedGoals)
                     }
@@ -288,7 +312,6 @@ function ManualCoachView({
                   setSelectedMatches(
                     matches.slice(0, 5).map((m) => m.match_id),
                   );
-                  setPacket(null);
                 }}
               >
                 Últimas 5
@@ -299,7 +322,6 @@ function ManualCoachView({
                   setSelectedMatches(
                     matches.slice(0, 10).map((m) => m.match_id),
                   );
-                  setPacket(null);
                 }}
               >
                 Últimas 10
@@ -308,7 +330,6 @@ function ManualCoachView({
                 className="text-link"
                 onClick={() => {
                   setSelectedMatches([]);
-                  setPacket(null);
                 }}
               >
                 Limpiar
@@ -326,6 +347,10 @@ function ManualCoachView({
                 <input
                   type="checkbox"
                   checked={selectedMatches.includes(m.match_id)}
+                  disabled={
+                    !selectedMatches.includes(m.match_id) &&
+                    selectedMatches.length >= 30
+                  }
                   onChange={() =>
                     toggle(m.match_id, selectedMatches, setSelectedMatches)
                   }
@@ -361,7 +386,6 @@ function ManualCoachView({
             value={question}
             onChange={(e) => {
               setQuestion(e.target.value);
-              setPacket(null);
             }}
             placeholder="¿Qué te gustaría entender mejor?"
             maxLength={5000}
@@ -373,7 +397,7 @@ function ManualCoachView({
             </span>
             <Button
               loading={generating}
-              disabled={!selectedMatches.length}
+              disabled={!data.player || !question.trim()}
               onClick={generate}
             >
               <Sparkles size={16} />

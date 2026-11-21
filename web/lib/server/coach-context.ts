@@ -202,6 +202,12 @@ function goalMetricReadings(
             unit: metric.unit,
             current,
             previous,
+            scope: {
+              matches_per_block: 5,
+              aggregation: metric.numerator ? "time_weighted_rate" : "mean",
+              champion: goal.champion ?? null,
+              role,
+            },
             delta: goal.after_game_start_timestamp == null ? null : delta,
             enough: goal.after_game_start_timestamp != null && enough,
             mixed,
@@ -342,10 +348,14 @@ export async function buildPlayerContext(
   const intent = coachIntent(question);
   const role = trainingRole(context);
   const roleMatches = all.filter((m) => m.role === role);
-  const goals =
+  const activeGoals =
     context?.active_goals.filter(
       (g) => g.status === "active" && (!g.role || g.role === role),
     ) ?? [];
+  const selectedGoals = activeGoals.filter((g) =>
+    thread.goal_ids.includes(g.id),
+  );
+  const goals = selectedGoals.length ? selectedGoals : activeGoals;
   const explicitIds = question.match(/\b[A-Z0-9]+_\d+\b/g) ?? [];
   const latest = /ultima partida|mas reciente|acabo de jugar/.test(
     normalized(question),
@@ -370,11 +380,15 @@ export async function buildPlayerContext(
             : intent === "match"
               ? roleMatches.slice(0, 1).map((m) => m.match_id)
               : [];
-  const selected = all.filter((m) => focus.includes(m.match_id));
+  const matchesById = new Map(all.map((m) => [m.match_id, m]));
+  const selected = [...new Set(focus)].flatMap((id) => {
+    const match = matchesById.get(id);
+    return match ? [match] : [];
+  });
   const packet: Record<string, unknown> = {
     profile: compactProfile(context),
     active_goals: goals.map(compactGoal),
-    selected_goal_ids: thread.goal_ids,
+    selected_goal_ids: selectedGoals.map((g) => g.id),
   };
   if (intent === "general")
     return {
@@ -387,20 +401,23 @@ export async function buildPlayerContext(
     latest_match_id: roleMatches[0]?.match_id ?? null,
     focus_match_ids: selected.map((m) => m.match_id),
   };
-  if (intent === "match" || intent === "conversation") {
-    packet.match_briefs = selected.map(compactMatch);
-    if (selected.length && intent === "match")
-      packet.match_evidence = await coachingEvidence(
-        repo,
-        selected[0].match_id,
-      );
-    else if (selected.length)
-      packet.annotations = (await repo.listAnnotations()).filter((n) =>
-        focus.includes(n.match_id),
-      );
-  }
-  if (intent === "training" || intent === "progress") {
-    const notes = await repo.listAnnotations();
+  if (selected.length) packet.match_briefs = selected.map(compactMatch);
+  if (selected.length === 1 && intent === "match")
+    packet.match_evidence = await coachingEvidence(repo, selected[0].match_id);
+  const isTraining = intent === "training" || intent === "progress";
+  const notes =
+    isTraining || (selected.length > 0 && !packet.match_evidence)
+      ? await repo.listAnnotations()
+      : [];
+  if (selected.length && !packet.match_evidence)
+    packet.annotations = notes.filter(
+      (n) =>
+        focus.includes(n.match_id) &&
+        (!n.goal_id ||
+          !selectedGoals.length ||
+          selectedGoals.some((g) => g.id === n.goal_id)),
+    );
+  if (isTraining) {
     packet.evolution_reviews = await evolutionReviews(goals, all, notes, role);
     packet.goal_progress = goals.map((g) => ({
       goal_id: g.id,
@@ -410,11 +427,13 @@ export async function buildPlayerContext(
         notes,
       ),
     }));
-    packet.hypotheses = context?.hypotheses.slice(-3) ?? [];
-    packet.recent_feedback = context?.player_feedback.slice(-3) ?? [];
+    if (!selectedGoals.length) {
+      packet.hypotheses = context?.hypotheses.slice(-3) ?? [];
+      packet.recent_feedback = context?.player_feedback.slice(-3) ?? [];
+    }
     packet.goal_metrics = goalMetricReadings(goals, all, role);
     if (intent === "training") packet.training_options = trainingOptions();
-    if (intent === "progress") {
+    if (intent === "progress" && !selected.length) {
       const current = roleMatches
         .filter((m) => m.data_quality.eligible_for_coaching)
         .slice(0, 5);

@@ -9,7 +9,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urlsplit
 
-MODEL = "gpt-6.1-sol"
+MODEL = "gpt-6.2-sol"
+MODEL_LABEL = "GPT‑6.2 Sol"
+MODEL_PROVIDER = "openai"
 EFFORT = "high"
 MAX_BODY = 2_000_000
 MAX_OUTPUT = 500_000
@@ -74,6 +76,7 @@ class Config:
             "sqlite_home": str(runtime / "state"),
             "log_dir": str(runtime / "logs"),
             "model": MODEL,
+            "model_provider": MODEL_PROVIDER,
             "model_reasoning_effort": EFFORT,
             "approval_policy": "never",
             "sandbox_mode": "read-only",

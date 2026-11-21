@@ -237,6 +237,41 @@ test("historical comparison uses disjoint earlier observations with explicit sco
   );
 });
 
+test("a prepared comparison sends the two displayed matches in order and only the selected training", async (t) => {
+  const { repo, thread, seed } = await setup(t, 10);
+  const selected = {
+    ...seed.context.active_goals[0],
+    id: "late-survival",
+    focus: "Sobrevivir desde el minuto 20",
+    skill: "late_survival",
+    monitor_metrics: ["deaths_per_10min_after_20"],
+  };
+  await repo.setMeta("context", {
+    ...seed.context,
+    active_goals: [...seed.context.active_goals, selected],
+  });
+  const pair = ["EUW1_900001", "EUW1_900008"];
+  const value = await buildPlayerContext(
+    repo,
+    { ...thread, match_ids: pair, goal_ids: [selected.id] },
+    "Explícame el riesgo al comparar estas dos partidas seleccionadas.",
+    [],
+  );
+  assert.deepEqual(value.focus_match_ids, pair);
+  assert.deepEqual(
+    (value.packet.match_briefs as { match_id: string }[]).map(
+      (m) => m.match_id,
+    ),
+    pair,
+  );
+  assert.deepEqual(value.packet.selected_goal_ids, [selected.id]);
+  assert.doesNotMatch(
+    JSON.stringify(value.packet),
+    /audit-survival|audit-hypothesis/,
+  );
+  assert.equal(value.packet.comparison, undefined);
+});
+
 test("long multi-topic conversations retain earlier player decisions as attributed quotes, with bounded input", () => {
   const messages = Array.from({ length: 80 }, (_, i) => ({
     id: `message-${i}`,

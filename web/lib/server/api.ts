@@ -191,6 +191,9 @@ export const handler = route(async (request, ctx) => {
       settings,
       active,
       updated,
+      availableProfiles,
+      workspace,
+      league,
     ] = await Promise.all([
       repo.player(),
       repo.context(),
@@ -202,15 +205,18 @@ export const handler = route(async (request, ctx) => {
       keyStatus(runtimeSecret("RIOT_API_KEY")),
       repo.activeJob(),
       repo.meta<string>("updated_at"),
+      profiles.list(),
+      repo.workspace(),
+      leagueSettings({ installation, defaultDirectory }),
     ]);
     const counts = new Map<string, number>();
     annotations.forEach((n) =>
       counts.set(n.match_id, (counts.get(n.match_id) || 0) + 1),
     );
     const value: AppBootstrap = {
-      profiles: await profiles.list(),
+      profiles: availableProfiles,
       active_profile_id: profileId,
-      workspace: await repo.workspace(),
+      workspace,
       player,
       context,
       matches: matches.map((m) => ({
@@ -223,8 +229,7 @@ export const handler = route(async (request, ctx) => {
       static_data: staticData || {},
       settings: {
         ...settings,
-        league_dir: (await leagueSettings({ installation, defaultDirectory }))
-          .league_dir,
+        league_dir: league.league_dir,
       },
       active_refresh: active ? publicJob(active) : null,
       updated_at: updated,
@@ -255,10 +260,11 @@ export const handler = route(async (request, ctx) => {
     return json(await saveContext(repo, next));
   }
   if (resource === "goals" && (method === "POST" || method === "PATCH")) {
-    const context = await repo.context(),
+    const previous = await repo.context(),
       player = await repo.player();
-    if (!context || !player)
+    if (!previous || !player)
       throw new HttpError(400, "Importa tu perfil primero.");
+    const context = { ...previous, active_goals: [...previous.active_goals] };
     const value = record(await body(request));
     let next: Goal;
     if (method === "POST") {
@@ -283,7 +289,7 @@ export const handler = route(async (request, ctx) => {
       );
     }
     validateContext(context, player);
-    await saveContext(repo, context);
+    await chatRepository(profileId).applyGoals([], previous, context);
     return json(next, method === "POST" ? 201 : 200);
   }
   if (resource === "annotations" && method === "GET")

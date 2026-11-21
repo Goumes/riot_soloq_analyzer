@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from coach_bridge.config import Config
+from coach_bridge.config import EFFORT, MODEL, MODEL_PROVIDER, Config
 from coach_bridge.protocol import CodexRpc, RpcError
 from coach_bridge.server import BridgeServer, make_handler
 from coach_bridge.service import BridgeError, CoachService
@@ -42,14 +42,19 @@ class FakeRpc:
             return {
                 "data": [
                     {
-                        "id": "gpt-6.1-sol",
-                        "model": "gpt-6.1-sol",
-                        "supportedReasoningEfforts": [{"reasoningEffort": "high"}],
+                        "id": MODEL,
+                        "model": MODEL,
+                        "supportedReasoningEfforts": [{"reasoningEffort": EFFORT}],
                     }
                 ]
             }
         if method == "thread/start":
-            return {"thread": {"id": "provider_thread"}}
+            return {
+                "thread": {"id": "provider_thread"},
+                "model": MODEL,
+                "modelProvider": MODEL_PROVIDER,
+                "reasoningEffort": EFFORT,
+            }
         if method == "turn/start":
             return {"turn": {"id": "provider_turn"}}
         if method == "account/login/start":
@@ -95,8 +100,8 @@ class ServiceTests(unittest.TestCase):
             {
                 "run_id": "run_1",
                 "app_thread_id": "app_1",
-                "model": "gpt-6.1-sol",
-                "effort": "high",
+                "model": MODEL,
+                "effort": EFFORT,
                 "prompt": "Revisa mis objetivos",
                 "tool_callback_url": "http://127.0.0.1:5173/api/coach/tools",
                 "tool_callback_token": TOKEN,
@@ -127,6 +132,91 @@ class ServiceTests(unittest.TestCase):
         )
         self.assertEqual(status["account"], {"plan_type": "plus"})
         self.assertNotIn("private", json.dumps(status))
+
+    def test_thread_and_turn_request_exact_model_and_effort(self):
+        self.run_started()
+        calls = dict(self.service.rpc.calls)
+        self.assertEqual(calls["model/list"]["modelProvider"], "openai")
+        self.assertEqual(calls["thread/start"]["model"], "gpt-6.2-sol")
+        self.assertEqual(calls["thread/start"]["modelProvider"], "openai")
+        self.assertEqual(calls["thread/start"]["config"]["model_reasoning_effort"], "high")
+        self.assertEqual(calls["turn/start"]["model"], "gpt-6.2-sol")
+        self.assertEqual(calls["turn/start"]["effort"], "high")
+
+    def test_unavailable_effort_leaves_an_authenticated_account_connected(self):
+        rpc = self.service.connect()
+        original = rpc.request
+
+        def request(method, params, timeout=40):
+            response = original(method, params, timeout)
+            if method == "model/list":
+                response["data"][0]["supportedReasoningEfforts"] = [{"reasoningEffort": "medium"}]
+            return response
+
+        rpc.request = request
+        status = self.service.status()
+        self.assertTrue(status["authenticated"] and status["model_available"])
+        self.assertFalse(status["high_available"])
+        self.assertEqual(status["state"], "model_unavailable")
+        run = self.service.start_turn(self.payload())
+        self.assertTrue(run.completed.wait(3))
+        self.assertEqual(self.service.get_run(run.run_id)["code"], "model_unavailable")
+        self.assertNotIn("thread/start", dict(rpc.calls))
+
+    def test_unconfirmed_thread_model_stops_before_inference(self):
+        rpc = self.service.connect()
+        original = rpc.request
+        mismatches = [
+            {"model": "gpt-6.1-sol"},
+            {"modelProvider": "other"},
+            {"reasoningEffort": None},
+        ]
+        for index, overrides in enumerate(mismatches):
+            with self.subTest(overrides=overrides):
+
+                def request(method, params, timeout=40, overrides=overrides):
+                    response = original(method, params, timeout)
+                    return {**response, **overrides} if method == "thread/start" else response
+
+                rpc.request = request
+                run = self.service.start_turn(self.payload(run_id=f"mismatch_{index}"))
+                self.assertTrue(run.completed.wait(3))
+                self.assertEqual(self.service.get_run(run.run_id)["code"], "model_mismatch")
+                self.assertNotIn("turn/start", dict(rpc.calls))
+
+    def test_model_reroute_terminates_the_active_turn_with_a_visible_error(self):
+        run = self.run_started()
+        self.notification("model/rerouted", turnId="previous_turn", toModel="different")
+        self.assertFalse(run.completed.is_set())
+        self.notification("model/rerouted", fromModel=MODEL, toModel="different")
+        self.assertTrue(run.completed.wait(3))
+        self.notification("item/agentMessage/delta", delta="Unexpected reply.")
+        self.notification("turn/completed", turn={"id": "provider_turn", "status": "completed"})
+        result = self.service.get_run(run.run_id)
+        self.assertEqual(result["code"], "model_rerouted")
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["text"], "")
+        self.assertIn("GPT‑6.2 Sol", result["error"])
+
+    def test_provider_reports_model_availability_and_capacity_errors(self):
+        for code in ("modelNotFound", "policyCapacityUnavailable", "usageLimitExceeded"):
+            with self.subTest(code=code):
+                run = self.service.start_turn(self.payload(run_id=code))
+                deadline = time.monotonic() + 3
+                while not run.turn_id and time.monotonic() < deadline:
+                    time.sleep(0.001)
+                self.assertTrue(run.turn_id)
+                self.notification(
+                    "turn/completed",
+                    turn={
+                        "id": "provider_turn",
+                        "status": "failed",
+                        "error": {"codexErrorInfo": code, "message": "private provider diagnostic"},
+                    },
+                )
+                result = self.service.get_run(code)
+                self.assertEqual(result["code"], code)
+                self.assertNotIn("private provider diagnostic", result["error"])
 
     def test_anonymous_account_can_log_in_without_loading_model_catalog(self):
         self.service.connect()
@@ -423,7 +513,12 @@ class ServiceTests(unittest.TestCase):
                                 "kind": "reflections",
                                 "title": "Qué viste antes de entrar",
                                 "questions": ["¿A qué rivales veías?"],
-                            }
+                            },
+                            {
+                                "kind": "moments",
+                                "title": "Después del minuto 20",
+                                "sources": ["late_player_deaths"],
+                            },
                         ],
                     },
                 }

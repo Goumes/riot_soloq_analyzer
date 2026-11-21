@@ -1,10 +1,12 @@
 "use client";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { ArrowRight, BarChart3, BookOpen, Target } from "lucide-react";
 import { useWorkspaceState } from "@/lib/client/workspace";
-import { evolutionModel } from "@/lib/domain/evolution";
+import { activeTrainingGoals, evolutionModel } from "@/lib/domain/evolution";
 import { hasReliableTimeline } from "@/lib/domain/training-metrics";
 import { roleLabel } from "@/lib/domain/profiles";
+import { reviewDefinition } from "@/lib/domain/training-review";
+import type { Workspace } from "@/lib/domain/workspace";
 import { CoachReviewAction } from "./coach-review-action";
 import { EvolutionEvidence } from "./evolution-evidence";
 import { TrainingEvolution } from "./training-evolution";
@@ -15,35 +17,98 @@ import {
   Empty,
   Field,
   Heading,
+  number,
   Panel,
   Progress,
   type ViewProps,
 } from "./shared";
 
-export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
-  const [filters, setFilters] = useWorkspaceState("evolution.filters", {
-    champion: "all",
-    patch: "all",
-    size: 5,
-    metric: "auto",
-    mode: "median",
-  });
-  const [goalId, setGoalId] = useWorkspaceState("evolution.goalId", "auto");
+type Filters = NonNullable<Workspace["evolution.filters"]>;
+const defaultFilters: Filters = {
+  champion: "all",
+  patch: "all",
+  size: 5,
+  metric: "auto",
+  mode: "median",
+};
+
+export function EvolutionView({
+  data,
+  openMatch,
+  navigate,
+  refreshHistory,
+  historyLoading,
+}: ViewProps) {
+  const [view, setView] = useWorkspaceState("evolution.goalId", "auto");
+  const [trainingGoal, setTrainingGoal] = useWorkspaceState(
+    "evolution.trainingGoalId",
+    "auto",
+  );
+  const [viewFilters, setViewFilters] = useWorkspaceState(
+    "evolution.filtersByView",
+    {},
+  );
+  const goals = activeTrainingGoals(data);
+  const defaultGoal =
+    goals.find((goal) => goal.id === trainingGoal) ?? goals[0];
+  const viewId =
+    view === "general"
+      ? view
+      : (goals.find((goal) => goal.id === view)?.id ??
+        defaultGoal?.id ??
+        "general");
+  const legacyView = data.workspace["evolution.goalId"];
+  const legacyViewId =
+    legacyView === "general"
+      ? legacyView
+      : (goals.find((goal) => goal.id === legacyView)?.id ??
+        goals[0]?.id ??
+        "general");
+  const legacyFilters = data.workspace["evolution.filters"];
+  const migrateFilters = legacyFilters && Object.keys(viewFilters).length === 0;
+  const filters = Object.hasOwn(viewFilters, viewId)
+    ? viewFilters[viewId]
+    : (viewId === legacyViewId && migrateFilters && legacyFilters) ||
+      defaultFilters;
   const model = useMemo(
-    () => evolutionModel(data, filters, goalId),
-    [data, filters, goalId],
+    () => evolutionModel(data, filters, viewId),
+    [data, filters, viewId],
   );
   const { goal, practice, comparison, matches } = model;
-  const update = (next: Partial<typeof filters>) =>
-    setFilters((old) => ({ ...old, ...next }));
-  const missingGoalChampion =
-    !!goal?.champion && !model.champions.includes(goal.champion);
-  const reviewIds = (
-    comparison.currentMatches.length
-      ? comparison.currentMatches
-      : comparison.previousMatches
-  ).map((match) => match.match_id);
-  const hypotheses = (data.context?.hypotheses ?? [])
+  const updateHistory =
+    data.player && data.settings.riot_key_configured
+      ? refreshHistory
+      : undefined;
+  useEffect(() => {
+    if (migrateFilters && legacyFilters)
+      setViewFilters((old) =>
+        Object.keys(old).length ? old : { [legacyViewId]: legacyFilters },
+      );
+  }, [legacyFilters, legacyViewId, migrateFilters, setViewFilters]);
+  useEffect(() => {
+    if (goal) setTrainingGoal(goal.id);
+  }, [goal, setTrainingGoal]);
+  const update = (next: Partial<Filters>) =>
+    setViewFilters((old) => {
+      const current = Object.hasOwn(old, viewId) ? old[viewId] : filters;
+      const entries = Object.entries(old).filter(([id]) => id !== viewId);
+      return Object.fromEntries([
+        ...entries.slice(-99),
+        [viewId, { ...current, ...next }],
+      ]);
+    });
+  const showMetrics =
+    !goal ||
+    reviewDefinition(goal).sections.some(
+      (section) => section.kind === "metrics",
+    );
+  const reviewIds = goal
+    ? matches
+        .filter((match) => practice?.match_ids.includes(match.match_id))
+        .slice(0, 5)
+        .map((match) => match.match_id)
+    : comparison.currentMatches.map((match) => match.match_id);
+  const hypotheses = (goal ? [] : (data.context?.hypotheses ?? []))
     .filter(
       (item) =>
         !["refuted", "retired", "rejected"].includes(String(item.status)) &&
@@ -62,14 +127,11 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
         role="group"
         aria-label="Vista de evolución"
       >
-        {model.goals.length > 0 && (
+        {defaultGoal && (
           <Button
             variant={goal ? "primary" : "secondary"}
             aria-pressed={!!goal}
-            onClick={() => {
-              setGoalId(model.goals[0].id);
-              update({ metric: "auto" });
-            }}
+            onClick={() => setView(defaultGoal.id)}
           >
             Mi entrenamiento
           </Button>
@@ -77,10 +139,7 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
         <Button
           variant={!goal ? "primary" : "secondary"}
           aria-pressed={!goal}
-          onClick={() => {
-            setGoalId("general");
-            update({ metric: "auto" });
-          }}
+          onClick={() => setView("general")}
         >
           Visión general
         </Button>
@@ -88,17 +147,16 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
       <Panel className="evolution-focus">
         <div className="evolution-focus-heading">
           <Target size={20} />
-          <h2>¿En qué estás trabajando?</h2>
+          <h2>
+            {goal ? "¿En qué estás trabajando?" : "Resumen del historial"}
+          </h2>
           <Badge>{roleLabel(model.role)}</Badge>
         </div>
         {model.goals.length > 0 && (
           <Field label="Objetivo que quieres revisar">
             <select
               value={goal?.id || "general"}
-              onChange={(event) => {
-                setGoalId(event.target.value);
-                update({ metric: "auto" });
-              }}
+              onChange={(event) => setView(event.target.value)}
             >
               <option value="general">Visión general de mis partidas</option>
               {model.goals.map((goal) => (
@@ -156,21 +214,42 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
             </button>
           </>
         ) : (
-          <div className="evolution-general">
-            <p>
-              {model.goals.length
-                ? "Consulta el contexto general o elige uno de tus objetivos para centrar la revisión."
-                : "Todavía no hay objetivos activos para este rol. Puedes explorar tus datos y elegir una habilidad en el plan."}
-            </p>
-            <Button
-              variant="secondary"
-              onClick={() => navigate(data.player ? "plan" : "data")}
-            >
-              {data.player
-                ? "Definir mi siguiente objetivo"
-                : "Conectar mis datos"}
-            </Button>
-          </div>
+          <>
+            {model.all.length > 0 && (
+              <dl className="evolution-overview-stats">
+                <div>
+                  <dt>Partidas del rol</dt>
+                  <dd>{model.all.length}</dd>
+                </div>
+                <div>
+                  <dt>Victorias</dt>
+                  <dd>
+                    {number(
+                      (model.all.filter((match) => match.win).length /
+                        model.all.length) *
+                        100,
+                    )}{" "}
+                    %
+                  </dd>
+                </div>
+                <div>
+                  <dt>Partidas con notas</dt>
+                  <dd>
+                    {
+                      model.all.filter((match) => (match.note_count ?? 0) > 0)
+                        .length
+                    }
+                  </dd>
+                </div>
+              </dl>
+            )}
+            {model.goals.length === 0 && (
+              <p className="evolution-context-note">
+                Todavía no hay objetivos activos para este rol. Puedes elegir
+                una habilidad en el plan.
+              </p>
+            )}
+          </>
         )}
       </Panel>
       <div className="evolution-section-title">
@@ -181,77 +260,81 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
             : "Compara tus partidas y revisa qué ha cambiado. Tus notas ayudan a entender por qué."}
         </p>
       </div>
-      <Panel className="evolution-controls">
-        <Field label="Campeón de evolución">
-          <select
-            value={model.champion}
-            disabled={!!goal?.champion}
-            onChange={(event) => update({ champion: event.target.value })}
-          >
-            <option value="all">Todos los campeones</option>
-            {[
-              ...new Set([
-                ...model.champions,
-                ...(goal?.champion ? [goal.champion] : []),
-              ]),
-            ].map((champion) => (
-              <option key={champion}>{champion}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Parche de evolución">
-          <select
-            value={model.patch}
-            onChange={(event) => update({ patch: event.target.value })}
-          >
-            <option value="all">Todos los parches</option>
-            {model.patches.map((patch) => (
-              <option key={patch}>{patch}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Partidas por bloque">
-          <select
-            value={filters.size}
-            onChange={(event) =>
-              update({ size: Number(event.target.value) as 5 | 10 | 20 })
-            }
-          >
-            {[5, 10, 20].map((size) => (
-              <option value={size} key={size}>
-                {size} partidas
-              </option>
-            ))}
-          </select>
-        </Field>
-        <span className="evolution-filter-summary">
-          {matches.length} partidas de {roleLabel(model.role)}
-          {goal?.champion ? ` · objetivo con ${goal.champion}` : ""}
-        </span>
-        {((model.champion !== "all" && !goal?.champion) ||
-          model.patch !== "all") && (
-          <button
-            className="text-link"
-            onClick={() => update({ champion: "all", patch: "all" })}
-          >
-            Limpiar filtros
-          </button>
-        )}
-        {model.filterWasReset && (
-          <p role="status" className="evolution-context-note">
-            Un filtro guardado ya no pertenece a este entrenamiento. Mostramos
-            los datos disponibles.
-          </p>
-        )}
-      </Panel>
+      {model.all.length > 0 && (
+        <Panel className="evolution-controls">
+          {!goal?.champion && model.champions.length > 0 && (
+            <Field label="Campeón de evolución">
+              <select
+                value={model.champion}
+                onChange={(event) => update({ champion: event.target.value })}
+              >
+                <option value="all">Todos los campeones</option>
+                {model.champions.map((champion) => (
+                  <option key={champion}>{champion}</option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <Field label="Parche de evolución">
+            <select
+              value={model.patch}
+              onChange={(event) => update({ patch: event.target.value })}
+            >
+              <option value="all">Todos los parches</option>
+              {model.patches.map((patch) => (
+                <option key={patch}>{patch}</option>
+              ))}
+            </select>
+          </Field>
+          {showMetrics && (
+            <Field label="Partidas por bloque">
+              <select
+                value={filters.size}
+                onChange={(event) =>
+                  update({ size: Number(event.target.value) as 5 | 10 | 20 })
+                }
+              >
+                {[5, 10, 20].map((size) => (
+                  <option value={size} key={size}>
+                    {size} partidas
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
+          <span className="evolution-filter-summary">
+            {matches.length} partidas de {roleLabel(model.role)}
+            {goal?.champion ? ` · objetivo con ${goal.champion}` : ""}
+          </span>
+          {((model.champion !== "all" && !goal?.champion) ||
+            model.patch !== "all" ||
+            model.filterWasReset) && (
+            <button
+              className="text-link"
+              onClick={() => update({ champion: "all", patch: "all" })}
+            >
+              Limpiar filtros
+            </button>
+          )}
+          {model.filterWasReset && (
+            <p role="status" className="evolution-context-note">
+              Un filtro guardado ya no pertenece a este entrenamiento. Mostramos
+              los datos disponibles.
+            </p>
+          )}
+        </Panel>
+      )}
       {goal ? (
         <TrainingEvolution
+          key={`${data.active_profile_id}:${goal.id}`}
           data={data}
           model={model}
           filters={filters}
           update={update}
           openMatch={openMatch}
           navigate={navigate}
+          refreshHistory={updateHistory}
+          historyLoading={historyLoading}
         />
       ) : !matches.length ? (
         <Panel>
@@ -260,24 +343,29 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
             title="No hay partidas para esta selección"
             description={
               model.all.length
-                ? "Prueba con otro parche o revisa el campeón del objetivo. No se mezclan partidas de otros roles para rellenar el gráfico."
-                : "Añade partidas del rol que estás entrenando. Tus objetivos y reflexiones permanecerán guardados."
+                ? "Prueba con otro parche o campeón para ampliar la muestra."
+                : `Añade partidas de ${roleLabel(model.role)} para comparar tus indicadores.`
             }
             action={
               <Button
                 variant="secondary"
+                disabled={
+                  !model.all.length && !!updateHistory && historyLoading
+                }
                 onClick={() =>
-                  missingGoalChampion
-                    ? navigate("plan")
-                    : model.all.length
-                      ? update({ champion: "all", patch: "all" })
+                  model.all.length
+                    ? update({ champion: "all", patch: "all" })
+                    : updateHistory
+                      ? updateHistory()
                       : navigate("data")
                 }
               >
-                {missingGoalChampion
-                  ? "Revisar el campeón del objetivo"
-                  : model.all.length
-                    ? "Restablecer filtros"
+                {model.all.length
+                  ? "Restablecer filtros"
+                  : updateHistory
+                    ? historyLoading
+                      ? "Actualizando historial…"
+                      : "Actualizar historial"
                     : "Añadir partidas"}
               </Button>
             }
@@ -289,6 +377,7 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
           filters={filters}
           update={update}
           openMatch={openMatch}
+          navigate={navigate}
         />
       )}
       <Panel className="evolution-next">
@@ -335,9 +424,8 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
         </div>
         {model.plan?.manualReview && (
           <p className="evolution-context-note">
-            Este objetivo necesita revisar jugadas. Sus cifras son señales de
-            contexto; no verifican por sí solas que hayas colocado bien un
-            guardián, gestionado una oleada o elegido una buena posición.
+            Este objetivo necesita revisar jugadas. Usa las cifras como contexto
+            y explica qué información tenías al decidir.
           </p>
         )}
         {(model.previousSession || hypotheses.length > 0) && (
@@ -359,12 +447,13 @@ export function EvolutionView({ data, openMatch, navigate }: ViewProps) {
           </details>
         )}
       </Panel>
-      <p className="source-note">
-        {matches.filter(hasReliableTimeline).length} de {matches.length}{" "}
-        partidas tienen una cronología comprobada para analizar eventos. Los
-        filtros afectan a los gráficos; el bloque del objetivo conserva su fecha
-        de inicio y sus propias partidas.
-      </p>
+      {matches.length > 0 && (
+        <p className="source-note">
+          {matches.filter(hasReliableTimeline).length} de {matches.length}{" "}
+          partidas de esta selección tienen una cronología comprobada para
+          analizar eventos.
+        </p>
+      )}
     </div>
   );
 }

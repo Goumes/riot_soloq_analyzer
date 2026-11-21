@@ -26,7 +26,7 @@
     "installer:dist": "electron-builder --config desktop/electron-builder.yml --win nsis --x64 --publish never"
   },
   "dependencies": {
-    "@openai/codex": "0.166.0"
+    "@openai/codex": "0.169.1"
   },
   "devDependencies": {
     "electron": "45.2.1",

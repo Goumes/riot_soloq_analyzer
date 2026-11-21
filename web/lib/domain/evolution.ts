@@ -120,6 +120,26 @@ export function metricSample(
     exposureMinutes: exposure === null ? null : exposure / 60,
   };
 }
+
+function representativeObservation(
+  matches: MatchSummary[],
+  metric: TrainingMetric,
+  aggregate: number | null,
+) {
+  if (aggregate === null) return null;
+  let closest: { match: MatchSummary; value: number } | null = null;
+  for (const match of matches) {
+    const value = metricValue(match, metric);
+    if (
+      value !== null &&
+      (!closest ||
+        Math.abs(value - aggregate) < Math.abs(closest.value - aggregate))
+    )
+      closest = { match, value };
+  }
+  return closest;
+}
+
 export function metricComparison(
   matches: MatchSummary[],
   metric: TrainingMetric,
@@ -192,6 +212,14 @@ export function metricComparison(
     previous,
     currentMatches,
     previousMatches,
+    examples: {
+      current: representativeObservation(currentMatches, metric, current.value),
+      previous: representativeObservation(
+        previousMatches,
+        metric,
+        previous.value,
+      ),
+    },
     delta,
     enough,
     mixed,
@@ -263,20 +291,22 @@ export function evolutionModel(
     comparison.enough = false;
     comparison.reason =
       "Falta la fecha de inicio del objetivo. Puedes ver tu historial, pero aún no sabemos qué partidas jugaste mientras lo practicabas.";
+    comparison.examples = { current: null, previous: null };
   }
   const practice = goal ? practiceEvidence(goal, all, data.annotations) : null;
+  const practicedIds = practice && new Set(practice.match_ids);
+  const practicedMatches = practicedIds
+    ? matches.filter((match) => practicedIds.has(match.match_id))
+    : matches;
   const reviewMatch =
-    matches.find(
+    practicedMatches.find(
       (match) =>
-        (!goal ||
-          !practice?.match_ids.length ||
-          practice.match_ids.includes(match.match_id)) &&
         !data.annotations.some(
           (note) =>
             note.match_id === match.match_id &&
             (!goal || note.goal_id === goal.id),
         ),
-    ) || matches[0];
+    ) || practicedMatches[0];
   const previousSession = data.sessions
     .filter((session) => !goal || session.goal_ids.includes(goal.id))
     .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];

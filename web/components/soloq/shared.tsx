@@ -31,6 +31,8 @@ export interface ViewProps {
   navigate: (section: Section) => void;
   openMatch: (id: string, options?: MatchOpenOptions) => void;
   addAccount?: () => void;
+  refreshHistory?: () => void;
+  historyLoading?: boolean;
 }
 export const number = (n: unknown, digits = 1): string =>
   typeof n === "number" && Number.isFinite(n)

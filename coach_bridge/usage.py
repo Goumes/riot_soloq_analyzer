@@ -9,7 +9,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from datetime import UTC, datetime
 
-from .config import MODEL
+from .config import MODEL, MODEL_LABEL
 
 USAGE_TTL_SECONDS = 45
 
@@ -119,7 +119,7 @@ def normalize_usage(raw: object, fetched_at: str) -> dict:
                 "id": f"bucket-{len(result['buckets']) + 1}",
                 "name": "Codex"
                 if general
-                else "GPT‑6.1 Sol"
+                else MODEL_LABEL
                 if selected_model
                 else "Otro cupo de Codex",
                 "applies_to_coach": True if general or selected_model else None,

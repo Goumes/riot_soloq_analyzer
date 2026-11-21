@@ -381,6 +381,26 @@ test("reopening a thread recovers the retained provider result without running i
   assert.equal(bridge.calls.length, 0);
 });
 
+test("reopening a failed turn preserves a provider model error", async (t) => {
+  const { deps, chats, bridge } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  bridge.retained = {
+    status: "failed",
+    code: "model_rerouted",
+    error: "El proveedor cambió el modelo solicitado (GPT‑6.2 Sol).",
+  };
+  const detail = await chatDetail(deps, thread.id);
+  assert.equal(detail.messages[1].status, "failed");
+  assert.equal(detail.messages[1].error_code, "model_rerouted");
+  assert.match(detail.messages[1].error_message!, /GPT‑6\.2 Sol/);
+  assert.equal(bridge.calls.length, 0);
+});
+
 test("expired leases become interrupted and never silently resend a user question", async (t) => {
   const { deps, chats, db, bridge } = await setup(t),
     thread = await createChatThread(deps, {});
@@ -494,6 +514,11 @@ test("reference endpoint validates requests and old proposals become readable wh
 test("conversation backup restores messages, proposals and context snapshots without reviving active turns", async (t) => {
   const original = await setup(t),
     thread = await createChatThread(original.deps, {});
+  original.db.sqlite
+    .prepare(
+      "UPDATE chat_threads SET payload=json_set(payload,'$.model',?) WHERE id=?",
+    )
+    .run("gpt-6.1-sol", thread.id);
   await original.chats.beginTurn(
     thread,
     { ...question, match_ids: ["EUW1_1"], goal_ids: ["protect"] },
@@ -521,6 +546,7 @@ test("conversation backup restores messages, proposals and context snapshots wit
     "interrupted",
   );
   assert.equal((await restored.chats.thread(thread.id))!.active_run_id, null);
+  assert.equal((await restored.chats.thread(thread.id))!.model, "gpt-6.1-sol");
   assert.equal((await restored.chats.proposals(thread.id)).length, 1);
   assert.deepEqual((await restored.chats.backup()).snapshots[0].data, {
     data: "audit",
@@ -532,6 +558,13 @@ test("conversation backup restores messages, proposals and context snapshots wit
     /referencias inválidas/,
   );
   assert.equal((await restored.chats.messages(thread.id)).length, 2);
+  await (
+    await sendChatMessage(restored.deps, thread.id, {
+      ...question,
+      client_request_id: crypto.randomUUID(),
+    })
+  ).text();
+  assert.equal(restored.bridge.calls[0].model, "gpt-6.2-sol");
 });
 
 test("unavailable requested model never falls back or creates a consumed turn", async (t) => {
@@ -540,7 +573,7 @@ test("unavailable requested model never falls back or creates a consumed turn", 
   bridge.available = false;
   await assert.rejects(
     sendChatMessage(deps, thread.id, question),
-    /No se ha utilizado otro modelo/,
+    /GPT‑6\.2 Sol.*no está disponible/,
   );
   assert.equal(bridge.calls.length, 0);
   assert.equal((await chats.messages(thread.id)).length, 0);
@@ -613,6 +646,8 @@ test("bridge framing handles split Unicode and safe status strips provider secre
         connected: true,
         authenticated: true,
         auth_mode: "chatgpt",
+        model: COACH_MODEL,
+        effort: COACH_EFFORT,
         model_available: true,
         high_available: true,
         access_token: "secret",
@@ -621,8 +656,34 @@ test("bridge framing handles split Unicode and safe status strips provider secre
   );
   const status = await bridge.status();
   assert.equal(status.authenticated, true);
+  assert.equal(status.model_available, true);
+  assert.equal(status.high_available, true);
   assert.deepEqual(status.account, { plan_type: "plus" });
   assert.doesNotMatch(JSON.stringify(status), /secret|private@example/);
+});
+
+test("an outdated bridge cannot report readiness for the replacement model", async () => {
+  const bridge = new HttpCoachBridge(
+    "http://127.0.0.1:8767",
+    "private-token-1234567890123456789012",
+    async () =>
+      Response.json({
+        connected: true,
+        authenticated: true,
+        state: "ready",
+        model: "gpt-6.1-sol",
+        effort: "high",
+        model_available: true,
+        high_available: true,
+      }),
+  );
+  const status = await bridge.status();
+  assert.equal(status.model, "gpt-6.2-sol");
+  assert.equal(status.authenticated, true);
+  assert.equal(status.state, "model_unavailable");
+  assert.equal(status.code, "model_mismatch");
+  assert.equal(status.model_available, false);
+  assert.equal(status.high_available, false);
 });
 
 test("a successful HTTP status cannot conceal a disconnected provider", async () => {

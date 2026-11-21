@@ -249,6 +249,18 @@ test("discovery stops at 1000 IDs and explicitly records partial coverage withou
   assert.match(job.message!, /Cobertura parcial/);
 });
 
+test("refresh repairs saved timelines of the training role outside the latest Riot page", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  await known(repository, "EUW1_899");
+  await known(repository, "EUW1_700", false);
+  const core = service(
+    fetcher(() => json(["EUW1_900", "EUW1_899", "EUW1_898"])),
+  );
+  const job = await core.startRefresh(repository);
+  assert.deepEqual(job.ids, ["EUW1_900", "EUW1_700"]);
+});
+
 test("exhausted available history is distinguished from a 1000-row cutoff", async (t) => {
   const { repository } = storage(t);
   await repository.setMeta("player", player);

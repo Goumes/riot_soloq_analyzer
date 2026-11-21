@@ -45,7 +45,7 @@ class UsageNormalizationTests(unittest.TestCase):
                 "codex": RAW["rateLimits"],
                 "alias": {
                     "limitName": "private@example.org",
-                    "normalModelSlug": "gpt-6.1-sol",
+                    "normalModelSlug": "gpt-6.2-sol",
                     "primary": {"usedPercent": 100},
                 },
             },
@@ -55,7 +55,7 @@ class UsageNormalizationTests(unittest.TestCase):
         self.assertEqual(
             [bucket["primary"]["remaining_percent"] for bucket in result["buckets"]], [0, 25]
         )
-        self.assertEqual([bucket["name"] for bucket in result["buckets"]], ["GPT‑6.1 Sol", "Codex"])
+        self.assertEqual([bucket["name"] for bucket in result["buckets"]], ["GPT‑6.2 Sol", "Codex"])
         self.assertNotIn("private", json.dumps(result))
 
     def test_invalid_percentages_do_not_become_full_or_exhausted_allowances(self):

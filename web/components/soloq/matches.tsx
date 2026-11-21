@@ -302,8 +302,17 @@ export function MatchDetailView(
   },
 ) {
   const { matchId, onClose, data } = props;
-  const [match, setMatch] = useState<MatchDetail | null>(null);
-  const [error, setError] = useState("");
+  const profileId = data.active_profile_id;
+  const [retry, setRetry] = useState(0);
+  const [detail, setDetail] = useState<{
+    key: string;
+    match?: MatchDetail;
+    error?: string;
+  } | null>(null);
+  const detailKey = JSON.stringify([profileId, matchId, retry]);
+  const resolved = detail?.key === detailKey ? detail : null;
+  const match = resolved?.match;
+  const error = resolved?.error;
   const [tab, setTab] = useState<DetailTab>(props.initial?.tab || "summary");
   const [selectedTime, setSelectedTime] = useState<number | null>(
     props.initial?.time ?? null,
@@ -324,18 +333,21 @@ export function MatchDetailView(
   const dialog = useRef<HTMLDivElement>(null);
   useDialogFocus(dialog, onClose);
   useEffect(() => {
-    let alive = true;
-    api<MatchDetail>(`/api/matches/${encodeURIComponent(matchId)}`)
-      .then((m) => {
-        if (alive) setMatch(m);
+    const request = new AbortController();
+    api<MatchDetail>(
+      `/api/matches/${encodeURIComponent(matchId)}`,
+      { signal: request.signal },
+      profileId,
+    )
+      .then((match) => {
+        if (!request.signal.aborted) setDetail({ key: detailKey, match });
       })
-      .catch((e) => {
-        if (alive) setError(e.message);
+      .catch((error: Error) => {
+        if (!request.signal.aborted)
+          setDetail({ key: detailKey, error: error.message });
       });
-    return () => {
-      alive = false;
-    };
-  }, [matchId]);
+    return () => request.abort();
+  }, [detailKey, matchId, profileId]);
   const tabs: { id: DetailTab; label: string; icon: typeof Swords }[] = [
     { id: "summary", label: "Resumen", icon: Swords },
     { id: "timeline", label: "Cronología", icon: Clock3 },
@@ -371,9 +383,17 @@ export function MatchDetailView(
           icon={<Info />}
           title="No se pudo abrir la partida"
           description={error}
+          action={
+            <Button
+              variant="secondary"
+              onClick={() => setRetry((value) => value + 1)}
+            >
+              Reintentar abrir partida
+            </Button>
+          }
         />
       ) : !match ? (
-        <div className="loading-screen">
+        <div className="loading-screen" role="status">
           <LoaderCircle className="spin" size={28} />
           <p>Cargando el detalle de la partida…</p>
         </div>

@@ -49,6 +49,8 @@ export function Dashboard({
   navigate,
   openMatch,
   addAccount,
+  refreshHistory,
+  historyLoading,
 }: ViewProps) {
   const [, setEvolutionGoal] = useWorkspaceState("evolution.goalId", "auto");
   const goals = activeTrainingGoals(data);
@@ -159,7 +161,7 @@ export function Dashboard({
                   {priority ? "Ver mi plan" : "Definir mi primer objetivo"}
                 </Button>
               )}
-              <Button variant="ghost" onClick={showEvolution}>
+              <Button variant="ghost" onClick={() => navigate("evolution")}>
                 Ver mi evolución <ArrowRight size={16} />
               </Button>
             </div>
@@ -397,9 +399,25 @@ export function Dashboard({
                 title="Todavía no hay partidas de este rol"
                 description="Añade partidas o comprueba el rol del entrenamiento. El historial de otros roles se conserva en Mis partidas."
                 action={
-                  <Button onClick={() => navigate("data")}>
-                    Conectar datos
-                  </Button>
+                  !data.matches.length &&
+                  data.settings.riot_key_configured &&
+                  refreshHistory ? (
+                    <Button onClick={refreshHistory} disabled={historyLoading}>
+                      {historyLoading
+                        ? "Actualización en curso"
+                        : "Traer mis partidas"}
+                    </Button>
+                  ) : (
+                    <Button
+                      onClick={() =>
+                        navigate(data.matches.length ? "matches" : "data")
+                      }
+                    >
+                      {data.matches.length
+                        ? "Ver mi historial"
+                        : "Conectar datos"}
+                    </Button>
+                  )
                 }
               />
             )}

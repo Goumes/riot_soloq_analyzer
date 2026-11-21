@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { goalMetrics, trainingMetric } from "./training-metrics.ts";
+import {
+  goalMetrics,
+  goalReviewFocus,
+  LATE_GAME_START_SECONDS,
+  trainingMetric,
+} from "./training-metrics.ts";
 import type { Annotation, Goal, MatchDetail, MatchSummary } from "./types.ts";
 
 const words = z.string().trim().min(3).max(240);
@@ -39,6 +44,7 @@ export const reviewDefinitionSchema = z
                   z.enum([
                     "advantage_followups",
                     "player_deaths",
+                    "late_player_deaths",
                     "objective_events",
                   ]),
                 )
@@ -113,33 +119,56 @@ export function currentReviewDefinition(
 export function reviewDefinition(goal: Goal): TrainingReviewDefinition {
   const saved = currentReviewDefinition(goal);
   if (saved) return saved;
+  const focus = goalReviewFocus(goal);
   const metrics = goalMetrics(goal)
     .metrics.map((m) => m.id)
     .slice(0, 4);
-  return {
-    version: 1,
-    sections: [
-      {
-        kind: "reflections",
-        title: "Lo que intentaste en tus partidas",
-        questions: [
-          goal.success_criterion ||
-            "¿En qué momento pudiste probar el ejercicio, qué decidiste y qué ocurrió?",
-        ],
-      },
-      ...(metrics.length
-        ? [
-            {
-              kind: "metrics" as const,
-              title: "Indicadores relacionados con tu objetivo",
-              explanation:
-                "Aportan contexto; no demuestran por sí solos que hayas aplicado el ejercicio.",
-              metric_ids: metrics,
-            },
-          ]
-        : []),
+  const reflections = {
+    kind: "reflections" as const,
+    title:
+      focus === "fight_selection"
+        ? "Por qué entraste o decidiste esperar"
+        : "Lo que intentaste en tus partidas",
+    questions: [
+      goal.success_criterion ||
+        (focus === "fight_selection"
+          ? "Antes de entrar, ¿qué sabías de tus aliados, rivales y del objetivo en juego?"
+          : focus === "late_survival"
+            ? "Después del minuto 20, ¿qué amenaza viste y qué ruta o posición alternativa tenías?"
+            : "¿En qué momento pudiste probar el ejercicio, qué decidiste y qué ocurrió?"),
     ],
   };
+  const sections: TrainingReviewDefinition["sections"] = [];
+  if (focus !== "late_survival") sections.push(reflections);
+  if (metrics.length)
+    sections.push({
+      kind: "metrics",
+      title:
+        focus === "late_survival"
+          ? "Supervivencia en juego tardío"
+          : "Indicadores relacionados con tu objetivo",
+      explanation:
+        "Aportan contexto; no demuestran por sí solos que hayas aplicado el ejercicio.",
+      metric_ids: metrics,
+    });
+  if (focus === "fight_selection")
+    sections.push({
+      kind: "moments",
+      title: "Decisiones alrededor de objetivos y ventajas",
+      explanation:
+        "Usa la cronología para encontrar una decisión que puedas revisar. La repetición y tus notas aportan la información que tenías al elegir.",
+      sources: ["advantage_followups", "objective_events"],
+    });
+  if (focus === "late_survival")
+    sections.push(
+      {
+        kind: "moments",
+        title: "Muertes registradas desde el minuto 20",
+        sources: ["late_player_deaths"],
+      },
+      reflections,
+    );
+  return { version: 1, sections };
 }
 
 /** Hash only the data and goal that support a reading; no LLM or time-based expiry. */
@@ -155,6 +184,7 @@ export async function evolutionSourceVersion(
         (!goal.role || m.role === goal.role) &&
         (!goal.champion || m.champion === goal.champion),
     )
+    .map(({ note_count: _noteCount, ...match }) => match)
     .sort((a, b) => a.match_id.localeCompare(b.match_id));
   const annotations = notes
     .filter((n) => n.goal_id === goal.id)
@@ -200,15 +230,19 @@ export function trainingMoments(
           label: "Una ventaja seguida de una muerte",
           source: "recorded_event",
         });
-  if (sources.includes("player_deaths"))
-    for (const death of timeline.player_deaths)
+  const allDeaths = sources.includes("player_deaths");
+  if (allDeaths || sources.includes("late_player_deaths"))
+    for (const death of timeline.player_deaths) {
+      if (!allDeaths && death.timestamp_seconds < LATE_GAME_START_SECONDS)
+        continue;
       items.push({
         match_id: detail.match_id,
         reference_id: death.event_id,
         seconds: death.timestamp_seconds,
-        label: "Muerte registrada; revisa qué opciones tenías",
+        label: "Muerte registrada, revisa qué opciones tenías",
         source: "recorded_event",
       });
+    }
   if (sources.includes("objective_events"))
     for (const event of timeline.events)
       if (["ELITE_MONSTER_KILL", "BUILDING_KILL"].includes(event.type))

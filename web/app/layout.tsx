@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./ux.css";
+import "./coach-workspace.css";
+import "./evolution-workspace.css";
 export const metadata: Metadata = {
   title: "SoloQ Lab — Tu espacio de mejora",
   description:

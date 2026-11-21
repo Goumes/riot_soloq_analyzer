@@ -1,5 +1,9 @@
 import { PROFILE_HEADER } from "../domain/profiles.ts";
-import { appHash, readAppLocation } from "../domain/navigation.ts";
+import {
+  appHash,
+  readAppLocation,
+  type Section,
+} from "../domain/navigation.ts";
 const PROFILE_STORAGE_KEY = "soloq.training.profile";
 let memoryProfile: string | null = null;
 let flushWorkspace: (() => Promise<void>) | null = null;
@@ -28,15 +32,7 @@ export function adoptTrainingProfile(id: string) {
     /* Memory remains available. */
   }
 }
-export function clearTrainingProfile() {
-  memoryProfile = null;
-  try {
-    window.sessionStorage.removeItem(PROFILE_STORAGE_KEY);
-  } catch {
-    /* Memory remains available. */
-  }
-}
-export async function switchTrainingProfile(id: string) {
+export async function switchTrainingProfile(id: string, destination?: Section) {
   await flushPendingWorkspace();
   await api("/api/profiles/selection", {
     method: "POST",
@@ -46,7 +42,7 @@ export async function switchTrainingProfile(id: string) {
   window.history.replaceState(
     null,
     "",
-    appHash(readAppLocation(window.location.hash).section),
+    appHash(destination ?? readAppLocation(window.location.hash).section),
   );
   window.location.reload();
 }
@@ -59,6 +55,7 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    public retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -67,12 +64,12 @@ export class ApiError extends Error {
 export async function api<T>(
   path: string,
   init?: RequestInit,
-  profileId?: string,
+  profileId?: string | null,
 ): Promise<T> {
   const headers = new Headers(init?.headers);
   if (init?.body && !headers.has("Content-Type"))
     headers.set("Content-Type", "application/json");
-  const selected = profileId || currentProfileId();
+  const selected = profileId === undefined ? currentProfileId() : profileId;
   if (selected) headers.set(PROFILE_HEADER, selected);
   const response = await fetch(path, {
     ...init,
@@ -92,6 +89,11 @@ export async function api<T>(
     throw new ApiError(
       response.status,
       payload.error || "No se pudo completar la solicitud.",
+      typeof payload.retry_after_seconds === "number" &&
+        Number.isFinite(payload.retry_after_seconds) &&
+        payload.retry_after_seconds > 0
+        ? Math.ceil(payload.retry_after_seconds)
+        : undefined,
     );
   return payload as T;
 }

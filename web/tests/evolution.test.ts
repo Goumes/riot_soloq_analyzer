@@ -500,7 +500,7 @@ test("custom training has meaningful reflections without presenting general stat
   const fallback = reviewDefinition(goal);
   assert.deepEqual(
     fallback.sections.map((s) => s.kind),
-    ["reflections"],
+    ["reflections", "moments"],
   );
   assert.match(
     (fallback.sections[0] as { questions: string[] }).questions[0],
@@ -550,11 +550,101 @@ test("custom training has meaningful reflections without presenting general stat
   );
 });
 
+test("fight selection and late survival use different evidence from the same history", async () => {
+  const { reviewDefinition, trainingMoments } =
+    await import("../lib/domain/training-review.ts");
+  const fights: Goal = {
+    ...survival,
+    id: "choose-fights",
+    focus: "Cuándo pelear",
+    skill: "fight_selection",
+  };
+  const late: Goal = {
+    ...survival,
+    id: "live-late",
+    focus: "Supervivencia tardía",
+    skill: "late_survival",
+  };
+  assert.deepEqual(
+    reviewDefinition(fights).sections.map((section) => section.kind),
+    ["reflections", "moments"],
+  );
+  assert.deepEqual(
+    reviewDefinition(late).sections.map((section) => section.kind),
+    ["metrics", "moments", "reflections"],
+  );
+  assert.equal(goalMetrics(late).metrics[0].id, "deaths_per_10min_after_20");
+  const detail = structuredClone(await base);
+  const death = detail.timeline!.player_deaths[0];
+  assert.ok(death);
+  detail.timeline!.player_deaths = [
+    { ...death, event_id: "early-death", timestamp_seconds: 1199 },
+    { ...death, event_id: "late-death", timestamp_seconds: 1200 },
+  ];
+  assert.deepEqual(
+    trainingMoments(detail, ["late_player_deaths"]).map(
+      (moment) => moment.reference_id,
+    ),
+    ["late-death"],
+  );
+});
+
+test("comparison examples represent observed values and stay in their activation blocks", async () => {
+  const records = await Promise.all(
+    [2, 4, 4, 9, 0, 20, 30, 30, 40, 0].map((deaths, index) =>
+      match(index, { metrics: { deaths }, deaths }),
+    ),
+  );
+  const goal = {
+    ...survival,
+    monitor_metrics: ["deaths"],
+    after_game_start_timestamp: records[4].game_start_timestamp,
+  };
+  const filters = {
+    champion: "all",
+    patch: "all",
+    size: 5,
+    metric: "deaths",
+    mode: "median" as const,
+  };
+  const selected = evolutionModel(
+    await data(records, [goal]),
+    filters,
+    goal.id,
+  );
+  assert.equal(selected.comparison.examples.current?.value, 30);
+  assert.equal(
+    selected.comparison.examples.current?.match.match_id,
+    records[7].match_id,
+  );
+  assert.equal(selected.comparison.examples.previous?.value, 4);
+  assert.equal(
+    selected.comparison.examples.previous?.match.match_id,
+    records[2].match_id,
+  );
+  const upcoming = { ...goal, after_game_start_timestamp: Date.now() };
+  const pending = evolutionModel(
+    await data(records, [upcoming]),
+    filters,
+    upcoming.id,
+  );
+  assert.equal(pending.comparison.examples.current, null);
+  assert.equal(pending.reviewMatch, undefined);
+});
+
 test("coach readings become stale after new matches, corrected metrics, notes or exercise changes, but not reordered JSON", async () => {
   const { evolutionSourceVersion } =
     await import("../lib/domain/training-review.ts");
   const matches = [await match(0)];
   const original = await evolutionSourceVersion(survival, matches, []);
+  assert.equal(
+    await evolutionSourceVersion(
+      survival,
+      [{ ...matches[0], note_count: 2 }],
+      [],
+    ),
+    original,
+  );
   assert.notEqual(
     await evolutionSourceVersion(survival, [...matches, await match(1)], []),
     original,

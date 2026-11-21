@@ -23,14 +23,14 @@ automáticos ni bucles de publicación. Una ejecución manual permite elegir
 
 ## Comprobaciones antes de publicar
 
-1. Pruebas Python, JavaScript y TypeScript, tipos y lint.
+1. Pruebas Python, JavaScript y TypeScript, tipos, lint y recorridos de navegador con Chromium.
 2. Compilación de la web y congelado de Python con sus dependencias.
 3. Verificación SHA-256 del Node oficial incluido y preparación de Codex, workerd
    y el runtime de Visual C++ local.
 4. Generación del instalador NSIS con identidad estable.
 5. Instalación en Windows, arranque sin Node/Python/npm en PATH, escritura de un
    borrador en la base, reinstalación y comprobación de que sigue guardado.
-6. Publicación del instalador y su SHA-256 solo si han pasado los pasos anteriores.
+6. Publicación del instalador y su SHA-256 solo si han pasado los pasos anteriores. GitHub añade las notas automáticas y usa `docs/release-notes/v<versión>.md` si existe.
 
 Los permisos de escritura se limitan al job de publicación; la compilación tiene
 solo lectura del repositorio. No necesita una API key personal de GitHub en la

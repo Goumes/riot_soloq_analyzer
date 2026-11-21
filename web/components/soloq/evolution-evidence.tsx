@@ -1,4 +1,5 @@
 "use client";
+import { useRef } from "react";
 import { ArrowRight, BarChart3, Info } from "lucide-react";
 import {
   CartesianGrid,
@@ -16,6 +17,7 @@ import {
 } from "@/lib/domain/evolution";
 import { matchReferenceLabel } from "@/lib/domain/coach-references";
 import type { Workspace } from "@/lib/domain/workspace";
+import { CoachReviewAction } from "./coach-review-action";
 import {
   axisStyle,
   Badge,
@@ -35,6 +37,7 @@ export function EvolutionEvidence({
   filters,
   update,
   openMatch,
+  navigate,
   title,
   explanation,
 }: {
@@ -42,12 +45,22 @@ export function EvolutionEvidence({
   filters: Filters;
   update: (values: Partial<Filters>) => void;
   openMatch: ViewProps["openMatch"];
+  navigate: ViewProps["navigate"];
   title?: string;
   explanation?: string;
 }) {
   const { goal, selected, comparison, matches } = model;
+  const metricSelector = useRef<HTMLSelectElement>(null);
   const trajectory = metricTrajectory(matches, selected);
   const chart = trajectory.points;
+  const cases = [
+    { label: "Bloque anterior", example: comparison.examples.previous },
+    { label: "Bloque reciente", example: comparison.examples.current },
+  ];
+  const examples = cases.flatMap(({ example }) => (example ? [example] : []));
+  const formatValue = (value: number) => `${number(value, 2)} ${selected.unit}`;
+  const openEvidence = (matchId: string) =>
+    openMatch(matchId, goal ? { goalId: goal.id } : undefined);
   return (
     <>
       <Panel className="evolution-comparison">
@@ -63,6 +76,7 @@ export function EvolutionEvidence({
         />
         <Field label="Indicador que quieres explorar">
           <select
+            ref={metricSelector}
             value={selected.id}
             onChange={(event) => update({ metric: event.target.value })}
           >
@@ -96,9 +110,11 @@ export function EvolutionEvidence({
                   return (
                     <button
                       key={metric.id}
-                      aria-pressed={selected.id === metric.id}
-                      onClick={() => update({ metric: metric.id })}
-                      className={`evolution-metric ${selected.id === metric.id ? "selected" : ""}`}
+                      onClick={() => {
+                        update({ metric: metric.id });
+                        metricSelector.current?.focus();
+                      }}
+                      className="evolution-metric"
                     >
                       <span>{metric.label}</span>
                       <strong>
@@ -205,6 +221,50 @@ export function EvolutionEvidence({
           </p>
         </details>
       </Panel>
+      {examples.length > 0 && (
+        <Panel className="evolution-match-comparison">
+          <PanelTitle
+            title="Comparar dos partidas"
+            subtitle="Abre la partida con el valor más cercano al resumen de cada bloque para ver de dónde sale el dato. Dos casos ayudan a formular una pregunta para revisar."
+          />
+          <ul
+            className="evolution-case-list"
+            aria-label="Partidas de la comparación"
+          >
+            {cases.map(({ label, example }) => (
+              <li key={label}>
+                <span className="evolution-case-block">{label}</span>
+                {example ? (
+                  <button
+                    className="evolution-case-button"
+                    onClick={() => openEvidence(example.match.match_id)}
+                  >
+                    <span>
+                      <strong>{formatValue(example.value)}</strong>
+                      <span>{matchReferenceLabel(example.match)}</span>
+                      <small>Parche {example.match.patch}</small>
+                    </span>
+                    <span className="evolution-case-action">
+                      Abrir partida <ArrowRight size={16} aria-hidden="true" />
+                    </span>
+                  </button>
+                ) : (
+                  <p>Falta una partida de este bloque con un valor válido.</p>
+                )}
+              </li>
+            ))}
+          </ul>
+          {examples.length === 2 && (
+            <CoachReviewAction
+              goal={goal ?? undefined}
+              matchIds={examples.map(({ match }) => match.match_id)}
+              navigate={navigate}
+              label="Explicar estas dos partidas con el coach"
+              question={`Explícame «${selected.label}» al comparar estas dos partidas seleccionadas${goal ? ` para mi objetivo «${goal.focus}»` : ""}. ${cases.map(({ label, example }) => example && `En el ${label.toLowerCase()}, ${matchReferenceLabel(example.match)} registró ${formatValue(example.value)} en el parche ${example.match.patch}.`).join(" ")} ¿Qué podría explicar la diferencia y qué debería mirar al abrirlas? Dime qué puedo comprobar en mi próxima partida y qué requiere más evidencia.`}
+            />
+          )}
+        </Panel>
+      )}
       <Panel>
         <PanelTitle
           title="La trayectoria, partida a partida"
@@ -235,7 +295,7 @@ export function EvolutionEvidence({
                     const point = chart.find(
                       (point) => point.index === Number(state?.activeLabel),
                     );
-                    if (point) openMatch(point.match.match_id);
+                    if (point) openEvidence(point.match.match_id);
                   }}
                 >
                   <CartesianGrid
@@ -286,27 +346,35 @@ export function EvolutionEvidence({
                 ? "Una sola medición todavía no marca una tendencia"
                 : "Este indicador todavía no tiene datos fiables"
             }
-            description="Conservamos el objetivo y mostramos las partidas disponibles. Añade datos completos o revisa el ejercicio con tus reflexiones; no rellenamos el gráfico con ceros."
+            description={
+              selected.phaseStart
+                ? `Para dibujar la tendencia hacen falta al menos dos partidas con cronología comprobada que hayan pasado del minuto ${selected.phaseStart / 60}.`
+                : selected.timeline
+                  ? "Para dibujar la tendencia hacen falta al menos dos partidas con este dato en una cronología comprobada."
+                  : "La tendencia aparecerá cuando tu historial incluya al menos dos partidas con este dato."
+            }
           />
         )}
-        <details className="disclosure" open={chart.length <= 5}>
-          <summary>Ver las partidas y sus valores ({chart.length})</summary>
-          <ul className="evolution-evidence-list">
-            {[...chart].reverse().map((point) => (
-              <li key={point.match.match_id}>
-                <button onClick={() => openMatch(point.match.match_id)}>
-                  <span>{matchReferenceLabel(point.match)}</span>
-                  <strong>
-                    {point.value === null
-                      ? "Sin dato"
-                      : `${number(point.value, 2)} ${selected.unit}`}
-                  </strong>
-                  <ArrowRight size={16} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </details>
+        {chart.length > 0 && (
+          <details className="disclosure" open={chart.length <= 5}>
+            <summary>Ver las partidas y sus valores ({chart.length})</summary>
+            <ul className="evolution-evidence-list">
+              {[...chart].reverse().map((point) => (
+                <li key={point.match.match_id}>
+                  <button onClick={() => openEvidence(point.match.match_id)}>
+                    <span>{matchReferenceLabel(point.match)}</span>
+                    <strong>
+                      {point.value === null
+                        ? "Sin dato"
+                        : `${number(point.value, 2)} ${selected.unit}`}
+                    </strong>
+                    <ArrowRight size={16} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </Panel>
     </>
   );

@@ -1,0 +1,144 @@
+.evolution-overview-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+
+.evolution-overview-stats > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 4px;
+  padding-inline-start: 14px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.evolution-overview-stats dt,
+.evolution-case-block {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.evolution-overview-stats dd {
+  margin: 0;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.evolution-case-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.evolution-case-list > li {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #10212b;
+}
+
+.evolution-case-list p {
+  margin: 8px 0 0;
+}
+
+.evolution-case-button {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.evolution-case-button:hover,
+.evolution-case-button:focus-visible {
+  border-color: var(--mint);
+  background: #1a2c33;
+}
+
+.evolution-case-button > span:first-child {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.evolution-case-button strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.evolution-case-button small {
+  color: var(--text-muted);
+}
+
+.evolution-case-action {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 5px;
+  color: var(--mint);
+  font-size: 13px;
+}
+
+.evolution-view .field,
+.evolution-view .field select,
+.evolution-case-button > span:first-child {
+  max-width: 100%;
+}
+
+.evolution-case-button,
+.evolution-focus h3,
+.evolution-exercise,
+.training-moment,
+.training-assessment {
+  overflow-wrap: anywhere;
+}
+
+.evolution-case-action svg {
+  flex-shrink: 0;
+}
+
+@media (max-width: 980px) {
+  .evolution-case-button {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 580px) {
+  .evolution-case-list {
+    grid-template-columns: 1fr;
+  }
+
+  .evolution-overview-stats {
+    gap: 8px;
+  }
+
+  .evolution-overview-stats > div {
+    padding-inline-start: 8px;
+  }
+
+  .evolution-overview-stats dd {
+    font-size: 20px;
+  }
+
+  .evolution-match-comparison > .btn,
+  .evolution-next .btn,
+  .evolution-focus .text-link {
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+  }
+}

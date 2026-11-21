@@ -10,9 +10,13 @@ import { defaultContext } from "../lib/domain/importer";
 import { normalizeRiotMatch } from "../lib/domain/riot-normalizer";
 import { PROFILE_HEADER, type TrainingRole } from "../lib/domain/profiles";
 import type { AppBootstrap } from "../lib/domain/types";
+import {
+  COACH_MODEL,
+  type ChatMessage,
+  type ChatThread,
+} from "../lib/domain/chat";
 
-async function training(
-  request: APIRequestContext,
+async function trainingFixture(
   role: TrainingRole,
   skill: "vision" | "survival",
   count = 10,
@@ -94,17 +98,33 @@ async function training(
       return normalizeRiotMatch(raw, missing ? null : timeline, player);
     }),
   );
-  const response = await request.post("/api/profiles", {
-    data: {
-      label: `UX ${skill} ${unique.slice(0, 6)}`,
-      role,
-      document: {
-        schema_version: 3,
-        player,
-        matches,
-        coaching_context: context,
-      },
+  return {
+    label: `UX ${skill} ${unique.slice(0, 6)}`,
+    role,
+    document: {
+      schema_version: 3,
+      player,
+      matches,
+      coaching_context: context,
     },
+    goalId,
+  };
+}
+async function training(
+  request: APIRequestContext,
+  role: TrainingRole,
+  skill: "vision" | "survival",
+  count = 10,
+  missing = false,
+) {
+  const { goalId, ...data } = await trainingFixture(
+    role,
+    skill,
+    count,
+    missing,
+  );
+  const response = await request.post("/api/profiles", {
+    data,
   });
   expect(response.ok(), await response.text()).toBeTruthy();
   const profile = await response.json();
@@ -244,6 +264,259 @@ test("revisar una decisión abre el objetivo correcto y prepara el coach sin bor
     .toEqual([profile.goalId]);
   expect(workspace.ok()).toBeTruthy();
   expect(errors).toEqual([]);
+});
+
+test("dos objetivos comparten historial y su comparación llega al Coach con las dos partidas correctas", async ({
+  page,
+  request,
+}) => {
+  const fixture = await trainingFixture("BOTTOM", "survival", 14);
+  fixture.document.coaching_context.active_goals = [];
+  await selectProfile(request, "default");
+  await page.goto("/#plan");
+  const account = page.getByRole("button", {
+    name: /Cuenta activa:.*Cambiar cuenta/,
+  });
+  await account.click();
+  await page
+    .getByRole("menuitem", { name: "Añadir cuenta", exact: true })
+    .click();
+  const accountForm = page.getByRole("dialog", {
+    name: "Añadir cuenta de entrenamiento",
+  });
+  await accountForm.getByLabel("Nombre del entrenamiento").fill(fixture.label);
+  await accountForm
+    .getByLabel("Rol de entrenamiento")
+    .selectOption(fixture.role);
+  await accountForm.getByLabel("Cómo añadir la cuenta").selectOption("json");
+  await accountForm.getByLabel("JSON completo de la cuenta").setInputFiles({
+    name: "historial-comparacion.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(fixture.document)),
+  });
+  const accountSaved = page.waitForResponse(
+    (result) =>
+      result.url().endsWith("/api/profiles") &&
+      result.request().method() === "POST" &&
+      result.status() === 201,
+  );
+  await accountForm
+    .getByRole("button", { name: "Crear entrenamiento" })
+    .click();
+  const profile = await (await accountSaved).json();
+  await expect(account).toContainText(fixture.label);
+  const headers = { [PROFILE_HEADER]: profile.id };
+  const bootstrap: AppBootstrap = await (
+    await request.get("/api/bootstrap", { headers })
+  ).json();
+  expect(bootstrap.context!.active_goals).toHaveLength(0);
+  async function saveGoal(
+    focus: string,
+    exercise: string,
+    skill: string,
+    after: number,
+  ) {
+    await page
+      .getByRole("button", { name: "Nuevo objetivo", exact: true })
+      .click();
+    const form = page.getByRole("dialog", {
+      name: "Nuevo foco de entrenamiento",
+    });
+    await form.getByLabel("¿Qué habilidad quieres trabajar?").fill(focus);
+    await form.getByLabel("Ejercicio concreto").fill(exercise);
+    await form.getByLabel("Habilidad del objetivo").selectOption(skill);
+    const date = await page.evaluate(
+      (timestamp) =>
+        new Date(timestamp)
+          .toLocaleString("sv-SE")
+          .slice(0, 16)
+          .replace(" ", "T"),
+      after,
+    );
+    await form.getByLabel("Inicio del bloque").fill(date);
+    const saved = page.waitForResponse(
+      (result) =>
+        result.url().endsWith("/api/goals") &&
+        result.request().method() === "POST" &&
+        result.status() === 201,
+    );
+    await form
+      .getByRole("button", { name: "Guardar objetivo", exact: true })
+      .click();
+    const goal = await (await saved).json();
+    await expect(form).toHaveCount(0);
+    return goal;
+  }
+  const fight = await saveGoal(
+    "Elegir cuándo pelear",
+    "Antes de entrar, mira qué aliados pueden seguirte.",
+    "fight_selection",
+    bootstrap.matches.at(-1)!.game_start_timestamp - 3600_000,
+  );
+  const late = await saveGoal(
+    "Sobrevivir en juego tardío",
+    "Comprueba dónde están las amenazas a partir del minuto 20.",
+    "late_survival",
+    bootstrap.matches[7].game_start_timestamp,
+  );
+
+  const created = await request.post("/api/coach/threads", {
+    headers,
+    data: { title: "Revisión de partidas", goal_ids: [fight.id] },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  let thread: ChatThread = await created.json();
+  for (const [key, value] of [
+    ["coach.selectedThread", thread.id],
+    ["coach.chatDraft", "Conserva mi pregunta anterior."],
+    ["coach.goalIds", [fight.id]],
+    ["coach.matchIds", [bootstrap.matches[0].match_id]],
+  ]) {
+    expect(
+      (
+        await request.patch("/api/workspace", { headers, data: { key, value } })
+      ).ok(),
+    ).toBeTruthy();
+  }
+  await page.route("**/api/coach/status", (route) =>
+    route.fulfill({
+      json: {
+        connected: true,
+        authenticated: true,
+        auth_mode: "chatgpt",
+        model_available: true,
+        high_available: true,
+        model: COACH_MODEL,
+        effort: "high",
+        state: "ready",
+      },
+    }),
+  );
+  await page.goto("/#evolution");
+  await page.reload();
+  const metric = page.getByLabel("Indicador que quieres explorar");
+  const goal = page.getByLabel("Objetivo que quieres revisar");
+  const size = page.getByLabel("Partidas por bloque");
+  await expect(goal).toHaveValue(fight.id);
+  await expect(
+    page.getByRole("heading", {
+      name: "Decisiones alrededor de objetivos y ventajas",
+    }),
+  ).toBeVisible();
+  await expect(metric).toHaveCount(0);
+  await expect(size).toHaveCount(0);
+  await goal.selectOption(late.id);
+  await expect(metric).toHaveValue("deaths_per_10min_after_20");
+  await expect(
+    page.getByRole("heading", {
+      name: "Muertes registradas desde el minuto 20",
+    }),
+  ).toBeVisible();
+  await metric.selectOption("deaths_at_or_after_20");
+  await size.selectOption("10");
+  await page
+    .getByRole("button", { name: "Visión general", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Resumen del historial" }),
+  ).toBeVisible();
+  await metric.selectOption("deaths");
+  await size.selectOption("20");
+  await page
+    .getByRole("group", { name: "Vista de evolución" })
+    .getByRole("button", { name: "Mi entrenamiento", exact: true })
+    .click();
+  await expect(goal).toHaveValue(late.id);
+  await expect(metric).toHaveValue("deaths_at_or_after_20");
+  await expect(size).toHaveValue("10");
+  await goal.selectOption(fight.id);
+  await expect(metric).toHaveCount(0);
+  await goal.selectOption(late.id);
+  await expect(metric).toHaveValue("deaths_at_or_after_20");
+  await expect(
+    page.getByText("Cambios guardados", { exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(goal).toHaveValue(late.id);
+  await expect(size).toHaveValue("10");
+  await page
+    .getByRole("button", { name: "Visión general", exact: true })
+    .click();
+  await expect(metric).toHaveValue("deaths");
+  await expect(size).toHaveValue("20");
+  await goal.selectOption(late.id);
+
+  const cases = page.getByRole("list", { name: "Partidas de la comparación" });
+  const caseButtons = cases.getByRole("button");
+  await expect(caseButtons).toHaveCount(2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  const matchIds: string[] = [];
+  for (const button of await caseButtons.all()) {
+    await button.press("Enter");
+    const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+    await expect(detail).toBeVisible();
+    const query = new URL(page.url()).hash.split("?")[1];
+    const params = new URLSearchParams(query);
+    expect(params.get("goal")).toBe(late.id);
+    matchIds.push(params.get("match")!);
+    await detail.getByRole("button", { name: "Cerrar detalle" }).click();
+    await expect(detail).toHaveCount(0);
+  }
+  expect(new Set(matchIds).size).toBe(2);
+
+  const answer: ChatMessage = {
+    id: "comparison-answer",
+    thread_id: thread.id,
+    role: "assistant",
+    status: "completed",
+    content: "Revisa qué amenazas podías ver después del minuto 20.",
+    created_at: thread.created_at,
+    updated_at: thread.updated_at,
+  };
+  const messages: ChatMessage[] = [];
+  await page.route(`**/api/coach/threads/${thread.id}`, (route) => {
+    expect(route.request().headers()[PROFILE_HEADER.toLowerCase()]).toBe(
+      profile.id,
+    );
+    return route.fulfill({ json: { thread, messages, proposals: [] } });
+  });
+  await page.route(`**/api/coach/threads/${thread.id}/messages`, (route) => {
+    const sent = route.request().postDataJSON();
+    expect(sent.goal_ids).toEqual([late.id]);
+    expect([...sent.match_ids].sort()).toEqual([...matchIds].sort());
+    expect(sent.content).toContain("Muertes desde el minuto 20");
+    expect(sent.content).toContain("Conserva mi pregunta anterior.");
+    thread = { ...thread, goal_ids: sent.goal_ids, match_ids: sent.match_ids };
+    messages.push(
+      { ...answer, id: "comparison-user", role: "user", content: sent.content },
+      answer,
+    );
+    return route.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        [
+          { type: "start", message_id: answer.id, run_id: "comparison-run" },
+          { type: "done", message: answer, thread },
+        ]
+          .map((event) => JSON.stringify(event))
+          .join("\n") + "\n",
+    });
+  });
+  await page
+    .getByRole("button", { name: "Explicar estas dos partidas con el coach" })
+    .click();
+  const draft = page.getByRole("textbox", { name: "Tu mensaje al coach" });
+  await expect(draft).toHaveValue(/Conserva mi pregunta anterior/);
+  await expect(draft).toHaveValue(/Sobrevivir en juego tardío/);
+  await page.getByRole("button", { name: "Enviar mensaje al coach" }).click();
+  await expect(
+    page
+      .getByLabel("Respuesta del coach")
+      .getByText(answer.content, { exact: true }),
+  ).toBeVisible();
 });
 
 test("cambiar la habilidad o el rol adapta evolución y los datos ausentes no parecen ceros", async ({
@@ -577,6 +850,9 @@ test("el scroll del chat encadena con la página y los nombres manuales persiste
       .poll(() => touchPage.evaluate(() => window.scrollY))
       .toBeLessThan(touchBefore);
     await cdp.detach();
+    await touchPage
+      .getByRole("button", { name: "Conversaciones", exact: true })
+      .click();
     await expect(
       touchPage.getByRole("button", {
         name: "Renombrar Mis decisiones antes de pelear",

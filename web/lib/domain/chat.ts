@@ -2,7 +2,8 @@ import { reviewDefinitionSchema } from "./training-review.ts";
 import { z } from "zod";
 import { TRAINING_SKILLS, trainingMetric } from "./training-metrics.ts";
 
-export const COACH_MODEL = "gpt-6.1-sol" as const;
+export const COACH_MODEL = "gpt-6.2-sol" as const;
+export const COACH_MODEL_LABEL = "GPT‑6.2 Sol";
 export const COACH_EFFORT = "high" as const;
 const identifier = z.string().min(1).max(150);
 const timestamp = z.string().datetime({ offset: true });
@@ -28,7 +29,7 @@ export const chatThreadSchema = z.object({
   title_revision: z.number().int().min(0).optional(),
   title_auto_updates: z.number().int().min(0).max(2).optional(),
   title_auto_turn: z.number().int().min(0).optional(),
-  model: z.literal(COACH_MODEL),
+  model: z.enum([COACH_MODEL, "gpt-6.1-sol"]),
   effort: z.literal(COACH_EFFORT),
   match_ids: z.array(identifier).max(30),
   goal_ids: z.array(identifier).max(30),

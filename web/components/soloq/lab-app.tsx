@@ -5,7 +5,14 @@ import {
 } from "./profile-switcher";
 import { WorkspaceProvider, WorkspaceStatus } from "@/lib/client/workspace";
 import { AssetProvider } from "@/lib/client/assets";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useDialogFocus } from "@/lib/client/dialog-focus";
 import {
   appHash,
@@ -32,16 +39,21 @@ import {
   api,
   ApiError,
   adoptTrainingProfile,
-  clearTrainingProfile,
+  currentProfileId,
 } from "@/lib/client/api";
 import type { AppBootstrap, RefreshJob } from "@/lib/domain/types";
 import { Button, Empty, type Section } from "./shared";
 import { Dashboard } from "./overview";
 import { GoalsView } from "./goals";
 import { MatchesView, MatchDetailView } from "./matches";
-import { EvolutionView } from "./evolution";
-import { CoachView } from "./coach";
 import { DataView } from "./data";
+
+const EvolutionView = lazy(async () => ({
+  default: (await import("./evolution")).EvolutionView,
+}));
+const CoachView = lazy(async () => ({
+  default: (await import("./coach")).CoachView,
+}));
 
 const navigation = [
   { id: "home" as const, label: "Mi entrenamiento", icon: LayoutDashboard },
@@ -114,7 +126,9 @@ export function LabApp() {
   );
   const [job, setJob] = useState<RefreshJob | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshRetryUntil, setRefreshRetryUntil] = useState(0);
   const mounted = useRef(true);
+  const bootstrapRequest = useRef<AbortController | null>(null);
   const refreshLock = useRef(false);
   const jobRef = useRef<RefreshJob | null>(null);
   const notify = useCallback(
@@ -122,20 +136,40 @@ export function LabApp() {
     [],
   );
   const reload = useCallback(async () => {
-    let next: AppBootstrap;
+    bootstrapRequest.current?.abort();
+    const request = new AbortController();
+    bootstrapRequest.current = request;
+    const requestedProfile = currentProfileId();
+    const options = { signal: request.signal };
+    const isCurrent = () =>
+      !request.signal.aborted &&
+      mounted.current &&
+      currentProfileId() === requestedProfile;
     try {
-      next = await api<AppBootstrap>("/api/bootstrap");
-    } catch (cause) {
-      if (!(cause instanceof ApiError) || cause.status !== 404) throw cause;
-      clearTrainingProfile();
-      next = await api<AppBootstrap>("/api/bootstrap");
-    }
-    adoptTrainingProfile(next.active_profile_id);
-    if (mounted.current) {
+      let next: AppBootstrap;
+      try {
+        next = await api<AppBootstrap>(
+          "/api/bootstrap",
+          options,
+          requestedProfile,
+        );
+      } catch (cause) {
+        if (!isCurrent()) return;
+        if (
+          !(cause instanceof ApiError) ||
+          cause.status !== 404 ||
+          !requestedProfile
+        )
+          throw cause;
+        next = await api<AppBootstrap>("/api/bootstrap", options, null);
+      }
+      if (!isCurrent()) return;
+      adoptTrainingProfile(next.active_profile_id);
       setData(next);
       setError("");
+    } catch (cause) {
+      if (isCurrent()) throw cause;
     }
-    return;
   }, []);
   const navigate = useCallback((next: Section) => {
     setSection(next);
@@ -153,14 +187,21 @@ export function LabApp() {
   }, []);
   useEffect(() => {
     mounted.current = true;
+    let current = true;
     // Restore the external URL before loading; a late response must not close a menu just opened by the player.
     Promise.resolve()
       .then(restoreLocation)
       .then(reload)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+      .catch((e) => {
+        if (current) setError(e.message);
+      })
+      .finally(() => {
+        if (current) setLoading(false);
+      });
     return () => {
+      current = false;
       mounted.current = false;
+      bootstrapRequest.current?.abort();
     };
   }, [reload, restoreLocation]);
   useEffect(() => {
@@ -177,6 +218,14 @@ export function LabApp() {
     return () => clearTimeout(t);
   }, [toast]);
   useEffect(() => {
+    if (!refreshRetryUntil) return;
+    const timeout = setTimeout(
+      () => setRefreshRetryUntil(0),
+      Math.min(2_147_483_647, Math.max(0, refreshRetryUntil - Date.now())),
+    );
+    return () => clearTimeout(timeout);
+  }, [refreshRetryUntil]);
+  useEffect(() => {
     const handle = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented) setMenu(false);
     };
@@ -184,8 +233,11 @@ export function LabApp() {
     return () => window.removeEventListener("keydown", handle);
   }, []);
   const processJob = useCallback(
-    async (initial: RefreshJob) => {
+    async (initial: RefreshJob, profileId: string) => {
       if (refreshLock.current) return;
+      const isCurrent = () =>
+        mounted.current && currentProfileId() === profileId;
+      if (!isCurrent()) return;
       refreshLock.current = true;
       setRefreshing(true);
       let current = initial;
@@ -193,25 +245,34 @@ export function LabApp() {
         setJob(current);
         jobRef.current = current;
         while (
-          mounted.current &&
+          isCurrent() &&
           ["pending", "processing"].includes(current.status)
         ) {
           await new Promise((r) =>
-            setTimeout(r, Math.max(1, current.retry_after_seconds || 0) * 1000),
+            setTimeout(
+              r,
+              Math.min(
+                2_147_483_647,
+                Math.max(1, current.retry_after_seconds || 0) * 1000,
+              ),
+            ),
           );
-          if (!mounted.current) break;
-          current = await api<RefreshJob>(`/api/refresh/${current.id}/step`, {
-            method: "POST",
-            body: "{}",
-          });
+          if (!isCurrent()) break;
+          current = await api<RefreshJob>(
+            `/api/refresh/${current.id}/step`,
+            { method: "POST", body: "{}" },
+            profileId,
+          );
+          if (!isCurrent()) break;
           setJob(current);
           jobRef.current = current;
         }
-        if (mounted.current) {
+        if (isCurrent()) {
           await reload();
+          if (!isCurrent()) return;
           if (current.status === "completed")
             notify(
-              `${current.added} partidas nuevas. Tu historial está actualizado.`,
+              `${current.added} partidas nuevas.${current.errors.length ? ` ${current.errors.length} fichas o cronologías requieren otro intento.` : " Tu historial está actualizado."}`,
             );
           else if (current.status === "failed")
             notify(
@@ -222,20 +283,21 @@ export function LabApp() {
             );
         }
       } catch (e) {
-        notify((e as Error).message, true);
+        if (isCurrent()) notify((e as Error).message, true);
       } finally {
         refreshLock.current = false;
-        if (mounted.current) setRefreshing(false);
+        if (isCurrent()) setRefreshing(false);
       }
     },
     [notify, reload],
   );
   useEffect(() => {
     if (data?.active_refresh && !jobRef.current)
-      void processJob(data.active_refresh);
-  }, [data?.active_refresh, processJob]);
+      void processJob(data.active_refresh, data.active_profile_id);
+  }, [data?.active_refresh, data?.active_profile_id, processJob]);
   async function refresh() {
-    if (refreshLock.current || refreshing) return;
+    if (refreshLock.current || refreshing || refreshRetryUntil || !data?.player)
+      return;
     if (!data?.settings.riot_key_configured) {
       navigate("data");
       notify(
@@ -244,14 +306,23 @@ export function LabApp() {
       return;
     }
     setRefreshing(true);
+    const profileId = data.active_profile_id;
     try {
-      const next = await api<RefreshJob>("/api/refresh", {
-        method: "POST",
-        body: "{}",
-      });
-      await processJob(next);
+      const next = await api<RefreshJob>(
+        "/api/refresh",
+        { method: "POST", body: "{}" },
+        profileId,
+      );
+      await processJob(next, profileId);
     } catch (e) {
-      notify((e as Error).message, true);
+      if (!mounted.current || currentProfileId() !== profileId) return;
+      if (e instanceof ApiError && e.status === 429 && e.retryAfterSeconds) {
+        setRefreshRetryUntil(Date.now() + e.retryAfterSeconds * 1000);
+        notify(
+          `${e.message} Podrás reintentar en ${e.retryAfterSeconds} s.`,
+          true,
+        );
+      } else notify((e as Error).message, true);
       setRefreshing(false);
     }
   }
@@ -369,19 +440,34 @@ export function LabApp() {
                 <span>Mi espacio</span>
                 <span className="breadcrumb-divider">/</span>
                 <strong>{sectionLabels[section]}</strong>
+                {data?.player && (
+                  <span className="breadcrumb-account">
+                    {data.player.riot_id}
+                  </span>
+                )}
               </div>
               <div className="topbar-right">
                 {data && <WorkspaceStatus />}
                 <button
                   className="refresh-button"
                   onClick={refresh}
-                  disabled={refreshing || loading || !data?.player}
+                  disabled={
+                    refreshing ||
+                    !!refreshRetryUntil ||
+                    loading ||
+                    !data?.player
+                  }
                 >
                   <RefreshCw size={14} className={refreshing ? "spin" : ""} />
                   <span>
-                    {refreshing
-                      ? `Actualizando ${job?.processed || 0}/${job?.total || "…"}`
-                      : "Refrescar partidas"}
+                    {refreshRetryUntil ||
+                    (refreshing && job?.retry_after_seconds)
+                      ? "Esperando a Riot"
+                      : refreshing
+                        ? job?.total
+                          ? `Actualizando ${job.processed}/${job.total}`
+                          : "Buscando partidas…"
+                        : "Refrescar partidas"}
                   </span>
                 </button>
                 <button
@@ -428,14 +514,25 @@ export function LabApp() {
                 />
               ) : (
                 data && (
-                  <SectionView
-                    data={data}
-                    reload={reload}
-                    notify={notify}
-                    navigate={navigate}
-                    openMatch={openMatch}
-                    addAccount={() => accountActions.current?.create()}
-                  />
+                  <Suspense
+                    fallback={
+                      <div className="loading-screen" role="status">
+                        <LoaderCircle size={28} className="spin" />
+                        <p>Abriendo {sectionLabels[section]}…</p>
+                      </div>
+                    }
+                  >
+                    <SectionView
+                      data={data}
+                      reload={reload}
+                      notify={notify}
+                      navigate={navigate}
+                      openMatch={openMatch}
+                      addAccount={() => accountActions.current?.create()}
+                      refreshHistory={refresh}
+                      historyLoading={refreshing || !!refreshRetryUntil}
+                    />
+                  </Suspense>
                 )
               )}
             </main>

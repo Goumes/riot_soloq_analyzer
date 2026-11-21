@@ -11,11 +11,11 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
-  ClipboardList,
   Copy,
   ExternalLink,
   Eye,
   Link2,
+  List,
   LoaderCircle,
   MessageSquareText,
   Pencil,
@@ -98,6 +98,12 @@ function time(value: string) {
   });
 }
 
+const NEW_CONVERSATION = "new";
+
+function modelName(model: string) {
+  return model.replace(/^gpt-/i, "GPT‑").replace(/-sol$/i, " Sol");
+}
+
 export function CoachChat({
   data,
   reload,
@@ -106,13 +112,22 @@ export function CoachChat({
   navigate,
 }: ViewProps) {
   const desktop = useDesktopApplication();
+  const profileId = data.active_profile_id;
+  const coachApi = useCallback(
+    <T,>(path: string, options?: RequestInit) =>
+      api<T>(path, options, profileId),
+    [profileId],
+  );
   const [rememberedThread, setRememberedThread] = useWorkspaceState(
     "coach.selectedThread",
     "",
   );
-  const initialRememberedThread = useRef(rememberedThread);
-  const hasSelection = useWorkspaceHas("coach.matchIds");
-  const initialHasSelection = useRef(hasSelection);
+  const hasRememberedThread = useWorkspaceHas("coach.selectedThread");
+  const hasMatchSelection = useWorkspaceHas("coach.matchIds");
+  const hasGoalSelection = useWorkspaceHas("coach.goalIds");
+  const hasSavedThread = useRef(hasRememberedThread);
+  const initialHasMatchSelection = useRef(hasMatchSelection);
+  const initialHasGoalSelection = useRef(hasGoalSelection);
   const matches = eligible(data.matches, trainingRole(data.context));
   const goals = activeTrainingGoals(data);
   const [status, setStatus] = useState<CoachConnection | null>(null);
@@ -128,28 +143,49 @@ export function CoachChat({
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  const [threadWorkspace, setThreadWorkspace] = useWorkspaceState(
+    "coach.threadWorkspace",
+    {},
+  );
   const [draft, setDraft] = useWorkspaceState("coach.chatDraft", "");
   const [error, setError] = useState("");
   const [tool, setTool] = useState("");
   const [storedMatches, setSelectedMatches] = useWorkspaceState(
     "coach.matchIds",
-    matches.slice(0, 5).map((match) => match.match_id),
+    [],
   );
   const [storedGoals, setSelectedGoals] = useWorkspaceState(
     "coach.goalIds",
-    goals.map((goal) => goal.id),
+    [],
   );
+  const defaultMatches = matches.slice(0, 5).map((match) => match.match_id);
+  const defaultGoals = goals.slice(0, 30).map((goal) => goal.id);
   const selectedMatches = availableSelection(
-    storedMatches,
+    hasMatchSelection ? storedMatches : defaultMatches,
     matches.map((match) => match.match_id),
-    matches.slice(0, 5).map((match) => match.match_id),
+    defaultMatches,
   );
   const selectedGoals = availableSelection(
-    storedGoals,
+    hasGoalSelection ? storedGoals : defaultGoals,
     goals.map((goal) => goal.id),
+    defaultGoals,
   );
   const [contextOpen, setContextOpen] = useState(false);
-  const [packet, setPacket] = useState<unknown>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [listRetry, setListRetry] = useState(0);
+  const [packetResult, setPacketResult] = useState<{
+    scope: string;
+    value: unknown;
+  } | null>(null);
+  const packetScope = JSON.stringify([
+    profileId,
+    rememberedThread,
+    selectedMatches,
+    selectedGoals,
+    draft,
+  ]);
+  const packet =
+    packetResult?.scope === packetScope ? packetResult.value : null;
   const [packetLoading, setPacketLoading] = useState(false);
   const [applying, setApplying] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
@@ -161,13 +197,20 @@ export function CoachChat({
   const [automaticName, setAutomaticName] = useState(false);
   const scroll = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
+  const historyToggle = useRef<HTMLButtonElement>(null);
   const controller = useRef<AbortController | null>(null);
+  const threadRequest = useRef<AbortController | null>(null);
+  const packetRequest = useRef<AbortController | null>(null);
+  const selection = useRef<string | null>(rememberedThread || null);
   const loadGeneration = useRef(0);
   const statusRequest = useRef<Promise<CoachConnection | null> | null>(null);
   const nearBottom = useRef(true);
 
   const remember = useCallback(
-    (id: string | null) => setRememberedThread(id || ""),
+    (id: string | null) => {
+      hasSavedThread.current = true;
+      setRememberedThread(id || "");
+    },
     [setRememberedThread],
   );
 
@@ -183,37 +226,44 @@ export function CoachChat({
           ...previous.filter((item) => item.id !== next.id),
         ].sort((a, b) => b.updated_at.localeCompare(a.updated_at)),
       );
-      remember(next.id);
     },
-    [remember, setThread, setThreads],
+    [setThread, setThreads],
   );
 
   const loadThread = useCallback(
-    async (id: string, selectContext = true) => {
+    async (id: string, restoreMatches = false, restoreGoals = false) => {
       const generation = ++loadGeneration.current;
+      threadRequest.current?.abort();
+      const request = new AbortController();
+      threadRequest.current = request;
+      selection.current = id;
+      remember(id);
       setLoading(true);
       setError("");
       try {
-        const detail = await api<ThreadDetail>(
+        const detail = await coachApi<ThreadDetail>(
           `/api/coach/threads/${encodeURIComponent(id)}`,
+          { signal: request.signal },
         );
         if (generation !== loadGeneration.current) return;
         updateThread(detail.thread);
         setMessages(detail.messages);
         setProposals(detail.proposals ?? []);
-        if (selectContext) {
-          setSelectedMatches(detail.thread.match_ids);
-          setSelectedGoals(detail.thread.goal_ids);
-        }
+        if (restoreMatches) setSelectedMatches(detail.thread.match_ids);
+        if (restoreGoals) setSelectedGoals(detail.thread.goal_ids);
         nearBottom.current = true;
         setAtBottom(true);
       } catch (cause) {
-        if (generation === loadGeneration.current) setError(errorText(cause));
+        if (generation === loadGeneration.current && !request.signal.aborted)
+          setError(errorText(cause));
       } finally {
         if (generation === loadGeneration.current) setLoading(false);
+        if (threadRequest.current === request) threadRequest.current = null;
       }
     },
     [
+      coachApi,
+      remember,
       updateThread,
       setLoading,
       setError,
@@ -230,7 +280,7 @@ export function CoachChat({
     const task = (async () => {
       setStatusLoading(true);
       try {
-        const next = await api<CoachConnection>("/api/coach/status");
+        const next = await coachApi<CoachConnection>("/api/coach/status");
         setStatus(next);
         setStatusError("");
         return next;
@@ -247,7 +297,7 @@ export function CoachChat({
     } finally {
       statusRequest.current = null;
     }
-  }, [setStatusLoading, setStatus, setStatusError]);
+  }, [coachApi]);
 
   useEffect(() => {
     if (loginPending || sending || thread?.active_run_id) return;
@@ -286,32 +336,49 @@ export function CoachChat({
   ]);
 
   useEffect(() => {
-    let disposed = false;
+    const request = new AbortController();
     const generation = loadGeneration;
+    const pendingGeneration = generation.current;
     const initialCheck = setTimeout(() => void checkStatus(), 0);
-    void api<ChatThread[]>("/api/coach/threads")
+    void coachApi<ChatThread[]>("/api/coach/threads", {
+      signal: request.signal,
+    })
       .then(async (list) => {
-        if (disposed) return;
+        if (request.signal.aborted) return;
         setThreads(list);
-        const remembered = initialRememberedThread.current;
-        const selected = list.find((item) => item.id === remembered) ?? list[0];
-        if (selected)
-          await loadThread(selected.id, !initialHasSelection.current);
-        else setLoading(false);
+        if (pendingGeneration !== generation.current) return;
+        const remembered = selection.current;
+        const selected =
+          list.find((item) => item.id === remembered) ??
+          (remembered || !hasSavedThread.current ? list[0] : undefined);
+        if (selected) {
+          await loadThread(
+            selected.id,
+            !initialHasMatchSelection.current,
+            !initialHasGoalSelection.current,
+          );
+        } else {
+          setLoading(false);
+        }
       })
       .catch((cause) => {
-        if (!disposed) {
+        if (
+          !request.signal.aborted &&
+          pendingGeneration === generation.current
+        ) {
           setError(errorText(cause));
           setLoading(false);
         }
       });
     return () => {
-      disposed = true;
+      request.abort();
       clearTimeout(initialCheck);
       generation.current++;
+      threadRequest.current?.abort();
+      packetRequest.current?.abort();
       controller.current?.abort();
     };
-  }, [checkStatus, loadThread]);
+  }, [checkStatus, coachApi, listRetry, loadThread]);
 
   useEffect(() => {
     if (!loginPending) return;
@@ -321,7 +388,7 @@ export function CoachChat({
     const deadline = Date.now() + 8 * 60_000;
     async function poll() {
       try {
-        const next = await api<CoachConnection>("/api/coach/status");
+        const next = await coachApi<CoachConnection>("/api/coach/status");
         if (disposed) return;
         setStatus(next);
         if (next.login?.status === "failed") {
@@ -335,7 +402,11 @@ export function CoachChat({
         if (next.authenticated) {
           setLoginPending(false);
           setLogin(null);
-          notify("ChatGPT conectado. Tu coach está listo.");
+          notify(
+            next.model_available && next.high_available
+              ? "ChatGPT conectado. Tu coach está listo."
+              : "ChatGPT conectado. Consulta la disponibilidad del modelo.",
+          );
           return;
         }
       } catch {
@@ -356,20 +427,26 @@ export function CoachChat({
       disposed = true;
       clearTimeout(timer);
     };
-  }, [loginPending, notify]);
+  }, [coachApi, loginPending, notify]);
 
   // A running response survives navigation or a dropped browser connection.
   useEffect(() => {
-    if (!thread?.active_run_id || sending) return;
-    let disposed = false;
+    if (!thread?.active_run_id || sending || loading) return;
+    const request = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const id = thread.id;
+    const generation = loadGeneration.current;
+    const isCurrent = () =>
+      !request.signal.aborted &&
+      generation === loadGeneration.current &&
+      selection.current === id;
     async function poll() {
       try {
-        const detail = await api<ThreadDetail>(
+        const detail = await coachApi<ThreadDetail>(
           `/api/coach/threads/${encodeURIComponent(id)}`,
+          { signal: request.signal },
         );
-        if (disposed) return;
+        if (!isCurrent()) return;
         updateThread(detail.thread);
         setMessages(detail.messages);
         setProposals(detail.proposals ?? []);
@@ -382,18 +459,20 @@ export function CoachChat({
           return;
         }
       } catch (cause) {
-        if (!disposed) setError(errorText(cause));
+        if (isCurrent()) setError(errorText(cause));
       }
-      if (!disposed) timer = setTimeout(poll, 3000);
+      if (isCurrent()) timer = setTimeout(poll, 3000);
     }
     timer = setTimeout(poll, 1500);
     return () => {
-      disposed = true;
+      request.abort();
       clearTimeout(timer);
     };
   }, [
     thread?.id,
     thread?.active_run_id,
+    coachApi,
+    loading,
     sending,
     updateThread,
     reload,
@@ -411,7 +490,7 @@ export function CoachChat({
     try {
       if (!status?.connected && desktop) await desktop.recoverCoach();
       const start = (selected: "browser" | "device") =>
-        api<CoachLogin>("/api/coach/auth/login", {
+        coachApi<CoachLogin>("/api/coach/auth/login", {
           method: "POST",
           body: JSON.stringify({ method: selected }),
         });
@@ -441,7 +520,7 @@ export function CoachChat({
     setStatusError("");
     try {
       if (desktop) await desktop.recoverCoach();
-      else await api("/api/coach/recover", { method: "POST", body: "{}" });
+      else await coachApi("/api/coach/recover", { method: "POST", body: "{}" });
       await checkStatus();
     } catch (error) {
       setStatusError(errorText(error));
@@ -453,7 +532,7 @@ export function CoachChat({
   async function disconnect() {
     setStatusLoading(true);
     try {
-      await api("/api/coach/auth/logout", { method: "POST", body: "{}" });
+      await coachApi("/api/coach/auth/logout", { method: "POST", body: "{}" });
       await checkStatus();
     } catch (error) {
       setStatusError(errorText(error));
@@ -464,7 +543,7 @@ export function CoachChat({
 
   async function cancelLogin() {
     try {
-      await api("/api/coach/auth/cancel", { method: "POST", body: "{}" });
+      await coachApi("/api/coach/auth/cancel", { method: "POST", body: "{}" });
       setLoginPending(false);
       setLogin(null);
     } catch (error) {
@@ -484,25 +563,80 @@ export function CoachChat({
     }
   }
 
-  function newConversation() {
+  function selectConversation(next: ChatThread | null) {
+    const currentId = selection.current ?? NEW_CONVERSATION;
+    const nextId = next?.id ?? NEW_CONVERSATION;
+    if (currentId === nextId && (thread || !next)) {
+      setHistoryOpen(false);
+      if (!next) {
+        loadGeneration.current++;
+        remember(null);
+        setError("");
+        setLoading(false);
+        composer.current?.focus();
+      }
+      return;
+    }
+    const destination = Object.hasOwn(threadWorkspace, nextId)
+      ? threadWorkspace[nextId]
+      : undefined;
+    setThreadWorkspace((previous) =>
+      Object.fromEntries(
+        [
+          [
+            currentId,
+            { draft, matchIds: selectedMatches, goalIds: selectedGoals },
+          ],
+          ...Object.entries(previous).filter(([id]) => id !== currentId),
+        ].slice(0, 40),
+      ),
+    );
     loadGeneration.current++;
+    selection.current = next?.id ?? null;
+    threadRequest.current?.abort();
+    packetRequest.current?.abort();
+    setPacketLoading(false);
     setThread(null);
     setMessages([]);
     setProposals([]);
     setError("");
     setTool("");
-    setLoading(false);
-    remember(null);
-    setSelectedMatches(matches.slice(0, 5).map((match) => match.match_id));
-    setSelectedGoals(goals.map((goal) => goal.id));
+    setHistoryOpen(false);
+    setDraft(destination?.draft ?? "");
+    setSelectedMatches(
+      destination?.matchIds ?? next?.match_ids ?? defaultMatches,
+    );
+    setSelectedGoals(destination?.goalIds ?? next?.goal_ids ?? defaultGoals);
     nearBottom.current = true;
-    composer.current?.focus();
+    setAtBottom(true);
+    if (next) {
+      void loadThread(next.id);
+      if (window.matchMedia("(max-width: 980px)").matches)
+        historyToggle.current?.focus();
+    } else {
+      remember(null);
+      setLoading(false);
+      composer.current?.focus();
+    }
+  }
+
+  function retryConversation() {
+    if (
+      selection.current &&
+      threads.some((item) => item.id === selection.current)
+    ) {
+      void loadThread(selection.current);
+    } else {
+      setError("");
+      setLoading(true);
+      setListRetry((value) => value + 1);
+    }
   }
 
   async function send(event?: React.FormEvent) {
     event?.preventDefault();
     const content = draft.trim();
-    if (!content || busy || loading || !ready) return;
+    if (!content || controller.current || busy || loading || !ready) return;
     setSending(true);
     setError("");
     setTool("");
@@ -515,16 +649,28 @@ export function CoachChat({
     const now = new Date().toISOString();
     const abort = new AbortController();
     controller.current = abort;
+    const generation = loadGeneration.current;
+    const isCurrent = () =>
+      !abort.signal.aborted && generation === loadGeneration.current;
     try {
       if (!activeThread) {
-        activeThread = await api<ChatThread>("/api/coach/threads", {
+        activeThread = await coachApi<ChatThread>("/api/coach/threads", {
           method: "POST",
+          signal: abort.signal,
           body: JSON.stringify({
             match_ids: selectedMatches,
             goal_ids: selectedGoals,
           }),
         });
+        if (!isCurrent()) return;
         updateThread(activeThread);
+        remember(activeThread.id);
+        selection.current = activeThread.id;
+        setThreadWorkspace((previous) =>
+          Object.fromEntries(
+            Object.entries(previous).filter(([id]) => id !== NEW_CONVERSATION),
+          ),
+        );
       }
       const threadId = activeThread.id;
       setDraft("");
@@ -558,6 +704,7 @@ export function CoachChat({
           client_request_id: requestId,
         },
         (streamEvent) => {
+          if (!isCurrent()) return;
           if (streamEvent.type === "start") {
             serverAccepted = true;
             setThread((previous) =>
@@ -603,11 +750,14 @@ export function CoachChat({
           }
         },
         abort.signal,
+        profileId,
       );
       // Read the persisted messages/proposals, including the real user message id.
-      const detail = await api<ThreadDetail>(
+      const detail = await coachApi<ThreadDetail>(
         `/api/coach/threads/${encodeURIComponent(threadId)}`,
+        { signal: abort.signal },
       );
+      if (!isCurrent()) return;
       updateThread(detail.thread);
       setMessages(detail.messages);
       setProposals(detail.proposals ?? []);
@@ -615,7 +765,7 @@ export function CoachChat({
       if (saved) setSelectedGoals(saved);
       void reload();
     } catch (cause) {
-      if (cause instanceof Error && cause.name === "AbortError") return;
+      if (!isCurrent()) return;
       setError(errorText(cause));
       if (!serverAccepted) setDraft((previous) => previous || content);
       setMessages((previous) =>
@@ -626,9 +776,11 @@ export function CoachChat({
       // Discover whether the run continues on the server before allowing a retry.
       if (activeThread) {
         try {
-          const detail = await api<ThreadDetail>(
+          const detail = await coachApi<ThreadDetail>(
             `/api/coach/threads/${encodeURIComponent(activeThread.id)}`,
+            { signal: abort.signal },
           );
+          if (!isCurrent()) return;
           updateThread(detail.thread);
           if (detail.messages.length) {
             setMessages(detail.messages);
@@ -640,10 +792,12 @@ export function CoachChat({
       }
       void checkStatus();
     } finally {
-      setSending(false);
-      if (serverAccepted) setUsageRevision((value) => value + 1);
-      setTool("");
-      if (controller.current === abort) controller.current = null;
+      if (controller.current === abort) {
+        setSending(false);
+        if (serverAccepted) setUsageRevision((value) => value + 1);
+        setTool("");
+        controller.current = null;
+      }
     }
   }
 
@@ -651,12 +805,15 @@ export function CoachChat({
     if (!thread) return;
     setCancelling(true);
     try {
-      await api(`/api/coach/threads/${encodeURIComponent(thread.id)}/cancel`, {
-        method: "POST",
-        body: "{}",
-      });
+      await coachApi(
+        `/api/coach/threads/${encodeURIComponent(thread.id)}/cancel`,
+        {
+          method: "POST",
+          body: "{}",
+        },
+      );
       controller.current?.abort();
-      await loadThread(thread.id, false);
+      await loadThread(thread.id);
       setUsageRevision((value) => value + 1);
       notify("Respuesta detenida. Lo escrito queda guardado.");
     } catch (cause) {
@@ -667,48 +824,58 @@ export function CoachChat({
   }
 
   async function inspectContext() {
+    packetRequest.current?.abort();
+    const request = new AbortController();
+    packetRequest.current = request;
     setPacketLoading(true);
     try {
-      setPacket(
-        await api("/api/coach/packet", {
-          method: "POST",
-          body: JSON.stringify({
-            match_ids: selectedMatches,
-            goal_ids: selectedGoals,
-            question: draft || "Revisión de mis objetivos activos",
-          }),
+      const value = await coachApi("/api/coach/packet", {
+        method: "POST",
+        signal: request.signal,
+        body: JSON.stringify({
+          match_ids: selectedMatches,
+          goal_ids: selectedGoals,
+          question: draft.slice(0, 5000) || "Revisión de mis objetivos activos",
         }),
-      );
+      });
+      if (!request.signal.aborted)
+        setPacketResult({ scope: packetScope, value });
     } catch (cause) {
-      notify(errorText(cause), true);
+      if (!request.signal.aborted) notify(errorText(cause), true);
     } finally {
-      setPacketLoading(false);
+      if (packetRequest.current === request) {
+        setPacketLoading(false);
+        packetRequest.current = null;
+      }
     }
   }
 
   async function applyProposal(proposal: ChatProposal) {
+    const generation = loadGeneration.current;
     setApplying(proposal.id);
     try {
-      await api(
+      await coachApi(
         `/api/coach/proposals/${encodeURIComponent(proposal.id)}/apply`,
         { method: "POST", body: "{}" },
       );
       if (thread) {
-        const detail = await api<ThreadDetail>(
+        const detail = await coachApi<ThreadDetail>(
           `/api/coach/threads/${encodeURIComponent(thread.id)}`,
         );
-        setProposals(detail.proposals ?? []);
+        if (generation === loadGeneration.current)
+          setProposals(detail.proposals ?? []);
       }
       await reload();
       notify("Objetivo añadido a tu plan de entrenamiento.");
     } catch (cause) {
       notify(errorText(cause), true);
     } finally {
-      setApplying(null);
+      setApplying((current) => (current === proposal.id ? null : current));
     }
   }
 
   const busy = sending || !!thread?.active_run_id;
+  const selecting = busy || loading;
   const ready =
     !!status?.connected &&
     !!status?.authenticated &&
@@ -739,14 +906,15 @@ export function CoachChat({
       ]}
     >
       <Heading
-        eyebrow="UNA CONVERSACIÓN QUE AVANZA CONTIGO"
         title="Tu coach, dentro de SoloQ Lab"
-        description="Conecta tu cuenta, revisa evidencias y convierte cada conversación en una práctica concreta."
+        description="Revisa partidas, decide qué practicar y guarda los objetivos en tu plan."
         action={
-          <Badge tone="gold">
-            <Sparkles size={12} />
-            GPT‑6.1 Sol · High
-          </Badge>
+          status?.model && (
+            <Badge tone={ready ? "mint" : "gold"}>
+              <Sparkles size={12} />
+              {modelName(status.model)} · {status.effort}
+            </Badge>
+          )
         }
       />
 
@@ -885,30 +1053,44 @@ export function CoachChat({
 
       <div className="coach-chat-layout">
         <aside
-          className="coach-chat-history"
+          className={`coach-chat-history ${historyOpen ? "is-open" : ""}`}
           aria-label="Conversaciones de coaching"
         >
           <div className="coach-chat-history-top">
-            <span>MI COACHING</span>
+            <h2>Conversaciones</h2>
             <button
-              className="icon-btn"
+              ref={historyToggle}
+              className="coach-chat-history-toggle"
               type="button"
-              aria-label="Nueva conversación"
-              onClick={newConversation}
+              aria-expanded={historyOpen}
+              aria-controls="coach-chat-thread-list"
+              onClick={() => setHistoryOpen((open) => !open)}
+            >
+              <List size={17} aria-hidden="true" />
+              Conversaciones
+              <ChevronDown size={15} aria-hidden="true" />
+            </button>
+            <button
+              className="coach-chat-new"
+              type="button"
+              onClick={() => selectConversation(null)}
               disabled={busy}
             >
-              <Plus size={18} />
+              <Plus size={16} aria-hidden="true" />
+              Nueva conversación
             </button>
           </div>
-          <div className="coach-chat-thread-list">
+          <div id="coach-chat-thread-list" className="coach-chat-thread-list">
             {threads.map((item) => (
               <div className="coach-thread-row" key={item.id}>
                 <button
                   type="button"
-                  className={thread?.id === item.id ? "selected" : ""}
-                  onClick={() => void loadThread(item.id)}
-                  disabled={busy || loading}
-                  aria-current={thread?.id === item.id ? "true" : undefined}
+                  className={rememberedThread === item.id ? "selected" : ""}
+                  onClick={() => selectConversation(item)}
+                  disabled={busy}
+                  aria-current={
+                    rememberedThread === item.id ? "true" : undefined
+                  }
                 >
                   <MessageSquareText size={15} />
                   <span>
@@ -936,17 +1118,11 @@ export function CoachChat({
             ))}
             {!threads.length && (
               <p>
-                Tus conversaciones aparecerán aquí. Podrás retomarlas con todo
-                su contexto.
+                {loading
+                  ? "Cargando conversaciones…"
+                  : "Aún no hay conversaciones."}
               </p>
             )}
-          </div>
-          <div className="coach-chat-memory-note">
-            <ClipboardList size={17} />
-            <p>
-              El coach consulta tus partidas, objetivos y notas según lo que
-              necesites. Puedes retomar decisiones de conversaciones anteriores.
-            </p>
           </div>
         </aside>
 
@@ -958,7 +1134,9 @@ export function CoachChat({
             <div>
               <span className="coach-chat-status-dot" data-ready={ready} />
               <strong>
-                {thread?.title || "Tu próxima mejora empieza aquí"}
+                {thread?.title ||
+                  threads.find((item) => item.id === rememberedThread)?.title ||
+                  "Nueva conversación"}
               </strong>
             </div>
             <button
@@ -970,11 +1148,34 @@ export function CoachChat({
             >
               <Target size={14} />
               <span>
-                {selectedMatches.length} partidas · {selectedGoals.length}{" "}
-                objetivos
+                {selectedMatches.length}{" "}
+                {selectedMatches.length === 1 ? "partida" : "partidas"} ·{" "}
+                {selectedGoals.length}{" "}
+                {selectedGoals.length === 1 ? "objetivo" : "objetivos"}
               </span>
               <ChevronDown size={14} />
             </button>
+          </div>
+
+          <div
+            className="coach-chat-scope"
+            aria-label="Cuenta y objetivos del siguiente mensaje"
+          >
+            <span>
+              {data.player?.riot_id || "Sin cuenta de League vinculada"}
+            </span>
+            {goals
+              .filter((goal) => selectedGoals.includes(goal.id))
+              .slice(0, 3)
+              .map((goal) => (
+                <span className="coach-chat-scope-goal" key={goal.id}>
+                  <Target size={13} aria-hidden="true" />
+                  {goal.focus}
+                </span>
+              ))}
+            {selectedGoals.length > 3 && (
+              <span>+{selectedGoals.length - 3}</span>
+            )}
           </div>
 
           {contextOpen && (
@@ -1001,13 +1202,17 @@ export function CoachChat({
                   <label key={goal.id}>
                     <input
                       type="checkbox"
-                      disabled={busy}
+                      disabled={
+                        selecting ||
+                        (!selectedGoals.includes(goal.id) &&
+                          selectedGoals.length >= 30)
+                      }
                       checked={selectedGoals.includes(goal.id)}
                       onChange={() =>
-                        setSelectedGoals((previous) =>
-                          previous.includes(goal.id)
-                            ? previous.filter((id) => id !== goal.id)
-                            : [...previous, goal.id],
+                        setSelectedGoals(
+                          selectedGoals.includes(goal.id)
+                            ? selectedGoals.filter((id) => id !== goal.id)
+                            : [...selectedGoals, goal.id],
                         )
                       }
                     />
@@ -1035,7 +1240,7 @@ export function CoachChat({
                   <button
                     type="button"
                     className="text-link"
-                    disabled={busy}
+                    disabled={selecting || !matches.length}
                     onClick={() =>
                       setSelectedMatches(
                         matches.slice(0, 5).map((match) => match.match_id),
@@ -1047,7 +1252,7 @@ export function CoachChat({
                   <button
                     type="button"
                     className="text-link"
-                    disabled={busy}
+                    disabled={selecting || !matches.length}
                     onClick={() =>
                       setSelectedMatches(
                         matches.slice(0, 10).map((match) => match.match_id),
@@ -1059,7 +1264,7 @@ export function CoachChat({
                   <button
                     type="button"
                     className="text-link"
-                    disabled={busy}
+                    disabled={selecting || !selectedMatches.length}
                     onClick={() => setSelectedMatches([])}
                   >
                     Limpiar
@@ -1072,16 +1277,18 @@ export function CoachChat({
                     <input
                       type="checkbox"
                       disabled={
-                        busy ||
+                        selecting ||
                         (!selectedMatches.includes(match.match_id) &&
                           selectedMatches.length >= 30)
                       }
                       checked={selectedMatches.includes(match.match_id)}
                       onChange={() =>
-                        setSelectedMatches((previous) =>
-                          previous.includes(match.match_id)
-                            ? previous.filter((id) => id !== match.match_id)
-                            : [...previous, match.match_id],
+                        setSelectedMatches(
+                          selectedMatches.includes(match.match_id)
+                            ? selectedMatches.filter(
+                                (id) => id !== match.match_id,
+                              )
+                            : [...selectedMatches, match.match_id],
                         )
                       }
                     />
@@ -1106,6 +1313,9 @@ export function CoachChat({
                     </button>
                   </label>
                 ))}
+                {!matches.length && (
+                  <p>Aún no hay partidas del rol de entrenamiento.</p>
+                )}
               </div>
               <div className="coach-chat-context-foot">
                 <small>
@@ -1116,6 +1326,7 @@ export function CoachChat({
                   variant="ghost"
                   onClick={() => void inspectContext()}
                   loading={packetLoading}
+                  disabled={selecting}
                 >
                   <Eye size={13} />
                   Ver contexto
@@ -1151,14 +1362,9 @@ export function CoachChat({
                 <div className="coach-chat-welcome-mark">
                   <Sparkles size={29} />
                 </div>
-                <span className="eyebrow">ENTRENAR CON INTENCIÓN</span>
-                <h2>
-                  De entender tus partidas
-                  <br />a mejorar tus decisiones.
-                </h2>
+                <h2>¿Qué quieres revisar?</h2>
                 <p>
-                  Trae una duda o empieza por un bloque de partidas. Tu coach
-                  conecta las evidencias con lo que ya estáis trabajando.
+                  Escribe una pregunta o usa uno de estos puntos de partida.
                 </p>
                 <div className="coach-chat-starters">
                   {QUICK_QUESTIONS.map((question) => (
@@ -1166,7 +1372,19 @@ export function CoachChat({
                       type="button"
                       key={question.title}
                       onClick={() => {
-                        setDraft(question.text);
+                        if (!draft.includes(question.text)) {
+                          const next = [draft.trim(), question.text]
+                            .filter(Boolean)
+                            .join("\n\n");
+                          if (next.length > 20000) {
+                            setError(
+                              "Acorta el borrador para añadir esta pregunta.",
+                            );
+                            composer.current?.focus();
+                            return;
+                          }
+                          setDraft(next);
+                        }
                         composer.current?.focus();
                       }}
                     >
@@ -1175,11 +1393,6 @@ export function CoachChat({
                       <ArrowRight size={15} />
                     </button>
                   ))}
-                </div>
-                <div className="coach-chat-welcome-memory">
-                  <Target size={13} />
-                  {goals.length} objetivos activos<span>·</span>
-                  {matches.length} partidas disponibles
                 </div>
               </div>
             ) : (
@@ -1209,9 +1422,6 @@ export function CoachChat({
                         <time dateTime={message.created_at}>
                           {time(message.created_at)}
                         </time>
-                        {message.role === "assistant" && (
-                          <span>Sol · High</span>
-                        )}
                       </div>
                       {message.content ? (
                         <CoachMessageBody
@@ -1238,9 +1448,10 @@ export function CoachChat({
                       )}
                       {["failed", "interrupted"].includes(message.status) && (
                         <span className="coach-chat-message-interrupted">
-                          {message.status === "interrupted"
-                            ? "Respuesta interrumpida"
-                            : "La respuesta no se completó"}
+                          {message.error_message ||
+                            (message.status === "interrupted"
+                              ? "Respuesta interrumpida"
+                              : "La respuesta no se completó")}
                         </span>
                       )}
                       {message.content &&
@@ -1341,17 +1552,17 @@ export function CoachChat({
           {error && (
             <div className="coach-chat-error" role="alert">
               <p>{error}</p>
-              {thread && (
-                <button
-                  type="button"
-                  className="text-link"
-                  disabled={sending}
-                  onClick={() => void loadThread(thread.id, false)}
-                >
-                  <RefreshCw size={12} />
-                  Recuperar conversación
-                </button>
-              )}
+              <button
+                type="button"
+                className="text-link"
+                disabled={sending || loading}
+                onClick={retryConversation}
+              >
+                <RefreshCw size={12} />
+                {rememberedThread
+                  ? "Recuperar conversación"
+                  : "Volver a cargar conversaciones"}
+              </button>
             </div>
           )}
           <form
@@ -1403,6 +1614,7 @@ export function CoachChat({
                   variant="secondary"
                   onClick={() => void cancel()}
                   loading={cancelling}
+                  disabled={!thread?.active_run_id}
                   type="button"
                 >
                   <Square size={12} />
@@ -1440,7 +1652,7 @@ export function CoachChat({
               setRenameSaving(true);
               setRenameError("");
               try {
-                const saved = await api<ChatThread>(
+                const saved = await coachApi<ChatThread>(
                   `/api/coach/threads/${encodeURIComponent(renaming.id)}`,
                   {
                     method: "PATCH",
@@ -1520,7 +1732,7 @@ export function CoachChat({
         <Modal
           title="Contexto de tu próxima revisión"
           wide
-          onClose={() => setPacket(null)}
+          onClose={() => setPacketResult(null)}
         >
           <p className="muted">
             Vista del paquete base. Durante la conversación, el coach puede

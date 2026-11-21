@@ -51,15 +51,34 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_BUMP: ${{ inputs.bump || 'auto' }}
-  build:
+  browser:
     needs: plan
+    if: needs.plan.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --prefix web
+      - run: npm --prefix web exec -- playwright install --with-deps chromium
+      - run: npm --prefix web run build
+      - run: npm --prefix web run test:e2e
+  build:
+    needs: [plan, browser]
     if: needs.plan.outputs.release == 'true'
     runs-on: windows-2025
     timeout-minutes: 35
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -100,58 +119,22 @@ jobs:
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
             "$hash  $($_.Name)" | Set-Content "release/SHA256SUMS.txt"
           }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-installer
-          path: |
-            release/SoloQ-Lab-Setup-*-x64.exe
-            release/SHA256SUMS.txt
-          if-no-files-found: error
-  browser:
-    needs: plan
-    if: needs.plan.outputs.release == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - run: npm ci --prefix web
-      - run: npm --prefix web exec -- playwright install --with-deps chromium
-      - run: npm --prefix web run build
-      - run: npm --prefix web run test:e2e
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: browser-test-results
-          path: web/test-results/
-          if-no-files-found: ignore
-  publish:
-    needs: [plan, build, browser]
-    if: needs.plan.outputs.release == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: windows-installer
-          path: installer
       - name: Publish verified installer
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           RELEASE_SHA: ${{ github.sha }}
         run: |
+          installer="release/SoloQ-Lab-Setup-${RELEASE_TAG#v}-x64.exe"
+          checksum="release/SHA256SUMS.txt"
+          test -s "$installer"
+          test -s "$checksum"
           notes="docs/release-notes/$RELEASE_TAG.md"
           if [[ -f "$notes" ]]; then
             body=(--notes-file "$notes")
           else
             body=(--notes "Instalador completo para Windows x64. Incluye los runtimes necesarios. Cierra SoloQ Lab y ejecuta el instalador para instalar o actualizar. Los datos existentes se conservan fuera de la carpeta del programa.")
           fi
-          gh release create "$RELEASE_TAG" installer/* --target "$RELEASE_SHA" --title "SoloQ Lab $RELEASE_TAG" --generate-notes "${body[@]}"
+          gh release create "$RELEASE_TAG" "$installer" "$checksum" --target "$RELEASE_SHA" --title "SoloQ Lab $RELEASE_TAG" --generate-notes "${body[@]}"

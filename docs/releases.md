@@ -32,11 +32,11 @@ automáticos ni bucles de publicación. Una ejecución manual permite elegir
    borrador en la base, reinstalación y comprobación de que sigue guardado.
 6. Publicación del instalador y su SHA-256 solo si han pasado los pasos anteriores. GitHub añade las notas automáticas y usa `docs/release-notes/v<versión>.md` si existe.
 
-Los permisos de escritura se limitan al job de publicación; la compilación tiene
-solo lectura del repositorio. No necesita una API key personal de GitHub en la
-aplicación. El token efímero de Actions publica el tag y los archivos. El
-instalador nunca incluye `.dev.vars`, bases personales, objetos del jugador,
-credenciales de ChatGPT ni el paquete privado de migración.
+El job de Windows inicia después de Chromium y publica los archivos directamente
+en GitHub Releases. La publicación usa el token efímero de Actions en el paso
+final y el checkout de Windows no persiste sus credenciales. El instalador
+nunca incluye `.dev.vars`, bases personales, objetos del jugador, credenciales
+de ChatGPT ni el paquete privado de migración.
 
 Las versiones se descargan desde GitHub y el instalador actualiza la instalación
 existente. No se almacena un token de GitHub en el cliente ni se instala una

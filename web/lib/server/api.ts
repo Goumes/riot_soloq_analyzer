@@ -25,8 +25,15 @@ import {
   runtimeSecret,
 } from "./resources.ts";
 import { keyStatus } from "./riot-credentials.ts";
-import { publicJob, startRefresh, stepRefresh } from "./refresh.ts";
+import {
+  publicJob,
+  refreshRank,
+  startRefresh,
+  stepRefresh,
+} from "./refresh.ts";
 import { coachPacket } from "./coach.ts";
+import { buildPlayerContext } from "./coach-context.ts";
+import { evolutionScopeSchema } from "../domain/evolution-scope.ts";
 import type { Repository } from "./repository.ts";
 import { chatDependencies, chatRepository } from "./chat-resources.ts";
 import { handleChatApi, validCoachToken } from "./chat-api.ts";
@@ -35,6 +42,7 @@ import { callbackProfile, resolveProfilePlayer } from "./profiles.ts";
 import { workspaceEntrySchema } from "../domain/workspace.ts";
 import { handleLeagueApi, leagueSettings } from "./league-api.ts";
 import { HttpLeagueBridge } from "./league-bridge.ts";
+import { evolutionMoments } from "./evolution-moments.ts";
 const id = z.string().min(1).max(150);
 const noteSchema = annotationInputSchema;
 const sessionSchema = sessionInputSchema;
@@ -179,6 +187,13 @@ export const handler = route(async (request, ctx) => {
     return json(await repo.workspace());
   if (resource === "coach" && identifier !== "packet")
     return handleChatApi(request, path, chatDependencies(profileId));
+  if (
+    resource === "evolution" &&
+    identifier === "moments" &&
+    !action &&
+    method === "POST"
+  )
+    return json(await evolutionMoments(repo, await body(request)));
   if (resource === "bootstrap" && method === "GET") {
     const [
       player,
@@ -200,7 +215,7 @@ export const handler = route(async (request, ctx) => {
       repo.listMatches(),
       repo.listAnnotations(),
       repo.listSessions(),
-      repo.meta<JsonRecord[]>("rank_history"),
+      repo.rankHistory(),
       repo.meta<Record<string, JsonRecord>>("static_data"),
       keyStatus(runtimeSecret("RIOT_API_KEY")),
       repo.activeJob(),
@@ -225,7 +240,7 @@ export const handler = route(async (request, ctx) => {
       })),
       annotations,
       sessions,
-      rank_history: ranks || [],
+      rank_history: ranks,
       static_data: staticData || {},
       settings: {
         ...settings,
@@ -336,11 +351,25 @@ export const handler = route(async (request, ctx) => {
           match_ids: z.array(id).max(30).optional(),
           goal_ids: z.array(id).max(30).optional(),
           question: z.string().max(5000).optional(),
+          evolution_scope: evolutionScopeSchema.optional(),
         })
         .strict(),
       await body(request),
     );
-    return json(await coachPacket(repo, selection));
+    if (!selection.evolution_scope)
+      return json(await coachPacket(repo, selection));
+    const { packet } = await buildPlayerContext(
+      repo,
+      {
+        match_ids: selection.match_ids ?? [],
+        goal_ids: selection.goal_ids ?? [],
+      },
+      selection.question ?? "",
+      [],
+      [],
+      { evolutionScope: selection.evolution_scope },
+    );
+    return json(packet);
   }
   if (
     resource === "settings" &&
@@ -356,6 +385,15 @@ export const handler = route(async (request, ctx) => {
   }
   if (resource === "refresh" && method === "POST" && !identifier)
     return json(publicJob(await startRefresh(repo)));
+  if (
+    resource === "rank" &&
+    identifier === "refresh" &&
+    !action &&
+    method === "POST"
+  ) {
+    parse(z.object({}).strict(), await body(request));
+    return json({ rank_history: await refreshRank(repo) });
+  }
   if (
     resource === "refresh" &&
     identifier &&
@@ -381,7 +419,7 @@ export const handler = route(async (request, ctx) => {
       player,
       coaching_context: await repo.context(),
       matches,
-      rank_history: (await repo.meta("rank_history")) || [],
+      rank_history: await repo.rankHistory(),
       static_data: (await repo.meta("static_data")) || {},
       web_annotations: await repo.listAnnotations(),
       web_sessions: await repo.listSessions(),

@@ -1,4 +1,5 @@
 import type { Player } from "../domain/types.ts";
+import { COACHING_QUEUE_ID } from "../domain/analytics.ts";
 import { PLATFORMS } from "../domain/importer.ts";
 import { HttpError } from "./http.ts";
 
@@ -147,7 +148,7 @@ export class RiotGateway {
     const region = PLATFORMS[player.platform];
     const data = await this.get(
       region,
-      `/lol/match/v5/matches/by-puuid/${encodeURIComponent(player.puuid)}/ids?queue=420&start=${start}&count=${count}`,
+      `/lol/match/v5/matches/by-puuid/${encodeURIComponent(player.puuid)}/ids?queue=${COACHING_QUEUE_ID}&start=${start}&count=${count}`,
     );
     const pattern = new RegExp(`^${player.platform.toUpperCase()}_[0-9]+$`);
     if (
@@ -189,9 +190,24 @@ export class RiotGateway {
     return this.matchResource(player, id, true);
   }
   async rank(player: Player) {
-    return this.get(
+    const data = await this.get(
       player.platform,
       `/lol/league/v4/entries/by-puuid/${encodeURIComponent(player.puuid)}`,
     );
+    if (
+      !Array.isArray(data) ||
+      data.some(
+        (entry) =>
+          !entry ||
+          typeof entry !== "object" ||
+          Array.isArray(entry) ||
+          ("puuid" in entry && entry.puuid !== player.puuid),
+      )
+    )
+      throw new HttpError(
+        502,
+        "Riot devolvió una respuesta de rango inválida para esta cuenta.",
+      );
+    return data;
   }
 }

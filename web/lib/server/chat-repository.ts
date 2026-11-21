@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   ChatProposal,
   ChatThread,
+  CoachingFollowup,
 } from "../domain/chat.ts";
 import type { CoachingContext, Goal } from "../domain/types.ts";
 import { HttpError } from "./http.ts";
@@ -18,6 +19,15 @@ type ThreadRow = {
   updated_at: string;
 };
 type PayloadRow = { payload: string };
+function publicThread(row: ThreadRow): ChatThread {
+  const thread = JSON.parse(row.payload);
+  delete thread.pending_coaching_followup;
+  return {
+    ...thread,
+    active_run_id: row.active_run_id,
+    updated_at: row.updated_at,
+  };
+}
 export class ChatRepository {
   constructor(
     private db: D1Database,
@@ -31,24 +41,14 @@ export class ChatRepository {
     const rows = await this.query(
       "SELECT payload,active_run_id,lease_until,updated_at FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) ORDER BY updated_at DESC,id DESC",
     ).all<ThreadRow>();
-    return rows.results.map((r) => ({
-      ...JSON.parse(r.payload),
-      active_run_id: r.active_run_id,
-      updated_at: r.updated_at,
-    }));
+    return rows.results.map(publicThread);
   }
   async thread(id: string): Promise<ChatThread | null> {
     const r = await this.query(
       "SELECT payload,active_run_id,lease_until,updated_at FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
       id,
     ).first<ThreadRow>();
-    return r
-      ? {
-          ...JSON.parse(r.payload),
-          active_run_id: r.active_run_id,
-          updated_at: r.updated_at,
-        }
-      : null;
+    return r ? publicThread(r) : null;
   }
   async leaseExpired(id: string) {
     const r = await this.query(
@@ -139,6 +139,19 @@ export class ChatRepository {
       threadId,
       runId,
     ).run();
+  }
+  async stageCoachingFollowup(
+    threadId: string,
+    runId: string,
+    followup: CoachingFollowup | null,
+  ) {
+    const result = await this.query(
+      "UPDATE chat_threads SET payload=json_set(payload,'$.pending_coaching_followup',json(?)) WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?",
+      JSON.stringify(followup),
+      threadId,
+      runId,
+    ).run();
+    if (!result.meta.changes) throw new HttpError(409, "El turno ya terminó.");
   }
   /** The lease and both messages commit together; losing requests never create another turn. */
   async beginTurn(
@@ -282,7 +295,16 @@ export class ChatRepository {
         message.run_id,
       ),
       this.query(
-        "UPDATE chat_threads SET payload=json_set(payload,'$.active_run_id',NULL,'$.updated_at',?),active_run_id=NULL,lease_until=0,updated_at=? WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?",
+        `UPDATE chat_threads SET payload=json_set(
+          json_remove(
+            CASE WHEN ?='completed' AND json_type(payload,'$.pending_coaching_followup') IS NOT NULL
+              THEN json_patch(payload,json_object('coaching_followup',json_extract(payload,'$.pending_coaching_followup')))
+              ELSE payload
+            END,'$.pending_coaching_followup'
+          ),'$.active_run_id',NULL,'$.updated_at',?
+        ),active_run_id=NULL,lease_until=0,updated_at=?
+        WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?`,
+        status,
         stamp,
         stamp,
         message.thread_id,

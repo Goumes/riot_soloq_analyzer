@@ -109,3 +109,33 @@ test("a reused Riot ID or failed transaction never changes the player, fingerpri
   );
   assert.equal(await repo.meta("riot_identity_key_hash"), null);
 });
+
+test("a rank-only profile cannot be rebound to a new PUUID solely by its Riot ID", async (t) => {
+  const db = new SQLiteD1(),
+    bucket = new MemoryR2();
+  t.after(() => db.close());
+  const repo = new Repository(db.asD1(), bucket.asR2());
+  const history = [{ observed_at: "2026-10-29T12:00:00Z", tier: "DIAMOND" }];
+  await repo.importDocument(
+    parseDocument({
+      schema_version: 3,
+      player,
+      matches: [],
+      rank_history: history,
+    }),
+  );
+  const response = { ...player, puuid: "another-player" };
+  const client = {
+    resolveAccount: async () => response,
+    detail: async () => {
+      throw new Error("No hay partida para verificar.");
+    },
+  };
+  await assert.rejects(
+    synchronizeRiotIdentity(repo, client, "changed-key"),
+    /comprobar el cambio de identificador/,
+  );
+  assert.equal((await repo.player())?.puuid, player.puuid);
+  assert.deepEqual(await repo.rankHistory(), history);
+  assert.equal(await repo.meta("riot_identity_key_hash"), null);
+});

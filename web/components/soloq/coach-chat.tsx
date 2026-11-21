@@ -3,6 +3,7 @@ import { useWorkspaceHas, useWorkspaceState } from "@/lib/client/workspace";
 import { useDesktopApplication } from "@/lib/client/desktop";
 import { trainingRole } from "@/lib/domain/profiles";
 import { activeTrainingGoals } from "@/lib/domain/evolution";
+import { evolutionSelectionMatches } from "@/lib/domain/evolution-scope";
 import { availableSelection } from "@/lib/domain/selection";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -78,13 +79,18 @@ const QUICK_QUESTIONS = [
   },
   {
     title: "Encuentra una prioridad",
-    text: "Mira mis partidas y dime una cosa que me esté saliendo bien y otra que debería practicar. Si te falta información, dímelo.",
+    text: "Ayúdame a encontrar la causa de un problema que se repita en mis partidas. Elige una jugada, contrasta explicaciones y pregúntame lo que necesites comprobar antes de preparar un ejercicio.",
   },
   {
     title: "Prepara mi próxima sesión",
     text: "Prepara y guarda mi plan para las próximas partidas. Consulta qué estoy entrenando y elige uno o dos ejercicios: cuándo probarlos, qué hacer y qué revisar después. Conserva los objetivos que todavía encajen.",
   },
 ];
+const followupPhases = {
+  diagnosis: "Buscando la causa",
+  practice: "Ejercicio en curso",
+  review: "Revisión del ejercicio",
+};
 
 function errorText(error: unknown) {
   return error instanceof Error
@@ -148,6 +154,10 @@ export function CoachChat({
     {},
   );
   const [draft, setDraft] = useWorkspaceState("coach.chatDraft", "");
+  const [attachedEvolution, setAttachedEvolution] = useWorkspaceState(
+    "coach.evolutionDraft",
+    false,
+  );
   const [error, setError] = useState("");
   const [tool, setTool] = useState("");
   const [storedMatches, setSelectedMatches] = useWorkspaceState(
@@ -170,6 +180,20 @@ export function CoachChat({
     goals.map((goal) => goal.id),
     defaultGoals,
   );
+  const preparedEvolution =
+    attachedEvolution && draft.includes(attachedEvolution.prompt)
+      ? attachedEvolution
+      : null;
+  const evolutionScope =
+    preparedEvolution &&
+    evolutionSelectionMatches(
+      preparedEvolution.scope,
+      selectedMatches,
+      selectedGoals,
+    )
+      ? preparedEvolution.scope
+      : undefined;
+  const detachedComparison = Boolean(preparedEvolution && !evolutionScope);
   const [contextOpen, setContextOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [listRetry, setListRetry] = useState(0);
@@ -183,6 +207,7 @@ export function CoachChat({
     selectedMatches,
     selectedGoals,
     draft,
+    evolutionScope,
   ]);
   const packet =
     packetResult?.scope === packetScope ? packetResult.value : null;
@@ -585,7 +610,14 @@ export function CoachChat({
         [
           [
             currentId,
-            { draft, matchIds: selectedMatches, goalIds: selectedGoals },
+            {
+              draft,
+              matchIds: selectedMatches,
+              goalIds: selectedGoals,
+              ...(preparedEvolution
+                ? { evolutionDraft: preparedEvolution }
+                : {}),
+            },
           ],
           ...Object.entries(previous).filter(([id]) => id !== currentId),
         ].slice(0, 40),
@@ -603,6 +635,7 @@ export function CoachChat({
     setTool("");
     setHistoryOpen(false);
     setDraft(destination?.draft ?? "");
+    setAttachedEvolution(destination?.evolutionDraft ?? false);
     setSelectedMatches(
       destination?.matchIds ?? next?.match_ids ?? defaultMatches,
     );
@@ -636,7 +669,15 @@ export function CoachChat({
   async function send(event?: React.FormEvent) {
     event?.preventDefault();
     const content = draft.trim();
-    if (!content || controller.current || busy || loading || !ready) return;
+    if (
+      !content ||
+      controller.current ||
+      busy ||
+      loading ||
+      !ready ||
+      detachedComparison
+    )
+      return;
     setSending(true);
     setError("");
     setTool("");
@@ -702,11 +743,13 @@ export function CoachChat({
           match_ids: selectedMatches,
           goal_ids: selectedGoals,
           client_request_id: requestId,
+          ...(evolutionScope ? { evolution_scope: evolutionScope } : {}),
         },
         (streamEvent) => {
           if (!isCurrent()) return;
           if (streamEvent.type === "start") {
             serverAccepted = true;
+            if (evolutionScope) setAttachedEvolution(false);
             setThread((previous) =>
               previous
                 ? { ...previous, active_run_id: streamEvent.run_id }
@@ -836,6 +879,7 @@ export function CoachChat({
           match_ids: selectedMatches,
           goal_ids: selectedGoals,
           question: draft.slice(0, 5000) || "Revisión de mis objetivos activos",
+          ...(evolutionScope ? { evolution_scope: evolutionScope } : {}),
         }),
       });
       if (!request.signal.aborted)
@@ -1326,7 +1370,7 @@ export function CoachChat({
                   variant="ghost"
                   onClick={() => void inspectContext()}
                   loading={packetLoading}
-                  disabled={selecting}
+                  disabled={selecting || detachedComparison}
                 >
                   <Eye size={13} />
                   Ver contexto
@@ -1472,7 +1516,11 @@ export function CoachChat({
                     <LoaderCircle size={13} className="spin" />
                     {tool === "save_training_plan"
                       ? "Guardando tu plan…"
-                      : "Revisando tus partidas y tu plan…"}
+                      : tool === "research_coaching"
+                        ? "Consultando guías y fuentes públicas…"
+                        : tool === "save_coaching_followup"
+                          ? "Preparando el seguimiento…"
+                          : "Revisando tus partidas y tu plan…"}
                   </div>
                 )}
               </div>
@@ -1569,6 +1617,51 @@ export function CoachChat({
             className="coach-chat-composer"
             onSubmit={(event) => void send(event)}
           >
+            {thread?.coaching_followup && (
+              <details className="coach-chat-followup">
+                <summary>
+                  {followupPhases[thread.coaching_followup.phase]} ·{" "}
+                  {thread.coaching_followup.topic}
+                </summary>
+                <p>{thread.coaching_followup.checkpoint}</p>
+                <p>
+                  <strong>{thread.coaching_followup.question}</strong>
+                </p>
+                <button
+                  className="text-link"
+                  type="button"
+                  onClick={() => {
+                    const topic = thread.coaching_followup?.topic;
+                    if (topic)
+                      setDraft((previous) => previous || `Sobre «${topic}», `);
+                    composer.current?.focus();
+                  }}
+                >
+                  Retomar seguimiento
+                </button>
+              </details>
+            )}
+            {preparedEvolution && (
+              <div className="coach-chat-composer-bottom">
+                <span role="status">
+                  {detachedComparison
+                    ? "Las partidas o el objetivo cambiaron. Recupera la selección en Evolución o quita la comparación."
+                    : "Comparación de Evolución adjunta"}
+                </span>
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => {
+                    setDraft((previous) =>
+                      previous.replace(preparedEvolution.prompt, "").trim(),
+                    );
+                    setAttachedEvolution(false);
+                  }}
+                >
+                  Quitar comparación
+                </button>
+              </div>
+            )}
             <label className="sr-only" htmlFor="coach-chat-draft">
               Tu mensaje al coach
             </label>
@@ -1623,7 +1716,9 @@ export function CoachChat({
               ) : (
                 <Button
                   type="submit"
-                  disabled={!draft.trim() || !ready || loading}
+                  disabled={
+                    !draft.trim() || !ready || loading || detachedComparison
+                  }
                   aria-label="Enviar mensaje al coach"
                 >
                   <Send size={14} />

@@ -27,7 +27,7 @@ export async function synchronizeRiotIdentity(
   const resolved = await client.resolveAccount(player.riot_id, player.platform);
   if (resolved.puuid !== player.puuid) {
     const known = (await repo.listMatches()).slice(0, 3);
-    let verified = !known.length;
+    let verified = false;
     for (const match of known) {
       let raw;
       try {
@@ -53,7 +53,7 @@ export async function synchronizeRiotIdentity(
     if (!verified)
       throw new HttpError(
         409,
-        "Riot ya no conserva una partida con la que verificar el cambio de identificador. Tus datos se han conservado.",
+        "No hay una partida disponible para comprobar el cambio de identificador con Riot. Conservamos tu perfil y su historial de rango.",
       );
     const next: Player = {
       ...player,

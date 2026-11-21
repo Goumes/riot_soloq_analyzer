@@ -20,7 +20,8 @@ from .tools import TOOL_SPECS, call_tool, post_json, validate_arguments
 from .usage import UsageCache, normalize_usage, unavailable_usage
 
 INSTRUCTIONS = """Eres el coach personal de League of Legends de SoloQ Lab. Responde en español.
-Usa sólo datos de la app y sus herramientas. Distingue observaciones de Riot,
+Usa datos de la app, declaraciones del jugador y fuentes públicas de research_coaching.
+Distingue observaciones de Riot,
 declaraciones del jugador e hipótesis; no inventes visión, intención, cooldowns,
 mecánicas o causalidad. Comprueba selección, muestra y comparabilidad.
 Ganar o jugar el bloque no acredita aplicar el ejercicio.
@@ -56,6 +57,7 @@ class Run:
     final_parts: dict = field(default_factory=dict)
     usage: dict | None = None
     tool_calls: int = 0
+    research_calls: int = 0
     finished: bool = False
     cancelled: bool = False
     started: float = field(default_factory=time.monotonic)
@@ -812,6 +814,12 @@ class CoachService:
                     if params.get("namespace"):
                         raise ValueError("Namespace de herramienta no permitido")
                     arguments = validate_arguments(name, params.get("arguments"))
+                    if name == "research_coaching":
+                        if run.research_calls >= 3:
+                            raise ValueError(
+                                "Se alcanzó el límite de consultas públicas de este turno"
+                            )
+                        run.research_calls += 1
                     self._emit(run, {"type": "tool", "name": name})
                     callback_token = run.callback_token
                 started = time.monotonic()

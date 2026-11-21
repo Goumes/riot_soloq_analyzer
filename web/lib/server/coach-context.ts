@@ -3,21 +3,44 @@ import type {
   Annotation,
   CoachingContext,
   Goal,
+  MatchDetail,
   MatchSummary,
 } from "../domain/types.ts";
 import { trainingRole } from "../domain/profiles.ts";
+import { isCoachingMatch } from "../domain/analytics.ts";
 import {
   currentReviewDefinition,
   evolutionSourceVersion,
   reviewDefinition,
+  trainingMoments,
 } from "../domain/training-review.ts";
-import { metricComparison, practiceEvidence } from "../domain/evolution.ts";
+import {
+  DEFAULT_EVOLUTION_FILTERS,
+  evolutionModel,
+  metricComparison,
+  practiceEvidence,
+} from "../domain/evolution.ts";
+import {
+  evolutionBlockDates,
+  evolutionSelectionMatches,
+  prepareEvolutionScope,
+  sameEvolutionScope,
+  type EvolutionScope,
+} from "../domain/evolution-scope.ts";
 import {
   trainingMetric,
   TRAINING_METRICS,
   TRAINING_SKILLS,
 } from "../domain/training-metrics.ts";
+import {
+  rankLabel,
+  rankTrajectory,
+  RANK_QUEUES,
+  type RankPoint,
+  type RankQueue,
+} from "../domain/rank.ts";
 import type { Repository } from "./repository.ts";
+import { HttpError } from "./http.ts";
 import { coachPacket, referencedIds, scopedComparison } from "./coach.ts";
 import {
   citationCatalog,
@@ -43,7 +66,12 @@ export function coachIntent(question: string): CoachIntent {
     return "match";
   if (/evoluci|progres|he mejorado|compar|tendencia|historico/.test(q))
     return "progress";
-  if (/objetiv|entren|\bplan\b|ejercici|practicar/.test(q)) return "training";
+  if (
+    /objetiv|entren|\bplan\b|ejercici|practicar|mis partidas|me pasa a menudo/.test(
+      q,
+    )
+  )
+    return "training";
   if (
     /\b(como|cuando|que es|explica|por que)\b/.test(q) &&
     /freeze|slow ?push|oleada|ward|runas|build|matchup|kite|farm|rotar|campeon|funciona/.test(
@@ -66,6 +94,8 @@ export function compactMatch(match: MatchSummary) {
   return fields(match, [
     "match_id",
     "game_start_timestamp",
+    "game_end_timestamp",
+    "queue_id",
     "champion",
     "role",
     "patch",
@@ -93,6 +123,7 @@ export function matchIndex(match: MatchSummary) {
   return fields(match, [
     "match_id",
     "game_start_timestamp",
+    "queue_id",
     "champion",
     "role",
     "patch",
@@ -192,9 +223,9 @@ function goalMetricReadings(
             metricComparison(
               comparable,
               metric,
-              5,
-              "mean",
-              goal.after_game_start_timestamp ?? undefined,
+              DEFAULT_EVOLUTION_FILTERS.size,
+              DEFAULT_EVOLUTION_FILTERS.mode,
+              goal.after_game_start_timestamp ?? null,
             );
           return {
             id,
@@ -203,8 +234,10 @@ function goalMetricReadings(
             current,
             previous,
             scope: {
-              matches_per_block: 5,
-              aggregation: metric.numerator ? "time_weighted_rate" : "mean",
+              matches_per_block: DEFAULT_EVOLUTION_FILTERS.size,
+              aggregation: metric.numerator
+                ? "time_weighted_rate"
+                : DEFAULT_EVOLUTION_FILTERS.mode,
               champion: goal.champion ?? null,
               role,
             },
@@ -222,6 +255,216 @@ function goalMetricReadings(
   });
 }
 
+export async function loadCoachPlayerHistory(repo: Repository) {
+  const [context, matches] = await Promise.all([
+    repo.context(),
+    repo.listMatches(),
+  ]);
+  return { context, matches };
+}
+type CoachPlayerHistory = Awaited<ReturnType<typeof loadCoachPlayerHistory>>;
+
+const patternSources = {
+  fights: ["advantage_followups", "objective_events"],
+  deaths: ["player_deaths"],
+  late_deaths: ["late_player_deaths"],
+  objectives: ["objective_events"],
+};
+
+function repeatedPattern(question: string): keyof typeof patternSources | null {
+  const text = normalized(question);
+  if (
+    !/\b(?:varias partidas|en mis partidas|se repite|a menudo|cada vez que|suelo|siempre que)\b/.test(
+      text,
+    )
+  )
+    return null;
+  if (/persegu|persigo|pelea|me tiro|inicio el combate/.test(text))
+    return "fights";
+  if (/muero|muert|morir/.test(text))
+    return /minuto 20|juego tardio|late game/.test(text)
+      ? "late_deaths"
+      : "deaths";
+  if (/dragon|baron|heraldo|objetivo neutral/.test(text)) return "objectives";
+  return null;
+}
+
+export async function coachingPatternExamples(
+  repo: Repository,
+  selection: ChatThread["match_ids"],
+  pattern: keyof typeof patternSources,
+  limit: number,
+  history?: CoachPlayerHistory,
+) {
+  const { matches, context } = history ?? (await loadCoachPlayerHistory(repo));
+  const role = trainingRole(context);
+  const recent = matches
+    .filter(
+      (match) =>
+        match.role === role &&
+        isCoachingMatch(match) &&
+        (!selection.length || selection.includes(match.match_id)),
+    )
+    .slice(0, limit);
+  const examples = await Promise.all(
+    recent.map(async (match) => {
+      const detail = await repo.match(match.match_id).catch(() => null);
+      const moments = detail
+        ? trainingMoments(detail, patternSources[pattern])
+        : [];
+      const ids = new Set([
+        match.match_id,
+        ...moments.map((m) => m.reference_id),
+      ]);
+      return {
+        match: matchIndex(match),
+        reliable_timeline: Boolean(
+          detail?.timeline?.data_quality.valid_for_event_metrics,
+        ),
+        moments,
+        citations: citationCatalog(
+          matchReferences(match, detail ?? undefined).filter((ref) =>
+            ids.has(ref.id),
+          ),
+        ),
+      };
+    }),
+  );
+  return {
+    pattern,
+    role,
+    examples,
+    sample_size: examples.length,
+    usable_timelines: examples.filter((example) => example.reliable_timeline)
+      .length,
+    limitation:
+      "Muestra reciente. Cada momento es un candidato para revisar, no una causa. Un resultado vacío no verifica la ausencia de ese comportamiento.",
+  };
+}
+
+function asksAboutRank(question: string) {
+  return /\b(?:lp|elo|mmr|rank|ranking)\b|\bpuntos de liga\b|\b(?:rango actual|rango competitivo|rango en (?:solo|flex)|rango (?:tengo|soy)|(?:mi rango|(?:subir|bajar|cambio) de rango)(?! de (?:ataque|vision)))\b/.test(
+    normalized(question),
+  );
+}
+
+function compactRankPoint(point: RankPoint | null) {
+  return (
+    point && {
+      observed_at: new Date(point.at).toISOString(),
+      source: point.source,
+      status: point.status,
+      position: point.position && rankLabel(point.position),
+      lp: point.position?.leaguePoints ?? null,
+    }
+  );
+}
+
+async function observedRankContext(repo: Repository, platform?: string) {
+  const history = await repo.rankHistory();
+  const now = Date.now();
+  return {
+    range: "90d",
+    queues: (Object.keys(RANK_QUEUES) as RankQueue[]).map((queue) => {
+      const { latest, peak, points, change, total } = rankTrajectory(
+        history,
+        platform,
+        { queue, range: "90d", season: "all" },
+        now,
+      );
+      return {
+        queue: RANK_QUEUES[queue].label,
+        latest: compactRankPoint(latest),
+        peak: compactRankPoint(peak),
+        change,
+        coverage: {
+          from: points.length ? new Date(points[0].at).toISOString() : null,
+          through: points.length
+            ? new Date(points.at(-1)!.at).toISOString()
+            : null,
+          observations: points.length,
+          ranked_observations: points.filter(
+            (point) => point.status === "ranked",
+          ).length,
+          total_observations: total,
+        },
+      };
+    }),
+  };
+}
+
+function requestedEvolutionComparison(
+  history: CoachPlayerHistory,
+  selection: Pick<ChatThread, "match_ids" | "goal_ids">,
+  scope: EvolutionScope,
+) {
+  const model = evolutionModel(
+    { ...history, annotations: [], sessions: [] },
+    scope.filters,
+    scope.goal_id ?? "general",
+  );
+  const actual = prepareEvolutionScope(model, scope.filters);
+  if (
+    !actual ||
+    (model.goal &&
+      !reviewDefinition(model.goal).sections.some(
+        (section) => section.kind === "metrics",
+      )) ||
+    !sameEvolutionScope(actual, scope) ||
+    !evolutionSelectionMatches(scope, selection.match_ids, selection.goal_ids)
+  )
+    throw new HttpError(
+      409,
+      "La comparación adjunta ya no coincide con las partidas o el objetivo. Vuelve a Evolución para prepararla de nuevo.",
+    );
+  const { comparison, selected, goal } = model;
+  const blocks = [
+    {
+      name: goal ? "línea base" : "bloque anterior",
+      sample: comparison.previous,
+      matches: comparison.previousMatches,
+      example: comparison.examples.previous!,
+    },
+    {
+      name: goal ? "durante el objetivo" : "bloque reciente",
+      sample: comparison.current,
+      matches: comparison.currentMatches,
+      example: comparison.examples.current!,
+    },
+  ];
+  return {
+    goal_id: actual.goal_id,
+    role: actual.role,
+    filters: actual.filters,
+    activation_at: goal?.after_game_start_timestamp ?? null,
+    metric: {
+      id: selected.id,
+      label: selected.label,
+      unit: selected.unit,
+      definition: selected.description,
+      source: selected.timeline
+        ? "verified_match_timeline"
+        : "stored_match_summary",
+      aggregation: selected.numerator
+        ? "time_weighted_rate"
+        : scope.filters.mode,
+    },
+    blocks: blocks.map(({ name, sample, matches, example }) => ({
+      name,
+      value: sample.value,
+      sample_size: sample.n,
+      total_matches: matches.length,
+      dates: evolutionBlockDates(matches),
+      measured_match_ids: sample.matchIds,
+      exposure_minutes: sample.exposureMinutes,
+      example: { match_id: example.match.match_id, value: example.value },
+    })),
+    delta: comparison.delta,
+    enough: comparison.enough,
+    limitation: comparison.reason,
+  };
+}
+
 /** Export packets remain complete; integrated chat receives only this match's selected evidence. */
 export async function coachingEvidence(
   repo: Repository,
@@ -232,13 +475,14 @@ export async function coachingEvidence(
     offset?: number;
     limit?: number;
   } = {},
+  knownDetail?: MatchDetail,
 ) {
   if (
     options.event_id ||
     options.at_seconds !== undefined ||
     options.offset !== undefined
   ) {
-    const detail = await repo.match(matchId);
+    const detail = knownDetail ?? (await repo.match(matchId));
     if (!detail) return null;
     const timeline = detail.timeline;
     const events = (timeline?.events ?? []).filter(
@@ -336,18 +580,24 @@ export async function buildPlayerContext(
   question: string,
   messages: ChatMessage[],
   previousFocus: string[] = [],
+  options: {
+    evolutionScope?: EvolutionScope;
+    history?: CoachPlayerHistory;
+  } = {},
 ): Promise<{
   intent: CoachIntent;
   packet: Record<string, unknown>;
   focus_match_ids: string[];
 }> {
-  const [context, all] = await Promise.all([
-    repo.context(),
-    repo.listMatches(),
-  ]);
-  const intent = coachIntent(question);
+  const history = options.history ?? (await loadCoachPlayerHistory(repo));
+  const { context, matches: all } = history;
+  const evolutionScope = options.evolutionScope;
+  const comparison =
+    evolutionScope &&
+    requestedEvolutionComparison(history, thread, evolutionScope);
+  const intent = comparison ? "progress" : coachIntent(question);
   const role = trainingRole(context);
-  const roleMatches = all.filter((m) => m.role === role);
+  const roleMatches = all.filter((m) => m.role === role && isCoachingMatch(m));
   const activeGoals =
     context?.active_goals.filter(
       (g) => g.status === "active" && (!g.role || g.role === role),
@@ -355,7 +605,11 @@ export async function buildPlayerContext(
   const selectedGoals = activeGoals.filter((g) =>
     thread.goal_ids.includes(g.id),
   );
-  const goals = selectedGoals.length ? selectedGoals : activeGoals;
+  const goals = evolutionScope
+    ? selectedGoals
+    : selectedGoals.length
+      ? selectedGoals
+      : activeGoals;
   const explicitIds = question.match(/\b[A-Z0-9]+_\d+\b/g) ?? [];
   const latest = /ultima partida|mas reciente|acabo de jugar/.test(
     normalized(question),
@@ -367,7 +621,7 @@ export async function buildPlayerContext(
   const mentioned = [
     ...new Set(previousText.match(/\b[A-Z0-9]+_\d+\b/g) ?? []),
   ];
-  const focus = explicitIds.length
+  const inferredFocus = explicitIds.length
     ? explicitIds
     : latest
       ? roleMatches.slice(0, 1).map((m) => m.match_id)
@@ -380,6 +634,7 @@ export async function buildPlayerContext(
             : intent === "match"
               ? roleMatches.slice(0, 1).map((m) => m.match_id)
               : [];
+  const focus = evolutionScope?.example_ids ?? inferredFocus;
   const matchesById = new Map(all.map((m) => [m.match_id, m]));
   const selected = [...new Set(focus)].flatMap((id) => {
     const match = matchesById.get(id);
@@ -390,12 +645,28 @@ export async function buildPlayerContext(
     active_goals: goals.map(compactGoal),
     selected_goal_ids: selectedGoals.map((g) => g.id),
   };
+  const rankHistory = asksAboutRank(question)
+    ? await observedRankContext(repo, context?.player.platform)
+    : undefined;
   if (intent === "general")
     return {
       intent,
-      packet: { profile: compactProfile(context) },
+      packet: {
+        profile: compactProfile(context),
+        ...(rankHistory ? { rank_history: rankHistory } : {}),
+      },
       focus_match_ids: [],
     };
+  if (rankHistory) packet.rank_history = rankHistory;
+  const pattern = evolutionScope ? null : repeatedPattern(question);
+  if (pattern)
+    packet.pattern_examples = await coachingPatternExamples(
+      repo,
+      thread.match_ids,
+      pattern,
+      3,
+      history,
+    );
   packet.available = {
     matches_in_training_role: roleMatches.length,
     latest_match_id: roleMatches[0]?.match_id ?? null,
@@ -414,7 +685,7 @@ export async function buildPlayerContext(
       (n) =>
         focus.includes(n.match_id) &&
         (!n.goal_id ||
-          !selectedGoals.length ||
+          (!comparison && !selectedGoals.length) ||
           selectedGoals.some((g) => g.id === n.goal_id)),
     );
   if (isTraining) {
@@ -427,16 +698,15 @@ export async function buildPlayerContext(
         notes,
       ),
     }));
-    if (!selectedGoals.length) {
+    if (!selectedGoals.length && !comparison) {
       packet.hypotheses = context?.hypotheses.slice(-3) ?? [];
       packet.recent_feedback = context?.player_feedback.slice(-3) ?? [];
     }
-    packet.goal_metrics = goalMetricReadings(goals, all, role);
+    if (comparison) packet.evolution_comparison = comparison;
+    else packet.goal_metrics = goalMetricReadings(goals, all, role);
     if (intent === "training") packet.training_options = trainingOptions();
     if (intent === "progress" && !selected.length) {
-      const current = roleMatches
-        .filter((m) => m.data_quality.eligible_for_coaching)
-        .slice(0, 5);
+      const current = roleMatches.slice(0, DEFAULT_EVOLUTION_FILTERS.size);
       packet.comparison = scopedComparison(roleMatches, current);
     }
   }

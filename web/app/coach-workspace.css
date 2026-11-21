@@ -118,6 +118,26 @@
   min-height: 36px;
 }
 
+.coach-chat-followup {
+  padding: 8px 10px;
+  border: 1px solid #283747;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.coach-chat-followup summary {
+  cursor: pointer;
+}
+
+.coach-chat-followup p {
+  margin: 8px 0 0;
+}
+
+.coach-chat-followup button {
+  min-height: 32px;
+}
+
 .coach-chat-welcome {
   min-height: 100%;
 }

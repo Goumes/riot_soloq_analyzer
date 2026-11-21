@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   buildPlayerContext,
   coachingEvidence,
+  coachingPatternExamples,
   compactMatch,
 } from "../lib/server/coach-context.ts";
 import {
@@ -24,6 +25,12 @@ import type { ChatMessage } from "../lib/domain/chat.ts";
 import { ProfilesRepository } from "../lib/server/profiles.ts";
 import { defaultContext } from "../lib/domain/importer.ts";
 import { DEFAULT_PROFILE_ID } from "../lib/domain/profiles.ts";
+import {
+  DEFAULT_EVOLUTION_FILTERS,
+  evolutionModel,
+} from "../lib/domain/evolution.ts";
+import { prepareEvolutionScope } from "../lib/domain/evolution-scope.ts";
+import { normalizeRankSnapshot } from "../lib/domain/rank.ts";
 
 async function setup(t: { after(fn: () => void): void }, games = 40) {
   const db = new SQLiteD1(),
@@ -87,6 +94,36 @@ test("new players get a usable first plan context without invented match observa
   assert.equal(value.packet.match_evidence, undefined);
 });
 
+test("a batch of pattern examples respects the selected matches, provides links and summarizes coverage", async (t) => {
+  const { repo, seed, thread } = await setup(t, 5);
+  const selected = seed.matches.slice(0, 2).map((match) => match.match_id);
+  const result = await coachingPatternExamples(
+    repo,
+    [...selected, "EUW1_99999"],
+    "fights",
+    3,
+  );
+  assert.equal(result.sample_size, 2);
+  assert.equal(result.usable_timelines, 2);
+  assert.ok(result.examples.every((example) => example.moments.length > 0));
+  assert.deepEqual(
+    result.examples.map((example) => example.match.match_id).sort(),
+    selected.sort(),
+  );
+  for (const example of result.examples)
+    for (const moment of example.moments) {
+      assert.ok(example.citations.some(({ id }) => id === moment.reference_id));
+    }
+  assert.doesNotMatch(JSON.stringify(result), /snapshots|damage_details/);
+  const { packet } = await buildPlayerContext(
+    repo,
+    { ...thread, match_ids: selected },
+    "En varias partidas persigo al rival y muero.",
+    [],
+  );
+  assert.deepEqual(packet.pattern_examples, result);
+});
+
 test("general strategy avoids match data and unrelated dialogues while latest-match analysis keeps real evidence", async (t) => {
   const { repo, deps, thread, calls, work } = await setup(t);
   await (
@@ -114,6 +151,74 @@ test("general strategy avoids match data and unrelated dialogues while latest-ma
   assert.ok(packet.length < 25000);
   const full = await repo.match("EUW1_900039");
   assert.deepEqual(compactMatch(full!).metrics, full!.metrics);
+});
+
+test("explicit LP questions receive observed, compact rank history per queue", async (t) => {
+  const { repo, deps, thread, calls, work } = await setup(t, 0);
+  const at = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toISOString();
+  const first = at(3),
+    latest = at(1);
+  for (const [date, lp] of [
+    [first, 24],
+    [latest, 52],
+  ] as const) {
+    await repo.saveRankObservation(
+      normalizeRankSnapshot(
+        [
+          {
+            queueType: "RANKED_SOLO_5x5",
+            tier: "GOLD",
+            rank: "II",
+            leaguePoints: lp,
+            wins: 30,
+            losses: 24,
+          },
+          {
+            queueType: "RANKED_FLEX_SR",
+            tier: "SILVER",
+            rank: "III",
+            leaguePoints: 10,
+            wins: 4,
+            losses: 6,
+          },
+        ],
+        date,
+      )!,
+    );
+  }
+  const read = repo.rankHistory.bind(repo);
+  let reads = 0;
+  repo.rankHistory = () => {
+    reads++;
+    return read();
+  };
+  const training = await buildPlayerContext(
+    repo,
+    thread,
+    "Prepara mi entrenamiento sobre mi rango de ataque",
+    [],
+  );
+  assert.equal(training.packet.rank_history, undefined);
+  assert.equal(reads, 0);
+  await (
+    await sendChatMessage(deps, thread.id, {
+      content: "¿Cómo han cambiado mis LP?",
+      client_request_id: crypto.randomUUID(),
+    })
+  ).text();
+  await Promise.all(work);
+  const prompt = String(calls[0].prompt);
+  assert.equal(reads, 1);
+  assert.match(prompt, /"rank_history"/);
+  assert.match(
+    prompt,
+    /"queue":"Solo\/Dúo".*"lp":52.*"change":\{"kind":"lp","value":28\}.*"observations":2/s,
+  );
+  assert.match(prompt, /"queue":"Flexible".*"position":"Plata III"/s);
+  assert.match(prompt, new RegExp(latest.replaceAll(".", "\\.")));
+  assert.doesNotMatch(prompt, /EUW1_\d+/);
+  assert.match(String(calls[0].instructions), /No deduzcas LP por partida/);
 });
 
 test("followups keep their original match when a newer match arrives, with fresh annotations", async (t) => {
@@ -270,6 +375,128 @@ test("a prepared comparison sends the two displayed matches in order and only th
     /audit-survival|audit-hypothesis/,
   );
   assert.equal(value.packet.comparison, undefined);
+});
+
+test("an attached comparison persists the same filtered blocks, metric and cases shown in Evolución", async (t) => {
+  const { repo, thread, seed, deps, chats, calls, work } = await setup(t);
+  const goal = {
+    ...seed.context.active_goals[0],
+    after_game_start_timestamp: seed.matches[20].game_start_timestamp,
+    monitor_metrics: ["deaths"],
+  };
+  const context = { ...seed.context, active_goals: [goal] };
+  await repo.setMeta("context", context);
+  const filters = {
+    ...DEFAULT_EVOLUTION_FILTERS,
+    champion: seed.matches[0].champion,
+    patch: seed.matches[0].patch,
+    size: 10 as const,
+    metric: "deaths",
+    mode: "mean" as const,
+  };
+  const matches = await repo.listMatches();
+  const model = evolutionModel(
+    { context, matches, annotations: [], sessions: [] },
+    filters,
+    goal.id,
+  );
+  const scope = prepareEvolutionScope(model, filters);
+  assert.ok(scope);
+  assert.equal(model.comparison.previous.n, 10);
+  assert.equal(model.comparison.current.n, 10);
+  const input = {
+    content:
+      "Analiza mi última partida EUW1_900001. Explícame la comparación adjunta.",
+    match_ids: scope.example_ids,
+    goal_ids: [goal.id],
+    evolution_scope: scope,
+    client_request_id: crypto.randomUUID(),
+  };
+  await (await sendChatMessage(deps, thread.id, input)).text();
+  await Promise.all(work);
+  assert.equal(calls.length, 1);
+  assert.match(
+    String(calls[0].instructions),
+    /fija el indicador, filtros, bloques y ejemplos/,
+  );
+  const [snapshot] = (await chats.backup()).snapshots;
+  const data = snapshot.data as {
+    intent: string;
+    focus_match_ids: string[];
+    packet: {
+      goal_metrics?: unknown;
+      evolution_comparison: {
+        goal_id: string;
+        filters: typeof filters;
+        metric: { id: string; aggregation: string };
+        delta: number;
+        blocks: {
+          sample_size: number;
+          measured_match_ids: string[];
+          dates: { from: number; through: number };
+          example: { match_id: string; value: number };
+          value: number;
+        }[];
+      };
+    };
+  };
+  assert.equal(data.intent, "progress");
+  assert.deepEqual(data.focus_match_ids, scope.example_ids);
+  assert.equal(data.packet.goal_metrics, undefined);
+  const comparison = data.packet.evolution_comparison;
+  assert.deepEqual(comparison.filters, filters);
+  assert.equal(comparison.goal_id, goal.id);
+  assert.equal(comparison.metric.id, "deaths");
+  assert.equal(comparison.metric.aggregation, "mean");
+  assert.equal(comparison.delta, model.comparison.delta);
+  const [baseline, current] = comparison.blocks;
+  assert.equal(baseline.dates.through, goal.after_game_start_timestamp);
+  assert.ok(current.dates.from > goal.after_game_start_timestamp);
+  for (const [block, sample, example] of [
+    [baseline, model.comparison.previous, model.comparison.examples.previous],
+    [current, model.comparison.current, model.comparison.examples.current],
+  ] as const) {
+    assert.equal(block.sample_size, 10);
+    assert.equal(block.value, sample.value);
+    assert.deepEqual(block.measured_match_ids, sample.matchIds);
+    assert.equal(block.example.match_id, example?.match.match_id);
+    assert.equal(block.example.value, example?.value);
+  }
+
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, {
+      ...input,
+      match_ids: ["EUW1_900001", scope.example_ids[1]],
+      client_request_id: crypto.randomUUID(),
+    }),
+    /no coincide con las partidas o el objetivo/,
+  );
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, {
+      ...input,
+      evolution_scope: {
+        ...scope,
+        filters: { ...scope.filters, mode: "median" },
+      },
+    }),
+    /ya corresponde a otra comparación/,
+  );
+  const newer = structuredClone(seed.matches[39]);
+  newer.match_id = "EUW1_999999";
+  newer.game_start_timestamp += 3600000;
+  await repo.saveMatch(newer);
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, {
+      ...input,
+      client_request_id: crypto.randomUUID(),
+    }),
+    /no coincide con las partidas o el objetivo/,
+  );
+  assert.equal(
+    calls.length,
+    1,
+    "Reject stale comparisons before starting inference",
+  );
 });
 
 test("long multi-topic conversations retain earlier player decisions as attributed quotes, with bounded input", () => {

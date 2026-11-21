@@ -28,7 +28,6 @@ import {
   Progress,
   type ViewProps,
 } from "./shared";
-import { goalProgress } from "@/lib/domain/analytics";
 import {
   TRAINING_METRICS,
   TRAINING_SKILLS,
@@ -38,7 +37,14 @@ import {
 import { CoachReviewAction } from "./coach-review-action";
 import { activeTrainingGoals, practiceEvidence } from "@/lib/domain/evolution";
 
-export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
+export function GoalsView({
+  data,
+  reload,
+  notify,
+  navigate,
+  openMatch,
+  addAccount,
+}: ViewProps) {
   const [editing, setEditing] = useState<Goal | null | undefined>(undefined);
   const {
     draft,
@@ -61,13 +67,15 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
     false,
   );
   const goals = data.context?.active_goals || [];
-  const matches = eligible(data.matches, trainingRole(data.context));
+  const role = trainingRole(data.context);
+  const matches = eligible(data.matches, role);
   const visible = goals.filter(
     (g) =>
       (showArchived || g.status === "active" || g.status === "paused") &&
-      (showOtherRoles || !g.role || g.role === trainingRole(data.context)),
+      (showOtherRoles || !g.role || g.role === role),
   );
   const annotations = data.annotations;
+  const knownMatches = new Set(data.matches.map((match) => match.match_id));
   function openEditor(goal: Goal | null) {
     const saved = formDrafts[`goal:${goal?.id || "new"}`] || {};
     setSkill(saved.skill || goal?.skill || "custom");
@@ -174,9 +182,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
           <strong>
             {
               goals.filter(
-                (g) =>
-                  g.status === "completed" &&
-                  (!g.role || g.role === trainingRole(data.context)),
+                (g) => g.status === "completed" && (!g.role || g.role === role),
               ).length
             }
           </strong>
@@ -191,9 +197,7 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
       <div className="section-caption">
         <span>OBJETIVOS DE ENTRENAMIENTO</span>
         <div className="goal-visibility-options">
-          {goals.some(
-            (goal) => goal.role && goal.role !== trainingRole(data.context),
-          ) && (
+          {goals.some((goal) => goal.role && goal.role !== role) && (
             <label className="checkbox-label">
               <input
                 type="checkbox"
@@ -215,18 +219,22 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
       </div>
       <div className="goals-grid">
         {visible.map((goal, index) => {
-          const progress = goalProgress(
+          const progress = practiceEvidence(
             goal,
             goal.role ? data.matches : matches,
+            annotations,
           );
           const n = progress.count;
           const total = goal.review_after_games;
           const notes = annotations.filter((a) => a.goal_id === goal.id);
-          const applied = practiceEvidence(
-            goal,
-            goal.role ? data.matches : matches,
-            annotations,
-          ).applied;
+          const activeForRole =
+            goal.status === "active" && (!goal.role || goal.role === role);
+          const reviewIds = progress.review_batch_match_ids.length
+            ? progress.review_batch_match_ids
+            : progress.match_ids.slice(-5);
+          const savedReflection = notes.find((note) =>
+            knownMatches.has(note.match_id),
+          );
           return (
             <Panel
               key={goal.id}
@@ -296,28 +304,19 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
               <p className="goal-reflection">
                 {notes.length} reflexiones vinculadas
                 {n !== null
-                  ? ` · ${applied} partidas en las que marcaste que lo probaste`
+                  ? ` · ${progress.applied} partidas en las que marcaste que lo probaste`
                   : " · Añade una fecha de inicio para revisar el bloque"}
               </p>
               <div className="goal-actions">
-                <CoachReviewAction
-                  goal={goal}
-                  matchIds={
-                    progress.review_batch_match_ids.length
-                      ? progress.review_batch_match_ids
-                      : matches
-                          .filter(
-                            (match) =>
-                              (!goal.champion ||
-                                match.champion === goal.champion) &&
-                              (!goal.role || match.role === goal.role),
-                          )
-                          .slice(0, 5)
-                          .map((match) => match.match_id)
-                  }
-                  navigate={navigate}
-                />
-                {goal.status === "active" && (
+                {activeForRole && reviewIds.length > 0 && (
+                  <CoachReviewAction
+                    goal={goal}
+                    matchIds={reviewIds}
+                    navigate={navigate}
+                    label="Revisar partidas de práctica"
+                  />
+                )}
+                {activeForRole && (
                   <button
                     className="text-link"
                     onClick={() => {
@@ -327,6 +326,22 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
                   >
                     <BarChart3 size={15} />
                     Ver evolución
+                  </button>
+                )}
+                {!activeForRole && savedReflection && (
+                  <button
+                    className="text-link"
+                    onClick={() =>
+                      openMatch(savedReflection.match_id, {
+                        goalId: goal.id,
+                        tab: "review",
+                        ...(savedReflection.timestamp_seconds != null
+                          ? { time: savedReflection.timestamp_seconds }
+                          : {}),
+                      })
+                    }
+                  >
+                    Ver reflexión guardada
                   </button>
                 )}
                 {goal.status === "active" ? (
@@ -374,7 +389,11 @@ export function GoalsView({ data, reload, notify, navigate }: ViewProps) {
             action={
               <Button
                 onClick={() =>
-                  data.player ? openEditor(null) : navigate("data")
+                  data.player
+                    ? openEditor(null)
+                    : addAccount
+                      ? addAccount()
+                      : navigate("data")
                 }
               >
                 <Plus size={16} />

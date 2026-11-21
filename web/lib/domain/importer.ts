@@ -6,6 +6,7 @@ import { type TrainingRole, trainingRoleSchema } from "./profiles.ts";
 import { workspaceSchema, type Workspace } from "./workspace.ts";
 import { annotationRecordSchema, sessionRecordSchema } from "./records.ts";
 import { chatBackupSchema, type ChatBackup } from "./chat.ts";
+import { COACHING_QUEUE_ID, isMatchTimestamp } from "./analytics.ts";
 import type {
   Annotation,
   CoachSession,
@@ -294,6 +295,88 @@ function validateTimeline(value: unknown, mid: string): MatchTimeline | null {
   }
   return t as unknown as MatchTimeline;
 }
+
+type DeathEvidenceOwner = Pick<
+  MatchDetail,
+  "participant_id" | "deaths" | "game_duration_seconds"
+>;
+function reconcileDeathEvidence(
+  timeline: MatchTimeline | null,
+  match: DeathEvidenceOwner,
+) {
+  if (timeline?.data_quality.valid_for_event_metrics !== true) return timeline;
+  const events = timeline.events
+    .filter(
+      (event) =>
+        event.type === "CHAMPION_KILL" &&
+        event.victim_participant_id === match.participant_id,
+    )
+    .sort((a, b) => a.timestamp_seconds - b.timestamp_seconds);
+  const complete =
+    timeline.snapshots.some(
+      (sample) =>
+        sample.timestamp_seconds >= 0 && sample.timestamp_seconds <= 5,
+    ) &&
+    timeline.snapshots.some(
+      (sample) => sample.timestamp_seconds >= match.game_duration_seconds - 5,
+    );
+  const deathsMatch =
+    events.length === match.deaths &&
+    events.every(
+      (event) =>
+        event.timestamp_seconds >= 0 &&
+        event.timestamp_seconds <= match.game_duration_seconds + 1,
+    );
+  if (!complete || !deathsMatch)
+    return {
+      ...timeline,
+      data_quality: {
+        ...timeline.data_quality,
+        valid_for_event_metrics: false,
+        complete_time_coverage: complete,
+        imported_player_deaths_reconciled: deathsMatch,
+      },
+    };
+
+  const annotations = new Map(
+    timeline.player_deaths.map((event) => [event.event_id, event]),
+  );
+  const deaths = events.map((event, index) => {
+    const saved = annotations.get(event.event_id);
+    const previous = events[index - 1];
+    const gap = previous
+      ? Math.round(
+          (event.timestamp_seconds - previous.timestamp_seconds) * 1000,
+        ) / 1000
+      : null;
+    return {
+      ...(saved?.timestamp_seconds === event.timestamp_seconds ? saved : {}),
+      ...event,
+      seconds_since_previous_death: gap,
+      short_death_interval_under_120s: gap !== null && gap < 120,
+    };
+  });
+  return {
+    ...timeline,
+    player_deaths: deaths,
+    derived: {
+      ...timeline.derived,
+      first_death_seconds: deaths[0]?.timestamp_seconds ?? null,
+      deaths_before_or_at_14: deaths.filter(
+        (event) => event.timestamp_seconds <= 840,
+      ).length,
+      deaths_after_14: deaths.filter((event) => event.timestamp_seconds > 840)
+        .length,
+      deaths_at_or_after_20: deaths.filter(
+        (event) => event.timestamp_seconds >= 1200,
+      ).length,
+      short_death_intervals_under_120s: deaths.filter(
+        (event) => event.short_death_interval_under_120s,
+      ).length,
+    },
+  };
+}
+
 export function summarizeMatch(source: MatchDetail | JsonRecord): MatchSummary {
   const m = source as unknown as MatchDetail;
   const tl = m.timeline;
@@ -363,9 +446,11 @@ export function normalizeMatch(value: unknown, player: Player): MatchDetail {
   ])
     if (!Number.isInteger(m[key]) || Number(m[key]) < 0)
       throw new ValidationError(`Falta ${key} válido en ${id}.`);
+  const start = m.game_start_timestamp ?? m.game_creation;
+  if (!isMatchTimestamp(start))
+    throw new ValidationError(`La fecha de inicio de ${id} no es válida.`);
   if (
     Number(m.game_duration_seconds) <= 0 ||
-    finite(m.game_start_timestamp ?? m.game_creation) === null ||
     typeof m.win !== "boolean" ||
     typeof m.champion !== "string" ||
     typeof m.role !== "string" ||
@@ -374,7 +459,11 @@ export function normalizeMatch(value: unknown, player: Player): MatchDetail {
     Number(m.participant_id) > 10
   )
     throw new ValidationError(`La partida ${id} está incompleta.`);
-  const timeline = validateTimeline(m.timeline, id);
+  const timeline = reconcileDeathEvidence(validateTimeline(m.timeline, id), {
+    participant_id: Number(m.participant_id),
+    deaths: Number(m.deaths),
+    game_duration_seconds: Number(m.game_duration_seconds),
+  });
   const quality = m.data_quality
     ? record(m.data_quality)
     : { eligible_for_coaching: true, exclusion_reasons: [] };
@@ -383,12 +472,30 @@ export function normalizeMatch(value: unknown, player: Player): MatchDetail {
     typeof quality.eligible_for_coaching !== "boolean"
   )
     throw new ValidationError(`La elegibilidad de ${id} no es válida.`);
+  const queueScope =
+    m.queue_id == null
+      ? "legacy_unknown"
+      : m.queue_id === COACHING_QUEUE_ID
+        ? "solo_duo"
+        : "other";
+  const exclusions = (quality.exclusion_reasons as unknown[]).filter(
+    (reason): reason is string => typeof reason === "string",
+  );
   const detail = {
     ...m,
-    game_start_timestamp: m.game_start_timestamp ?? m.game_creation,
+    game_start_timestamp: start,
     game_duration_minutes: Number(m.game_duration_seconds) / 60,
     timeline,
-    data_quality: quality,
+    data_quality: {
+      ...quality,
+      queue_scope: queueScope,
+      eligible_for_coaching:
+        quality.eligible_for_coaching && queueScope !== "other",
+      exclusion_reasons:
+        queueScope === "other"
+          ? [...new Set([...exclusions, "outside_coaching_queue"])]
+          : exclusions,
+    },
     patch:
       typeof m.patch === "string"
         ? m.patch
@@ -399,6 +506,43 @@ export function normalizeMatch(value: unknown, player: Player): MatchDetail {
     items: Array.isArray(m.items) ? m.items : [],
   } as unknown as MatchDetail;
   return { ...detail, ...summarizeMatch(detail), timeline };
+}
+
+/** When a reimport or refresh loses evidence, carry it forward only for the same match and player. */
+export function preserveMatchEvidence(
+  previous: MatchDetail | null | undefined,
+  incoming: MatchDetail,
+): MatchDetail {
+  const timeline = previous?.timeline;
+  if (
+    !previous ||
+    !timeline ||
+    incoming.timeline?.data_quality.valid_for_event_metrics === true ||
+    (incoming.timeline &&
+      timeline.data_quality.valid_for_event_metrics !== true) ||
+    (
+      [
+        "match_id",
+        "game_start_timestamp",
+        "game_duration_seconds",
+        "participant_id",
+        "team_id",
+        "role",
+        "kills",
+        "deaths",
+        "assists",
+      ] as const
+    ).some((field) => previous[field] !== incoming[field])
+  )
+    return incoming;
+  const retained = reconcileDeathEvidence(timeline, incoming);
+  if (
+    incoming.timeline &&
+    retained?.data_quality.valid_for_event_metrics !== true
+  )
+    return incoming;
+  const merged = { ...incoming, timeline: retained };
+  return { ...merged, ...summarizeMatch(merged), timeline: retained };
 }
 export interface ImportDocument {
   workspace?: Workspace;
@@ -436,14 +580,7 @@ export function parseDocument(value: unknown): ImportDocument {
   for (const row of rows) {
     const match = normalizeMatch(row, player);
     const previous = unique.get(match.match_id);
-    if (previous?.timeline && !match.timeline) {
-      match.timeline = previous.timeline;
-      unique.set(match.match_id, {
-        ...match,
-        ...summarizeMatch(match),
-        timeline: match.timeline,
-      });
-    } else unique.set(match.match_id, match);
+    unique.set(match.match_id, preserveMatchEvidence(previous, match));
   }
   const context = input.coaching_context
     ? validateContext(input.coaching_context, player)

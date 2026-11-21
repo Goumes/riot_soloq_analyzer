@@ -2,6 +2,7 @@
 import { MessageSquareText } from "lucide-react";
 import { useState } from "react";
 import { useWorkspaceState } from "@/lib/client/workspace";
+import type { EvolutionScope } from "@/lib/domain/evolution-scope";
 import type { Goal } from "@/lib/domain/types";
 import { Button, type ViewProps } from "./shared";
 
@@ -12,17 +13,23 @@ export function CoachReviewAction({
   navigate,
   label = "Revisar con el coach",
   question,
+  evolutionScope,
 }: {
   goal?: Goal;
   matchIds: string[];
   navigate: ViewProps["navigate"];
   label?: string;
   question?: string;
+  evolutionScope?: EvolutionScope;
 }) {
   const [, setMode] = useWorkspaceState("coach.mode", "chat");
   const [, setMatches] = useWorkspaceState("coach.matchIds", []);
   const [, setGoals] = useWorkspaceState("coach.goalIds", []);
   const [draft, setDraft] = useWorkspaceState("coach.chatDraft", "");
+  const [attachedEvolution, setAttachedEvolution] = useWorkspaceState(
+    "coach.evolutionDraft",
+    false,
+  );
   const [draftLimit, setDraftLimit] = useState(false);
   const prompt =
     question ??
@@ -34,9 +41,12 @@ export function CoachReviewAction({
       <Button
         variant="secondary"
         onClick={() => {
-          const next = draft.includes(prompt)
-            ? draft
-            : [draft.trim(), prompt].filter(Boolean).join("\n\n");
+          const existing = attachedEvolution
+            ? draft.replace(attachedEvolution.prompt, "").trim()
+            : draft;
+          const next = existing.includes(prompt)
+            ? existing
+            : [existing.trim(), prompt].filter(Boolean).join("\n\n");
           if (next.length > 20000) {
             setDraftLimit(true);
             return;
@@ -45,6 +55,9 @@ export function CoachReviewAction({
           setMode("chat");
           setMatches(matchIds.slice(0, 30));
           setGoals(goal ? [goal.id] : []);
+          setAttachedEvolution(
+            evolutionScope ? { scope: evolutionScope, prompt } : false,
+          );
           setDraft(next);
           navigate("coach");
         }}

@@ -32,7 +32,29 @@ La visión general permanece disponible con independencia del objetivo. Los filt
 
 El contexto de entrenamiento/progreso incluye las definiciones, indicadores calculados, hasta tres extractos de reflexiones por objetivo y una versión de sus fuentes. Sólo se envían al tratar ese trabajo; los originales siguen accesibles mediante las herramientas ya existentes. Se conserva Sol en High y el aislamiento de cada turno del proveedor.
 
-Visitar Evolución, cambiar filtros, renombrar o importar partidas no inicia inferencia. Los valores y notas se actualizan con los datos convencionales. Sólo se consultan hasta cinco detalles de partida si la definición necesita momentos. No hay sondeo de IA ni trabajos ocultos para titular.
+Visitar Evolución, cambiar filtros, renombrar o importar partidas no inicia inferencia. Los valores y notas se actualizan con los datos convencionales. Si la definición necesita momentos, el servidor lee hasta cinco partidas de práctica y devuelve hasta seis momentos con sus referencias. La respuesta distingue cronologías sin cobertura de errores parciales que se pueden reintentar.
+
+## De la muestra al Coach
+
+La línea base reúne partidas iniciadas hasta la fecha de activación incluida. El bloque reciente reúne partidas iniciadas después. Ambos respetan el rol, el campeón y el parche seleccionados. Un objetivo anterior sin fecha mantiene su revisión cualitativa y necesita una fecha para comparar bloques. En la vista general se comparan dos ventanas consecutivas. Cada bloque debe alcanzar el tamaño elegido y reunir al menos cinco observaciones válidas y un 80 % de cobertura para el indicador. Las tasas por fase requieren diez minutos de exposición por bloque. Se indica si la mezcla de campeones o parches es distinta entre muestras.
+
+| Indicador | Cálculo y fuente |
+| --- | --- |
+| Riesgo desde el minuto 20 | Suma de muertes propias registradas a partir de 20:00, multiplicada por 600 y dividida entre los segundos acumulados desde ese minuto. Se excluyen partidas cortas o sin cronología reconciliada. El resumen público indica la exposición de cada bloque. |
+| Muertes desde el minuto 20 | Recuento por partida basado en la misma cronología, agregado por media o mediana. La duración restante puede afectar la comparación. |
+| Visión y economía | Guardianes y puntuación de visión proceden del marcador de Riot. Las diferencias de oro, CS y XP a 10 o 14 minutos comparan al participante con su rival de rol dentro de un margen de 15 segundos. Son indicadores parciales de cada habilidad. |
+| Elección de peleas | Eventos de objetivos, muertes y cambios cerca de una ventaja sirven para elegir jugadas. La reflexión comprueba qué información, recursos y aliados tenía el jugador. |
+
+La importación verifica el participante, la cola y la fecha de cada partida. Las métricas temporales usan cronologías que coinciden con la partida y permiten reconciliar las muertes del jugador con el marcador. Los datos históricos de cola desconocida se conservan con esa salvedad. Las colas conocidas distintas de Solo/Dúo quedan disponibles en Partidas y fuera de las muestras de entrenamiento.
+
+Al pulsar «Explicar estas dos partidas con el coach», el chat recibe el objetivo, los filtros efectivos, los identificadores medidos de ambos bloques y dos partidas de ejemplo. El servidor recompone la comparación para la cuenta activa y devuelve un error recuperable cuando la selección ha cambiado. «Ver contexto» muestra los valores, tamaños de muestra, fechas, definición y fuente que recibe el Coach.
+
+## Trayectoria de ranked
+
+- [League-V4](https://developer.riotgames.com/apis#league-v4/GET_getLeagueEntriesByPUUID) devuelve posiciones actuales por PUUID y cola. La aplicación guarda cada observación válida con hora UTC al sincronizar partidas o al pulsar «Actualizar rango». Una respuesta válida vacía registra que Riot no mostró rango en las colas consultadas. Se conservan las observaciones antiguas y se incluyen en los respaldos de su cuenta.
+- El resumen separa el último rango observado, el pico del periodo y el cambio entre observaciones comparables. Los ascensos y descensos se expresan como cambios de división. El gráfico de LP muestra los puntos de la división observada. Se interrumpe cuando falta rango, pasan más de 14 días, retroceden los contadores o se cruza un reinicio documentado.
+- Se filtra por Solo/Dúo o Flex, por 30 o 90 días o todo el historial y por las temporadas de 2026 con datos identificables. El calendario contempla el [reinicio de enero](https://www.leagueoflegends.com/en-us/news/game-updates/patch-26-1-notes/), el [reinicio regional de Apex en abril](https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-26-9-notes/) y la [transición de julio](https://www.leagueoflegends.com/en-gb/news/game-updates/league-of-legends-patch-26-14-notes/). Las observaciones de fechas ambiguas siguen disponibles en todo el historial.
+- Entre dos puntos se pueden abrir las partidas conocidas que terminaron en ese intervalo y pertenecen a la cola elegida. La sincronización de [Match-V5](https://developer.riotgames.com/apis#match-v5/GET_getMatch) trae Solo/Dúo. Flex muestra las partidas presentes en un respaldo importado. La posición visible sigue siendo contexto del entrenamiento. La fuente no ofrece MMR ni variaciones de LP por partida.
 
 ## Lecturas fechadas y límites
 

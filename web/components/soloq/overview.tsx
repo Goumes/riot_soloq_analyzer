@@ -1,26 +1,11 @@
 "use client";
-import {
-  ArrowRight,
-  BookOpen,
-  MessageSquareText,
-  Swords,
-  Target,
-} from "lucide-react";
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { ArrowRight, MessageSquareText, Swords, Target } from "lucide-react";
 import { useWorkspaceState } from "@/lib/client/workspace";
 import { goalProgress } from "@/lib/domain/analytics";
 import {
   activeTrainingGoals,
+  DEFAULT_EVOLUTION_FILTERS,
   evolutionModel,
-  metricTrajectory,
 } from "@/lib/domain/evolution";
 import { roleLabel } from "@/lib/domain/profiles";
 import { reviewDefinition } from "@/lib/domain/training-review";
@@ -28,11 +13,8 @@ import type { Goal, MatchSummary } from "@/lib/domain/types";
 import { CoachReviewAction } from "./coach-review-action";
 import { PlayerBanner } from "./player-banner";
 import {
-  axisStyle,
   Badge,
   Button,
-  chartTooltip,
-  date,
   Empty,
   Heading,
   MatchRow,
@@ -57,11 +39,7 @@ export function Dashboard({
   const priority =
     goals.find((goal) => goalProgress(goal, data.matches).review_due) ||
     goals[0];
-  const model = evolutionModel(
-    data,
-    { champion: "all", patch: "all", size: 5, metric: "auto", mode: "median" },
-    priority?.id,
-  );
+  const model = evolutionModel(data, DEFAULT_EVOLUTION_FILTERS, priority?.id);
   const recent = model.all.slice(0, 10);
   const reviewed = new Set(
     data.annotations
@@ -70,14 +48,16 @@ export function Dashboard({
       )
       .map((note) => note.match_id),
   ).size;
-  const trajectory = metricTrajectory(model.matches, model.selected, 10);
-  const chart = trajectory.points;
-  const hasGoalMetric =
-    priority &&
+  const showMetric =
+    !priority ||
     reviewDefinition(priority).sections.some(
       (section) => section.kind === "metrics",
     );
-  const currentProgress = priority ? goalProgress(priority, model.all) : null;
+  const currentProgress = model.practice;
+  const reviewIds = currentProgress?.review_batch_match_ids.length
+    ? currentProgress.review_batch_match_ids
+    : (currentProgress?.match_ids.slice(-5) ?? []);
+  const { current, currentMatches } = model.comparison;
   const showEvolution = () => {
     setEvolutionGoal(priority?.id || "general");
     navigate("evolution");
@@ -140,28 +120,28 @@ export function Dashboard({
                 "Define qué practicarás y cuándo lo revisarás. Las estadísticas te darán contexto; tus notas permitirán valorar la decisión."}
             </p>
             <div className="evolution-next-actions">
-              {priority && model.matches.length ? (
+              {priority && reviewIds.length > 0 ? (
                 <CoachReviewAction
                   goal={priority}
-                  matchIds={
-                    currentProgress?.review_batch_match_ids.length
-                      ? currentProgress.review_batch_match_ids
-                      : model.matches.slice(0, 5).map((match) => match.match_id)
-                  }
+                  matchIds={reviewIds}
                   navigate={navigate}
                   label={
                     currentProgress?.review_due
                       ? "Revisar mi bloque"
-                      : "Preparar sesión con el coach"
+                      : "Revisar partidas de práctica"
                   }
                 />
               ) : (
                 <Button onClick={() => navigate("plan")}>
                   <Target size={16} />
-                  {priority ? "Ver mi plan" : "Definir mi primer objetivo"}
+                  {priority
+                    ? currentProgress?.count === null
+                      ? "Fijar el inicio del ejercicio"
+                      : "Ver mi plan"
+                    : "Definir mi primer objetivo"}
                 </Button>
               )}
-              <Button variant="ghost" onClick={() => navigate("evolution")}>
+              <Button variant="ghost" onClick={showEvolution}>
                 Ver mi evolución <ArrowRight size={16} />
               </Button>
             </div>
@@ -254,118 +234,36 @@ export function Dashboard({
             <Panel>
               <PanelTitle
                 title={
-                  hasGoalMetric
-                    ? "Una señal de tu objetivo"
-                    : priority
-                      ? "Contexto general de tus partidas"
-                      : "Un punto de partida"
+                  priority
+                    ? "Evidencia de tu objetivo"
+                    : "Indicador del historial"
                 }
-                subtitle={model.selected.label}
+                subtitle={showMetric ? model.selected.label : undefined}
                 action={
                   <button className="text-link" onClick={showEvolution}>
-                    Explorar <ArrowRight size={14} />
+                    Ver en Evolución <ArrowRight size={14} />
                   </button>
                 }
               />
-              {trajectory.constant ? (
+              {showMetric && current.value !== null ? (
                 <div className="trend-constant">
                   <strong>
-                    {number(trajectory.value, 2)}{" "}
+                    {number(current.value, 2)}{" "}
                     <small>{model.selected.unit}</small>
                   </strong>
                   <p>
-                    El mismo valor en las {trajectory.valid} partidas con datos.
-                    No hay una variación que interpretar; puedes consultar cada
-                    partida en Evolución.
+                    Bloque reciente · {current.n} de {currentMatches.length}{" "}
+                    partidas con datos.
                   </p>
                 </div>
-              ) : trajectory.valid >= 2 ? (
-                <>
-                  <div
-                    className="chart-container small"
-                    role="img"
-                    aria-label={`Últimas partidas: ${model.selected.label}. Consulta los valores y las partidas en Evolución.`}
-                  >
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart
-                        data={chart}
-                        margin={{ top: 15, right: 8, bottom: 0, left: -15 }}
-                        onClick={(state) => {
-                          const point = chart.find(
-                            (point) =>
-                              point.index === Number(state?.activeLabel),
-                          );
-                          if (point) openMatch(point.match.match_id);
-                        }}
-                      >
-                        <CartesianGrid
-                          strokeDasharray="3 5"
-                          stroke="#314150"
-                          vertical={false}
-                        />
-                        <XAxis
-                          dataKey="index"
-                          tick={axisStyle}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <YAxis
-                          tick={axisStyle}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <Tooltip
-                          {...chartTooltip}
-                          formatter={(value) => [
-                            value == null
-                              ? "Sin dato"
-                              : number(Number(value), 2),
-                            model.selected.unit,
-                          ]}
-                          labelFormatter={(index) => {
-                            const point = chart.find(
-                              (point) => point.index === Number(index),
-                            );
-                            return point
-                              ? `${point.match.champion} · ${date(point.match.game_start_timestamp)}`
-                              : "";
-                          }}
-                        />
-                        <Area
-                          type="linear"
-                          dataKey="value"
-                          stroke="#84cdb5"
-                          fill="#84cdb514"
-                          strokeWidth={2}
-                          connectNulls={false}
-                          isAnimationActive={false}
-                          dot={{ r: 3, fill: "#10232b" }}
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                  <p className="evolution-context-note">
-                    {model.selected.description}
-                  </p>
-                </>
               ) : (
-                <Empty
-                  icon={<BookOpen />}
-                  title="Aún falta historial para esta señal"
-                  description="No dibujamos una tendencia con un solo dato ni sustituimos los datos ausentes por ceros."
-                  action={
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        navigate(model.all.length ? "evolution" : "data")
-                      }
-                    >
-                      {model.all.length
-                        ? "Revisar mis datos"
-                        : "Añadir partidas"}
-                    </Button>
-                  }
-                />
+                <p className="evolution-context-note">
+                  {showMetric
+                    ? currentProgress?.count === null
+                      ? "Fija una fecha de inicio para separar el ejercicio del historial previo."
+                      : "Aún faltan partidas con un dato válido para este bloque."
+                    : "Revisa las jugadas y tus reflexiones para valorar cómo aplicaste el ejercicio."}
+                </p>
               )}
             </Panel>
           </div>

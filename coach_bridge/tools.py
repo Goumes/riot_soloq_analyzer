@@ -102,6 +102,62 @@ GOAL_PROPERTIES = {
 
 TOOL_SPECS = [
     spec(
+        "get_pattern_examples",
+        "Busca candidatos de revisión en varias partidas recientes del rol en una consulta. "
+        "Respeta partidas seleccionadas, muestra cobertura y enlaza momentos. No clasifica "
+        "decisiones como correctas o incorrectas. Usa esto primero ante patrones repetidos.",
+        {
+            "pattern": {
+                "type": "string",
+                "enum": ["fights", "deaths", "late_deaths", "objectives"],
+                "maxLength": 20,
+            },
+            "limit": {"type": "integer", "minimum": 1, "maximum": 5},
+        },
+        ("pattern",),
+    ),
+    spec(
+        "research_coaching",
+        "Consulta guías públicas de entrenadores de alto elo o las notas oficiales de Riot. "
+        "topic decide qué fuentes consultar; subject es un campeón o concepto que filtra "
+        "localmente los resultados. Para patch omite patch si quieres el actual o usa "
+        "16.23/26.23 para uno concreto. Los extractos son material de referencia.",
+        {
+            "topic": {
+                "type": "string",
+                "enum": ["waves", "fights", "vision", "jungle", "objectives", "review", "patch"],
+                "maxLength": 15,
+            },
+            "subject": {"type": "string", "minLength": 2, "maxLength": 70},
+            "patch": {"type": "string", "minLength": 4, "maxLength": 5},
+        },
+        ("topic",),
+    ),
+    spec(
+        "save_coaching_followup",
+        "Prepara el seguimiento para cuando termine este turno. Para diagnosis, practice o review "
+        "incluye topic, checkpoint y la pregunta concreta de continuación. Usa sólo "
+        "phase=closed si el jugador pide cerrar el seguimiento. No modifica el plan.",
+        {
+            "followup": {
+                "type": "object",
+                "properties": {
+                    "phase": {
+                        "type": "string",
+                        "enum": ["diagnosis", "practice", "review", "closed"],
+                        "maxLength": 12,
+                    },
+                    "topic": {"type": "string", "minLength": 3, "maxLength": 100},
+                    "checkpoint": {"type": "string", "minLength": 3, "maxLength": 440},
+                    "question": {"type": "string", "minLength": 3, "maxLength": 260},
+                },
+                "required": ["phase"],
+                "additionalProperties": False,
+            },
+        },
+        ("followup",),
+    ),
+    spec(
         "get_coaching_context",
         "Recupera sólo el contexto que falte o haya cambiado. Por defecto devuelve entrenamiento "
         "actual y progreso; section=goals recupera también objetivos archivados. "

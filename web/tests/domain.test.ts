@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { cohortStats, goalProgress } from "../lib/domain/analytics.ts";
+import {
+  cohortStats,
+  eligibleMatches,
+  goalProgress,
+} from "../lib/domain/analytics.ts";
 import {
   defaultContext,
   normalizeMatch,
   parseDocument,
+  preserveMatchEvidence,
   validateContext,
   ValidationError,
 } from "../lib/domain/importer.ts";
@@ -111,6 +116,75 @@ test("duplicate match IDs collapse while retaining the available detailed timeli
   assert.equal(parsed.matches.length, 1);
   assert.equal(parsed.matches[0].timeline_available, true);
   assert.ok(parsed.matches[0].timeline);
+});
+
+test("the Solo/Dúo sample excludes known other queues while keeping their matches and unknown legacy data", async () => {
+  const source = await document();
+  const original = source.matches[0];
+  const flex = normalizeMatch({ ...original, queue_id: 440 }, player);
+  assert.equal(flex.queue_id, 440);
+  assert.ok(flex.timeline);
+  assert.equal(flex.data_quality.eligible_for_coaching, false);
+  assert.ok(
+    flex.data_quality.exclusion_reasons.includes("outside_coaching_queue"),
+  );
+  assert.deepEqual(
+    eligibleMatches([{ ...original, queue_id: 450 }]),
+    [],
+    "previously stored non-Solo summaries stay out of the current sample",
+  );
+  const legacy = normalizeMatch({ ...original, queue_id: undefined }, player);
+  assert.equal(legacy.data_quality.queue_scope, "legacy_unknown");
+  assert.equal(eligibleMatches([legacy]).length, 1);
+  for (const game_start_timestamp of [-1, 8.65e15, 1.5])
+    assert.throws(
+      () =>
+        parseDocument({
+          ...source,
+          matches: [{ ...original, game_start_timestamp }],
+        }),
+      /fecha de inicio/,
+    );
+});
+
+test("a corrupt duplicate cannot downgrade verified deaths or transfer them to a different participant", async () => {
+  const source = await document(),
+    reliable = source.matches[0];
+  const corrupt = structuredClone(reliable);
+  corrupt.timeline!.data_quality.valid_for_event_metrics = false;
+  const [merged] = parseDocument({
+    ...source,
+    matches: [reliable, corrupt],
+  }).matches;
+  assert.equal(merged.timeline_valid_for_events, true);
+  assert.equal(
+    merged.metrics.deaths_after_14,
+    reliable.metrics.deaths_after_14,
+  );
+  const conflict = normalizeMatch({ ...corrupt, participant_id: 2 }, player);
+  const retained = preserveMatchEvidence(reliable, conflict);
+  assert.equal(retained.timeline_valid_for_events, false);
+  assert.equal(retained.metrics.deaths_after_14, null);
+});
+
+test("personal death counters are recalculated against events, time coverage and the scoreboard", async () => {
+  const match = await detail();
+  const before = match.metrics.deaths_at_or_after_20;
+  match.timeline!.derived.deaths_at_or_after_20 = 999;
+  const corrected = normalizeMatch(match, player);
+  assert.equal(corrected.metrics.deaths_at_or_after_20, before);
+  assert.equal(corrected.timeline!.derived.deaths_at_or_after_20, before);
+
+  const ownDeath = match.timeline!.events.find(
+    (event) =>
+      event.type === "CHAMPION_KILL" &&
+      event.victim_participant_id === match.participant_id,
+  )!;
+  ownDeath.victim_participant_id = 2;
+  const unverified = normalizeMatch(match, player);
+  assert.equal(unverified.timeline_valid_for_events, false);
+  assert.equal(unverified.metrics.deaths_at_or_after_20, null);
+  assert.equal(unverified.metrics.deaths, 3);
 });
 
 test("unresolved snapshot IDs and death event IDs are rejected", async () => {

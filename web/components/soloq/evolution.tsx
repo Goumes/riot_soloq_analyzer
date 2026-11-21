@@ -2,13 +2,18 @@
 import { useEffect, useMemo } from "react";
 import { ArrowRight, BarChart3, BookOpen, Target } from "lucide-react";
 import { useWorkspaceState } from "@/lib/client/workspace";
-import { activeTrainingGoals, evolutionModel } from "@/lib/domain/evolution";
+import {
+  activeTrainingGoals,
+  DEFAULT_EVOLUTION_FILTERS,
+  evolutionModel,
+} from "@/lib/domain/evolution";
 import { hasReliableTimeline } from "@/lib/domain/training-metrics";
 import { roleLabel } from "@/lib/domain/profiles";
 import { reviewDefinition } from "@/lib/domain/training-review";
 import type { Workspace } from "@/lib/domain/workspace";
 import { CoachReviewAction } from "./coach-review-action";
 import { EvolutionEvidence } from "./evolution-evidence";
+import { RankTrajectory } from "./rank-trajectory";
 import { TrainingEvolution } from "./training-evolution";
 import {
   Badge,
@@ -24,13 +29,6 @@ import {
 } from "./shared";
 
 type Filters = NonNullable<Workspace["evolution.filters"]>;
-const defaultFilters: Filters = {
-  champion: "all",
-  patch: "all",
-  size: 5,
-  metric: "auto",
-  mode: "median",
-};
 
 export function EvolutionView({
   data,
@@ -38,6 +36,7 @@ export function EvolutionView({
   navigate,
   refreshHistory,
   historyLoading,
+  reload,
 }: ViewProps) {
   const [view, setView] = useWorkspaceState("evolution.goalId", "auto");
   const [trainingGoal, setTrainingGoal] = useWorkspaceState(
@@ -69,7 +68,7 @@ export function EvolutionView({
   const filters = Object.hasOwn(viewFilters, viewId)
     ? viewFilters[viewId]
     : (viewId === legacyViewId && migrateFilters && legacyFilters) ||
-      defaultFilters;
+      DEFAULT_EVOLUTION_FILTERS;
   const model = useMemo(
     () => evolutionModel(data, filters, viewId),
     [data, filters, viewId],
@@ -115,6 +114,16 @@ export function EvolutionView({
         typeof item.statement === "string",
     )
     .slice(0, 2);
+  const ranked = (
+    <RankTrajectory
+      key={data.active_profile_id}
+      data={data}
+      goal={goal ?? defaultGoal}
+      navigate={navigate}
+      openMatch={openMatch}
+      reload={reload}
+    />
+  );
   return (
     <div className="evolution-view">
       <Heading
@@ -252,6 +261,7 @@ export function EvolutionView({
           </>
         )}
       </Panel>
+      {!goal && ranked}
       <div className="evolution-section-title">
         <h2>¿Qué muestran tus partidas?</h2>
         <p>
@@ -383,15 +393,22 @@ export function EvolutionView({
       <Panel className="evolution-next">
         <div className="evolution-focus-heading">
           <BookOpen size={20} />
-          <h2>¿Qué haces a continuación?</h2>
+          <h2>{goal ? "Tu próxima sesión" : "Elige qué practicar"}</h2>
         </div>
         <p>
           {goal
             ? practice?.review_due
-              ? "Antes de cambiar de ejercicio, abre una partida y revisa qué intentaste hacer y cómo salió."
-              : "Prueba el ejercicio en tu próxima partida. Después apunta qué viste, qué hiciste y cómo salió."
+              ? "Tu bloque está listo. Revisa una decisión del periodo y elige qué vas a repetir o ajustar."
+              : practice?.count === null
+                ? "Fija la fecha de inicio para saber qué partidas contarán. Después prueba el ejercicio y guarda una reflexión."
+                : "Prueba el ejercicio en la próxima partida y guarda una reflexión sobre una decisión concreta."
             : "Elige algo concreto para practicar. Puedes pedir al coach que te prepare un plan."}
         </p>
+        {goal?.success_criterion && (
+          <p>
+            <strong>Cómo comprobarlo</strong> · {goal.success_criterion}
+          </p>
+        )}
         <div className="evolution-next-actions">
           {model.reviewMatch && (
             <Button
@@ -410,7 +427,16 @@ export function EvolutionView({
               goal={goal}
               matchIds={reviewIds}
               navigate={navigate}
-              label="Preparar revisión con el coach"
+              label={
+                goal && !reviewIds.length
+                  ? "Preparar la próxima sesión"
+                  : "Preparar revisión con el coach"
+              }
+              question={
+                goal && !reviewIds.length
+                  ? `Ayúdame a preparar mi próxima sesión para «${goal.focus}». Elige una señal observable para revisar cuando tenga partidas del objetivo.`
+                  : undefined
+              }
             />
           )}
           {!goal && (
@@ -447,6 +473,7 @@ export function EvolutionView({
           </details>
         )}
       </Panel>
+      {goal && ranked}
       {matches.length > 0 && (
         <p className="source-note">
           {matches.filter(hasReliableTimeline).length} de {matches.length}{" "}

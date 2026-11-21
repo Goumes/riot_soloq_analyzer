@@ -116,7 +116,49 @@ test("repeated imports deduplicate SQL rows and preserve annotations, review sta
   assert.deepEqual(await repository.listAnnotations(), [note]);
   assert.deepEqual(await repository.context(), context);
   assert.deepEqual(await repository.listSessions(), [session]);
-  assert.equal((await repository.meta<unknown[]>("rank_history"))!.length, 1);
+  assert.deepEqual(await repository.rankHistory(), doc.rank_history);
+});
+
+test("rank storage preserves legacy records, distinct queues at one instant and long histories", async (t) => {
+  const { repository } = storage(t);
+  const old = { tier: "DIAMOND", observed_at: "2026-01-09T12:00:00Z" };
+  await repository.setMeta("rank_history", [old]);
+  const flat = {
+    observed_at: "2026-10-29T12:00:00Z",
+    queueType: "RANKED_SOLO_5x5",
+    tier: "GOLD",
+    rank: "I",
+    leaguePoints: 55,
+  };
+  const flex = { ...flat, queueType: "RANKED_FLEX_SR", leaguePoints: 17 };
+  const doc = await document();
+  const opaque = { data: "Formato histórico sin fecha" };
+  doc.rank_history = [flat, flex, opaque];
+  await Promise.all([
+    repository.importDocument(doc),
+    repository.saveRankObservation(flat),
+  ]);
+  await repository.importDocument(doc);
+  for (let index = 0; index < 205; index++) {
+    await repository.saveRankObservation({
+      ...flat,
+      observed_at: new Date(Date.UTC(2026, 9, 30, 0, index)).toISOString(),
+    });
+  }
+  const history = await repository.rankHistory();
+  assert.equal(history.length, 209);
+  assert.deepEqual(history[0], opaque);
+  assert.deepEqual(history[1], old);
+  assert.deepEqual(
+    history
+      .filter((observation) => observation.observed_at === flat.observed_at)
+      .map(({ queueType, leaguePoints }) => [queueType, leaguePoints])
+      .sort(),
+    [
+      ["RANKED_FLEX_SR", 17],
+      ["RANKED_SOLO_5x5", 55],
+    ],
+  );
 });
 
 test("the first import persists the supplied coaching context without requiring notes or sessions", async (t) => {

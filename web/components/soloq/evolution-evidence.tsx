@@ -16,7 +16,11 @@ import {
   type evolutionModel,
 } from "@/lib/domain/evolution";
 import { matchReferenceLabel } from "@/lib/domain/coach-references";
-import type { Workspace } from "@/lib/domain/workspace";
+import {
+  evolutionBlockDates,
+  prepareEvolutionScope,
+  type EvolutionFilters,
+} from "@/lib/domain/evolution-scope";
 import { CoachReviewAction } from "./coach-review-action";
 import {
   axisStyle,
@@ -31,7 +35,14 @@ import {
   signed,
   type ViewProps,
 } from "./shared";
-type Filters = NonNullable<Workspace["evolution.filters"]>;
+function blockDates(matches: Parameters<typeof evolutionBlockDates>[0]) {
+  const range = evolutionBlockDates(matches);
+  if (!range) return null;
+  const start = date(range.from);
+  const end = date(range.through);
+  return start === end ? start : `${start} – ${end}`;
+}
+
 export function EvolutionEvidence({
   model,
   filters,
@@ -42,8 +53,8 @@ export function EvolutionEvidence({
   explanation,
 }: {
   model: ReturnType<typeof evolutionModel>;
-  filters: Filters;
-  update: (values: Partial<Filters>) => void;
+  filters: EvolutionFilters;
+  update: (values: Partial<EvolutionFilters>) => void;
   openMatch: ViewProps["openMatch"];
   navigate: ViewProps["navigate"];
   title?: string;
@@ -53,11 +64,28 @@ export function EvolutionEvidence({
   const metricSelector = useRef<HTMLSelectElement>(null);
   const trajectory = metricTrajectory(matches, selected);
   const chart = trajectory.points;
+  const previousLabel = goal ? "Línea base" : "Bloque anterior";
+  const currentLabel = goal ? "Durante el objetivo" : "Bloque reciente";
+  const previousDates = blockDates(comparison.previousMatches);
+  const currentDates = blockDates(comparison.currentMatches);
+  const roundedChange =
+    comparison.delta === null ? null : Number(comparison.delta.toFixed(2));
+  const directionNote =
+    comparison.enough &&
+    !comparison.mixed &&
+    selected.direction !== "context" &&
+    roundedChange !== null &&
+    (roundedChange === 0
+      ? "El indicador se mantuvo estable en esta muestra."
+      : roundedChange > 0 === (selected.direction === "up")
+        ? "El indicador se movió en la dirección buscada en esta muestra."
+        : "El indicador se alejó de la dirección buscada en esta muestra.");
   const cases = [
-    { label: "Bloque anterior", example: comparison.examples.previous },
-    { label: "Bloque reciente", example: comparison.examples.current },
+    { label: previousLabel, example: comparison.examples.previous },
+    { label: currentLabel, example: comparison.examples.current },
   ];
   const examples = cases.flatMap(({ example }) => (example ? [example] : []));
+  const evolutionScope = prepareEvolutionScope(model, filters);
   const formatValue = (value: number) => `${number(value, 2)} ${selected.unit}`;
   const openEvidence = (matchId: string) =>
     openMatch(matchId, goal ? { goalId: goal.id } : undefined);
@@ -105,7 +133,9 @@ export function EvolutionEvidence({
                     metric,
                     filters.size,
                     filters.mode,
-                    goal?.after_game_start_timestamp ?? undefined,
+                    goal
+                      ? (goal.after_game_start_timestamp ?? null)
+                      : undefined,
                   );
                   return (
                     <button
@@ -157,21 +187,23 @@ export function EvolutionEvidence({
         </div>
         <div className="evolution-values">
           <div>
-            <span>Bloque anterior</span>
+            <span>{previousLabel}</span>
             <strong>{number(comparison.previous.value, 2)}</strong>
             <small>
               {comparison.previous.n} de {comparison.previousMatches.length}{" "}
               partidas con datos
             </small>
+            {previousDates && <small>{previousDates}</small>}
           </div>
           <ArrowRight aria-hidden="true" size={20} />
           <div>
-            <span>Bloque reciente</span>
+            <span>{currentLabel}</span>
             <strong>{number(comparison.current.value, 2)}</strong>
             <small>
               {comparison.current.n} de {comparison.currentMatches.length}{" "}
               partidas con datos
             </small>
+            {currentDates && <small>{currentDates}</small>}
           </div>
           <div className="evolution-change">
             <span>Cambio observado</span>
@@ -185,13 +217,14 @@ export function EvolutionEvidence({
                 ? "Aún faltan partidas con datos"
                 : selected.unit}
             </small>
+            {directionNote && <small>{directionNote}</small>}
           </div>
         </div>
         <div className="inline-note">
           <Info size={16} />
           <p>
             {goal?.after_game_start_timestamp != null
-              ? "El bloque reciente sólo incluye partidas posteriores al inicio del objetivo. "
+              ? "La línea base termina al iniciar el objetivo. Comparamos con las partidas más recientes jugadas desde entonces. "
               : ""}
             {comparison.reason}
           </p>
@@ -206,6 +239,11 @@ export function EvolutionEvidence({
         )}
         <details className="disclosure">
           <summary>Cómo leer estos valores y de dónde salen</summary>
+          <p>
+            {selected.timeline
+              ? "Calculamos este indicador con cronologías comprobadas de las partidas de esta cuenta."
+              : "Calculamos este indicador con los resúmenes de las partidas de esta cuenta."}
+          </p>
           <p>
             {selected.numerator
               ? "Se suman las muertes y los minutos de todas las partidas con datos de esta fase; no se promedian tasas de partidas con distinta duración."
@@ -254,13 +292,14 @@ export function EvolutionEvidence({
               </li>
             ))}
           </ul>
-          {examples.length === 2 && (
+          {evolutionScope && (
             <CoachReviewAction
               goal={goal ?? undefined}
-              matchIds={examples.map(({ match }) => match.match_id)}
+              matchIds={evolutionScope.example_ids}
               navigate={navigate}
               label="Explicar estas dos partidas con el coach"
-              question={`Explícame «${selected.label}» al comparar estas dos partidas seleccionadas${goal ? ` para mi objetivo «${goal.focus}»` : ""}. ${cases.map(({ label, example }) => example && `En el ${label.toLowerCase()}, ${matchReferenceLabel(example.match)} registró ${formatValue(example.value)} en el parche ${example.match.patch}.`).join(" ")} ¿Qué podría explicar la diferencia y qué debería mirar al abrirlas? Dime qué puedo comprobar en mi próxima partida y qué requiere más evidencia.`}
+              evolutionScope={evolutionScope}
+              question={`Explícame «${selected.label}» en la comparación adjunta${goal ? ` para mi objetivo «${goal.focus}»` : ""}. ¿Qué debería mirar al abrir estas partidas? Dime qué puedo comprobar en mi próxima sesión y qué requiere más evidencia.`}
             />
           )}
         </Panel>

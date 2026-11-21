@@ -3,6 +3,8 @@
  * extractor; descriptive event evidence never becomes a causal diagnosis.
  */
 import type { Player } from "./types.ts";
+import { COACHING_QUEUE_ID } from "./analytics.ts";
+import { trainingRoleSchema, type TrainingRole } from "./profiles.ts";
 
 type Row = Record<string, unknown>;
 type Numeric = number | null;
@@ -51,8 +53,14 @@ const number = (value: unknown): Numeric =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 const valueOrNull = (value: unknown): unknown =>
   value === undefined ? null : value;
-const roleOf = (p: Row): unknown =>
-  p.teamPosition || p.individualPosition || null;
+const rankPositions = new Set<unknown>(trainingRoleSchema.options);
+export function riotMatchRole(participant: Row): TrainingRole | null {
+  return (
+    [participant.teamPosition, participant.individualPosition].find(
+      (role): role is TrainingRole => rankPositions.has(role),
+    ) ?? null
+  );
+}
 const sum = (values: unknown[]): Numeric =>
   values.length && values.every((v) => number(v) !== null)
     ? (values as number[]).reduce((a, b) => a + b, 0)
@@ -159,7 +167,7 @@ function compactParticipant(p: Row, minutes: number): Row {
     participant_id: get(p, "participantId"),
     champion: get(p, "championName"),
     team_id: get(p, "teamId"),
-    role: roleOf(p),
+    role: riotMatchRole(p),
     win: get(p, "win"),
     kills: get(p, "kills"),
     deaths: get(p, "deaths"),
@@ -723,7 +731,7 @@ async function extractTimeline(
         participant_id: number(p.participantId)!,
         champion: get(p, "championName"),
         team_id: number(p.teamId)!,
-        role: roleOf(p),
+        role: riotMatchRole(p),
       },
     ]),
   );
@@ -1038,9 +1046,9 @@ export async function normalizeRiotMatch(
     throw new Error(
       "El roster de Riot contiene identidades duplicadas o inválidas.",
     );
-  const role = roleOf(selected),
+  const role = riotMatchRole(selected),
     opponents = participants.filter(
-      (p) => p.teamId !== playerTeam && role && roleOf(p) === role,
+      (p) => p.teamId !== playerTeam && role && riotMatchRole(p) === role,
     ),
     opponent = opponents.length === 1 ? opponents[0] : null;
   const duration = Math.trunc(number(info.gameDuration) ?? 0),
@@ -1067,6 +1075,8 @@ export async function normalizeRiotMatch(
     exclusions.push("incomplete_game");
   if (remake) exclusions.push("remake_candidate");
   if (typeof selected.win !== "boolean") exclusions.push("missing_result");
+  if (info.queueId != null && info.queueId !== COACHING_QUEUE_ID)
+    exclusions.push("outside_coaching_queue");
   const teams = rows(info.teams),
     challenges = row(selected.challenges);
   const objectives = (team: number): Row => {
@@ -1112,8 +1122,12 @@ export async function normalizeRiotMatch(
     win: get(selected, "win"),
     champion: get(selected, "championName"),
     champion_id: get(selected, "championId"),
-    role,
-    role_source: selected.teamPosition ? "teamPosition" : "individualPosition",
+    role: role ?? "UNKNOWN",
+    role_source: role
+      ? role === selected.teamPosition
+        ? "teamPosition"
+        : "individualPosition"
+      : null,
     individual_position: get(selected, "individualPosition"),
     participant_id: pid,
     team_id: playerTeam,
@@ -1215,7 +1229,7 @@ export async function normalizeRiotMatch(
         ["enemy_support", enemyTeam],
       ].map(([label, team]) => {
         const support = participants.find(
-          (p) => p.teamId === team && roleOf(p) === "UTILITY",
+          (p) => p.teamId === team && riotMatchRole(p) === "UTILITY",
         );
         return [label, support ? compactParticipant(support, minutes) : null];
       }),

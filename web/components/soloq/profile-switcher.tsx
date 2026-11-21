@@ -35,9 +35,11 @@ export interface ProfileSwitcherHandle {
 export function ProfileSwitcher({
   data,
   actionRef,
+  onConfigureRiot,
 }: {
   data: AppBootstrap;
   actionRef?: Ref<ProfileSwitcherHandle>;
+  onConfigureRiot: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -317,6 +319,25 @@ export function ProfileSwitcher({
                     <option value="json">Importar un JSON completo</option>
                   </select>
                 </Field>
+                {!data.settings.riot_key_configured && (
+                  <div>
+                    <p>
+                      Para añadir una cuenta por Riot ID, configura primero la
+                      clave personal de Riot.
+                    </p>
+                    <button
+                      className="text-link"
+                      type="button"
+                      disabled={saving}
+                      onClick={() => {
+                        setOpen(false);
+                        onConfigureRiot();
+                      }}
+                    >
+                      Configurar conexión con Riot
+                    </button>
+                  </div>
+                )}
                 {source === "riot" ? (
                   <>
                     <Field label="Riot ID">
@@ -340,12 +361,6 @@ export function ProfileSwitcher({
                         ))}
                       </select>
                     </Field>
-                    {!data.settings.riot_key_configured && (
-                      <p className="gold">
-                        Configura RIOT_API_KEY en el servidor para buscar una
-                        cuenta, o utiliza un JSON.
-                      </p>
-                    )}
                   </>
                 ) : (
                   <Field label="JSON completo de la cuenta">

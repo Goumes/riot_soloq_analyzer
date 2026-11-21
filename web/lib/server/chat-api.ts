@@ -184,20 +184,13 @@ export async function handleChatApi(
         .strict(),
       await body(request),
     );
-    if (
-      tool.run_id &&
-      (await deps.chats.thread(tool.thread_id))?.active_run_id !== tool.run_id
-    )
-      throw new HttpError(
-        409,
-        "La herramienta pertenece a un turno que ya terminó.",
-      );
     return json({
       result: await runCoachTool(
         deps,
         tool.thread_id,
         tool.name,
         tool.arguments,
+        tool.run_id,
       ),
     });
   }

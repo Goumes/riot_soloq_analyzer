@@ -171,7 +171,9 @@ export function reviewDefinition(goal: Goal): TrainingReviewDefinition {
   return { version: 1, sections };
 }
 
-/** Hash only the data and goal that support a reading; no LLM or time-based expiry. */
+const EVOLUTION_COMPARISON_VERSION = 2;
+
+/** Hash the calculation and its sources so a changed comparison expires old readings. */
 export async function evolutionSourceVersion(
   goal: Goal,
   matches: MatchSummary[],
@@ -191,7 +193,13 @@ export async function evolutionSourceVersion(
     .sort((a, b) => a.id.localeCompare(b.id));
   const bytes = new TextEncoder().encode(
     JSON.stringify(
-      [goalReviewBasis(goal), role, records, annotations],
+      [
+        EVOLUTION_COMPARISON_VERSION,
+        goalReviewBasis(goal),
+        role,
+        records,
+        annotations,
+      ],
       (_key, value) =>
         value && typeof value === "object" && !Array.isArray(value)
           ? Object.fromEntries(
@@ -212,6 +220,11 @@ export interface TrainingMoment {
   seconds: number;
   label: string;
   source: "recorded_event";
+}
+export interface TrainingMomentsResult {
+  moments: TrainingMoment[];
+  reliableTimelines: number;
+  failed: boolean;
 }
 export function trainingMoments(
   detail: MatchDetail,

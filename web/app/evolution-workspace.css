@@ -110,6 +110,81 @@
   flex-shrink: 0;
 }
 
+.rank-trajectory {
+  min-width: 0;
+}
+
+.rank-filters,
+.rank-statistics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.rank-statistics > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.rank-statistics dt,
+.rank-statistics small,
+.rank-tooltip small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.rank-statistics dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-chart {
+  width: 100%;
+  min-width: 0;
+  height: clamp(210px, 35vh, 310px);
+  margin-block: 14px;
+}
+
+.rank-tooltip {
+  display: grid;
+  gap: 4px;
+  padding: 9px 12px;
+  background: #132330;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.rank-selection {
+  margin-block: 10px;
+}
+
+.rank-match-list {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.rank-match-list .text-link {
+  min-height: 36px;
+  text-align: left;
+  white-space: normal;
+}
+
+.rank-trajectory > .source-note {
+  display: block;
+  margin-top: 14px;
+}
+
 @media (max-width: 980px) {
   .evolution-case-button {
     flex-direction: column;

@@ -487,6 +487,30 @@ test("dos objetivos comparten historial y su comparación llega al Coach con las
     const sent = route.request().postDataJSON();
     expect(sent.goal_ids).toEqual([late.id]);
     expect([...sent.match_ids].sort()).toEqual([...matchIds].sort());
+    expect(sent.evolution_scope).toMatchObject({
+      goal_id: late.id,
+      role: "BOTTOM",
+      filters: {
+        champion: "all",
+        patch: "all",
+        metric: "deaths_at_or_after_20",
+        size: 10,
+        mode: "median",
+      },
+      example_ids: matchIds,
+      previous_match_ids: bootstrap.matches
+        .filter(
+          (match) =>
+            match.game_start_timestamp <= late.after_game_start_timestamp,
+        )
+        .map((match) => match.match_id),
+      current_match_ids: bootstrap.matches
+        .filter(
+          (match) =>
+            match.game_start_timestamp > late.after_game_start_timestamp,
+        )
+        .map((match) => match.match_id),
+    });
     expect(sent.content).toContain("Muertes desde el minuto 20");
     expect(sent.content).toContain("Conserva mi pregunta anterior.");
     thread = { ...thread, goal_ids: sent.goal_ids, match_ids: sent.match_ids };
@@ -509,8 +533,41 @@ test("dos objetivos comparten historial y su comparación llega al Coach con las
     .getByRole("button", { name: "Explicar estas dos partidas con el coach" })
     .click();
   const draft = page.getByRole("textbox", { name: "Tu mensaje al coach" });
+  await expect(
+    page.getByText("Comparación de Evolución adjunta", { exact: true }),
+  ).toBeVisible();
   await expect(draft).toHaveValue(/Conserva mi pregunta anterior/);
   await expect(draft).toHaveValue(/Sobrevivir en juego tardío/);
+  await page
+    .getByRole("button", { name: "2 partidas · 1 objetivo", exact: true })
+    .click();
+  const preview = page.waitForResponse(
+    (result) =>
+      result.url().endsWith("/api/coach/packet") &&
+      result.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: "Ver contexto", exact: true }).click();
+  const packet = await preview;
+  expect(packet.ok(), await packet.text()).toBeTruthy();
+  expect((await packet.json()).evolution_comparison).toMatchObject({
+    goal_id: late.id,
+    metric: {
+      id: "deaths_at_or_after_20",
+      source: "verified_match_timeline",
+      aggregation: "median",
+    },
+    blocks: [
+      { name: "línea base", example: { match_id: matchIds[0] } },
+      { name: "durante el objetivo", example: { match_id: matchIds[1] } },
+    ],
+  });
+  const inspection = page.getByRole("dialog", {
+    name: "Contexto de tu próxima revisión",
+  });
+  await inspection.getByRole("button", { name: "Cerrar", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Cerrar selección de contexto", exact: true })
+    .click();
   await page.getByRole("button", { name: "Enviar mensaje al coach" }).click();
   await expect(
     page

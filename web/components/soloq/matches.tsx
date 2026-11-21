@@ -99,15 +99,27 @@ const sequenceLabels: Record<string, string> = {
 };
 const eventLabel = (event: TimelineEvent, match: MatchSummary) =>
   gameEventLabel(event, match);
-export function MatchesView({ data, openMatch }: ViewProps) {
-  const [filters, setFilters] = useWorkspaceState("matches.filters", {
-    champion: "all",
-    patch: "all",
-    result: "all",
-    review: "all",
-    query: "",
-    onlyEligible: true,
-  });
+const defaultMatchFilters = {
+  champion: "all",
+  patch: "all",
+  result: "all",
+  review: "all",
+  query: "",
+  onlyEligible: true,
+} as const;
+
+export function MatchesView({
+  data,
+  openMatch,
+  navigate,
+  addAccount,
+  refreshHistory,
+  historyLoading,
+}: ViewProps) {
+  const [filters, setFilters] = useWorkspaceState(
+    "matches.filters",
+    defaultMatchFilters,
+  );
   const { champion, patch, result, review, query, onlyEligible } = filters;
   const setChampion = (champion: string) =>
     setFilters((old) => ({ ...old, champion }));
@@ -129,20 +141,61 @@ export function MatchesView({ data, openMatch }: ViewProps) {
   const patches = [...new Set(matches.map((m) => m.patch))].sort().reverse();
   const selectedChampion = champions.includes(champion) ? champion : "all";
   const selectedPatch = patches.includes(patch) ? patch : "all";
+  const reviewedMatches = new Set(
+    data.annotations.map((annotation) => annotation.match_id),
+  );
   const filtered = matches.filter(
     (m) =>
       (selectedChampion === "all" || m.champion === selectedChampion) &&
       (selectedPatch === "all" || m.patch === selectedPatch) &&
       (result === "all" || m.win === (result === "win")) &&
       (review === "all" ||
-        (review === "reviewed") ===
-          data.annotations.some((a) => a.match_id === m.match_id)) &&
+        (review === "reviewed") === reviewedMatches.has(m.match_id)) &&
       (!query ||
         `${m.champion} ${m.match_id} ${m.lane_opponent?.champion || ""}`
           .toLowerCase()
           .includes(query.toLowerCase())),
   );
   const visible = filtered.slice(0, page * 15);
+  if (!data.matches.length) {
+    const canRefresh =
+      data.player && data.settings.riot_key_configured && refreshHistory;
+    return (
+      <>
+        <Heading title="Tus partidas, con contexto" />
+        <Panel>
+          <Empty
+            icon={<Search />}
+            title="Aún no hay partidas guardadas"
+            description={
+              data.player
+                ? "Actualiza el historial de tu cuenta o importa tus partidas desde Datos y conexiones."
+                : "Añade una cuenta de League of Legends para empezar a reunir tus partidas."
+            }
+            action={
+              <Button
+                disabled={!!canRefresh && historyLoading}
+                onClick={() => {
+                  if (canRefresh) canRefresh();
+                  else if (!data.player && addAccount) addAccount();
+                  else navigate("data");
+                }}
+              >
+                {canRefresh
+                  ? historyLoading
+                    ? "Actualizando historial…"
+                    : "Actualizar historial"
+                  : data.player
+                    ? "Abrir Datos y conexiones"
+                    : "Añadir cuenta"}
+              </Button>
+            }
+          />
+        </Panel>
+      </>
+    );
+  }
+  const onlyRoleEmpty = onlyEligible && matches.length === 0;
   return (
     <>
       <Heading
@@ -264,21 +317,28 @@ export function MatchesView({ data, openMatch }: ViewProps) {
         ) : (
           <Empty
             icon={<Search />}
-            title="No hay partidas con estos filtros"
-            description="Prueba otro campeón o importa nuevas partidas desde Datos y conexiones."
+            title={
+              onlyRoleEmpty
+                ? "Aún no hay partidas para este entrenamiento"
+                : "No hay partidas con estos filtros"
+            }
+            description={
+              onlyRoleEmpty
+                ? "Abre todo el historial para ver partidas de otros roles, colas o con datos incompletos."
+                : "Restablece la búsqueda y los filtros para ampliar la selección."
+            }
             action={
               <Button
                 variant="secondary"
                 onClick={() => {
-                  setChampion("all");
-                  setPatch("all");
-                  setResult("all");
-                  setReview("all");
-                  setQuery("");
+                  setFilters({
+                    ...defaultMatchFilters,
+                    onlyEligible: onlyEligible && !onlyRoleEmpty,
+                  });
                   setPage(1);
                 }}
               >
-                Limpiar filtros
+                {onlyRoleEmpty ? "Ver todo el historial" : "Limpiar filtros"}
               </Button>
             }
           />

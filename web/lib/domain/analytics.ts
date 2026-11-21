@@ -1,12 +1,32 @@
 import type { CohortStats, Goal, MatchSummary } from "./types.ts";
+import {
+  hasReliableTimeline,
+  isDeathCounter,
+  observedDeathCounter,
+} from "./training-metrics.ts";
 const numeric = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
+export const COACHING_QUEUE_ID = 420;
+export function isMatchTimestamp(value: unknown): value is number {
+  return (
+    numeric(value) &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= 8.64e15
+  );
+}
+/** Old backups may lack the queue. Known other queues remain available for review. */
+export function isCoachingMatch(match: MatchSummary) {
+  return (
+    match.data_quality.eligible_for_coaching &&
+    isMatchTimestamp(match.game_start_timestamp) &&
+    (match.queue_id == null || match.queue_id === COACHING_QUEUE_ID)
+  );
+}
 export function eligibleMatches(matches: MatchSummary[]) {
   return [
     ...new Map(
-      matches
-        .filter((m) => m.data_quality.eligible_for_coaching)
-        .map((m) => [m.match_id, m]),
+      matches.filter(isCoachingMatch).map((m) => [m.match_id, m]),
     ).values(),
   ];
 }
@@ -23,7 +43,9 @@ export function cohortStats(input: MatchSummary[]): CohortStats {
   const metrics: CohortStats["metrics"] = {};
   for (const key of keys) {
     const v = matches
-      .map((m) => m.metrics[key])
+      .map((m) =>
+        isDeathCounter(key) ? observedDeathCounter(m, key) : m.metrics[key],
+      )
       .filter(numeric)
       .sort((a, b) => a - b);
     metrics[key] = {
@@ -35,17 +57,20 @@ export function cohortStats(input: MatchSummary[]): CohortStats {
     };
   }
   const rate = (start: number, key: string) => {
-    const eligible = matches.filter(
-      (m) => numeric(m.metrics[key]) && m.game_duration_seconds > start,
-    );
-    const seconds = eligible.reduce(
-      (n, m) => n + m.game_duration_seconds - start,
-      0,
-    );
-    return seconds
-      ? (eligible.reduce((n, m) => n + (m.metrics[key] || 0), 0) * 600) /
-          seconds
-      : null;
+    let count = 0,
+      seconds = 0;
+    for (const match of matches) {
+      const value = observedDeathCounter(match, key);
+      if (
+        hasReliableTimeline(match) &&
+        value !== null &&
+        match.game_duration_seconds > start
+      ) {
+        count += value;
+        seconds += match.game_duration_seconds - start;
+      }
+    }
+    return seconds ? (count * 600) / seconds : null;
   };
   return {
     n: matches.length,

@@ -22,11 +22,13 @@ import type {
 } from "../domain/types.ts";
 import {
   defaultContext,
+  preserveMatchEvidence,
   summarizeMatch,
   ValidationError,
   type ImportDocument,
 } from "../domain/importer.ts";
 import { ChatRepository } from "./chat-repository.ts";
+import { mergeRankHistory } from "../domain/rank.ts";
 export type StoredJob = RefreshJob & {
   ids: string[];
   cursor: number;
@@ -80,6 +82,58 @@ export class Repository {
       String(notBefore),
       now(),
     ).run();
+  }
+  async claimRankRequest(started: number, notBefore: number) {
+    const result = await this.query(
+      "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),'rank_not_before',?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at WHERE CAST(app_meta.value AS REAL)<=?",
+      String(notBefore),
+      now(),
+      started,
+    ).run();
+    return result.meta.changes > 0;
+  }
+  async releaseRankRequest(notBefore: number) {
+    await this.query(
+      "DELETE FROM app_meta WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND key='rank_not_before' AND value=?",
+      String(notBefore),
+    ).run();
+  }
+  async rankHistory(): Promise<JsonRecord[]> {
+    const rows = (
+      await this.query(
+        "SELECT key,value FROM app_meta WHERE app_meta.profile_id=(SELECT profile_id FROM current_profile) AND (key='rank_history' OR key GLOB 'rank-snapshot:*') ORDER BY updated_at,key",
+      ).all<{ key: string; value: string }>()
+    ).results;
+    const legacy = JSON.parse(
+      rows.find((row) => row.key === "rank_history")?.value ?? "[]",
+    );
+    return mergeRankHistory(
+      Array.isArray(legacy) ? legacy : [],
+      rows
+        .filter((row) => row.key !== "rank_history")
+        .map((row) => JSON.parse(row.value) as JsonRecord),
+    );
+  }
+  private async rankObservationStatement(observation: JsonRecord) {
+    const value = JSON.stringify(observation);
+    const hash = await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode(value),
+    );
+    const id = Array.from(new Uint8Array(hash), (byte) =>
+      byte.toString(16).padStart(2, "0"),
+    ).join("");
+    // Insert-only, profile-scoped rows prevent a concurrent refresh or import
+    // from replacing history and keep each SQLite value small.
+    return this.query(
+      "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO NOTHING",
+      `rank-snapshot:${id}`,
+      value,
+      now(),
+    );
+  }
+  async saveRankObservation(observation: JsonRecord) {
+    await (await this.rankObservationStatement(observation)).run();
   }
   async player() {
     return this.meta<Player>("player");
@@ -347,11 +401,14 @@ export class Repository {
           ),
       );
     for (const match of doc.matches) {
-      if (!match.timeline && known.has(match.match_id)) {
-        const old = await this.match(match.match_id);
-        if (old?.timeline) match.timeline = old.timeline;
-      }
-      statements.push(await this.preparePayload(match));
+      const previous =
+        known.has(match.match_id) &&
+        !match.timeline?.data_quality.valid_for_event_metrics
+          ? await this.match(match.match_id)
+          : null;
+      statements.push(
+        await this.preparePayload(preserveMatchEvidence(previous, match)),
+      );
     }
     const meta = (key: string, v: unknown) =>
       this.metaQuery(
@@ -385,12 +442,8 @@ export class Repository {
           player: { ...currentContext.player, riot_id: doc.player.riot_id },
         }),
       );
-    const ranks = (await this.meta<JsonRecord[]>("rank_history")) || [];
-    const unique = new Map(
-      [...ranks, ...doc.rank_history].map((r) => [String(r.observed_at), r]),
-    );
-    if (unique.size)
-      statements.push(meta("rank_history", [...unique.values()]));
+    for (const observation of mergeRankHistory([], doc.rank_history))
+      statements.push(await this.rankObservationStatement(observation));
     const catalogs =
       (await this.meta<Record<string, JsonRecord>>("static_data")) || {};
     statements.push(meta("static_data", { ...catalogs, ...doc.static_data }));

@@ -111,6 +111,24 @@ test("unavailable timeline remains null rather than zero deaths", async () => {
   assert.equal(match.deaths, 3);
 });
 
+test("unrecognized team positions fall back to a recognized individual position", async () => {
+  const { match } = input();
+  const selected = match.info.participants.find(
+    (participant: Row) => participant.puuid === player.puuid,
+  );
+  selected.teamPosition = "NONE";
+  selected.individualPosition = "BOTTOM";
+  const normalized = await normalizeRiotMatch(match, null, player);
+  assert.equal(normalized.role, "BOTTOM");
+  assert.equal(normalized.role_source, "individualPosition");
+
+  selected.individualPosition = "UNSELECTED";
+  const noRole = await normalizeRiotMatch(match, null, player);
+  assert.equal(noRole.role, "UNKNOWN");
+  assert.equal(noRole.role_source, null);
+  assert.equal(noRole.lane_opponent, null);
+});
+
 test("timeline identity must match requested match before accepting evidence", async () => {
   const f = input();
   f.timeline.metadata.matchId = "EUW1_111";

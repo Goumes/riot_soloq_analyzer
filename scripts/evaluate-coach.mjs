@@ -1,7 +1,7 @@
 // Explicit opt-in: evaluate synthetic coaching turns with your ChatGPT account.
 if (!process.argv.includes("--live")) {
   console.log(
-    "Use node --experimental-transform-types scripts/evaluate-coach.mjs --live [--workspace] [output.json]. Uses synthetic temporary storage and consumes ChatGPT quota.",
+    "Use node --experimental-transform-types scripts/evaluate-coach.mjs --live [--workspace|--guided] [output.json]. Uses synthetic temporary storage and consumes ChatGPT quota.",
   );
   process.exit(0);
 }
@@ -116,16 +116,22 @@ try {
     !status?.high_available
   )
     throw new Error("La sesión no permite la evaluación real con Sol High.");
-  const cases = process.argv.includes("--workspace")
+  const cases = process.argv.includes("--guided")
     ? [
-        "¿Cómo va mi entrenamiento de decidir cuándo dejar de perseguir? Revisa mi progreso y dime qué practicar ahora.",
-        "Prepara y guarda un nuevo plan para elegir qué peleas aceptar según los rivales que veo y la ayuda que tengo. Sustituye mi objetivo activo y prepara una revisión que me ayude a practicarlo.",
+        "En varias partidas de ADC persigo a un rival tocado después de ganar una pelea y termino muriendo. Investiga posibles causas en mis partidas y en guías públicas. Quiero trabajarlo contigo, pregúntame qué necesitas saber antes de darlo por resuelto.",
+        "En la jugada vi al jungla rival lejos, pero yo no tenía Destello y mi Support iba a volver a base. Pensé que podía rematar al rival antes de que llegara ayuda. ¿Cambia eso tu hipótesis? Propón una regla para la siguiente partida. Aún no guardes un objetivo.",
+        "Por cierto, ¿qué es una oleada lenta?",
       ]
-    : [
-        "Analicemos mi última partida. Resume dos cosas útiles y la jugada más importante.",
-        "No sabía dónde estaba el jungla y seguí persiguiendo al rival porque parecía una baja gratis. ¿Qué debería haber hecho?",
-        "Crea y guarda un nuevo plan más general para elegir cuándo pelear y cuándo parar. Sustituye el objetivo que tengo activo.",
-      ];
+    : process.argv.includes("--workspace")
+      ? [
+          "¿Cómo va mi entrenamiento de decidir cuándo dejar de perseguir? Revisa mi progreso y dime qué practicar ahora.",
+          "Prepara y guarda un nuevo plan para elegir qué peleas aceptar según los rivales que veo y la ayuda que tengo. Sustituye mi objetivo activo y prepara una revisión que me ayude a practicarlo.",
+        ]
+      : [
+          "Analicemos mi última partida. Resume dos cosas útiles y la jugada más importante.",
+          "No sabía dónde estaba el jungla y seguí persiguiendo al rival porque parecía una baja gratis. ¿Qué debería haber hecho?",
+          "Crea y guarda un nuevo plan más general para elegir cuándo pelear y cuándo parar. Sustituye el objetivo que tengo activo.",
+        ];
   const thread = await createChatThread(deps, {});
   for (const [index, content] of cases.entries()) {
     const started = performance.now();
@@ -175,6 +181,7 @@ try {
         status: result.status,
         tools: result.tools,
         goals: result.goals.length,
+        followup_phase: result.thread?.coaching_followup?.phase,
         usage: result.usage,
         milliseconds: result.milliseconds,
       }),

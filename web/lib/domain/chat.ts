@@ -1,12 +1,22 @@
 import { reviewDefinitionSchema } from "./training-review.ts";
 import { z } from "zod";
 import { TRAINING_SKILLS, trainingMetric } from "./training-metrics.ts";
+import { evolutionScopeSchema } from "./evolution-scope.ts";
 
 export const COACH_MODEL = "gpt-6.2-sol" as const;
 export const COACH_MODEL_LABEL = "GPT‑6.2 Sol";
 export const COACH_EFFORT = "high" as const;
 const identifier = z.string().min(1).max(150);
 const timestamp = z.string().datetime({ offset: true });
+export const coachingFollowupSchema = z
+  .object({
+    phase: z.enum(["diagnosis", "practice", "review"]),
+    topic: z.string().trim().min(3).max(100),
+    checkpoint: z.string().trim().min(3).max(440),
+    question: z.string().trim().min(3).max(260),
+  })
+  .strict();
+export type CoachingFollowup = z.infer<typeof coachingFollowupSchema>;
 export const chatSelectionSchema = z.object({
   match_ids: z.array(identifier).max(30).optional(),
   goal_ids: z.array(identifier).max(30).optional(),
@@ -20,6 +30,7 @@ export const chatMessageInputSchema = chatSelectionSchema
   .extend({
     content: z.string().trim().min(1).max(20000),
     client_request_id: z.string().min(8).max(150),
+    evolution_scope: evolutionScopeSchema.optional(),
   })
   .strict();
 export const chatThreadSchema = z.object({
@@ -37,6 +48,7 @@ export const chatThreadSchema = z.object({
   updated_at: timestamp,
   provider_thread_id: z.string().max(300).optional(),
   active_run_id: identifier.nullish(),
+  coaching_followup: coachingFollowupSchema.optional(),
 });
 /** Stream completions can arrive after a manual rename response. */
 export function mergeChatThread(

@@ -106,6 +106,18 @@ No incluye correo, identificadores de cuenta, saldo monetario ni credenciales.
 
 ## Herramientas y persistencia
 
+### Conversación guiada e investigación
+
+El Coach atiende primero el mensaje actual. En diagnósticos contrasta causas posibles con partidas, notas, conversación y guías. Si falta una observación que cambiaría la recomendación, explica qué puede inferir y pregunta por esa jugada. Al volver a un ejercicio, puede comparar las situaciones en las que fue posible aplicarlo con las que presentaron dificultades y ajustar la regla de práctica.
+
+`save_coaching_followup` prepara un punto de seguimiento con tema, etapa, hipótesis o ejercicio y una pregunta concreta. El seguimiento se confirma al completar el turno. Una interrupción conserva el punto anterior. Una consulta lateral puede dejarlo intacto y «Retomar seguimiento» lleva al mensaje editable. El seguimiento pertenece a una conversación y se incluye en su respaldo. El plan conserva su flujo de guardado propio.
+
+`get_pattern_examples` devuelve una muestra pequeña del rol, con cobertura y enlaces a momentos registrados. Se pueden abrir los eventos de un caso que ayude a distinguir las hipótesis. `research_coaching` consulta hasta tres temas por turno en un catálogo público. Incluye guías de oleadas, peleas, visión, jungla, objetivos y revisión, con fuentes de [Sjorry](https://www.mid.coach/blog), [MOBA Trainer](https://www.mobatrainer.com/lol/guides) y [Broken by Concept](https://weteachleague.com/podcast/). El tema de parches usa [las notas oficiales de Riot](https://www.leagueoflegends.com/es-es/news/game-updates/), con una versión indicada o la última publicada. Las citas aparecen con su nombre y se abren externamente.
+
+Las peticiones son lecturas de páginas conocidas. Los nombres de campeones o conceptos sólo filtran el contenido localmente. Los sitios reciben la ruta pública y quedan fuera de la consulta el Riot ID, las notas y la conversación del jugador. Si una guía falla queda disponible su ficha curada. Un parche sin evidencia suficiente se señala como sin verificar.
+
+`node --experimental-transform-types scripts/evaluate-coach.mjs --live --guided` prueba un diagnóstico, una respuesta del jugador y una pregunta lateral con datos sintéticos y la cuota de la sesión conectada.
+
 ### Lenguaje y referencias del coaching
 
 Las instrucciones del puente y de cada turno piden lenguaje de jugador: decisiones
@@ -138,7 +150,7 @@ produce texto con etiquetas legibles, sin códigos internos. Al aplicar una
 propuesta antigua se guarda su ejercicio con texto legible y se conserva la
 propuesta original.
 
-El modelo dispone de ocho herramientas: `get_coaching_context`, `list_matches`, `get_match`, `compare_recent_matches`, `get_match_evidence`, `get_conversation_memory`, `propose_goal` y `save_training_plan`. La propuesta sigue siendo una sugerencia pendiente. Cuando el jugador pide preparar o guardar su plan en el chat, la última herramienta activa uno o dos objetivos con ejercicio, habilidad, indicadores y forma de revisarlos. No requiere rellenar formularios ni pulsar Aplicar.
+Las herramientas de lectura recuperan contexto, partidas, comparaciones, jugadas y conversaciones. `research_coaching` amplía esa evidencia con fuentes públicas. `save_coaching_followup` prepara la continuación y `update_coaching_workspace` configura títulos y revisiones de Evolución. `propose_goal` deja una sugerencia pendiente. Cuando el jugador pide preparar o guardar su plan, `save_training_plan` activa uno o dos objetivos con ejercicio, habilidad, indicadores y forma de revisarlos.
 
 El guardado del plan valida todo antes de cambiar el contexto. Los objetivos y
 sus propuestas se activan en una transacción con control de edición concurrente;
@@ -156,7 +168,7 @@ Los límites son un turno activo, 30 herramientas por turno, 15 minutos por resp
 
 ## Aislamiento
 
-El proceso Codex utiliza un directorio de trabajo vacío dentro de `.coach_runtime`, `sandbox: read-only` y aprobaciones denegadas. Se deshabilitan terminal, shell, navegador, búsqueda web, apps, plugins, MCP configurados, hooks, skills del host y agentes adicionales. El motor local de herramientas de Codex se mantiene habilitado porque es necesario para despachar las herramientas dinámicas permitidas. Todas las solicitudes de aprobación o capacidades desconocidas se rechazan desde el transporte RPC.
+El proceso Codex utiliza un directorio de trabajo vacío dentro de `.coach_runtime`, `sandbox: read-only` y aprobaciones denegadas. Se deshabilitan terminal, shell, navegador, búsqueda web nativa de Codex, apps, plugins, MCP configurados, hooks, skills del host y agentes adicionales. El servidor de la aplicación resuelve las lecturas públicas de `research_coaching`. El motor local de herramientas de Codex despacha las herramientas dinámicas permitidas. El transporte RPC rechaza las solicitudes de aprobación y de capacidades desconocidas.
 
 El entorno del proceso no recibe secretos de Riot, del servidor web, API keys ni el token del puente. `HOME` y `CODEX_HOME` mantienen sus valores originales. Sólo las rutas documentadas `sqlite_home` y `log_dir` se sitúan bajo el runtime privado. No se registra el contenido de solicitudes, respuestas del proveedor ni códigos de acceso. `.coach_runtime/` debe permanecer fuera del control de versiones y las copias públicas.
 

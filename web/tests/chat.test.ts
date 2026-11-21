@@ -1037,6 +1037,76 @@ test("automatic titles describe a topic within the normal turn, are bounded and 
   );
 });
 
+test("guided follow-up persists only for completed turns and survives a detour", async (t) => {
+  const { deps, chats, bridge } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  const other = await createChatThread(deps, {});
+  const followup = {
+    phase: "diagnosis",
+    topic: "Perseguir después de una pelea",
+    checkpoint:
+      "El jugador perdió de vista al jungla. Falta saber qué podía ver.",
+    question: "¿Cuándo viste al jungla por última vez?",
+  } as const;
+  let mode = "stage";
+  bridge.reply = async (turn) => {
+    if (mode !== "detour")
+      await runCoachTool(
+        deps,
+        thread.id,
+        "save_coaching_followup",
+        { followup: mode === "stage" ? followup : { phase: "closed" } },
+        String(turn.run_id),
+      );
+    assert.equal(
+      (await chats.thread(thread.id))?.coaching_followup?.phase,
+      mode === "stage" ? undefined : followup.phase,
+    );
+    return mode === "fail"
+      ? ndjson([{ type: "error", message: "Interrumpido" }])
+      : ndjson([{ type: "done", text: "Respuesta de prueba." }]);
+  };
+  const send = async (content: string) =>
+    (
+      await sendChatMessage(deps, thread.id, {
+        content,
+        client_request_id: crypto.randomUUID(),
+      })
+    ).text();
+  await send("Me muero cuando persigo después de ganar una pelea");
+  assert.deepEqual(
+    (await chats.thread(thread.id))?.coaching_followup,
+    followup,
+  );
+  assert.equal((await chats.thread(other.id))?.coaching_followup, undefined);
+  mode = "detour";
+  await send("¿Cómo funciona un freeze?");
+  assert.match(String(bridge.calls.at(-1)?.prompt), /Cuándo viste al jungla/);
+  assert.match(
+    String(bridge.calls.at(-1)?.instructions),
+    /investiga antes de prescribir/,
+  );
+  assert.deepEqual(
+    (await chats.thread(thread.id))?.coaching_followup,
+    followup,
+  );
+  mode = "fail";
+  await send("Cierra el seguimiento");
+  assert.deepEqual(
+    (await chats.thread(thread.id))?.coaching_followup,
+    followup,
+  );
+  assert.deepEqual(
+    chatBackupSchema
+      .parse(await chats.backup())
+      .threads.find(({ id }) => id === thread.id)?.coaching_followup,
+    followup,
+  );
+  mode = "close";
+  await send("Cierra ese seguimiento");
+  assert.equal((await chats.thread(thread.id))?.coaching_followup, undefined);
+});
+
 test("manual titles persist in backups and stale begin/finish writes cannot overwrite them", async (t) => {
   const { deps, chats, db, bucket } = await setup(t);
   const thread = await createChatThread(deps, {});

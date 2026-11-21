@@ -9,6 +9,14 @@ import {
 } from "./training-metrics.ts";
 import type { Annotation, AppBootstrap, Goal, MatchSummary } from "./types.ts";
 
+export const DEFAULT_EVOLUTION_FILTERS = {
+  champion: "all",
+  patch: "all",
+  size: 5,
+  metric: "auto",
+  mode: "median",
+} as const;
+
 const ordered = (matches: MatchSummary[]) =>
   eligibleMatches(matches).sort(
     (a, b) =>
@@ -145,20 +153,24 @@ export function metricComparison(
   metric: TrainingMetric,
   size: number,
   mode: "mean" | "median",
-  afterTimestamp?: number,
+  afterTimestamp?: number | null,
 ) {
   const records = ordered(matches);
   const currentMatches = (
     afterTimestamp === undefined
       ? records
-      : records.filter((match) => match.game_start_timestamp > afterTimestamp)
+      : afterTimestamp === null
+        ? []
+        : records.filter((match) => match.game_start_timestamp > afterTimestamp)
   ).slice(0, size);
-  const previousStart = currentMatches.length
-    ? records.findIndex(
-        (match) => match.match_id === currentMatches.at(-1)!.match_id,
-      ) + 1
-    : 0;
-  const previousMatches = records.slice(previousStart, previousStart + size);
+  const previousMatches =
+    afterTimestamp === undefined
+      ? records.slice(size, size * 2)
+      : afterTimestamp === null
+        ? []
+        : records
+            .filter((match) => match.game_start_timestamp <= afterTimestamp)
+            .slice(0, size);
   const current = metricSample(currentMatches, metric, mode),
     previous = metricSample(previousMatches, metric, mode);
   const exposureEnough =
@@ -200,13 +212,20 @@ export function metricComparison(
     enough && current.value !== null && previous.value !== null
       ? current.value - previous.value
       : null;
-  const reason = !previousMatches.length
-    ? "Todavía no hay un bloque anterior con estos filtros."
-    : !enough
-      ? `Necesitamos dos bloques completos de ${size} partidas, al menos cinco con este dato en cada bloque y ese dato en al menos el 80 % de las partidas.${metric.numerator ? " Además, cada bloque debe aportar al menos diez minutos de esta fase." : ""} Todavía no hay datos suficientes para valorar el cambio.`
-      : mixed
-        ? "Has jugado con distintos campeones o parches en cada grupo. Eso puede influir en el resultado; revisa también tus jugadas."
-        : "Comparamos partidas distintas con estos filtros. Revisa tus notas para entender qué cambió en tu forma de jugar.";
+  const reason =
+    afterTimestamp === null
+      ? "Indica cuándo empezaste el objetivo para distinguir las partidas de referencia y las de práctica."
+      : !currentMatches.length && afterTimestamp !== undefined
+        ? "Aún faltan partidas con estos filtros después de iniciar el objetivo."
+        : !previousMatches.length
+          ? afterTimestamp === undefined
+            ? "Todavía no hay un bloque anterior con estos filtros."
+            : "Aún faltan partidas con estos filtros en la línea base del objetivo."
+          : !enough
+            ? `Necesitamos dos bloques completos de ${size} partidas, al menos cinco con este dato en cada bloque y ese dato en al menos el 80 % de las partidas.${metric.numerator ? " Además, cada bloque debe aportar al menos diez minutos de esta fase." : ""} Todavía no hay datos suficientes para valorar el cambio.`
+            : mixed
+              ? "Has jugado con distintos campeones o parches en cada grupo. Eso puede influir en el resultado; revisa también tus jugadas."
+              : "Comparamos partidas distintas con estos filtros. Revisa tus notas para entender qué cambió en tu forma de jugar.";
   return {
     current,
     previous,
@@ -227,7 +246,7 @@ export function metricComparison(
   };
 }
 export function evolutionModel(
-  data: AppBootstrap,
+  data: Pick<AppBootstrap, "context" | "matches" | "annotations" | "sessions">,
   filters: {
     champion: string;
     patch: string;
@@ -284,15 +303,8 @@ export function evolutionModel(
     selected,
     filters.size,
     filters.mode,
-    goal?.after_game_start_timestamp ?? undefined,
+    goal ? (goal.after_game_start_timestamp ?? null) : undefined,
   );
-  if (goal && goal.after_game_start_timestamp == null) {
-    comparison.delta = null;
-    comparison.enough = false;
-    comparison.reason =
-      "Falta la fecha de inicio del objetivo. Puedes ver tu historial, pero aún no sabemos qué partidas jugaste mientras lo practicabas.";
-    comparison.examples = { current: null, previous: null };
-  }
   const practice = goal ? practiceEvidence(goal, all, data.annotations) : null;
   const practicedIds = practice && new Set(practice.match_ids);
   const practicedMatches = practicedIds

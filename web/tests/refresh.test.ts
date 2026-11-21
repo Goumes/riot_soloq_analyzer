@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { normalizeMatch } from "../lib/domain/importer.ts";
+import { normalizeMatch, parseDocument } from "../lib/domain/importer.ts";
+import { RANK_SOURCE } from "../lib/domain/rank.ts";
 import { normalizeRiotMatch } from "../lib/domain/riot-normalizer.ts";
 import type { Player } from "../lib/domain/types.ts";
 import { Repository, type StoredJob } from "../lib/server/repository.ts";
@@ -18,6 +19,14 @@ const player: Player = {
   puuid: "player-1",
   platform: "euw1",
   regional_routing: "europe",
+};
+const soloRank = {
+  queueType: "RANKED_SOLO_5x5",
+  tier: "DIAMOND",
+  rank: "II",
+  leaguePoints: 50,
+  wins: 8,
+  losses: 4,
 };
 function storage(t: { after(fn: () => void): void }) {
   const db = new SQLiteD1(),
@@ -144,6 +153,10 @@ test("gateway stores Retry-After before returning 429 and checks requested match
   });
   await assert.rejects(wrong.detail(player, "EUW1_1"), /match_id/);
   await assert.rejects(wrong.timeline(player, "EUW1_1"), /match_id/);
+  const wrongRank = new RiotGateway("secret", {
+    fetcher: fetcher(() => json([{ ...soloRank, puuid: "another-player" }])),
+  });
+  await assert.rejects(wrongRank.rank(player), /inválida para esta cuenta/);
 });
 
 test("gateway safely handles network/auth/malformed responses and validates pagination", async () => {
@@ -343,10 +356,7 @@ test("steps import at most two matches and completion appends a dated rank obser
   const core = service(
     fetcher((url) => {
       requests.push(url.pathname);
-      if (url.pathname.includes("/league/v4/"))
-        return json([
-          { queueType: "RANKED_SOLO_5x5", tier: "DIAMOND", leaguePoints: 50 },
-        ]);
+      if (url.pathname.includes("/league/v4/")) return json([soloRank]);
       const id = url.pathname.split("/")[5],
         data = raw(id);
       return json(
@@ -369,13 +379,162 @@ test("steps import at most two matches and completion appends a dated rank obser
   assert.equal(second.added, 3);
   assert.equal((await repository.listMatches()).length, 3);
   assert.ok(await repository.meta("updated_at"));
-  const ranks =
-    await repository.meta<{ observed_at: string; entries: unknown[] }[]>(
-      "rank_history",
+  const ranks = await repository.rankHistory();
+  assert.equal(ranks.length, 1);
+  assert.ok(ranks[0].observed_at);
+  assert.deepEqual(ranks[0].entries, [soloRank]);
+});
+
+test("an empty match refresh records a Flex observation and throttles repeated rank reads", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  let now = Date.parse("2026-10-29T12:00:00Z");
+  const flexRank = {
+    ...soloRank,
+    queueType: "RANKED_FLEX_SR",
+    leaguePoints: 23,
+  };
+  const requests: string[] = [];
+  const core = service(
+    fetcher((url) => {
+      requests.push(url.href);
+      return json(url.pathname.includes("/league/v4/") ? [flexRank] : []);
+    }),
+    { now: () => now },
+  );
+  const job = await core.startRefresh(repository);
+  assert.equal(job.status, "completed");
+  assert.equal(job.total, 0);
+  assert.deepEqual(await repository.rankHistory(), [
+    {
+      observed_at: new Date(now).toISOString(),
+      source: RANK_SOURCE,
+      entries: [flexRank],
+    },
+  ]);
+  assert.equal(requests.length, 2);
+  assert.equal(
+    requests[1],
+    "https://euw1.api.riotgames.com/lol/league/v4/entries/by-puuid/player-1",
+  );
+  await assert.rejects(
+    core.refreshRank(repository),
+    (error: HttpError) => error.status === 429 && error.retryAfter === 60,
+  );
+  now += 60_000;
+  assert.equal((await core.refreshRank(repository)).length, 2);
+  assert.equal((await repository.listMatches()).length, 0);
+  assert.equal(requests.length, 3);
+});
+
+test("rank requests are claimed across tabs and successful empty data is scoped to its own account", async (t) => {
+  const { repository, db, bucket } = storage(t);
+  await repository.setMeta("player", player);
+  const otherPlayer = { ...player, riot_id: "Second#TEST", puuid: "player-2" };
+  const otherAccount = new Repository(db.asD1(), bucket.asR2(), "second");
+  await otherAccount.importDocument(
+    parseDocument({ schema_version: 3, player: otherPlayer, matches: [] }),
+    { label: "Segundo jugador", role: "MIDDLE" },
+  );
+  const anotherTab = new Repository(db.asD1(), bucket.asR2());
+  let requests = 0;
+  const core = service(
+    fetcher((url) => {
+      requests++;
+      return json(url.pathname.endsWith("player-1") ? [soloRank] : []);
+    }),
+  );
+  const first = await Promise.allSettled([
+    core.refreshRank(repository),
+    core.refreshRank(anotherTab),
+  ]);
+  assert.equal(
+    first.filter((result) => result.status === "fulfilled").length,
+    1,
+  );
+  assert.equal(requests, 1);
+  const second = await core.refreshRank(otherAccount);
+  assert.equal(requests, 2);
+  assert.equal(second.length, 1);
+  assert.deepEqual(second[0].entries, []);
+  assert.deepEqual((await repository.rankHistory())[0].entries, [soloRank]);
+});
+
+test("a rank failure leaves completed match refresh and previous observations intact", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  const observed = {
+    observed_at: "2026-10-28T12:00:00Z",
+    source: RANK_SOURCE,
+    entries: [soloRank],
+  };
+  await repository.saveRankObservation(observed);
+  let now = Date.parse("2026-10-29T12:00:00Z");
+  let requests = 0;
+  const core = service(
+    fetcher((url) => {
+      requests++;
+      return url.pathname.includes("/league/v4/")
+        ? json({}, 429, { "Retry-After": "120" })
+        : json([]);
+    }),
+    { now: () => now },
+  );
+  assert.equal((await core.startRefresh(repository)).status, "completed");
+  assert.deepEqual(await repository.rankHistory(), [observed]);
+  assert.equal(await repository.meta("riot_not_before"), now + 120_000);
+  now += 1000;
+  await assert.rejects(
+    core.refreshRank(repository),
+    (error: HttpError) => error.status === 429 && error.retryAfter === 119,
+  );
+  assert.equal(requests, 2);
+});
+
+test("rank respects short Riot cooldowns across accounts without claiming a blocked request", async (t) => {
+  const { repository, db, bucket } = storage(t);
+  await repository.setMeta("player", player);
+  const other = new Repository(db.asD1(), bucket.asR2(), "second");
+  const secondPlayer = { ...player, riot_id: "Second#TEST", puuid: "player-2" };
+  await other.importDocument(
+    parseDocument({ schema_version: 3, player: secondPlayer, matches: [] }),
+    { label: "Segundo jugador", role: "MIDDLE" },
+  );
+  let now = Date.parse("2026-10-29T12:00:00Z");
+  let requests = 0;
+  const core = service(
+    fetcher(() =>
+      ++requests === 1 ? json({}, 429, { "Retry-After": "5" }) : json([]),
+    ),
+    { now: () => now },
+  );
+  for (const account of [repository, other]) {
+    await assert.rejects(
+      core.refreshRank(account),
+      (error: HttpError) => error.status === 429 && error.retryAfter === 5,
     );
-  assert.equal(ranks!.length, 1);
-  assert.ok(ranks![0].observed_at);
-  assert.equal(ranks![0].entries.length, 1);
+    assert.equal(await account.meta("rank_not_before"), null);
+  }
+  assert.equal(requests, 1);
+  now += 5000;
+  assert.equal((await core.refreshRank(repository)).length, 1);
+  assert.equal((await core.refreshRank(other)).length, 1);
+  assert.equal(requests, 3);
+});
+
+test("manual rank rejects a missing account or malformed observation without storing a sample", async (t) => {
+  const { repository } = storage(t);
+  const core = service(fetcher(() => json([{ ...soloRank, rank: "V" }])));
+  await assert.rejects(
+    core.refreshRank(repository),
+    (error: HttpError) => error.status === 400,
+  );
+  await repository.setMeta("player", player);
+  await assert.rejects(
+    core.refreshRank(repository),
+    (error: HttpError) => error.status === 502,
+  );
+  assert.deepEqual(await repository.rankHistory(), []);
 });
 
 test("429 after one saved match resumes the interrupted match without double-counting", async (t) => {
@@ -443,5 +602,5 @@ test("a worker that lost its lease cannot publish completion metadata", async (t
   const result = await core.stepRefresh(repository, "job-1");
   assert.equal(result.status, "processing");
   assert.equal(await repository.meta("updated_at"), null);
-  assert.equal(await repository.meta("rank_history"), null);
+  assert.deepEqual(await repository.rankHistory(), []);
 });

@@ -6,6 +6,7 @@ import {
 } from "../lib/domain/chat";
 import type { CoachingContext, MatchDetail } from "../lib/domain/types";
 import { momentTime, referenceHref } from "../lib/domain/coach-references";
+import { COACH_GUIDES } from "../lib/domain/coach-sources";
 
 test.beforeEach(async ({ request }) => {
   await request.patch("/api/workspace", {
@@ -213,6 +214,12 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
           title: "Cuándo dejar de perseguir",
           title_revision: 1,
           title_auto_updates: 1,
+          coaching_followup: {
+            phase: "diagnosis",
+            topic: "Proteger una ventaja",
+            checkpoint: "Falta saber qué ayuda tenías al avanzar.",
+            question: "¿Quién podía seguirte en esa jugada?",
+          },
         };
       const input = request.postDataJSON();
       expect(input.client_request_id).toBeTruthy();
@@ -221,8 +228,7 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
         id: "assistant-1",
         thread_id: thread!.id,
         role: "assistant",
-        content:
-          "## Tu siguiente práctica\n**Conserva la ventaja.** Revisa tu siguiente decisión tras conseguir una baja.",
+        content: `## Tu siguiente práctica\n**Conserva la ventaja.** Revisa tu siguiente decisión tras conseguir una baja. [Guía](${COACH_GUIDES.fights[0].url})`,
         status: "completed",
         created_at: now,
         updated_at: now,
@@ -289,6 +295,22 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
   await expect(page.getByLabel("Respuesta del coach")).toContainText(
     "Tu siguiente práctica",
   );
+  const source = COACH_GUIDES.fights[0];
+  await expect(page.getByRole("link", { name: source.name })).toHaveAttribute(
+    "href",
+    source.url,
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page
+    .getByText("Buscando la causa · Proteger una ventaja")
+    .press("Enter");
+  await expect(
+    page.getByText("¿Quién podía seguirte en esa jugada?"),
+  ).toBeVisible();
+  await draft.fill("Quiero preguntar por otra cosa");
+  await page.getByRole("button", { name: "Retomar seguimiento" }).click();
+  await expect(draft).toHaveValue("Quiero preguntar por otra cosa");
+  await expect(draft).toBeFocused();
   expect(sends).toBe(1);
   expect(errors).toEqual([]);
 });
@@ -320,7 +342,7 @@ test("el coach móvil muestra la conexión pendiente y conserva la pregunta", as
   ).toContainText("Reparar conexión");
   await page.getByRole("button", { name: "Encuentra una prioridad" }).click();
   const draft = page.getByRole("textbox", { name: "Tu mensaje al coach" });
-  await expect(draft).toHaveValue(/Mira mis partidas y dime una cosa/);
+  await expect(draft).toHaveValue(/Ayúdame a encontrar la causa/);
   await expect(
     page.getByRole("button", { name: "Enviar mensaje al coach" }),
   ).toBeDisabled();

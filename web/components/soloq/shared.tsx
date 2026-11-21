@@ -12,6 +12,7 @@ import {
 import { createPortal } from "react-dom";
 import { useAssetVersion } from "@/lib/client/assets";
 import { useDialogFocus } from "@/lib/client/dialog-focus";
+import { eligibleMatches } from "@/lib/domain/analytics";
 import type { MatchOpenOptions } from "@/lib/domain/navigation";
 export type { Section } from "@/lib/domain/navigation";
 import type { Section } from "@/lib/domain/navigation";
@@ -55,8 +56,8 @@ export const eligible = (
   matches: MatchSummary[],
   role: TrainingRole = "BOTTOM",
 ) =>
-  matches
-    .filter((m) => m.data_quality.eligible_for_coaching && m.role === role)
+  eligibleMatches(matches)
+    .filter((m) => m.role === role)
     .sort((a, b) => b.game_start_timestamp - a.game_start_timestamp);
 
 export function Champion({ name, size = 40 }: { name: string; size?: number }) {

@@ -329,7 +329,9 @@ export function CoachMessageBody({
     ? [{ text }]
     : coachTextParts(text, knownIds, streaming);
   const source = parts
-    .map((part, i) => (part.referenceId ? `\uE000${i}\uE001` : part.text))
+    .map((part, i) =>
+      part.referenceId || part.sourceUrl ? `\uE000${i}\uE001` : part.text,
+    )
     .join("");
   function inline(value: string): ReactNode[] {
     return value
@@ -341,7 +343,21 @@ export function CoachMessageBody({
           return <code key={index}>{inline(part.slice(1, -1))}</code>;
         const marker = part.match(/^\uE000(\d+)\uE001$/);
         if (!marker) return part;
-        const id = parts[Number(marker[1])]?.referenceId;
+        const reference = parts[Number(marker[1])];
+        if (reference?.sourceUrl)
+          return (
+            <a
+              key={index}
+              className="coach-reference-link"
+              href={reference.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Link2 size={11} aria-hidden="true" />
+              {reference.text}
+            </a>
+          );
+        const id = reference?.referenceId;
         if (!id) return null;
         const ref = refs[id];
         if (ref?.kind === "unavailable")

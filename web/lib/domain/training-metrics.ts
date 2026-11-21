@@ -238,16 +238,33 @@ export type TrainingSkill = (typeof TRAINING_SKILLS)[number]["id"];
 const number = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
+const deathCounters = [
+  "deaths_before_or_at_14",
+  "deaths_after_14",
+  "deaths_at_or_after_20",
+  "short_death_intervals_under_120s",
+];
+export function isDeathCounter(key: string) {
+  return deathCounters.includes(key);
+}
+export function observedDeathCounter(match: MatchSummary, key: string) {
+  const value = match.metrics[key];
+  return match.timeline_valid_for_events !== false &&
+    match.timeline_available &&
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= match.deaths
+    ? value
+    : null;
+}
+
 /** Older summaries have reconciled death counters but no explicit flag; mere timeline presence is insufficient. */
 export function hasReliableTimeline(match: MatchSummary) {
+  if (!match.timeline_available) return false;
   if (typeof match.timeline_valid_for_events === "boolean")
     return match.timeline_valid_for_events;
-  return (
-    match.timeline_available &&
-    ["deaths_before_or_at_14", "deaths_after_14", "deaths_at_or_after_20"].some(
-      (key) => number(match.metrics[key]),
-    )
-  );
+  return deathCounters.some((key) => observedDeathCounter(match, key) !== null);
 }
 export function metricValue(
   match: MatchSummary,
@@ -271,8 +288,11 @@ export function metricValue(
     return number(value) ? value : null;
   }
   const key = definition.numerator || definition.field || definition.id;
-  const raw = match.metrics[key] ?? match[key];
+  const raw = isDeathCounter(key)
+    ? observedDeathCounter(match, key)
+    : (match.metrics[key] ?? match[key]);
   if (!number(raw) || raw < 0) return null;
+  if (definition.id === "kill_participation_percent" && raw > 100) return null;
   if (definition.numerator)
     return (raw * 600) / (match.game_duration_seconds - definition.phaseStart!);
   if (definition.perMinute)

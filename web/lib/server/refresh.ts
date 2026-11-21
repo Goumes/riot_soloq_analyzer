@@ -1,7 +1,15 @@
 import { trainingRole } from "../domain/profiles.ts";
-import type { JsonRecord, RefreshJob } from "../domain/types.ts";
-import { normalizeMatch, record } from "../domain/importer.ts";
-import { normalizeRiotMatch } from "../domain/riot-normalizer.ts";
+import type { JsonRecord, Player, RefreshJob } from "../domain/types.ts";
+import { normalizeRankSnapshot } from "../domain/rank.ts";
+import {
+  normalizeMatch,
+  preserveMatchEvidence,
+  record,
+} from "../domain/importer.ts";
+import {
+  normalizeRiotMatch,
+  riotMatchRole,
+} from "../domain/riot-normalizer.ts";
 import type { Repository, StoredJob } from "./repository.ts";
 import { RiotGateway, type RiotGatewayOptions } from "./riot.ts";
 import { HttpError } from "./http.ts";
@@ -10,6 +18,7 @@ import { synchronizeRiotIdentity } from "./riot-identity.ts";
 const PAGE_SIZE = 100;
 const MAX_HISTORY_MATCHES = 1000;
 const MAX_SAVED_TIMELINE_REPAIRS = 10;
+const RANK_REQUEST_INTERVAL_MS = 60_000;
 interface RefreshCoverage {
   scanned: number;
   boundary_found: boolean;
@@ -56,23 +65,24 @@ export function createRefreshService(
     ...overrides,
   };
   const timestamp = () => new Date(dependencies.now()).toISOString();
+  async function checkRiotCooldown(repo: Repository) {
+    const notBefore = await repo.meta<number>("riot_not_before");
+    if (
+      typeof notBefore === "number" &&
+      Number.isFinite(notBefore) &&
+      notBefore > dependencies.now()
+    ) {
+      throw new HttpError(
+        429,
+        "Riot ha pedido esperar antes de continuar.",
+        Math.max(1, Math.ceil((notBefore - dependencies.now()) / 1000)),
+      );
+    }
+  }
   function requestOptions(repo: Repository): RiotGatewayOptions {
     return {
       now: dependencies.now,
-      beforeRequest: async () => {
-        const notBefore = await repo.meta<number>("riot_not_before");
-        if (
-          typeof notBefore === "number" &&
-          Number.isFinite(notBefore) &&
-          notBefore > dependencies.now()
-        ) {
-          throw new HttpError(
-            429,
-            "Riot ha pedido esperar antes de continuar.",
-            Math.max(1, Math.ceil((notBefore - dependencies.now()) / 1000)),
-          );
-        }
-      },
+      beforeRequest: () => checkRiotCooldown(repo),
       rateLimited: (notBefore) => repo.extendRiotCooldown(notBefore),
     };
   }
@@ -81,6 +91,60 @@ export function createRefreshService(
     const client = dependencies.gateway(key, requestOptions(repo));
     await dependencies.synchronizeIdentity(repo, client, key);
     return client;
+  }
+  async function observeRank(
+    repo: Repository,
+    client: MatchGateway,
+    player: Player,
+  ) {
+    await checkRiotCooldown(repo);
+    const started = dependencies.now();
+    const claimedUntil = started + RANK_REQUEST_INTERVAL_MS;
+    if (!(await repo.claimRankRequest(started, claimedUntil))) {
+      await checkRiotCooldown(repo);
+      const notBefore = (await repo.meta<number>("rank_not_before")) ?? started;
+      throw new HttpError(
+        429,
+        "Acabamos de consultar este rango. Espera un momento para volver a actualizarlo.",
+        Math.max(1, Math.ceil((notBefore - dependencies.now()) / 1000)),
+      );
+    }
+    let response: unknown;
+    try {
+      response = await client.rank(player);
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 429)
+        await repo.releaseRankRequest(claimedUntil);
+      throw error;
+    }
+    const observation = normalizeRankSnapshot(response, timestamp());
+    if (!observation)
+      throw new HttpError(
+        502,
+        "Riot no devolvió una observación de rango válida.",
+      );
+    await repo.saveRankObservation(observation);
+  }
+  async function refreshRank(repo: Repository) {
+    const player = await repo.player();
+    if (!player)
+      throw new HttpError(400, "Añade una cuenta para consultar su rango.");
+    const client = await gateway(repo);
+    await observeRank(repo, client, (await repo.player()) ?? player);
+    return repo.rankHistory();
+  }
+  async function completeRefresh(
+    repo: Repository,
+    job: CoveredJob,
+    client: MatchGateway,
+  ) {
+    await Promise.all([
+      repo.setMeta("updated_at", timestamp()),
+      ...(job.coverage ? [repo.setMeta("refresh_coverage", job.coverage)] : []),
+      // Rank is optional for a match refresh. The direct endpoint reports errors.
+      // Riot's 429 already persists a shared cooldown in the gateway.
+      observeRank(repo, client, job.player).catch(() => {}),
+    ]);
   }
 
   async function startRefresh(repo: Repository) {
@@ -114,9 +178,13 @@ export function createRefreshService(
         const id = page[index],
           previous = known.get(id);
         if (!previous && (boundary < 0 || index < boundary)) pending.add(id);
-        // A missing timeline remains repairable even behind the first known ID
+        // A missing or unusable timeline is repairable beyond the first known ID
         // in this page. Other old, unknown matches are not considered new.
-        if (previous?.role === role && !previous.timeline_available)
+        if (
+          previous?.role === role &&
+          previous.data_quality.eligible_for_coaching &&
+          !previous.timeline_valid_for_events
+        )
           pending.add(id);
       }
       if (boundary >= 0) {
@@ -136,7 +204,7 @@ export function createRefreshService(
         (match) =>
           match.role === role &&
           match.data_quality.eligible_for_coaching &&
-          !match.timeline_available &&
+          !match.timeline_valid_for_events &&
           !pending.has(match.match_id),
       )
       .slice(0, MAX_SAVED_TIMELINE_REPAIRS)
@@ -168,8 +236,7 @@ export function createRefreshService(
       ...(message ? { message } : {}),
     };
     if (!ids.length) {
-      await repo.setMeta("updated_at", created);
-      await repo.setMeta("refresh_coverage", coverage);
+      await completeRefresh(repo, job, client);
       return job;
     }
     return repo.createJob(job);
@@ -183,11 +250,11 @@ export function createRefreshService(
     if (lease === false) return { ...job, status: "processing" as const };
     job.status = "processing";
     const role = trainingRole(await repo.context());
-    let ranks: JsonRecord[] | null = null;
+    let client: MatchGateway | undefined;
     try {
       // Key configuration and account synchronization can fail. Keep them here so a
       // claimed lease is always released through the persisted failed job.
-      const client = await gateway(repo);
+      client = await gateway(repo);
       job.player = (await repo.player()) || job.player;
       for (let count = 0; count < 2 && job.cursor < job.ids.length; count++) {
         const matchId = job.ids[job.cursor];
@@ -208,10 +275,7 @@ export function createRefreshService(
             throw new HttpError(502, "La partida no contiene al jugador.");
           let timeline: unknown = null;
           let timelineError: string | undefined;
-          if (
-            (participant.teamPosition || participant.individualPosition) ===
-            role
-          ) {
+          if (riotMatchRole(participant) === role) {
             try {
               timeline = await client.timeline(job.player, matchId);
             } catch (error) {
@@ -230,10 +294,11 @@ export function createRefreshService(
             job.player,
           );
           if (timelineError) normalized.timeline_error = timelineError;
-          const detail = normalizeMatch(normalized, job.player);
           const previous = await repo.match(matchId);
-          if (!detail.timeline && previous?.timeline)
-            detail.timeline = previous.timeline;
+          const detail = preserveMatchEvidence(
+            previous,
+            normalizeMatch(normalized, job.player),
+          );
           await repo.saveMatch(detail);
           if (!previous) job.added++;
           if (
@@ -270,27 +335,6 @@ export function createRefreshService(
         job.coverage?.boundary_found !== false
       )
         delete job.message;
-      if (job.status === "completed") {
-        try {
-          const entries = await client.rank(job.player);
-          ranks = Array.isArray(entries)
-            ? entries.map((value) => {
-                const row = record(value);
-                return {
-                  queueType: row.queueType,
-                  tier: row.tier,
-                  rank: row.rank,
-                  leaguePoints: row.leaguePoints,
-                  wins: row.wins,
-                  losses: row.losses,
-                };
-              })
-            : null;
-        } catch {
-          // Rank is ancillary. A rank 429 still persists its global cooldown in
-          // the gateway; already completed match data remains completed.
-        }
-      }
     } catch (error) {
       if (error instanceof HttpError && error.status === 429) {
         job.status = "pending";
@@ -307,24 +351,14 @@ export function createRefreshService(
     }
     if (!(await repo.saveJob(job, lease))) return (await repo.job(id)) || job;
     // Only the worker that committed its lease may publish completion metadata.
-    if (job.status === "completed") {
-      await repo.setMeta("updated_at", timestamp());
-      if (job.coverage) await repo.setMeta("refresh_coverage", job.coverage);
-      if (ranks !== null) {
-        const history = (await repo.meta<JsonRecord[]>("rank_history")) || [];
-        history.push({
-          observed_at: timestamp(),
-          source: "league-v4_current_observation",
-          entries: ranks,
-        });
-        await repo.setMeta("rank_history", history.slice(-200));
-      }
-    }
+    if (job.status === "completed" && client)
+      await completeRefresh(repo, job, client);
     return job;
   }
-  return { startRefresh, stepRefresh };
+  return { startRefresh, stepRefresh, refreshRank };
 }
 
 const service = createRefreshService();
 export const startRefresh = service.startRefresh;
 export const stepRefresh = service.stepRefresh;
+export const refreshRank = service.refreshRank;

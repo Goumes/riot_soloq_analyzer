@@ -1,5 +1,9 @@
 import { ApiError, profileHeaders } from "./api.ts";
-import type { ChatStreamEvent, CoachStatus } from "../domain/chat.ts";
+import type {
+  ChatMessageInput,
+  ChatStreamEvent,
+  CoachStatus,
+} from "../domain/chat.ts";
 import { PROFILE_HEADER } from "../domain/profiles.ts";
 
 export type CoachConnection = CoachStatus;
@@ -87,12 +91,7 @@ export async function readCoachStream(
 
 export async function sendCoachMessage(
   threadId: string,
-  input: {
-    content: string;
-    match_ids: string[];
-    goal_ids: string[];
-    client_request_id: string;
-  },
+  input: ChatMessageInput,
   onEvent: (event: CoachStreamEvent) => void,
   signal?: AbortSignal,
   profileId?: string,

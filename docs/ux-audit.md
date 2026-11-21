@@ -2,6 +2,31 @@
 
 Esta revisión analiza las seis secciones, el detalle de partida, la selección de cuentas y los recorridos de entrenamiento en escritorio y móvil. Se ha trabajado sobre una instalación temporal con datos sintéticos; la base y las credenciales de la instalación existente se conservan.
 
+## Iteración del 21 de noviembre de 2026
+
+| Prioridad y esfuerzo | Hallazgo reproducido | Decisión y datos disponibles |
+| --- | --- | --- |
+| Alta, bajo | En un objetivo con varias ventanas jugadas después de activarlo, el segundo bloque más reciente podía aparecer como línea base. | Cortar las muestras por fecha de inicio. La prueba usa 19 partidas y comprueba que las anteriores a la activación conservan su papel de referencia. |
+| Alta, medio | Al abrir el Coach desde Evolución, la selección de ejemplos cabía en el borrador, pero se podían calcular otros bloques por rol o filtros. | Compartir el cálculo y adjuntar objetivo, filtros y muestras. «Ver contexto» permite inspeccionar los mismos valores antes de enviar. |
+| Alta, medio | Una cronología degradada podía aportar contadores incorrectos o sustituir evidencia completa al reimportar la partida. | Reconciliar muertes propias con el marcador, conservar las fuentes válidas y marcar la cobertura por cola. Los eventos de pelea orientan la revisión y requieren la reflexión del jugador. |
+| Alta, medio | Consultar rango dependía de importar nuevas partidas. Una variación de LP quedaba sin periodo ni partidas para investigar. | Registrar observaciones fechadas a demanda y al completar una sincronización. Enlazar las partidas conocidas de la cola entre dos observaciones. Se puede comprobar el intervalo con datos de Riot sin imputar LP a una partida. |
+| Media, bajo | Inicio duplicaba una gráfica de Evolución y cargaba Recharts antes de abrir el análisis. Algunas acciones podían preparar partidas anteriores al ejercicio. | Dejar el resumen y la cobertura en Inicio, cargar las pantallas al abrirlas y preparar revisiones con partidas del periodo de práctica. Los objetivos históricos conservan sus partidas y notas. |
+
+### Referencias de producto
+
+- DPM.LOL pone la posición de la cola cerca del perfil y permite saltar a eventos de una partida. Se aplicó esa navegación a eventos verificados y a intervalos de ranked. [Perfil de DPM.LOL](https://dpm.lol/Analysis-NA1) · [Partidas y momentos](https://dpm.lol/changelog/full-games-highlights)
+- iTero presenta una acción concreta para la siguiente sesión. Se revisó su descripción pública y se adaptó el enfoque al ejercicio y criterio vigentes. [Macro Coach](https://www.itero.gg/) · [Análisis de cuenta](https://www.itero.gg/articles/what-is-the-best-league-of-legends-companion-app-in-2025)
+- OP.GG separa las colas y advierte de la cobertura del pico observado. Se aplicó a los filtros y al resumen fechado del rango. [Perfil de OP.GG](https://op.gg/lol/summoners/euw/OP%20Nemesis-EUW) · [Cobertura del pico](https://help.op.gg/hc/en-us/articles/46471635533849-My-highest-tier-is-showing-lower-than-what-I-actually-achieved)
+- Mobalytics enlaza la trayectoria competitiva con el historial y organiza el análisis por habilidad. La aplicación usa muestras y definiciones que el jugador puede inspeccionar. [Trayectoria de LP](https://mobalytics.gg/lol/guides/how-to-track-lp-by-game) · [Progreso por habilidad](https://mobalytics.gg/lol/guides/mobalytics-beginners-guide)
+
+### Rendimiento y siguientes comprobaciones
+
+El manifiesto de producción permite sumar los archivos JavaScript de `LabApp` y sus importaciones estáticas transitivas. Frente a v1.7.0, pasaron de 930.809 a 542.594 bytes. La suma gzip por archivo bajó de 277.496 a 164.258 bytes. Mis partidas, Evolución y Coach se cargan al abrirse. La medición corresponde a tamaño compilado. Los momentos del entrenamiento usan una respuesta compacta única de hasta seis referencias.
+
+La validación incluyó 320 pruebas de lógica e integración y 33 recorridos en Chromium. El recorrido con dos objetivos comprobó el cálculo que entrega la API y la selección que envía el chat. Una consulta real a Riot confirmó un rango y una cronología reconciliada. En un turno real con historial sintético, GPT‑6.2 Sol High reprodujo los valores y tamaños de las dos muestras y enlazó las partidas de referencia.
+
+Queda por medir el arranque y la memoria de la instalación Windows, evaluar el gráfico con lectores de pantalla y medir cuánto historial Flex se puede sincronizar sin comprometer el límite de peticiones. El calendario de ranked debe ampliarse conforme Riot confirme nuevas fechas. [Cálculos, fuentes y persistencia](dynamic-coaching-workspace.md)
+
 ## Hallazgos y prioridades
 
 | Prioridad | Problema observado | Decisión aplicada |

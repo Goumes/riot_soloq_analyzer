@@ -4,11 +4,10 @@ import { api } from "@/lib/client/api";
 import {
   evolutionSourceVersion,
   reviewDefinition,
-  trainingMoments,
+  type TrainingMomentsResult,
 } from "@/lib/domain/training-review";
 import { matchReferenceLabel, momentTime } from "@/lib/domain/coach-references";
 import type { evolutionModel } from "@/lib/domain/evolution";
-import type { MatchDetail } from "@/lib/domain/types";
 import type { Workspace } from "@/lib/domain/workspace";
 import { EvolutionEvidence } from "./evolution-evidence";
 import {
@@ -70,8 +69,8 @@ export function TrainingEvolution({
   } | null>(null);
   const [details, setDetails] = useState<{
     key: string;
-    matches: MatchDetail[];
-    failed: boolean;
+    value: TrainingMomentsResult;
+    error?: string;
   } | null>(null);
   const [retry, setRetry] = useState(0);
   const momentSection = definition.sections.find((s) => s.kind === "moments");
@@ -90,6 +89,7 @@ export function TrainingEvolution({
   const requestKey = JSON.stringify([
     data.active_profile_id,
     goal.id,
+    momentSection?.sources,
     sourceKey,
     retry,
   ]);
@@ -116,40 +116,38 @@ export function TrainingEvolution({
     if (!sourceKey) return;
     const abort = new AbortController();
     const records = JSON.parse(sourceKey) as [string, string | null][];
-    Promise.allSettled(
-      records.map(([id]) =>
-        api<MatchDetail>(
-          `/api/matches/${encodeURIComponent(id)}`,
-          { signal: abort.signal },
-          data.active_profile_id,
-        ),
-      ),
-    ).then((results) => {
-      if (!abort.signal.aborted)
-        setDetails({
-          key: requestKey,
-          matches: results.flatMap((r) =>
-            r.status === "fulfilled" ? [r.value] : [],
-          ),
-          failed: results.some((r) => r.status === "rejected"),
-        });
-    });
+    api<TrainingMomentsResult>(
+      "/api/evolution/moments",
+      {
+        method: "POST",
+        signal: abort.signal,
+        body: JSON.stringify({
+          goal_id: goal.id,
+          match_ids: records.map(([id]) => id),
+        }),
+      },
+      data.active_profile_id,
+    )
+      .then((value) => {
+        if (!abort.signal.aborted) setDetails({ key: requestKey, value });
+      })
+      .catch((error: Error) => {
+        if (!abort.signal.aborted)
+          setDetails({
+            key: requestKey,
+            value: { moments: [], reliableTimelines: 0, failed: true },
+            error: error.message,
+          });
+      });
     return () => abort.abort();
-  }, [data.active_profile_id, requestKey, sourceKey]);
+  }, [data.active_profile_id, goal.id, requestKey, sourceKey]);
   const loaded = details?.key === requestKey ? details : null;
   const readingCheck = reading?.source === readingSource ? reading : null;
   const stale = assessment?.source_version !== readingCheck?.version;
-  const moments =
-    momentSection && loaded
-      ? loaded.matches
-          .flatMap((detail) =>
-            trainingMoments(detail, momentSection.sources).map((moment) => ({
-              ...moment,
-              detail,
-            })),
-          )
-          .slice(0, 6)
-      : [];
+  const moments = (loaded?.value.moments ?? []).flatMap((moment) => {
+    const match = relevantById.get(moment.match_id);
+    return match ? [{ ...moment, match }] : [];
+  });
   const missingChampion =
     model.all.length > 0 &&
     !!goal.champion &&
@@ -288,19 +286,6 @@ export function TrainingEvolution({
                 ocurrió. Si no pudiste probarlo, cuéntalo también.
               </p>
             )}
-            {model.reviewMatch && (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  openMatch(model.reviewMatch!.match_id, {
-                    tab: "review",
-                    goalId: goal.id,
-                  })
-                }
-              >
-                Añadir una reflexión
-              </Button>
-            )}
           </Panel>
         ) : (
           <Panel key={section.kind}>
@@ -343,11 +328,10 @@ export function TrainingEvolution({
               </p>
             ) : (
               <>
-                {loaded.failed && (
+                {loaded.value.failed && (
                   <div role="alert">
                     <p>
-                      No pudimos cargar algunas cronologías. Tus notas y el
-                      resto de la revisión siguen disponibles.
+                      {loaded.error || "No pudimos cargar algunas cronologías."}
                     </p>
                     <Button
                       variant="secondary"
@@ -373,16 +357,16 @@ export function TrainingEvolution({
                       <strong>
                         {moment.label} · {momentTime(moment.seconds)}
                       </strong>
-                      <span>{matchReferenceLabel(moment.detail)}</span>
+                      <span>{matchReferenceLabel(moment.match)}</span>
                       <small>Ver los eventos y sus límites</small>
                     </button>
                   ))}
                 </div>
-                {!moments.length && loaded.matches.length > 0 && (
+                {!moments.length && !loaded.value.failed && (
                   <p>
-                    No hay momentos de este tipo con cronología comprobada en
-                    las últimas cinco partidas del ejercicio. Puedes revisar una
-                    repetición y guardar tu propia reflexión.
+                    {loaded.value.reliableTimelines
+                      ? "No encontramos momentos de este tipo en las cronologías comprobadas. Puedes guardar una reflexión tras revisar una repetición."
+                      : "Falta una cronología comprobada en esta muestra. Actualiza el historial para incorporar los eventos que Riot tenga disponibles."}
                   </p>
                 )}
               </>

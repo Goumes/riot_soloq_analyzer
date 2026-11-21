@@ -326,6 +326,88 @@ test("a new goal cannot label pre-activation history as a completed recent train
   assert.equal(empty.previous.n, 5);
 });
 
+test("the baseline stays before activation even when multiple blocks were played during training", async () => {
+  const records = await Promise.all(
+    Array.from({ length: 19 }, (_, index) => match(index)),
+  );
+  const start = records[6].game_start_timestamp;
+  const result = metricComparison(
+    records,
+    metric("deaths"),
+    5,
+    "median",
+    start,
+  );
+  assert.deepEqual(
+    result.currentMatches.map((item) => item.match_id),
+    records
+      .slice(14)
+      .reverse()
+      .map((item) => item.match_id),
+  );
+  assert.deepEqual(
+    result.previousMatches.map((item) => item.match_id),
+    records
+      .slice(2, 7)
+      .reverse()
+      .map((item) => item.match_id),
+  );
+  const noStart = metricComparison(
+    records,
+    metric("deaths"),
+    5,
+    "median",
+    null,
+  );
+  assert.equal(noStart.current.value, null);
+  assert.equal(noStart.previous.value, null);
+});
+
+test("training moments send compact evidence only for matches in the active exercise", async () => {
+  const { evolutionMoments } =
+    await import("../lib/server/evolution-moments.ts");
+  const detail = await base;
+  const goal = {
+    ...survival,
+    skill: "fight_selection",
+    focus: "Cuándo pelear",
+  };
+  const context = defaultContext(player);
+  context.active_goals = [goal];
+  const source = {
+    context: async () => context,
+    match: async (id: string) => (id === detail.match_id ? detail : null),
+  };
+  const value = await evolutionMoments(source, {
+    goal_id: goal.id,
+    match_ids: [detail.match_id, "missing"],
+  });
+  assert.equal(value.reliableTimelines, 1);
+  assert.equal(value.failed, true);
+  assert.ok(value.moments.length > 0);
+  assert.ok(
+    value.moments.every((moment) => moment.match_id === detail.match_id),
+  );
+  assert.ok(JSON.stringify(value).length < JSON.stringify(detail).length / 20);
+  await assert.rejects(
+    () =>
+      evolutionMoments(source, {
+        goal_id: "another-account",
+        match_ids: [detail.match_id],
+      }),
+    /no está activo/,
+  );
+  goal.after_game_start_timestamp = detail.game_start_timestamp + 1;
+  await assert.rejects(
+    () =>
+      evolutionMoments(source, {
+        goal_id: goal.id,
+        match_ids: [detail.match_id],
+      }),
+    /ya no pertenecen/,
+  );
+});
+
 test("role, champion and patch filters adapt without selecting foreign or stale observations", async () => {
   const source = await data(
     [await match(0), await match(1, { champion: "Ahri", role: "MIDDLE" })],

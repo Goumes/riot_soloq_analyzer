@@ -93,7 +93,8 @@ export async function relatedDialogues(
   currentId: string,
   query: string,
 ) {
-  if (!asksForMemory(query)) return [];
+  const explicit = asksForMemory(query);
+  if (!explicit && memoryTerms(query).length < 2) return [];
   const candidates = (await chats.listThreads()).filter(
     (thread) => thread.id !== currentId,
   );
@@ -103,6 +104,7 @@ export async function relatedDialogues(
       index,
       score: relevance(thread.title, query),
     }))
+    .filter(({ score }) => explicit || score >= 2)
     .sort((a, b) => b.score - a.score || a.index - b.index)
     .slice(0, 2);
   const result = [];

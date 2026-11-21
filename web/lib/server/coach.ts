@@ -6,7 +6,12 @@ import type {
   MatchSummary,
   TimelineEvent,
 } from "../domain/types.ts";
-import { cohortStats, goalProgress } from "../domain/analytics.ts";
+import {
+  cohortStats,
+  eligibleMatches,
+  goalProgress,
+  isCoachingMatch,
+} from "../domain/analytics.ts";
 import { HttpError } from "./http.ts";
 import {
   citationCatalog,
@@ -45,9 +50,7 @@ export function scopedComparison(
   all: MatchSummary[],
   selected: MatchSummary[],
 ) {
-  const currentMatches = selected.filter(
-    (m) => m.data_quality.eligible_for_coaching,
-  );
+  const currentMatches = eligibleMatches(selected);
   const roles = unique(currentMatches.map((m) => m.role));
   const champions = unique(currentMatches.map((m) => m.champion));
   const patches = unique(currentMatches.map((m) => m.patch));
@@ -59,7 +62,7 @@ export function scopedComparison(
   const selectedIds = new Set(selected.map((m) => m.match_id));
   const prior = all.filter(
     (m) =>
-      m.data_quality.eligible_for_coaching &&
+      isCoachingMatch(m) &&
       !selectedIds.has(m.match_id) &&
       cutoff !== null &&
       m.game_start_timestamp < cutoff &&
@@ -165,16 +168,14 @@ function compactEvent(event: TimelineEvent): JsonRecord {
 
 /** A compact, auditable handoff to an external AI coach; no model is invoked. */
 export async function coachPacket(repo: Repository, selection: Selection) {
-  const all = await repo.listMatches();
-  const context = await repo.context();
+  const [all, context] = await Promise.all([
+    repo.listMatches(),
+    repo.context(),
+  ]);
   const wanted = new Set(
     selection.match_ids === undefined
       ? all
-          .filter(
-            (m) =>
-              m.role === trainingRole(context) &&
-              m.data_quality.eligible_for_coaching,
-          )
+          .filter((m) => m.role === trainingRole(context) && isCoachingMatch(m))
           .slice(0, 10)
           .map((m) => m.match_id)
       : selection.match_ids,

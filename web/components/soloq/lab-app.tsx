@@ -45,9 +45,14 @@ import type { AppBootstrap, RefreshJob } from "@/lib/domain/types";
 import { Button, Empty, type Section } from "./shared";
 import { Dashboard } from "./overview";
 import { GoalsView } from "./goals";
-import { MatchesView, MatchDetailView } from "./matches";
 import { DataView } from "./data";
 
+const MatchesView = lazy(async () => ({
+  default: (await import("./matches")).MatchesView,
+}));
+const MatchDetailView = lazy(async () => ({
+  default: (await import("./matches")).MatchDetailView,
+}));
 const EvolutionView = lazy(async () => ({
   default: (await import("./evolution")).EvolutionView,
 }));
@@ -413,7 +418,11 @@ export function LabApp() {
                 <span>Datos y conexiones</span>
               </button>
               {data && !loading && (
-                <ProfileSwitcher data={data} actionRef={accountActions} />
+                <ProfileSwitcher
+                  data={data}
+                  actionRef={accountActions}
+                  onConfigureRiot={() => navigate("data")}
+                />
               )}
             </div>
           </aside>
@@ -558,17 +567,28 @@ export function LabApp() {
             </div>
           )}
           {matchId && data && (
-            <MatchDetailView
-              key={`${matchId}:${matchOptions.tab || "summary"}:${matchOptions.goalId || ""}`}
-              data={data}
-              reload={reload}
-              notify={notify}
-              navigate={navigate}
-              openMatch={openMatch}
-              matchId={matchId}
-              initial={matchOptions}
-              onClose={closeMatch}
-            />
+            <Suspense
+              fallback={
+                <div className="detail-overlay" role="status">
+                  <div className="loading-screen">
+                    <LoaderCircle size={28} className="spin" />
+                    <p>Abriendo el detalle de la partida…</p>
+                  </div>
+                </div>
+              }
+            >
+              <MatchDetailView
+                key={`${matchId}:${matchOptions.tab || "summary"}:${matchOptions.goalId || ""}`}
+                data={data}
+                reload={reload}
+                notify={notify}
+                navigate={navigate}
+                openMatch={openMatch}
+                matchId={matchId}
+                initial={matchOptions}
+                onClose={closeMatch}
+              />
+            </Suspense>
           )}
         </div>
       </AssetProvider>

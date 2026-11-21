@@ -5,6 +5,7 @@ import type {
   SampleState,
   TimelineEvent,
 } from "./types.ts";
+import { coachingSourceName } from "./coach-sources.ts";
 
 /** IDs remain machine-readable in storage and links; labels always come from saved game data. */
 export type CoachReference = {
@@ -91,7 +92,11 @@ export const unresolvedReference = (id: string): CoachReference => ({
   label: "Referencia no disponible",
 });
 
-export type CoachTextPart = { text: string; referenceId?: string };
+export type CoachTextPart = {
+  text: string;
+  referenceId?: string;
+  sourceUrl?: string;
+};
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // This is a compatibility layer for old transcripts, not a replacement for the coach's language instructions.
 function readableLegacyText(text: string) {
@@ -131,7 +136,7 @@ function readableLegacyText(text: string) {
   );
 }
 
-/** Only our internal scheme creates interactive links. Other Markdown links become inert labels. */
+/** Internal references and the coaching source catalog create interactive links. */
 export function coachTextParts(
   text: string,
   knownIds: string[] = [],
@@ -173,7 +178,9 @@ export function coachTextParts(
       : token.startsWith(prefix)
         ? referenceId(token)
         : token;
+    const source = link && coachingSourceName(link[2]);
     if (id) parts.push({ text: "Referencia", referenceId: id });
+    else if (source) parts.push({ text: source, sourceUrl: link![2] });
     else
       parts.push({
         text: readableLegacyText(link?.[1] || "Referencia no disponible"),

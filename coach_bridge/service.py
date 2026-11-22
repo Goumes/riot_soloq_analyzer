@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from urllib.parse import urlsplit, urlunsplit
 
-from .config import EFFORT, MAX_OUTPUT, MODEL, MODEL_LABEL, MODEL_PROVIDER, TURN_SECONDS, Config
+from .config import MAX_OUTPUT, MODEL_PROVIDER, TURN_SECONDS, Config
 from .protocol import CodexRpc, RpcError
 from .store import RunStore
 from .tools import TOOL_SPECS, call_tool, post_json, validate_arguments
@@ -33,9 +33,9 @@ No solicites ni expongas claves, autenticación, secretos o razonamiento interno
 Usa save_training_plan cuando el jugador pida crear o guardar su plan;
 propose_goal deja sólo una propuesta. No confirmes cambios sin resultado correcto.
 """
-MODEL_UNAVAILABLE_MESSAGE = (
-    f"{MODEL_LABEL} con razonamiento {EFFORT} no está disponible en tu cuenta."
-)
+MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}")
+EFFORT_ID = re.compile(r"[a-z][a-z0-9_-]{0,31}")
+MODEL_UNAVAILABLE_MESSAGE = "El modelo o esfuerzo elegido no está disponible para tu cuenta."
 
 
 class BridgeError(Exception):
@@ -50,6 +50,8 @@ class Run:
     app_thread_id: str
     callback_url: str
     callback_token: str = field(repr=False)
+    model: str
+    effort: str | None
     events: queue.Queue = field(default_factory=lambda: queue.Queue(maxsize=4096))
     thread_id: str | None = None
     turn_id: str | None = None
@@ -88,7 +90,7 @@ class CoachService:
         self._refresh_needed = config.managed_auth
         self.rpc = None
         self.active: Run | None = None
-        self.threads: set[str] = set()
+        self.threads: dict[str, tuple[str, str | None]] = {}
         self._thread_usage: dict[str, dict] = {}
         self._login: dict = {"status": "idle"}
         self._usage_cache = UsageCache()
@@ -145,10 +147,7 @@ class CoachService:
             "connected": False,
             "authenticated": False,
             "auth_mode": None,
-            "model_available": False,
-            "high_available": False,
-            "model": MODEL,
-            "effort": EFFORT,
+            "models": [],
             "can_logout": self.config.managed_auth,
             "state": "unavailable",
             "login": dict(self._login),
@@ -186,13 +185,14 @@ class CoachService:
                         ),
                     )
                     return response
-                selected = next((m for m in models if m["model"] == MODEL), None)
-                response["model_available"] = bool(selected)
-                response["high_available"] = bool(selected and EFFORT in selected["efforts"])
-                ready = response["model_available"] and response["high_available"]
                 response.update(
-                    state="ready" if ready else "model_unavailable",
-                    message=("Tu coach está listo." if ready else MODEL_UNAVAILABLE_MESSAGE),
+                    models=models,
+                    state="ready" if models else "model_unavailable",
+                    message=(
+                        "Tu coach está listo."
+                        if models
+                        else "ChatGPT aún no ofrece un modelo disponible para esta cuenta."
+                    ),
                 )
                 return response
             except (RpcError, OSError, ValueError) as error:
@@ -230,7 +230,7 @@ class CoachService:
             self.threads.clear()
             self._last_status = None
             self._refresh_needed = self.config.managed_auth
-            self._usage_cache.invalidate()
+            self._usage_cache.clear_account()
 
     def recover(self) -> dict:
         with self._active_lock:
@@ -248,28 +248,48 @@ class CoachService:
 
     def models(self, rpc=None) -> list[dict]:
         rpc = rpc or self.connect()
-        all_models, cursor = [], None
+        all_models, cursor = {}, None
         for _ in range(10):
-            params = {"limit": 100, "modelProvider": MODEL_PROVIDER}
+            params = {"limit": 100, "modelProvider": MODEL_PROVIDER, "includeHidden": False}
             if cursor:
                 params["cursor"] = cursor
             result = rpc.request("model/list", params, timeout=8)
-            all_models.extend(
-                {
-                    "id": model["id"],
-                    "model": model["model"],
-                    "display_name": model.get("displayName", model["model"]),
-                    "efforts": [
-                        option["reasoningEffort"]
-                        for option in model.get("supportedReasoningEfforts", [])
-                    ],
+            for entry in result.get("data", []):
+                if not isinstance(entry, dict) or entry.get("hidden") is True:
+                    continue
+                model = entry.get("model")
+                if not isinstance(model, str) or not MODEL_ID.fullmatch(model):
+                    continue
+                modalities = entry.get("inputModalities")
+                if isinstance(modalities, list) and "text" not in modalities:
+                    continue
+                options = entry.get("supportedReasoningEfforts")
+                efforts = list(
+                    dict.fromkeys(
+                        effort
+                        for option in (options if isinstance(options, list) else [])
+                        if isinstance(option, dict)
+                        and isinstance(effort := option.get("reasoningEffort"), str)
+                        and EFFORT_ID.fullmatch(effort)
+                    )
+                )[:20]
+                default = entry.get("defaultReasoningEffort")
+                title = entry.get("displayName")
+                all_models[model] = {
+                    "model": model,
+                    "display_name": (title.strip()[:120] or model)
+                    if isinstance(title, str)
+                    else model,
+                    "efforts": efforts,
+                    "default_effort": default
+                    if isinstance(default, str) and EFFORT_ID.fullmatch(default)
+                    else None,
+                    "is_default": entry.get("isDefault") is True,
                 }
-                for model in result.get("data", [])
-            )
             cursor = result.get("nextCursor")
             if not cursor:
                 break
-        return all_models
+        return list(all_models.values())[:100]
 
     def usage(self, force: bool = False) -> dict:
         def load():
@@ -284,7 +304,7 @@ class CoachService:
                 "account/rateLimits/read", {"excludeResetCreditDetails": True}, timeout=25
             )
             fetched_at = datetime.now(UTC).isoformat().replace("+00:00", "Z")
-            return normalize_usage(snapshot, fetched_at)
+            return normalize_usage(snapshot, fetched_at, (self._last_status or {}).get("models"))
 
         return self._usage_cache.read(load, force)
 
@@ -321,7 +341,7 @@ class CoachService:
                 self.connect().request("account/logout", {}, timeout=10)
                 self._login = {"status": "idle"}
                 self._last_status = None
-                self._usage_cache.invalidate()
+                self._usage_cache.clear_account()
             return {"ok": True}
         # Auth belongs to the user's Codex CLI. Preserve other active clients.
         raise BridgeError(
@@ -354,12 +374,11 @@ class CoachService:
             or set(data) - required - {"thread_id", "instructions"}
         ):
             raise BridgeError("Solicitud de coaching inválida")
-        if data["model"] != MODEL or data["effort"] != EFFORT:
-            raise BridgeError(
-                f"Esta conexión requiere {MODEL_LABEL} con razonamiento {EFFORT}",
-                "model_mismatch",
-                409,
-            )
+        model, effort = data["model"], data["effort"]
+        if not isinstance(model, str) or not MODEL_ID.fullmatch(model):
+            raise BridgeError("Modelo de coaching inválido")
+        if effort is not None and (not isinstance(effort, str) or not EFFORT_ID.fullmatch(effort)):
+            raise BridgeError("Esfuerzo de coaching inválido")
         for key in ("run_id", "app_thread_id"):
             if not isinstance(data[key], str) or not re.fullmatch(
                 r"[A-Za-z0-9_-]{1,128}", data[key]
@@ -393,7 +412,12 @@ class CoachService:
                     409,
                 )
             run = Run(
-                data["run_id"], data["app_thread_id"], callback_url, data["tool_callback_token"]
+                data["run_id"],
+                data["app_thread_id"],
+                callback_url,
+                data["tool_callback_token"],
+                model,
+                effort,
             )
             run.diagnostics = {
                 "app_turns": 1,
@@ -510,20 +534,30 @@ class CoachService:
                     "auth_required",
                     401,
                 )
-            if not status["model_available"] or not status["high_available"]:
+            available = next(
+                (entry for entry in status["models"] if entry["model"] == run.model), None
+            )
+            if not available or (
+                run.effort is not None
+                and run.effort not in available["efforts"]
+                and run.effort != available["default_effort"]
+            ):
                 raise BridgeError(
-                    status.get("message", MODEL_UNAVAILABLE_MESSAGE),
+                    MODEL_UNAVAILABLE_MESSAGE,
                     status.get("code", "model_unavailable"),
                 )
+            if run.effort is None:
+                run.effort = available["default_effort"]
+            inference = (run.model, run.effort)
             rpc = self.connect()
             requested = data.get("thread_id")
-            if requested and requested in self.threads:
+            if requested and self.threads.get(requested) == inference:
                 run.thread_id = requested
             else:
                 response = rpc.request(
                     "thread/start",
                     {
-                        "model": MODEL,
+                        "model": run.model,
                         "modelProvider": MODEL_PROVIDER,
                         "allowProviderModelFallback": False,
                         "cwd": str(self.config.runtime.resolve() / "cwd"),
@@ -533,24 +567,28 @@ class CoachService:
                         "developerInstructions": data.get("instructions"),
                         "dynamicTools": TOOL_SPECS,
                         "ephemeral": True,
-                        "config": {"model_reasoning_effort": EFFORT},
+                        **(
+                            {"config": {"model_reasoning_effort": run.effort}}
+                            if run.effort is not None
+                            else {}
+                        ),
                     },
                 )
                 if (
-                    response.get("model") != MODEL
+                    response.get("model") != run.model
                     or response.get("modelProvider") != MODEL_PROVIDER
-                    or response.get("reasoningEffort") != EFFORT
+                    or (run.effort is not None and response.get("reasoningEffort") != run.effort)
                 ):
                     raise BridgeError(
-                        f"Codex no confirmó {MODEL_LABEL} con razonamiento {EFFORT}. "
-                        "Pulsa Reparar conexión y vuelve a intentarlo.",
+                        "Codex no confirmó el modelo y esfuerzo solicitados. "
+                        "Comprueba la conexión o elige otra opción.",
                         "model_mismatch",
                     )
                 run.thread_id = response["thread"]["id"]
-                self.threads.add(run.thread_id)
+                self.threads[run.thread_id] = inference
                 # Ephemeral provider history is retained only while this bridge process is running.
                 if len(self.threads) > 100:
-                    self.threads = {run.thread_id}
+                    self.threads = {run.thread_id: inference}
                     self._thread_usage = {}
             run.usage_start = self._thread_usage.get(run.thread_id, {})
             self._emit(run, {"type": "thread", "thread_id": run.thread_id})
@@ -560,8 +598,8 @@ class CoachService:
                 "turn/start",
                 {
                     "threadId": run.thread_id,
-                    "model": MODEL,
-                    "effort": EFFORT,
+                    "model": run.model,
+                    **({"effort": run.effort} if run.effort is not None else {}),
                     "input": [{"type": "text", "text": data["prompt"]}],
                     "approvalPolicy": "never",
                     "sandboxPolicy": {"type": "readOnly", "networkAccess": False},
@@ -632,7 +670,8 @@ class CoachService:
             ).start()
             return
         if method == "account/login/completed":
-            self._usage_cache.invalidate()
+            if params.get("success"):
+                self._usage_cache.clear_account()
             self._login = {
                 "status": "completed" if params.get("success") else "failed",
                 "login_id": params.get("loginId"),
@@ -640,7 +679,7 @@ class CoachService:
             return
         if method == "account/updated":
             self._last_status = None
-            self._usage_cache.invalidate()
+            self._usage_cache.clear_account()
             return
         if method in ("account/rateLimits/updated", "bridge/disconnected"):
             # Usage notifications are sparse. Refetch rather than clearing windows
@@ -686,7 +725,7 @@ class CoachService:
                 and params.get("turnId", params.get("turn", {}).get("id")) != run.turn_id
             ):
                 return
-            if method == "model/rerouted" and params.get("toModel") != MODEL:
+            if method == "model/rerouted" and params.get("toModel") != run.model:
                 if not run.turn_id and isinstance(params.get("turnId"), str):
                     run.turn_id = params["turnId"]
                 # The transport reader must remain free to receive the interrupt response.
@@ -694,7 +733,7 @@ class CoachService:
                     run,
                     {
                         "type": "error",
-                        "message": f"El proveedor cambió el modelo solicitado ({MODEL_LABEL}) "
+                        "message": "El proveedor cambió el modelo solicitado "
                         "durante la respuesta y se detuvo el turno.",
                         "code": "model_rerouted",
                     },
@@ -757,12 +796,10 @@ class CoachService:
                     messages = {
                         "modelNotFound": MODEL_UNAVAILABLE_MESSAGE,
                         "policyCapacityUnavailable": (
-                            f"{MODEL_LABEL} no tiene capacidad disponible en este momento. "
+                            "El modelo elegido no tiene capacidad disponible en este momento. "
                             "Vuelve a intentarlo más tarde."
                         ),
-                        "usageLimitExceeded": (
-                            "Has alcanzado el límite de uso de tu suscripción de ChatGPT"
-                        ),
+                        "usageLimitExceeded": ("Tu cuenta de ChatGPT alcanzó un límite de uso."),
                         "rateLimitExceeded": (
                             "ChatGPT ha limitado temporalmente las solicitudes; inténtalo más tarde"
                         ),

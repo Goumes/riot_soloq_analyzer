@@ -1,9 +1,4 @@
-import {
-  COACH_EFFORT,
-  COACH_MODEL,
-  COACH_MODEL_LABEL,
-  type CoachStatus,
-} from "../domain/chat.ts";
+import { coachModelSchema, type CoachStatus } from "../domain/chat.ts";
 import { HttpError } from "./http.ts";
 import {
   coachUsageSchema,
@@ -11,8 +6,10 @@ import {
   type CoachUsage,
 } from "../domain/usage.ts";
 
-const MODEL_MISMATCH = `El servicio de coaching debe usar ${COACH_MODEL_LABEL} con razonamiento ${COACH_EFFORT}. Pulsa Reparar conexión y comprueba que la aplicación esté actualizada.`;
-const MODEL_UNAVAILABLE = `${COACH_MODEL_LABEL} con razonamiento ${COACH_EFFORT} no está disponible en tu cuenta.`;
+const MODEL_MISMATCH =
+  "El servicio de coaching no confirmó el modelo elegido. Comprueba la conexión y selecciona un modelo disponible.";
+const MODEL_UNAVAILABLE =
+  "El modelo o esfuerzo solicitado ya no está disponible para tu cuenta.";
 
 export type BridgeEvent = { type: string; [key: string]: unknown };
 export interface CoachBridge {
@@ -104,13 +101,10 @@ export class HttpCoachBridge implements CoachBridge {
     return response;
   }
   async status(): Promise<CoachStatus> {
-    const base = {
-      model: COACH_MODEL,
-      effort: COACH_EFFORT,
+    const base: CoachStatus = {
+      models: [],
       connected: false,
       authenticated: false,
-      model_available: false,
-      high_available: false,
     };
     try {
       const data = (await (
@@ -135,17 +129,19 @@ export class HttpCoachBridge implements CoachBridge {
         .replace(/Bearer\s+\S+/gi, "Bearer [oculto]")
         .slice(0, 1000);
       const connected = data.connected === true;
-      const modelMatches =
-        data.model === COACH_MODEL && data.effort === COACH_EFFORT;
+      const authenticated = connected && data.authenticated === true;
+      const models = new Map<string, CoachStatus["models"][number]>();
+      if (authenticated && Array.isArray(data.models))
+        for (const item of data.models.slice(0, 100)) {
+          const parsed = coachModelSchema.safeParse(item);
+          if (parsed.success) models.set(parsed.data.model, parsed.data);
+        }
       return {
         ...base,
         connected,
-        authenticated: data.authenticated === true,
+        authenticated,
         auth_mode: typeof data.auth_mode === "string" ? data.auth_mode : null,
-        model_available:
-          connected && modelMatches && data.model_available === true,
-        high_available:
-          connected && modelMatches && data.high_available === true,
+        models: [...models.values()],
         can_logout: data.can_logout === true,
         ...([
           "ready",
@@ -173,11 +169,12 @@ export class HttpCoachBridge implements CoachBridge {
         ...(account && typeof account.plan_type === "string"
           ? { account: { plan_type: account.plan_type } }
           : {}),
-        ...(connected && !modelMatches
+        ...(authenticated && !Array.isArray(data.models)
           ? {
-              state: "model_unavailable",
+              state: "unavailable",
               code: "model_mismatch",
-              message: MODEL_MISMATCH,
+              message:
+                "El motor de coaching no devolvió un catálogo compatible. Pulsa Reparar conexión.",
             }
           : {}),
       };

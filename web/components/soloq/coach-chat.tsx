@@ -37,8 +37,9 @@ import {
   type CoachLogin,
 } from "@/lib/client/coach";
 import type { ChatMessage, ChatProposal, ChatThread } from "@/lib/domain/chat";
-import { mergeChatThread } from "@/lib/domain/chat";
+import { mergeChatThread, resolveCoachModel } from "@/lib/domain/chat";
 import { CoachUsageMeter } from "./coach-usage";
+import { coachEffortLabel, CoachModelControl } from "./coach-model-control";
 import {
   CoachReferences,
   CoachMessageBody,
@@ -105,10 +106,6 @@ function time(value: string) {
 }
 
 const NEW_CONVERSATION = "new";
-
-function modelName(model: string) {
-  return model.replace(/^gpt-/i, "GPT‑").replace(/-sol$/i, " Sol");
-}
 
 export function CoachChat({
   data,
@@ -215,6 +212,8 @@ export function CoachChat({
   const [applying, setApplying] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [usageRevision, setUsageRevision] = useState(0);
+  const [usageOpen, setUsageOpen] = useState(false);
+  const [choice, setChoice] = useWorkspaceState("coach.inference", {});
   const [renaming, setRenaming] = useState<ChatThread | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [renameError, setRenameError] = useState("");
@@ -428,7 +427,7 @@ export function CoachChat({
           setLoginPending(false);
           setLogin(null);
           notify(
-            next.model_available && next.high_available
+            next.models.length > 0
               ? "ChatGPT conectado. Tu coach está listo."
               : "ChatGPT conectado. Consulta la disponibilidad del modelo.",
           );
@@ -743,6 +742,7 @@ export function CoachChat({
           match_ids: selectedMatches,
           goal_ids: selectedGoals,
           client_request_id: requestId,
+          ...(choice.model ? { inference: choice } : {}),
           ...(evolutionScope ? { evolution_scope: evolutionScope } : {}),
         },
         (streamEvent) => {
@@ -785,6 +785,21 @@ export function CoachChat({
             );
           } else if (streamEvent.type === "error") {
             setError(streamEvent.message);
+            if (
+              [
+                "model_unavailable",
+                "model_mismatch",
+                "model_rerouted",
+                "modelNotFound",
+                "policyCapacityUnavailable",
+                "usageLimitExceeded",
+                "rateLimitExceeded",
+              ].includes(streamEvent.code ?? "")
+            ) {
+              setDraft((previous) => previous || content);
+              if (preparedEvolution) setAttachedEvolution(preparedEvolution);
+              void checkStatus();
+            }
             setMessages((previous) =>
               previous.map((item) =>
                 item.id === assistantId ? { ...item, status: "failed" } : item,
@@ -920,11 +935,10 @@ export function CoachChat({
 
   const busy = sending || !!thread?.active_run_id;
   const selecting = busy || loading;
-  const ready =
-    !!status?.connected &&
-    !!status?.authenticated &&
-    !!status?.model_available &&
-    !!status?.high_available;
+  const models = status?.models ?? [];
+  const nextModel = resolveCoachModel(models, choice);
+  const connected = !!status?.connected && !!status?.authenticated;
+  const ready = connected && !!nextModel;
   const authUrl = officialLoginUrl(login?.auth_url ?? login?.verification_url);
 
   return (
@@ -952,38 +966,30 @@ export function CoachChat({
       <Heading
         title="Tu coach, dentro de SoloQ Lab"
         description="Revisa partidas, decide qué practicar y guarda los objetivos en tu plan."
-        action={
-          status?.model && (
-            <Badge tone={ready ? "mint" : "gold"}>
-              <Sparkles size={12} />
-              {modelName(status.model)} · {status.effort}
-            </Badge>
-          )
-        }
       />
 
       <section
-        className={`coach-chat-connection ${ready ? "is-ready" : ""}`}
+        className={`coach-chat-connection ${connected ? "is-ready" : ""}`}
         aria-label="Conexión del coach"
       >
         <div className="coach-chat-connection-icon">
-          {ready ? <ShieldCheck size={21} /> : <Link2 size={21} />}
+          {connected ? <ShieldCheck size={21} /> : <Link2 size={21} />}
         </div>
         <div className="coach-chat-connection-copy">
           <strong>
-            {ready
+            {connected
               ? "Tu cuenta de ChatGPT está conectada"
-              : status?.authenticated
-                ? "Cuenta conectada · modelo pendiente"
-                : status?.connected
-                  ? "Conecta tu cuenta de ChatGPT"
-                  : "Activa tu conexión con ChatGPT"}
+              : status?.connected
+                ? "Conecta tu cuenta de ChatGPT"
+                : "Activa tu conexión con ChatGPT"}
           </strong>
           <p>
-            {ready
-              ? `Conectado mediante Codex en este equipo. Conversaciones y contexto guardados en SoloQ Lab.${status?.account?.plan_type ? ` Plan ${status.account.plan_type}.` : ""}`
-              : status?.message ||
-                "La aplicación está preparando la conexión del coach. Tus conversaciones y borradores se conservan."}
+            {connected
+              ? models.length
+                ? "Usa los modelos disponibles para tu cuenta."
+                : status?.message ||
+                  "ChatGPT aún no ofrece un modelo disponible para esta cuenta."
+              : "Puedes conectar una cuenta gratuita. El historial y el plan siguen disponibles mientras tanto."}
           </p>
         </div>
         <div className="coach-chat-connection-actions">
@@ -1090,10 +1096,21 @@ export function CoachChat({
         )}
       </section>
 
-      <CoachUsageMeter
-        authenticated={!!status?.authenticated}
-        refreshRevision={usageRevision}
-      />
+      {connected && (
+        <details
+          className="coach-usage-disclosure"
+          onToggle={(event) => setUsageOpen(event.currentTarget.open)}
+        >
+          <summary>Uso de la cuenta</summary>
+          {usageOpen && (
+            <CoachUsageMeter
+              authenticated={connected}
+              refreshRevision={usageRevision}
+              selectedModel={nextModel?.model.model}
+            />
+          )}
+        </details>
+      )}
 
       <div className="coach-chat-layout">
         <aside
@@ -1466,6 +1483,15 @@ export function CoachChat({
                         <time dateTime={message.created_at}>
                           {time(message.created_at)}
                         </time>
+                        {message.inference && (
+                          <small>
+                            {models.find(
+                              ({ model }) => model === message.inference?.model,
+                            )?.display_name ?? message.inference.model}
+                            {" · "}
+                            {coachEffortLabel(message.inference.effort)}
+                          </small>
+                        )}
                       </div>
                       {message.content ? (
                         <CoachMessageBody
@@ -1673,7 +1699,9 @@ export function CoachChat({
               placeholder={
                 ready
                   ? "Cuéntale a tu coach qué quieres trabajar…"
-                  : "Prepara tu pregunta mientras conectas ChatGPT…"
+                  : connected
+                    ? "Prepara tu pregunta mientras eliges un modelo…"
+                    : "Prepara tu pregunta mientras conectas ChatGPT…"
               }
               rows={3}
               maxLength={20000}
@@ -1688,6 +1716,13 @@ export function CoachChat({
                 }
               }}
             />
+            {connected && models.length > 0 && (
+              <CoachModelControl
+                models={models}
+                choice={choice}
+                onChange={setChoice}
+              />
+            )}
             <div className="coach-chat-composer-bottom">
               <span>
                 {busy ? (

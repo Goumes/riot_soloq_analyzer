@@ -69,9 +69,11 @@ function WindowMeter({
 export function CoachUsageMeter({
   authenticated,
   refreshRevision,
+  selectedModel,
 }: {
   authenticated: boolean;
   refreshRevision: number;
+  selectedModel?: string;
 }) {
   const [usage, setUsage] = useState<CoachUsage | null>(null);
   const [loading, setLoading] = useState(false);
@@ -173,11 +175,16 @@ export function CoachUsageMeter({
                 {bucket.name}
                 {visible.buckets.length > 1 ? ` · Cupo ${index + 1}` : ""}
               </h3>
-              {bucket.applies_to_coach === null && (
-                <p className="coach-usage-separate">
-                  Cupo separado; el proveedor no lo vincula explícitamente a
-                  este modelo.
-                </p>
+              {bucket.model && bucket.model === selectedModel ? (
+                <p className="coach-usage-separate">Modelo seleccionado</p>
+              ) : (
+                bucket.applies_to_coach === null && (
+                  <p className="coach-usage-separate">
+                    {bucket.model
+                      ? "Cupo de otro modelo de la cuenta."
+                      : "Cupo separado sin modelo indicado por el proveedor."}
+                  </p>
+                )
               )}
               <div className="coach-usage-windows">
                 {bucket.primary && <WindowMeter window={bucket.primary} />}
@@ -214,7 +221,7 @@ export function CoachUsageMeter({
               {bucket.credits?.has_credits && !bucket.credits.unlimited && (
                 <p className="coach-usage-credit">
                   Créditos adicionales disponibles. No equivalen a un porcentaje
-                  de la suscripción.
+                  de uso.
                 </p>
               )}
             </div>
@@ -226,8 +233,8 @@ export function CoachUsageMeter({
           {!authenticated || visible?.status === "auth_required"
             ? "Conecta tu cuenta de ChatGPT para consultar el uso disponible."
             : loading
-              ? "Consultando los límites de tu suscripción…"
-              : "El proveedor no ha informado de límites de uso. No podemos calcular un porcentaje restante."}
+              ? "Consultando los límites de tu cuenta…"
+              : "El proveedor no ha informado de límites de uso para esta cuenta."}
         </p>
       )}
       <div className="coach-usage-freshness" aria-live="polite">

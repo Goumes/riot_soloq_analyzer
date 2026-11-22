@@ -1,3 +1,4 @@
+import { TEST_MODELS } from "../tests/helpers/coach-models";
 import {
   expect,
   test,
@@ -10,11 +11,7 @@ import { defaultContext } from "../lib/domain/importer";
 import { normalizeRiotMatch } from "../lib/domain/riot-normalizer";
 import { PROFILE_HEADER, type TrainingRole } from "../lib/domain/profiles";
 import type { AppBootstrap } from "../lib/domain/types";
-import {
-  COACH_MODEL,
-  type ChatMessage,
-  type ChatThread,
-} from "../lib/domain/chat";
+import { type ChatMessage, type ChatThread } from "../lib/domain/chat";
 
 async function trainingFixture(
   role: TrainingRole,
@@ -384,10 +381,7 @@ test("dos objetivos comparten historial y su comparación llega al Coach con las
         connected: true,
         authenticated: true,
         auth_mode: "chatgpt",
-        model_available: true,
-        high_available: true,
-        model: COACH_MODEL,
-        effort: "high",
+        models: TEST_MODELS,
         state: "ready",
       },
     }),

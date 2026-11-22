@@ -45,17 +45,22 @@ class UsageNormalizationTests(unittest.TestCase):
                 "codex": RAW["rateLimits"],
                 "alias": {
                     "limitName": "private@example.org",
-                    "normalModelSlug": "gpt-6.2-sol",
+                    "normalModelSlug": "catalog-fast",
                     "primary": {"usedPercent": 100},
                 },
             },
         )
-        result = normalize_usage(raw, STAMP)
+        result = normalize_usage(
+            raw, STAMP, [{"model": "catalog-fast", "display_name": "Modelo ligero"}]
+        )
         self.assertEqual(len(result["buckets"]), 2)
         self.assertEqual(
             [bucket["primary"]["remaining_percent"] for bucket in result["buckets"]], [0, 25]
         )
-        self.assertEqual([bucket["name"] for bucket in result["buckets"]], ["GPT‑6.2 Sol", "Codex"])
+        self.assertEqual(
+            [bucket["name"] for bucket in result["buckets"]], ["Modelo ligero", "Codex"]
+        )
+        self.assertEqual(result["buckets"][0]["model"], "catalog-fast")
         self.assertNotIn("private", json.dumps(result))
 
     def test_invalid_percentages_do_not_become_full_or_exhausted_allowances(self):
@@ -134,6 +139,17 @@ class UsageCacheTests(unittest.TestCase):
         self.assertTrue(stale["stale"])
         self.assertEqual(stale["fetched_at"], STAMP)
         self.assertNotIn("secret", json.dumps(stale))
+
+    def test_old_account_quota_cannot_return_after_sign_in_changes(self):
+        cache = UsageCache()
+        cache.read(lambda: normalize_usage(RAW, STAMP))
+
+        def replaced_in_flight():
+            cache.clear_account()
+            return normalize_usage(RAW, STAMP)
+
+        self.assertEqual(cache.read(replaced_in_flight, force=True)["buckets"], [])
+        self.assertEqual(cache.read(lambda: (_ for _ in ()).throw(RuntimeError()))["buckets"], [])
 
 
 class UsageRpc:

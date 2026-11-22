@@ -9,8 +9,6 @@ from collections.abc import Callable
 from copy import deepcopy
 from datetime import UTC, datetime
 
-from .config import MODEL, MODEL_LABEL
-
 USAGE_TTL_SECONDS = 45
 
 
@@ -63,7 +61,7 @@ def unavailable_usage(status: str = "unavailable") -> dict:
     }
 
 
-def normalize_usage(raw: object, fetched_at: str) -> dict:
+def normalize_usage(raw: object, fetched_at: str, models: list[dict] | None = None) -> dict:
     """Use the multi-bucket view once; its legacy mirror must not double-count quota.
 
     No percentages are combined, no credit balance is interpreted as a percentage,
@@ -73,6 +71,7 @@ def normalize_usage(raw: object, fetched_at: str) -> dict:
     result["fetched_at"] = fetched_at
     if not isinstance(raw, dict):
         return result
+    catalog = {entry["model"]: entry["display_name"] for entry in (models or [])}
     allowed = raw.get("ordinaryUsageAllowed")
     result["ordinary_usage_allowed"] = allowed if isinstance(allowed, bool) else None
     multiple = raw.get("rateLimitsByLimitId")
@@ -86,7 +85,14 @@ def normalize_usage(raw: object, fetched_at: str) -> dict:
             continue
         identifier = value.get("limitId") or key
         general = identifier == "codex"
-        selected_model = identifier == MODEL or value.get("normalModelSlug") == MODEL
+        model = next(
+            (
+                candidate
+                for candidate in (value.get("normalModelSlug"), identifier)
+                if isinstance(candidate, str) and candidate in catalog
+            ),
+            None,
+        )
         credits = value.get("credits")
         clean_credits = None
         if isinstance(credits, dict) and all(
@@ -117,12 +123,9 @@ def normalize_usage(raw: object, fetched_at: str) -> dict:
         result["buckets"].append(
             {
                 "id": f"bucket-{len(result['buckets']) + 1}",
-                "name": "Codex"
-                if general
-                else MODEL_LABEL
-                if selected_model
-                else "Otro cupo de Codex",
-                "applies_to_coach": True if general or selected_model else None,
+                "name": "Codex" if general else catalog.get(model, "Otro cupo de Codex"),
+                "model": None if general else model,
+                "applies_to_coach": True if general else None,
                 "primary": primary,
                 "secondary": secondary,
                 "credits": clean_credits,
@@ -141,9 +144,10 @@ class UsageCache:
     def __init__(self, clock: Callable = time.monotonic):
         self._clock = clock
         self._lock = threading.RLock()
-        self._snapshot: dict | None = None
+        self._snapshot: tuple[int, dict] | None = None
         self._expires = 0.0
         self._revision = 0
+        self._account_revision = 0
 
     def invalidate(self) -> None:
         # Notification handlers run on the RPC reader thread. Never take the lock
@@ -151,17 +155,27 @@ class UsageCache:
         self._expires = 0.0
         self._revision += 1
 
+    def clear_account(self) -> None:
+        self._account_revision += 1
+        self._snapshot = None
+        self.invalidate()
+
     def read(self, loader: Callable, force: bool = False) -> dict:
         with self._lock:
-            if not force and self._snapshot and self._clock() < self._expires:
-                return deepcopy(self._snapshot)
+            account_revision = self._account_revision
+            saved = self._snapshot
+            previous = saved[1] if saved and saved[0] == account_revision else None
+            if not force and previous and self._clock() < self._expires:
+                return deepcopy(previous)
             revision = self._revision
             try:
                 snapshot = loader()
             except Exception:
                 # An old snapshot can be useful, but never present it as current.
-                snapshot = deepcopy(self._snapshot) if self._snapshot else unavailable_usage()
+                snapshot = deepcopy(previous) if previous else unavailable_usage()
                 snapshot["stale"] = True
-            self._snapshot = snapshot
+            if account_revision != self._account_revision:
+                return unavailable_usage()
+            self._snapshot = (account_revision, snapshot)
             self._expires = self._clock() + USAGE_TTL_SECONDS if revision == self._revision else 0
             return deepcopy(snapshot)

@@ -1,9 +1,8 @@
 import { z } from "zod";
 import {
-  COACH_EFFORT,
-  COACH_MODEL,
-  COACH_MODEL_LABEL,
+  coachChoiceSchema,
   coachingFollowupSchema,
+  resolveCoachModel,
   type ChatMessage,
   type ChatMessageInput,
   type ChatSelection,
@@ -98,8 +97,8 @@ export async function createChatThread(
     title_source: input.title ? "manual" : "automatic",
     title_revision: 0,
     title_auto_updates: 0,
-    model: COACH_MODEL,
-    effort: COACH_EFFORT,
+    model: null,
+    effort: null,
     match_ids: [...new Set(input.match_ids || [])],
     goal_ids: [...new Set(goals)],
     created_at: stamp,
@@ -348,6 +347,16 @@ async function verifyRepeatedTurn(
     : null;
   const original = evolutionScopeSchema.safeParse(snapshot?.evolution_scope);
   const scope = input.evolution_scope;
+  const saved = coachChoiceSchema.safeParse(snapshot?.requested_inference);
+  const originalChoice = saved.success ? saved.data : {};
+  if (
+    originalChoice.model !== input.inference?.model ||
+    originalChoice.effort !== input.inference?.effort
+  )
+    throw new HttpError(
+      409,
+      "Ese identificador ya corresponde a otra selección de modelo.",
+    );
   if (
     (scope || original.success) &&
     (!scope || !original.success || !sameEvolutionScope(original.data, scope))
@@ -398,12 +407,16 @@ export async function sendChatMessage(
       503,
       status.message || "Conecta tu cuenta de ChatGPT antes de conversar.",
     );
-  if (!status.model_available || !status.high_available)
+  const selected = resolveCoachModel(status.models, input.inference);
+  if (!selected)
     throw new HttpError(
       409,
-      status.message ||
-        `${COACH_MODEL_LABEL} con razonamiento ${COACH_EFFORT} no está disponible en tu cuenta.`,
+      status.models.length
+        ? "El modelo o esfuerzo seleccionado ya no está disponible en tu cuenta. Elige otra opción o usa Automático."
+        : status.message ||
+            "ChatGPT aún no ofrece un modelo disponible para esta cuenta.",
     );
+  const inference = { model: selected.model.model, effort: selected.effort };
   const snapshot = await contextSnapshot(deps, thread, input);
   const start = await deps.chats.beginTurn(
     thread,
@@ -412,7 +425,8 @@ export async function sendChatMessage(
       match_ids: snapshot.selection.match_ids,
       goal_ids: snapshot.selection.goal_ids,
     },
-    snapshot.data,
+    { ...snapshot.data, requested_inference: input.inference ?? {}, inference },
+    inference,
   );
   if (!start.created) {
     if (["pending", "streaming"].includes(start.message.status))
@@ -456,8 +470,7 @@ export async function sendChatMessage(
         app_thread_id: thread.id,
         prompt: snapshot.prompt,
         instructions: snapshot.instructions,
-        model: COACH_MODEL,
-        effort: COACH_EFFORT,
+        ...inference,
         tool_callback_url: callback,
         tool_callback_token: deps.token,
       });

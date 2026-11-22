@@ -1,3 +1,4 @@
+import { TEST_MODELS } from "./helpers/coach-models.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -46,8 +47,7 @@ async function setup(t: { after(fn: () => void): void }, games = 40) {
       connected: true,
       authenticated: true,
       auth_mode: "chatgpt",
-      model_available: true,
-      high_available: true,
+      models: TEST_MODELS,
     }),
     run: async () => null,
     turn: async (value: Record<string, unknown>) => {

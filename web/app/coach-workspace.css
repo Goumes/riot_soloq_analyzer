@@ -138,6 +138,48 @@
   min-height: 32px;
 }
 
+.coach-model,
+.coach-usage-disclosure {
+  min-width: 0;
+}
+
+.coach-model summary,
+.coach-usage-disclosure > summary {
+  width: fit-content;
+  max-width: 100%;
+  padding: 7px 9px;
+  cursor: pointer;
+  color: #becbd5;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.coach-model summary svg {
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.coach-model-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px 12px;
+  padding: 7px 9px;
+}
+
+.coach-model-options select {
+  min-width: 0;
+  width: 100%;
+}
+
+.coach-model-unavailable {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 0 9px 6px;
+  color: #e2c487;
+  font-size: 12px;
+}
+
 .coach-chat-welcome {
   min-height: 100%;
 }

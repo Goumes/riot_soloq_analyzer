@@ -1,3 +1,4 @@
+import { TEST_MODELS } from "../tests/helpers/coach-models";
 import { expect, test } from "@playwright/test";
 import type { CoachUsage } from "../lib/domain/usage";
 
@@ -40,10 +41,7 @@ test.beforeEach(async ({ page, request }) => {
         connected: true,
         authenticated: true,
         auth_mode: "chatgpt",
-        model_available: true,
-        high_available: true,
-        model: "gpt-6.2-sol",
-        effort: "high",
+        models: TEST_MODELS,
       },
     }),
   );
@@ -66,6 +64,7 @@ test("muestra ventanas independientes, cuota agotada y actualización manual sin
     return route.fulfill({ json: value });
   });
   await page.goto("/#coach");
+  await page.getByText("Uso de la cuenta", { exact: true }).click();
   const usage = page.getByRole("region", {
     name: "Uso disponible para coaching",
   });
@@ -108,6 +107,7 @@ test("no convierte créditos ilimitados en porcentaje y marca lecturas antiguas 
     ),
   );
   await page.goto("/#coach");
+  await page.getByText("Uso de la cuenta", { exact: true }).click();
   const usage = page.getByRole("region", {
     name: "Uso disponible para coaching",
   });
@@ -137,6 +137,7 @@ test("los límites no informados no se sustituyen por una cuota inventada", asyn
     }),
   );
   await page.goto("/#coach");
+  await page.getByText("Uso de la cuenta", { exact: true }).click();
   const usage = page.getByRole("region", {
     name: "Uso disponible para coaching",
   });

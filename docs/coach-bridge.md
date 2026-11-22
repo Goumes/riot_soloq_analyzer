@@ -1,10 +1,9 @@
 # Coach integrado con tu cuenta de ChatGPT
 
 SoloQ Lab incluye y gestiona su propio motor Codex y el servicio local que lo
-conecta al chat. Usa la autenticación de ChatGPT y solicita
-`gpt-6.2-sol` con esfuerzo `high` en cada turno. Comprueba el catálogo de tu
-cuenta y la selección confirmada por Codex. Si falla la selección o el proveedor
-redirige el turno a otro modelo, el chat muestra el error.
+conecta al chat. Admite el inicio de sesión con una [cuenta gratuita de ChatGPT](https://help.openai.com/en/articles/11369540-using-codex-with-your-chatgpt-plan). «Automático» usa la opción predeterminada que informe el proveedor. El selector junto al borrador permite escoger otro modelo y uno de sus niveles de esfuerzo disponibles para la cuenta conectada. La preferencia se guarda por perfil de entrenamiento.
+
+La aplicación comprueba la combinación solicitada al iniciar cada turno y guarda su modelo y esfuerzo con la respuesta. Si una opción guardada deja de estar disponible, se puede recuperar «Automático» desde el chat. Un cambio de modelo por parte del proveedor se muestra como un error del turno. El plan, las métricas y la importación de partidas funcionan con independencia de la conexión con ChatGPT.
 
 La base de datos de SoloQ Lab conserva las conversaciones, objetivos, contexto, propuestas y evidencias. Cada solicitud recibe el contexto seleccionado desde esa base de datos. Las sesiones del proveedor son efímeras: no importan ni modifican conversaciones existentes de ChatGPT. El uso está sujeto a la disponibilidad y los límites de tu cuenta.
 
@@ -66,7 +65,7 @@ Todas las rutas excepto `/health` requieren `Authorization: Bearer <SOLOQ_COACH_
 | Ruta | Resultado |
 | --- | --- |
 | `GET /health` | Identidad del servicio y versión de protocolo |
-| `GET /status`, `GET /auth/status` | Conexión, autenticación ChatGPT, disponibilidad de Sol High y estado del acceso |
+| `GET /status`, `GET /auth/status` | Conexión, autenticación ChatGPT, catálogo visible de modelos y estado del acceso |
 | `GET /usage` | Cuotas de Codex filtradas; `?force=true` fuerza su actualización |
 | `GET /models` | Catálogo seguro de modelos y esfuerzos admitidos |
 | `POST /auth/login` | `{method: "browser" \| "device"}`; devuelve URL y datos temporales del flujo oficial |
@@ -95,8 +94,8 @@ de reinicio. También admite las cuotas por identificador que devuelve el provee
 créditos ilimitados y límites individuales sin mezclar saldos ni identificar la cuenta.
 
 La caché dura 45 segundos y se invalida con `account/rateLimits/updated` y al terminar
-un turno. La web consulta al abrir Coach, cada minuto, después del turno y con el
-botón de refresco. Si una consulta falla, la interfaz distingue el último dato
+un turno. Al desplegar «Uso de la cuenta», la web consulta cada minuto, después del
+turno y con el botón de refresco. Si una consulta falla, la interfaz distingue el último dato
 conocido de uno actual. Si falta autenticación o no existe una cuota válida, lo
 indica sin mostrar un porcentaje ficticio.
 
@@ -178,10 +177,10 @@ El entorno del proceso no recibe secretos de Riot, del servidor web, API keys ni
 npm test
 ```
 
-Las pruebas cubren aislamiento, filtrado de cuenta, validación de herramientas, callback limitado al origen, DNS rebinding, autenticación HTTP, interrupción, idempotencia, recuperación y persistencia terminal. También verifican que las conversaciones y las copias creadas con GPT‑6.1 Sol se puedan abrir y continuar. Cada turno nuevo solicita GPT‑6.2 Sol. La actualización de títulos, objetivos y vistas de Evolución utiliza las herramientas del mismo turno.
+Las pruebas cubren aislamiento, filtrado de cuenta, validación de herramientas, callback limitado al origen, DNS rebinding, autenticación HTTP, interrupción, idempotencia, recuperación y persistencia terminal. También verifican que las conversaciones y las copias antiguas se puedan abrir y continuar con las opciones actuales de la cuenta. La actualización de títulos, objetivos y vistas de Evolución utiliza las herramientas del mismo turno.
 
 Para comprobar la inferencia con una cuenta conectada desde desarrollo, ejecuta `node --experimental-transform-types scripts/evaluate-coach.mjs --live --workspace`. Usa datos sintéticos y la cuota de la sesión de ChatGPT.
 
-La implementación sigue el protocolo JSON-RPC generado por la CLI instalada con `codex app-server generate-json-schema --experimental`. El binario 0.169.1 confirmó el modelo, el proveedor `openai` y el esfuerzo `high` al registrar las herramientas en un hilo efímero. La inferencia necesita una cuenta conectada con acceso al modelo. [Codex App Server](https://learn.chatgpt.com/docs/app-server) · [Configuración de Codex](https://learn.chatgpt.com/docs/config-file/config-reference)
+La implementación sigue el protocolo JSON-RPC de la CLI incluida. Consulta `model/list` para obtener el catálogo, las opciones de esfuerzo y los valores predeterminados. `thread/start` verifica la selección y registra las herramientas en un hilo efímero. [Codex App Server](https://learn.chatgpt.com/docs/app-server) · [Configuración de Codex](https://learn.chatgpt.com/docs/config-file/config-reference)
 
 La construcción selectiva del contexto, las métricas del turno y la comparación de consumo se describen en [la auditoría de contexto](coach-context-audit.md).

@@ -1,9 +1,10 @@
-import { expect, test } from "@playwright/test";
 import {
-  COACH_MODEL,
-  type ChatMessage,
-  type ChatThread,
-} from "../lib/domain/chat";
+  TEST_ADVANCED_MODEL,
+  TEST_MODEL,
+  TEST_MODELS,
+} from "../tests/helpers/coach-models";
+import { expect, test } from "@playwright/test";
+import { type ChatMessage, type ChatThread } from "../lib/domain/chat";
 import type { CoachingContext, MatchDetail } from "../lib/domain/types";
 import { momentTime, referenceHref } from "../lib/domain/coach-references";
 import { COACH_GUIDES } from "../lib/domain/coach-sources";
@@ -16,6 +17,10 @@ test.beforeEach(async ({ request }) => {
   await request.patch("/api/workspace", {
     headers: { "X-SoloQ-Profile": "default" },
     data: { key: "coach.chatDraft", value: "" },
+  });
+  await request.patch("/api/workspace", {
+    headers: { "X-SoloQ-Profile": "default" },
+    data: { key: "coach.inference", value: {} },
   });
 });
 
@@ -35,7 +40,7 @@ test("ignora un historial tardío y guarda el borrador y contexto de cada conver
   const alpha: ChatThread = {
     id: "conversation-alpha",
     title: "Hilo A",
-    model: COACH_MODEL,
+    model: TEST_MODEL,
     effort: "high",
     match_ids: [matchIds[0]],
     goal_ids: [],
@@ -181,10 +186,7 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
           connected: true,
           authenticated: true,
           auth_mode: "chatgpt",
-          model_available: true,
-          high_available: true,
-          model: COACH_MODEL,
-          effort: "high",
+          models: TEST_MODELS,
         },
       });
     if (path === "/api/coach/threads" && request.method() === "GET")
@@ -199,7 +201,7 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
         title_revision: 0,
         match_ids: input.match_ids,
         goal_ids: input.goal_ids,
-        model: COACH_MODEL,
+        model: TEST_MODEL,
         effort: "high",
         created_at: now,
         updated_at: now,
@@ -224,6 +226,10 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
       const input = request.postDataJSON();
       expect(input.client_request_id).toBeTruthy();
       expect(input.match_ids).toHaveLength(5);
+      expect(input.inference).toEqual({
+        model: TEST_ADVANCED_MODEL,
+        effort: "xhigh",
+      });
       const answer: ChatMessage = {
         id: "assistant-1",
         thread_id: thread!.id,
@@ -264,6 +270,13 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
   await expect(
     page.getByText("Tu cuenta de ChatGPT está conectada"),
   ).toBeVisible();
+  await page.getByText("Uso de la cuenta", { exact: true }).click();
+  await page.locator(".coach-model summary").press("Enter");
+  await page
+    .getByLabel("Modelo del próximo mensaje")
+    .selectOption(TEST_ADVANCED_MODEL);
+  await page.getByLabel("Esfuerzo de razonamiento").selectOption("xhigh");
+  await page.locator(".coach-model summary").press("Enter");
   const draft = page.getByRole("textbox", { name: "Tu mensaje al coach" });
   await draft.fill("Revisa cómo protejo mis ventajas.");
   await draft.press("Shift+Enter");
@@ -295,6 +308,9 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
   await expect(page.getByLabel("Respuesta del coach")).toContainText(
     "Tu siguiente práctica",
   );
+  await expect(
+    page.getByText("Modelo avanzado · Muy alto", { exact: true }),
+  ).toBeVisible();
   const source = COACH_GUIDES.fights[0];
   await expect(page.getByRole("link", { name: source.name })).toHaveAttribute(
     "href",
@@ -315,6 +331,42 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
   expect(errors).toEqual([]);
 });
 
+test("la cuenta gratuita abre el chat en automático y puede recuperar una opción antigua", async ({
+  page,
+  request,
+}) => {
+  await request.patch("/api/workspace", {
+    headers: { "X-SoloQ-Profile": "default" },
+    data: {
+      key: "coach.inference",
+      value: { model: TEST_ADVANCED_MODEL, effort: "xhigh" },
+    },
+  });
+  await page.route("**/api/coach/status", (route) =>
+    route.fulfill({
+      json: {
+        connected: true,
+        authenticated: true,
+        account: { plan_type: "free" },
+        models: [TEST_MODELS[1]],
+      },
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#coach");
+  const draft = page.getByRole("textbox", { name: "Tu mensaje al coach" });
+  await draft.fill("¿Cómo practico el farmeo?");
+  const send = page.getByRole("button", { name: "Enviar mensaje al coach" });
+  await expect(send).toBeDisabled();
+  await page.getByRole("button", { name: "Usar Automático" }).click();
+  await expect(send).toBeEnabled();
+  await expect(draft).toHaveValue("¿Cómo practico el farmeo?");
+  await page.locator(".coach-model summary").press("Enter");
+  const picker = page.getByLabel("Modelo del próximo mensaje");
+  await expect(picker.locator("option")).toHaveCount(2);
+  await expect(picker).toHaveValue("");
+});
+
 test("el coach móvil muestra la conexión pendiente y conserva la pregunta", async ({
   page,
 }) => {
@@ -324,10 +376,7 @@ test("el coach móvil muestra la conexión pendiente y conserva la pregunta", as
       json: {
         connected: false,
         authenticated: false,
-        model_available: false,
-        high_available: false,
-        model: COACH_MODEL,
-        effort: "high",
+        models: [],
         setup_required: true,
       },
     }),
@@ -397,10 +446,7 @@ test("la aplicación repara la conexión y abre el acceso oficial sin terminal n
               ? "auth_required"
               : "unavailable",
           can_logout: true,
-          model_available: authenticated,
-          high_available: authenticated,
-          model: COACH_MODEL,
-          effort: "high",
+          models: authenticated ? TEST_MODELS : [],
         },
       });
     }
@@ -488,7 +534,7 @@ test("el chat y las propuestas muestran enlaces legibles que abren los datos rea
     title: "Mi entrenamiento",
     match_ids: [match.match_id],
     goal_ids: [],
-    model: COACH_MODEL,
+    model: TEST_MODEL,
     effort: "high",
     created_at: now,
     updated_at: now,
@@ -519,10 +565,7 @@ test("el chat y las propuestas muestran enlaces legibles que abren los datos rea
           connected: true,
           authenticated: true,
           auth_mode: "chatgpt",
-          model_available: true,
-          high_available: true,
-          model: COACH_MODEL,
-          effort: "high",
+          models: TEST_MODELS,
         },
       });
     if (path === "/api/coach/threads") return route.fulfill({ json: [thread] });
@@ -652,10 +695,7 @@ test("el plan guardado durante el chat aparece en el plan y en evolución sin re
         json: {
           connected: true,
           authenticated: true,
-          model_available: true,
-          high_available: true,
-          model: COACH_MODEL,
-          effort: "high",
+          models: TEST_MODELS,
         },
       });
     if (path.endsWith("/usage"))
@@ -678,7 +718,7 @@ test("el plan guardado durante el chat aparece en el plan y en evolución sin re
         title: input.title,
         match_ids: input.match_ids,
         goal_ids: input.goal_ids,
-        model: COACH_MODEL,
+        model: TEST_MODEL,
         effort: "high",
         created_at: now,
         updated_at: now,
@@ -745,7 +785,7 @@ test("el plan guardado durante el chat aparece en el plan y en evolución sin re
   });
   await page.goto("/#coach");
   await expect(
-    page.getByText("GPT‑6.2 Sol · high", { exact: true }),
+    page.getByText("Automático · Modelo ligero", { exact: true }),
   ).toBeVisible();
   await page
     .getByRole("textbox", { name: "Tu mensaje al coach" })

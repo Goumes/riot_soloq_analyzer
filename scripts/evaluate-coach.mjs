@@ -1,7 +1,7 @@
 // Explicit opt-in: evaluate synthetic coaching turns with your ChatGPT account.
 if (!process.argv.includes("--live")) {
   console.log(
-    "Use node --experimental-transform-types scripts/evaluate-coach.mjs --live [--workspace|--guided] [output.json]. Uses synthetic temporary storage and consumes ChatGPT quota.",
+    "Use node --experimental-transform-types scripts/evaluate-coach.mjs --live [--workspace|--guided|--smoke] [--model=id] [--effort=id] [output.json]. Uses synthetic temporary storage and consumes ChatGPT quota.",
   );
   process.exit(0);
 }
@@ -16,6 +16,10 @@ import { SQLiteD1, MemoryR2 } from "../web/tests/helpers/storage.ts";
 import { Repository } from "../web/lib/server/repository.ts";
 import { ChatRepository } from "../web/lib/server/chat-repository.ts";
 import { HttpCoachBridge } from "../web/lib/server/chat-bridge.ts";
+import {
+  coachChoiceSchema,
+  resolveCoachModel,
+} from "../web/lib/domain/chat.ts";
 import { handleChatApi } from "../web/lib/server/chat-api.ts";
 import { createChatThread, sendChatMessage } from "../web/lib/server/chat.ts";
 import { seedCoachScenario } from "../web/tests/helpers/coach-scenario.ts";
@@ -93,6 +97,10 @@ const child = spawn(
   },
 );
 const output = [];
+const option = (key) =>
+  process.argv
+    .find((arg) => arg.startsWith(`--${key}=`))
+    ?.slice(key.length + 3);
 try {
   let status;
   for (let attempt = 0; attempt < 30; attempt++) {
@@ -100,43 +108,48 @@ try {
     status = await bridge.status();
     if (status.authenticated || status.connected) break;
   }
+  const choice = coachChoiceSchema.parse({
+    model: option("model"),
+    effort: option("effort"),
+  });
+  const selection = resolveCoachModel(status?.models ?? [], choice);
   console.log(
     JSON.stringify({
-      ready:
-        status?.authenticated &&
-        status?.model_available &&
-        status?.high_available,
-      model: status?.model,
-      effort: status?.effort,
+      ready: Boolean(status?.authenticated && selection),
+      model: selection?.model.model,
+      effort: selection?.effort,
     }),
   );
-  if (
-    !status?.authenticated ||
-    !status?.model_available ||
-    !status?.high_available
-  )
-    throw new Error("La sesión no permite la evaluación real con Sol High.");
-  const cases = process.argv.includes("--guided")
+  if (!status?.authenticated || !selection)
+    throw new Error(
+      "La sesión no ofrece la configuración de coaching elegida.",
+    );
+  const cases = process.argv.includes("--smoke")
     ? [
-        "En varias partidas de ADC persigo a un rival tocado después de ganar una pelea y termino muriendo. Investiga posibles causas en mis partidas y en guías públicas. Quiero trabajarlo contigo, pregúntame qué necesitas saber antes de darlo por resuelto.",
-        "En la jugada vi al jungla rival lejos, pero yo no tenía Destello y mi Support iba a volver a base. Pensé que podía rematar al rival antes de que llegara ayuda. ¿Cambia eso tu hipótesis? Propón una regla para la siguiente partida. Aún no guardes un objetivo.",
-        "Por cierto, ¿qué es una oleada lenta?",
+        "Explica en una frase cómo puedo saber si una oleada se acerca a mi torre.",
       ]
-    : process.argv.includes("--workspace")
+    : process.argv.includes("--guided")
       ? [
-          "¿Cómo va mi entrenamiento de decidir cuándo dejar de perseguir? Revisa mi progreso y dime qué practicar ahora.",
-          "Prepara y guarda un nuevo plan para elegir qué peleas aceptar según los rivales que veo y la ayuda que tengo. Sustituye mi objetivo activo y prepara una revisión que me ayude a practicarlo.",
+          "En varias partidas de ADC persigo a un rival tocado después de ganar una pelea y termino muriendo. Investiga posibles causas en mis partidas y en guías públicas. Quiero trabajarlo contigo, pregúntame qué necesitas saber antes de darlo por resuelto.",
+          "En la jugada vi al jungla rival lejos, pero yo no tenía Destello y mi Support iba a volver a base. Pensé que podía rematar al rival antes de que llegara ayuda. ¿Cambia eso tu hipótesis? Propón una regla para la siguiente partida. Aún no guardes un objetivo.",
+          "Por cierto, ¿qué es una oleada lenta?",
         ]
-      : [
-          "Analicemos mi última partida. Resume dos cosas útiles y la jugada más importante.",
-          "No sabía dónde estaba el jungla y seguí persiguiendo al rival porque parecía una baja gratis. ¿Qué debería haber hecho?",
-          "Crea y guarda un nuevo plan más general para elegir cuándo pelear y cuándo parar. Sustituye el objetivo que tengo activo.",
-        ];
+      : process.argv.includes("--workspace")
+        ? [
+            "¿Cómo va mi entrenamiento de decidir cuándo dejar de perseguir? Revisa mi progreso y dime qué practicar ahora.",
+            "Prepara y guarda un nuevo plan para elegir qué peleas aceptar según los rivales que veo y la ayuda que tengo. Sustituye mi objetivo activo y prepara una revisión que me ayude a practicarlo.",
+          ]
+        : [
+            "Analicemos mi última partida. Resume dos cosas útiles y la jugada más importante.",
+            "No sabía dónde estaba el jungla y seguí persiguiendo al rival porque parecía una baja gratis. ¿Qué debería haber hecho?",
+            "Crea y guarda un nuevo plan más general para elegir cuándo pelear y cuándo parar. Sustituye el objetivo que tengo activo.",
+          ];
   const thread = await createChatThread(deps, {});
   for (const [index, content] of cases.entries()) {
     const started = performance.now();
     const response = await sendChatMessage(deps, thread.id, {
       content,
+      inference: choice,
       client_request_id: crypto.randomUUID(),
     });
     const events = (await response.text())

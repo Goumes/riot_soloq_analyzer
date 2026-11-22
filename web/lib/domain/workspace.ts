@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { coachChoiceSchema } from "./chat.ts";
 import {
   evolutionDraftSchema,
   evolutionFiltersSchema,
@@ -25,6 +26,7 @@ export const workspaceSchema = z
       .record(z.string().min(1).max(150), evolutionFiltersSchema)
       .refine((value) => Object.keys(value).length <= 100),
     "coach.mode": z.enum(["chat", "manual"]),
+    "coach.inference": coachChoiceSchema,
     "coach.chatDraft": z.string().max(20000),
     "coach.selectedThread": z.string().max(150).nullable(),
     "coach.matchIds": ids,

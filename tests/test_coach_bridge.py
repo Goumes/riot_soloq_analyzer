@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from coach_bridge.config import EFFORT, MODEL, MODEL_PROVIDER, Config
+from coach_bridge.config import MODEL_PROVIDER, Config
 from coach_bridge.protocol import CodexRpc, RpcError
 from coach_bridge.server import BridgeServer, make_handler
 from coach_bridge.service import BridgeError, CoachService
@@ -19,6 +19,8 @@ from coach_bridge.store import RunStore
 from coach_bridge.tools import validate_arguments
 
 TOKEN = "test_private_coaching_token_abcdefghijklmnopqrstuvwxyz"
+MODEL = "catalog-advanced"
+EFFORT = "high"
 
 
 class FakeRpc:
@@ -45,15 +47,17 @@ class FakeRpc:
                         "id": MODEL,
                         "model": MODEL,
                         "supportedReasoningEfforts": [{"reasoningEffort": EFFORT}],
+                        "defaultReasoningEffort": EFFORT,
+                        "isDefault": True,
                     }
                 ]
             }
         if method == "thread/start":
             return {
                 "thread": {"id": "provider_thread"},
-                "model": MODEL,
+                "model": params["model"],
                 "modelProvider": MODEL_PROVIDER,
-                "reasoningEffort": EFFORT,
+                "reasoningEffort": params.get("config", {}).get("model_reasoning_effort"),
             }
         if method == "turn/start":
             return {"turn": {"id": "provider_turn"}}
@@ -127,9 +131,8 @@ class ServiceTests(unittest.TestCase):
 
     def test_status_redacts_private_account_details(self):
         status = self.service.status()
-        self.assertTrue(
-            status["authenticated"] and status["model_available"] and status["high_available"]
-        )
+        self.assertTrue(status["authenticated"])
+        self.assertEqual(status["models"][0]["model"], MODEL)
         self.assertEqual(status["account"], {"plan_type": "plus"})
         self.assertNotIn("private", json.dumps(status))
 
@@ -137,10 +140,10 @@ class ServiceTests(unittest.TestCase):
         self.run_started()
         calls = dict(self.service.rpc.calls)
         self.assertEqual(calls["model/list"]["modelProvider"], "openai")
-        self.assertEqual(calls["thread/start"]["model"], "gpt-6.2-sol")
+        self.assertEqual(calls["thread/start"]["model"], MODEL)
         self.assertEqual(calls["thread/start"]["modelProvider"], "openai")
         self.assertEqual(calls["thread/start"]["config"]["model_reasoning_effort"], "high")
-        self.assertEqual(calls["turn/start"]["model"], "gpt-6.2-sol")
+        self.assertEqual(calls["turn/start"]["model"], MODEL)
         self.assertEqual(calls["turn/start"]["effort"], "high")
 
     def test_unavailable_effort_leaves_an_authenticated_account_connected(self):
@@ -151,17 +154,48 @@ class ServiceTests(unittest.TestCase):
             response = original(method, params, timeout)
             if method == "model/list":
                 response["data"][0]["supportedReasoningEfforts"] = [{"reasoningEffort": "medium"}]
+                response["data"][0]["defaultReasoningEffort"] = "medium"
             return response
 
         rpc.request = request
         status = self.service.status()
-        self.assertTrue(status["authenticated"] and status["model_available"])
-        self.assertFalse(status["high_available"])
-        self.assertEqual(status["state"], "model_unavailable")
+        self.assertTrue(status["authenticated"])
+        self.assertEqual(status["models"][0]["efforts"], ["medium"])
+        self.assertEqual(status["state"], "ready")
         run = self.service.start_turn(self.payload())
         self.assertTrue(run.completed.wait(3))
         self.assertEqual(self.service.get_run(run.run_id)["code"], "model_unavailable")
         self.assertNotIn("thread/start", dict(rpc.calls))
+
+    def test_free_catalog_without_a_preset_reasoning_effort_can_start(self):
+        rpc = self.service.connect()
+        original = rpc.request
+
+        def request(method, params, timeout=40):
+            if method == "account/read":
+                return {"account": {"type": "chatgpt", "planType": "free"}}
+            if method == "model/list":
+                return {
+                    "data": [
+                        {"model": "catalog-free", "isDefault": True},
+                        {"model": "hidden-model", "hidden": True},
+                        {"model": "images-only", "inputModalities": ["image"]},
+                    ]
+                }
+            return original(method, params, timeout)
+
+        rpc.request = request
+        status = self.service.status()
+        self.assertEqual([entry["model"] for entry in status["models"]], ["catalog-free"])
+        self.assertEqual(status["state"], "ready")
+        run = self.service.start_turn(self.payload(model="catalog-free", effort=None))
+        deadline = time.monotonic() + 3
+        while not run.turn_id and time.monotonic() < deadline:
+            time.sleep(0.001)
+        self.assertEqual(run.turn_id, "provider_turn")
+        calls = dict(rpc.calls)
+        self.assertEqual(calls["turn/start"]["model"], "catalog-free")
+        self.assertNotIn("effort", calls["turn/start"])
 
     def test_unconfirmed_thread_model_stops_before_inference(self):
         rpc = self.service.connect()
@@ -196,7 +230,7 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(result["code"], "model_rerouted")
         self.assertEqual(result["status"], "failed")
         self.assertEqual(result["text"], "")
-        self.assertIn("GPT‑6.2 Sol", result["error"])
+        self.assertIn("cambió el modelo", result["error"])
 
     def test_provider_reports_model_availability_and_capacity_errors(self):
         for code in ("modelNotFound", "policyCapacityUnavailable", "usageLimitExceeded"):
@@ -565,9 +599,11 @@ class ServiceTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(BridgeError):
                 self.service.start_turn(self.payload(tool_callback_url=url))
         with self.assertRaises(BridgeError):
-            self.service.start_turn(self.payload(model="different-model"))
-        with self.assertRaises(BridgeError):
             self.service.start_turn(self.payload(tool_callback_token="wrong"))
+        run = self.service.start_turn(self.payload(model="different-model"))
+        self.assertTrue(run.completed.wait(3))
+        self.assertEqual(self.service.get_run(run.run_id)["code"], "model_unavailable")
+        self.assertNotIn("thread/start", dict(self.service.rpc.calls))
 
     def test_shared_auth_logout_does_not_modify_codex_session(self):
         with self.assertRaises(BridgeError) as caught:

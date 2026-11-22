@@ -1,12 +1,13 @@
+import {
+  TEST_ADVANCED_MODEL,
+  TEST_MODEL,
+  TEST_EFFORT,
+  TEST_MODELS,
+} from "./helpers/coach-models.ts";
 import { applyCoachProposal } from "../lib/server/coach-plan.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  COACH_EFFORT,
-  COACH_MODEL,
-  chatBackupSchema,
-  type CoachStatus,
-} from "../lib/domain/chat.ts";
+import { chatBackupSchema, type CoachStatus } from "../lib/domain/chat.ts";
 import { defaultContext, parseDocument } from "../lib/domain/importer.ts";
 import { Repository } from "../lib/server/repository.ts";
 import { ChatRepository } from "../lib/server/chat-repository.ts";
@@ -83,10 +84,7 @@ class Bridge implements CoachBridge {
       connected: true,
       authenticated: true,
       auth_mode: "chatgpt",
-      model_available: this.available,
-      high_available: true,
-      model: COACH_MODEL,
-      effort: COACH_EFFORT,
+      models: this.available ? TEST_MODELS : [],
     };
   }
   async login() {
@@ -162,8 +160,8 @@ test("a coaching turn stores its exact context, streams tokens and deduplicates 
     ["start", "delta", "delta", "done"],
   );
   assert.equal(bridge.calls.length, 1);
-  assert.equal(bridge.calls[0].model, COACH_MODEL);
-  assert.equal(bridge.calls[0].effort, "high");
+  assert.equal(bridge.calls[0].model, TEST_MODEL);
+  assert.equal(bridge.calls[0].effort, TEST_EFFORT);
   assert.equal(
     bridge.calls[0].tool_callback_url,
     "http://127.0.0.1:5173/api/coach/tools",
@@ -315,8 +313,8 @@ test("parallel requests obtain one lease and one user/assistant pair", async (t)
   const thread = await chats.createThread({
     id: "thread-concurrency",
     title: "Concurrency",
-    model: COACH_MODEL,
-    effort: COACH_EFFORT,
+    model: TEST_MODEL,
+    effort: TEST_EFFORT,
     match_ids: [],
     goal_ids: [],
     created_at: stamp,
@@ -564,7 +562,7 @@ test("conversation backup restores messages, proposals and context snapshots wit
       client_request_id: crypto.randomUUID(),
     })
   ).text();
-  assert.equal(restored.bridge.calls[0].model, "gpt-6.2-sol");
+  assert.equal(restored.bridge.calls[0].model, TEST_MODEL);
 });
 
 test("unavailable requested model never falls back or creates a consumed turn", async (t) => {
@@ -573,7 +571,7 @@ test("unavailable requested model never falls back or creates a consumed turn", 
   bridge.available = false;
   await assert.rejects(
     sendChatMessage(deps, thread.id, question),
-    /GPT‑6\.2 Sol.*no está disponible/,
+    /no ofrece un modelo disponible/,
   );
   assert.equal(bridge.calls.length, 0);
   assert.equal((await chats.messages(thread.id)).length, 0);
@@ -646,23 +644,22 @@ test("bridge framing handles split Unicode and safe status strips provider secre
         connected: true,
         authenticated: true,
         auth_mode: "chatgpt",
-        model: COACH_MODEL,
-        effort: COACH_EFFORT,
-        model_available: true,
-        high_available: true,
+        models: [
+          { ...TEST_MODELS[0], email: "private@example.com" },
+          TEST_MODELS[1],
+        ],
         access_token: "secret",
         account: { plan_type: "plus", email: "private@example.com" },
       }),
   );
   const status = await bridge.status();
   assert.equal(status.authenticated, true);
-  assert.equal(status.model_available, true);
-  assert.equal(status.high_available, true);
+  assert.deepEqual(status.models, TEST_MODELS);
   assert.deepEqual(status.account, { plan_type: "plus" });
   assert.doesNotMatch(JSON.stringify(status), /secret|private@example/);
 });
 
-test("an outdated bridge cannot report readiness for the replacement model", async () => {
+test("an outdated bridge cannot invent a catalogue from its former model", async () => {
   const bridge = new HttpCoachBridge(
     "http://127.0.0.1:8767",
     "private-token-1234567890123456789012",
@@ -678,12 +675,48 @@ test("an outdated bridge cannot report readiness for the replacement model", asy
       }),
   );
   const status = await bridge.status();
-  assert.equal(status.model, "gpt-6.2-sol");
   assert.equal(status.authenticated, true);
-  assert.equal(status.state, "model_unavailable");
+  assert.equal(status.state, "unavailable");
   assert.equal(status.code, "model_mismatch");
-  assert.equal(status.model_available, false);
-  assert.equal(status.high_available, false);
+  assert.deepEqual(status.models, []);
+});
+
+test("the provider default and an explicit higher effort can share a conversation", async (t) => {
+  const { deps, chats, bridge } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  await (await sendChatMessage(deps, thread.id, question)).text();
+  const preferred = { model: TEST_ADVANCED_MODEL, effort: "xhigh" };
+  const next = {
+    content: "Sigamos revisando",
+    client_request_id: "test-inference-2",
+    inference: preferred,
+  };
+  await (await sendChatMessage(deps, thread.id, next)).text();
+  assert.deepEqual(
+    bridge.calls.map(({ model, effort }) => ({ model, effort })),
+    [{ model: TEST_MODEL, effort: TEST_EFFORT }, preferred],
+  );
+  const assistant = (await chats.messages(thread.id)).filter(
+    ({ role }) => role === "assistant",
+  );
+  assert.deepEqual(assistant.at(-1)?.inference, preferred);
+  assert.equal((await chats.thread(thread.id))?.model, TEST_ADVANCED_MODEL);
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, {
+      ...next,
+      inference: { model: TEST_ADVANCED_MODEL, effort: "high" },
+    }),
+    /otra selección de modelo/,
+  );
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, {
+      ...next,
+      client_request_id: "test-inference-3",
+      inference: { model: TEST_MODEL, effort: "xhigh" },
+    }),
+    /ya no está disponible/,
+  );
+  assert.equal(bridge.calls.length, 2);
 });
 
 test("a successful HTTP status cannot conceal a disconnected provider", async () => {

@@ -1,14 +1,11 @@
+import { TEST_MODEL, TEST_EFFORT } from "./helpers/coach-models.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { defaultContext, parseDocument } from "../lib/domain/importer.ts";
 import { normalizeRiotMatch } from "../lib/domain/riot-normalizer.ts";
-import {
-  COACH_EFFORT,
-  COACH_MODEL,
-  type ChatThread,
-} from "../lib/domain/chat.ts";
+import { type ChatThread } from "../lib/domain/chat.ts";
 import type { Annotation, Player } from "../lib/domain/types.ts";
 import { Repository, type StoredJob } from "../lib/server/repository.ts";
 import { ProfilesRepository, callbackProfile } from "../lib/server/profiles.ts";
@@ -83,8 +80,8 @@ function thread(title: string): ChatThread {
     title,
     match_ids: [],
     goal_ids: [],
-    model: COACH_MODEL,
-    effort: COACH_EFFORT,
+    model: TEST_MODEL,
+    effort: TEST_EFFORT,
     created_at: stamp,
     updated_at: stamp,
   };

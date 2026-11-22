@@ -3,9 +3,40 @@ import { z } from "zod";
 import { TRAINING_SKILLS, trainingMetric } from "./training-metrics.ts";
 import { evolutionScopeSchema } from "./evolution-scope.ts";
 
-export const COACH_MODEL = "gpt-6.2-sol" as const;
-export const COACH_MODEL_LABEL = "GPT‑6.2 Sol";
-export const COACH_EFFORT = "high" as const;
+export const coachModelId = z
+  .string()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/);
+const effortId = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
+export const coachChoiceSchema = z
+  .object({ model: coachModelId.optional(), effort: effortId.optional() })
+  .strict()
+  .refine(({ model, effort }) => !effort || Boolean(model));
+const inferenceSchema = z.object({
+  model: coachModelId,
+  effort: effortId.nullable(),
+});
+export const coachModelSchema = z.object({
+  model: coachModelId,
+  display_name: z.string().trim().min(1).max(120),
+  efforts: z.array(effortId).max(20),
+  default_effort: effortId.nullable(),
+  is_default: z.boolean(),
+});
+export type CoachModel = z.infer<typeof coachModelSchema>;
+export type CoachChoice = z.infer<typeof coachChoiceSchema>;
+export type CoachInference = z.infer<typeof inferenceSchema>;
+
+export function resolveCoachModel(
+  models: CoachModel[],
+  choice: CoachChoice = {},
+) {
+  const model = choice.model
+    ? models.find((entry) => entry.model === choice.model)
+    : (models.find((entry) => entry.is_default) ?? models[0]);
+  if (!model || (choice.effort && !model.efforts.includes(choice.effort)))
+    return null;
+  return { model, effort: choice.effort ?? model.default_effort };
+}
 const identifier = z.string().min(1).max(150);
 const timestamp = z.string().datetime({ offset: true });
 export const coachingFollowupSchema = z
@@ -31,6 +62,7 @@ export const chatMessageInputSchema = chatSelectionSchema
     content: z.string().trim().min(1).max(20000),
     client_request_id: z.string().min(8).max(150),
     evolution_scope: evolutionScopeSchema.optional(),
+    inference: coachChoiceSchema.optional(),
   })
   .strict();
 export const chatThreadSchema = z.object({
@@ -40,8 +72,8 @@ export const chatThreadSchema = z.object({
   title_revision: z.number().int().min(0).optional(),
   title_auto_updates: z.number().int().min(0).max(2).optional(),
   title_auto_turn: z.number().int().min(0).optional(),
-  model: z.enum([COACH_MODEL, "gpt-6.1-sol"]),
-  effort: z.literal(COACH_EFFORT),
+  model: coachModelId.nullable(),
+  effort: effortId.nullable(),
   match_ids: z.array(identifier).max(30),
   goal_ids: z.array(identifier).max(30),
   created_at: timestamp,
@@ -89,6 +121,7 @@ export const chatMessageSchema = z.object({
   error_code: z.string().max(100).optional(),
   error_message: z.string().max(1000).optional(),
   usage: z.record(z.unknown()).optional(),
+  inference: inferenceSchema.optional(),
 });
 export const proposedGoalSchema = z
   .object({
@@ -158,10 +191,7 @@ export interface CoachStatus {
   connected: boolean;
   authenticated: boolean;
   auth_mode?: string | null;
-  model_available: boolean;
-  high_available: boolean;
-  model: typeof COACH_MODEL;
-  effort: typeof COACH_EFFORT;
+  models: CoachModel[];
   message?: string;
   setup_required?: boolean;
   state?: "ready" | "auth_required" | "model_unavailable" | "unavailable";

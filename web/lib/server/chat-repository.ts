@@ -3,6 +3,7 @@ import { profileStatement } from "./profile-sql.ts";
 import type {
   ChatBackup,
   ChatMessage,
+  CoachInference,
   ChatProposal,
   ChatThread,
   CoachingFollowup,
@@ -163,6 +164,7 @@ export class ChatRepository {
       goal_ids: string[];
     },
     snapshot: unknown,
+    inference?: CoachInference,
   ) {
     const existing = await this.requestMessage(
       thread.id,
@@ -188,6 +190,7 @@ export class ChatRepository {
       run_id: runId,
       client_request_id: input.client_request_id,
       context_snapshot_id: snapshotId,
+      ...(inference ? { inference } : {}),
     };
     const user: ChatMessage = {
       id: crypto.randomUUID(),
@@ -207,9 +210,20 @@ export class ChatRepository {
     });
     const rows = [
       this.query(
-        "UPDATE chat_threads SET payload=json_set(payload,'$.match_ids',json(?),'$.goal_ids',json(?),'$.active_run_id',?,'$.updated_at',?),active_run_id=?,lease_until=?,updated_at=? WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id IS NULL AND NOT EXISTS (SELECT 1 FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND thread_id=? AND request_id=? AND role='assistant')",
+        `UPDATE chat_threads SET payload=json_set(payload,'$.match_ids',json(?),
+          '$.goal_ids',json(?),'$.model',coalesce(?,json_extract(payload,'$.model')),
+          '$.effort',CASE WHEN ? IS NULL THEN json_extract(payload,'$.effort') ELSE ? END,
+          '$.active_run_id',?,'$.updated_at',?),active_run_id=?,lease_until=?,updated_at=?
+        WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile)
+          AND id=? AND active_run_id IS NULL AND NOT EXISTS (
+            SELECT 1 FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile)
+              AND thread_id=? AND request_id=? AND role='assistant'
+          )`,
         JSON.stringify(input.match_ids),
         JSON.stringify(input.goal_ids),
+        inference?.model ?? null,
+        inference?.model ?? null,
+        inference?.effort ?? null,
         runId,
         stamp,
         runId,

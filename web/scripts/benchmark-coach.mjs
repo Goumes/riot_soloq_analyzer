@@ -51,6 +51,15 @@ for (const [scenario, content, games, turns] of [
         auth_mode: "chatgpt",
         model_available: true,
         high_available: true,
+        models: [
+          {
+            model: "catalog-benchmark",
+            display_name: "Benchmark sintético",
+            efforts: ["medium"],
+            default_effort: "medium",
+            is_default: true,
+          },
+        ],
       }),
       run: async () => null,
       turn: async (value) => {

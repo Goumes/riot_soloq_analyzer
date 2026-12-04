@@ -1,6 +1,8 @@
 # Auditoría de cuentas, Riot y persistencia
 
-La línea base es la web privada que existe en el árbol de trabajo. React y Vite consumen una API del Worker. Los servicios TypeScript resuelven identidad, actualizan datos externos y guardan el progreso en D1. La documentación de despliegue indica que la producción con cuentas invitadas sigue pendiente. [Arquitectura](../architecture.md) · [Alojamiento](../releases.md).
+La línea base es la transición a web privada previa a la consolidación en Git. La [auditoría estratégica posterior](strategic-vision.md#datos-rendimiento-seguridad-y-mantenimiento) recoge el límite actualizado de restauración y las verificaciones de importación y actualización concurrentes.
+
+React y Vite consumen una API del Worker. Los servicios TypeScript resuelven identidad, actualizan datos externos y guardan el progreso en D1. La documentación de despliegue indica que la producción con cuentas invitadas sigue pendiente. [Arquitectura](../architecture.md) · [Alojamiento](../releases.md).
 
 ## Comportamiento y evidencia
 

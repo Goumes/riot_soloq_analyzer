@@ -1,5 +1,7 @@
 # Auditoría del análisis competitivo
 
+La [auditoría estratégica posterior](strategic-vision.md#motor-comparación-y-progresión) actualiza el estado de la validez temporal, el intervalo de farmeo, el rango y los benchmarks.
+
 ## Evidencia del punto de partida
 
 La auditoría se hizo sobre el árbol de trabajo de la web privada y con datos sintéticos. Se ejecutaron 109 pruebas sin fallas entre las suites `domain`, `riot-normalizer`, `evolution`, `rank`, `replays`, `coach`, `coach-context`, `coach-references` y `refresh`. La cifra se refiere a esas suites de Node y sus dobles del proveedor. Las pruebas de navegador existentes se indican aparte como referencias de cobertura.

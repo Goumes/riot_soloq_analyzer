@@ -6,6 +6,7 @@ SoloQ Lab convierte partidas de League of Legends en evidencia para que un jugad
 
 - [Visión de producto](docs/product/vision.md), [secuencia de reescritura](docs/rewrite-roadmap.md), [especificaciones vigentes](openspec/specs/) y [cambios OpenSpec](openspec/changes/).
 - [Arquitectura de la web privada](docs/architecture.md), [auditoría de partida](docs/audit/README.md) y [decisiones arquitectónicas](docs/adr/).
+- [Cumplimiento de la visión](docs/audit/strategic-vision.md) relaciona requisitos, evidencias, límites y siguientes entregas.
 - `web/lib/domain/` contiene cálculos y modelos, `web/lib/server/` integra servicios y persistencia y `web/components/soloq/` presenta los datos. `coach_bridge/` ejecuta la integración local con Codex.
 - [Desarrollo con OpenSpec](docs/spec-driven-development.md) reúne la instalación, coordinación, criterios de aceptación y continuidad. Las skills propias se mantienen en `skills/`.
 

@@ -2,7 +2,7 @@
 
 El repositorio está en la raíz del proyecto. La rama de trabajo es `develop` y
 se conserva el commit inicial de `main`. El repositorio anidado se retiró tras
-recuperar su historial. No hay un remoto configurado por defecto.
+recuperar su historial. Los clones de GitHub usan `origin` para el repositorio remoto.
 
 ## Exclusiones
 

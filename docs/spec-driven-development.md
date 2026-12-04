@@ -53,4 +53,6 @@ Para cada métrica o recomendación, prueba la unidad y granularidad, datos falt
 
 Empieza por [AGENTS.md](../AGENTS.md), `git status --short --branch`, `npm run spec -- list` y `npm run spec -- status --change <id>`. Lee la próxima tarea viable y los ADR vinculados. Antes de cerrar, actualiza solamente los checks respaldados por pruebas, anota bloqueos junto a la tarea y deja commits pequeños de tus archivos cuando el entorno lo permita. El par Git/OpenSpec conserva el estado.
 
+Para retomar una ejecución de GitHub Actions con la CLI autenticada, usa `gh run watch <id> --exit-status`. Si falla, `gh run view <id> --log-failed` recupera sus fallos. Si el watch termina antes que CI, registra el run y el SHA en el cambio. Aplica la misma estrategia de espera a comandos largos y a las revisiones delegadas.
+
 En la revisión de cada cambio, extrae de Git y CI el tiempo transcurrido, fallos de checks útiles y archivos con conflictos. Cuando el entorno los exponga, añade en la conversación de revisión los tokens de la tarea, reanálisis evitado y motivos de rechazo. Deja los valores desconocidos como desconocidos. Compara los primeros cinco cambios por tarea o escenario verificado, junto al tiempo dedicado a mantener specs. Retira pasos si el coste reiterado supera los errores o el retrabajo que detectan.

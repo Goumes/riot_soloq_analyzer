@@ -94,6 +94,18 @@ async function checkRankPage(page: Page, url: string) {
   expect(unexpectedRequests).toEqual([]);
 }
 
+async function reserveLoopbackPort() {
+  const listener = createServer().listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  const address = listener.address();
+  if (!address || typeof address === "string")
+    throw new Error("Missing CDP port");
+  await new Promise<void>((resolve, reject) => {
+    listener.close((error) => (error ? reject(error) : resolve()));
+  });
+  return address.port;
+}
+
 test("the packaged rank page exposes LP movements and a discontinuity with local assets", async ({
   baseURL,
 }, testInfo) => {
@@ -117,45 +129,64 @@ test("the packaged rank page exposes LP movements and a discontinuity with local
   expect(bytes.readUInt32LE(pe)).toBe(0x4550);
   expect(bytes.readUInt16LE(pe + 4)).toBe(0x8664);
 
+  const configuredPort = process.env.SOLOQ_RANK_PREVIEW_CDP_PORT;
+  const port = configuredPort
+    ? Number(configuredPort)
+    : await reserveLoopbackPort();
+  if (!Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error("Invalid WebView2 CDP port");
+  const endpoint = `http://127.0.0.1:${port}`;
   const profile = await mkdtemp(join(tmpdir(), "soloq-preview-"));
-  const listener = createServer().listen(0, "127.0.0.1");
-  await once(listener, "listening");
-  const address = listener.address();
-  if (!address || typeof address === "string")
-    throw new Error("Missing CDP port");
-  await new Promise<void>((resolve, reject) => {
-    listener.close((error) => (error ? reject(error) : resolve()));
-  });
-
-  const endpoint = `http://127.0.0.1:${address.port}`;
   let app: ChildProcess | undefined;
   try {
     app = spawn(executable, [], {
       stdio: "ignore",
       env: {
         ...process.env,
-        WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${address.port}`,
+        ...(!configuredPort && {
+          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+        }),
         WEBVIEW2_USER_DATA_FOLDER: profile,
       },
     });
     await once(app, "spawn");
-    await expect
-      .poll(
-        async () => {
-          if (app?.exitCode !== null)
-            throw new Error(`The app exited with code ${app?.exitCode}`);
-          return fetch(`${endpoint}/json/version`, {
-            signal: AbortSignal.timeout(1000),
-          }).then(
-            (response) => response.ok,
-            () => false,
-          );
-        },
-        { timeout: 35_000 },
-      )
-      .toBe(true);
+    let lastProbe = "CDP was not probed";
+    try {
+      await expect
+        .poll(
+          async () => {
+            if (app?.exitCode !== null || app.signalCode !== null)
+              throw new Error(
+                `The app exited with code ${app?.exitCode}, signal ${app?.signalCode}`,
+              );
+            try {
+              const response = await fetch(`${endpoint}/json/version`, {
+                signal: AbortSignal.timeout(1000),
+              });
+              lastProbe = `HTTP ${response.status}`;
+              return response.ok;
+            } catch (error) {
+              lastProbe =
+                error instanceof Error
+                  ? String(error.cause ?? error)
+                  : String(error);
+              return false;
+            }
+          },
+          { timeout: 35_000 },
+        )
+        .toBe(true);
+    } catch (error) {
+      throw new Error(
+        `WebView2 CDP unavailable at ${endpoint} (app PID ${app.pid}, exit ${app.exitCode}, signal ${app.signalCode}, ${lastProbe})`,
+        { cause: error },
+      );
+    }
+    console.log(`WebView2 CDP ready for app PID ${app.pid} at ${endpoint}`);
 
-    const nativeBrowser = await chromium.connectOverCDP(endpoint, { noDefaults: true });
+    const nativeBrowser = await chromium.connectOverCDP(endpoint, {
+      noDefaults: true,
+    });
     try {
       const [context] = nativeBrowser.contexts();
       const appPage = () =>

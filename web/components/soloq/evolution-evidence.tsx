@@ -1,10 +1,11 @@
 "use client";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { ArrowRight, BarChart3, Info } from "lucide-react";
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
-  Line,
-  LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -25,6 +26,7 @@ import { CoachReviewAction } from "./coach-review-action";
 import {
   axisStyle,
   Badge,
+  ChartGradient,
   chartTooltip,
   date,
   Empty,
@@ -61,9 +63,16 @@ export function EvolutionEvidence({
   explanation?: string;
 }) {
   const { goal, selected, comparison, matches } = model;
+  const { uncertainty } = comparison;
   const metricSelector = useRef<HTMLSelectElement>(null);
+  const gradient = useId();
   const trajectory = metricTrajectory(matches, selected);
   const chart = trajectory.points;
+  const start = goal?.after_game_start_timestamp;
+  const firstPractice =
+    start != null && chart[0]?.match.game_start_timestamp <= start
+      ? chart.find((point) => point.match.game_start_timestamp > start)
+      : undefined;
   const previousLabel = goal ? "Línea base" : "Bloque anterior";
   const currentLabel = goal ? "Durante el objetivo" : "Bloque reciente";
   const previousDates = blockDates(comparison.previousMatches);
@@ -229,6 +238,38 @@ export function EvolutionEvidence({
             {comparison.reason}
           </p>
         </div>
+        {uncertainty && (
+          <div
+            className="inline-note"
+            role="note"
+            aria-label="Estimación por sesiones"
+          >
+            <Info size={16} aria-hidden="true" />
+            {uncertainty.status === "available" ? (
+              <p>
+                <strong>Estimación por sesiones</strong>{" "}
+                {signed(uncertainty.estimate, 5)} {uncertainty.unit}. Intervalo
+                de confianza al{" "}
+                {number(uncertainty.interval.confidence_level * 100)} % de{" "}
+                {number(uncertainty.interval.lower, 5)} a{" "}
+                {number(uncertainty.interval.upper, 5)} {uncertainty.unit}.
+                <br />
+                {uncertainty.previous_sessions} sesiones en el bloque anterior y{" "}
+                {uncertainty.current_sessions} en el reciente. Cada sesión
+                aporta la mediana de sus partidas.
+                <br />
+                {uncertainty.method_label} {uncertainty.limitations}
+              </p>
+            ) : (
+              <p>
+                <strong>
+                  Evidencia insuficiente para estimar por sesiones.
+                </strong>{" "}
+                {uncertainty.reason}
+              </p>
+            )}
+          </div>
+        )}
         {selected.numerator && (
           <p className="evolution-context-note">
             Tiempo de juego usado en el cálculo:{" "}
@@ -322,21 +363,23 @@ export function EvolutionEvidence({
                 : "Mostrar u ocultar el gráfico"}
             </summary>
             <div
-              className="chart-container evolution-chart"
+              className="chart-container evolution-chart league-plot"
               role="img"
               aria-label={`Evolución de ${selected.label}. Los mismos valores están disponibles en la lista inferior.`}
             >
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart
+                <AreaChart
                   data={chart}
-                  margin={{ top: 15, right: 15, left: -5, bottom: 10 }}
+                  margin={{ top: 18, right: 18, left: 0, bottom: 10 }}
                   onClick={(state) => {
                     const point = chart.find(
                       (point) => point.index === Number(state?.activeLabel),
                     );
-                    if (point) openEvidence(point.match.match_id);
+                    if (point?.value != null)
+                      openEvidence(point.match.match_id);
                   }}
                 >
+                  <ChartGradient id={gradient} color="#72ddc9" />
                   <CartesianGrid
                     stroke="#314150"
                     vertical={false}
@@ -347,8 +390,29 @@ export function EvolutionEvidence({
                     axisLine={false}
                     tickLine={false}
                     tick={axisStyle}
+                    minTickGap={25}
+                    tickFormatter={(index) => {
+                      const point = chart.find(
+                        (entry) => entry.index === index,
+                      );
+                      return point
+                        ? date(point.match.game_start_timestamp)
+                        : "";
+                    }}
                   />
-                  <YAxis axisLine={false} tickLine={false} tick={axisStyle} />
+                  <YAxis
+                    width={47}
+                    axisLine={false}
+                    tickLine={false}
+                    tick={axisStyle}
+                  />
+                  {firstPractice && (
+                    <ReferenceLine
+                      x={firstPractice.index}
+                      stroke="#e4bd77"
+                      strokeDasharray="4 4"
+                    />
+                  )}
                   <Tooltip
                     {...chartTooltip}
                     formatter={(value) => [
@@ -364,18 +428,28 @@ export function EvolutionEvidence({
                         : "";
                     }}
                   />
-                  <Line
+                  <Area
                     type="linear"
                     dataKey="value"
-                    stroke="#84cdb5"
-                    strokeWidth={2}
-                    dot={{ r: 4, fill: "#10232b", stroke: "#84cdb5" }}
+                    stroke="#72ddc9"
+                    fill={`url(#${gradient})`}
+                    baseValue="dataMin"
+                    strokeWidth={2.5}
+                    dot={{ r: 3.5, fill: "#10232b", stroke: "#72ddc9" }}
+                    activeDot={{ r: 5, stroke: "#10232b", strokeWidth: 2 }}
                     connectNulls={false}
                     isAnimationActive={false}
                   />
-                </LineChart>
+                </AreaChart>
               </ResponsiveContainer>
             </div>
+            {firstPractice && (
+              <div className="chart-legend">
+                <span>
+                  <i className="gold" /> Primera partida del objetivo
+                </span>
+              </div>
+            )}
           </details>
         ) : (
           <Empty

@@ -499,6 +499,51 @@ test("an attached comparison persists the same filtered blocks, metric and cases
   );
 });
 
+test("the attached CS/min comparison shares its conditional interval or insufficient evidence", async (t) => {
+  const { repo, seed } = await setup(t);
+  await repo.saveMatches(
+    seed.matches.map((match, index) => ({
+      ...match,
+      game_start_timestamp: 1793300000000 + index * 4 * 3_600_000,
+      cs_per_min: (index % 20) / 2 + (index < 20 ? 0 : 1),
+    })),
+  );
+  const history = {
+    context: await repo.context(),
+    matches: await repo.listMatches(),
+  };
+  for (const size of [20, 10] as const) {
+    const filters = {
+      ...DEFAULT_EVOLUTION_FILTERS,
+      metric: "cs_per_min",
+      size,
+    };
+    const model = evolutionModel(
+      { ...history, annotations: [], sessions: [] },
+      filters,
+      "general",
+    );
+    const scope = prepareEvolutionScope(model, filters);
+    assert.ok(scope);
+    assert.equal(
+      model.comparison.uncertainty?.status,
+      size === 20 ? "available" : "insufficient",
+    );
+    const context = await buildPlayerContext(
+      repo,
+      { match_ids: scope.example_ids, goal_ids: [] },
+      "Explícame la comparación adjunta.",
+      [],
+      [],
+      { evolutionScope: scope },
+    );
+    const comparison = context.packet.evolution_comparison as {
+      uncertainty: unknown;
+    };
+    assert.deepEqual(comparison.uncertainty, model.comparison.uncertainty);
+  }
+});
+
 test("long multi-topic conversations retain earlier player decisions as attributed quotes, with bounded input", () => {
   const messages = Array.from({ length: 80 }, (_, i) => ({
     id: `message-${i}`,

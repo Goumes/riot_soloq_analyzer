@@ -1,4 +1,5 @@
 import { eligibleMatches, goalProgress, quantile } from "./analytics.ts";
+import { csPerMinuteUncertainty } from "./evolution-uncertainty.ts";
 import { trainingRole } from "./profiles.ts";
 import { reviewDefinition } from "./training-review.ts";
 import {
@@ -243,6 +244,10 @@ export function metricComparison(
     enough,
     mixed,
     reason,
+    uncertainty:
+      metric.id === "cs_per_min" && mode === "median"
+        ? csPerMinuteUncertainty(previousMatches, currentMatches)
+        : null,
   };
 }
 export function evolutionModel(

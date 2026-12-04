@@ -462,6 +462,7 @@ function requestedEvolutionComparison(
     delta: comparison.delta,
     enough: comparison.enough,
     limitation: comparison.reason,
+    ...(comparison.uncertainty && { uncertainty: comparison.uncertainty }),
   };
 }
 

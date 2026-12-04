@@ -1,12 +1,32 @@
-import { expect, test, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { defaultContext } from "../lib/domain/importer";
 import { normalizeRiotMatch } from "../lib/domain/riot-normalizer";
-import { PROFILE_HEADER } from "../lib/domain/profiles";
+import {
+  DEFAULT_PROFILE_ID,
+  PROFILE_HEADER,
+  type TrainingProfile,
+} from "../lib/domain/profiles";
 
 test.beforeEach(async ({ request }) => {
-  await request.post("/api/profiles/selection", { data: { id: "default" } });
+  await selectProfile(request, DEFAULT_PROFILE_ID);
 });
+
+test.afterEach(async ({ request }) => {
+  await selectProfile(request, DEFAULT_PROFILE_ID);
+});
+
+async function selectProfile(request: APIRequestContext, id: string) {
+  await expect(
+    await request.post("/api/profiles/selection", { data: { id } }),
+  ).toBeOK();
+}
 
 async function openAccounts(page: Page) {
   const trigger = page.getByRole("button", {
@@ -38,7 +58,7 @@ async function chooseAccount(page: Page, label: string, waitForSwitch = true) {
     ).toContainText(label);
 }
 
-async function midDocument(puuid = "player-4", riotId = "Mid#TEST") {
+async function accountDocument(role: "BOTTOM" | "MIDDLE", riotId: string) {
   const fixture = JSON.parse(
     readFileSync(
       new URL("../tests/fixtures/riot-parity.json", import.meta.url),
@@ -47,27 +67,75 @@ async function midDocument(puuid = "player-4", riotId = "Mid#TEST") {
   );
   const player = {
     riot_id: riotId,
-    puuid,
+    puuid: randomUUID(),
     platform: "euw1",
     regional_routing: "europe",
   };
+  const participant = fixture.raw_match.info.participants.find(
+    (item: { teamId: number; teamPosition: string }) =>
+      item.teamId === 100 && item.teamPosition === role,
+  );
+  participant.puuid = player.puuid;
   fixture.raw_match.metadata.matchId = fixture.raw_timeline.metadata.matchId =
     "EUW1_9000001";
   return {
     schema_version: 3,
     player,
-    coaching_context: defaultContext(player, "MIDDLE"),
+    coaching_context: defaultContext(player, role),
     matches: [
       await normalizeRiotMatch(fixture.raw_match, fixture.raw_timeline, player),
     ],
   };
 }
 
+async function createProfile(
+  request: APIRequestContext,
+  role: "BOTTOM" | "MIDDLE",
+  riotId: string,
+  label: string,
+): Promise<TrainingProfile> {
+  const document = await accountDocument(role, riotId);
+  const response = await request.post("/api/profiles", {
+    data: {
+      label: `${label} · ${document.player.puuid.slice(0, 8)}`,
+      role,
+      document,
+    },
+  });
+  await expect(response).toBeOK();
+  return response.json();
+}
+
+async function createProfilePair(request: APIRequestContext) {
+  const primary = await createProfile(
+    request,
+    "BOTTOM",
+    "Primary#TEST",
+    "Principal",
+  );
+  const mid = await createProfile(request, "MIDDLE", "Mid#TEST", "Mid");
+  await selectProfile(request, primary.id);
+  return { primary, mid };
+}
+
+async function setCoachChatMode(
+  request: APIRequestContext,
+  ...profileIds: string[]
+) {
+  for (const id of profileIds) {
+    await expect(
+      await request.patch("/api/workspace", {
+        headers: { [PROFILE_HEADER]: id },
+        data: { key: "coach.mode", value: "chat" },
+      }),
+    ).toBeOK();
+  }
+}
+
 test("creates a mid account, switches training without mixing goals or matches and preserves the selection", async ({
   page,
   request,
 }) => {
-  await request.post("/api/profiles/selection", { data: { id: "default" } });
   const baseline = await (await request.get("/api/bootstrap")).json();
   const goal = await request.post("/api/goals", {
     data: {
@@ -92,10 +160,11 @@ test("creates a mid account, switches training without mixing goals or matches a
   await modal.getByLabel("Nombre del entrenamiento").fill("Práctica de mid");
   await modal.getByLabel("Rol de entrenamiento").selectOption("MIDDLE");
   await modal.getByLabel("Cómo añadir la cuenta").selectOption("json");
+  const document = await accountDocument("MIDDLE", "Mid#TEST");
   await modal.getByLabel("JSON completo de la cuenta").setInputFiles({
     name: "synthetic-mid.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify(await midDocument())),
+    buffer: Buffer.from(JSON.stringify(document)),
   });
   await modal
     .getByRole("button", { name: "Crear entrenamiento", exact: true })
@@ -106,7 +175,7 @@ test("creates a mid account, switches training without mixing goals or matches a
   await expect(selector).toContainText("Práctica de mid");
   const profiles = await (await request.get("/api/profiles")).json();
   const profile = profiles.find(
-    (item: { player: { puuid: string } }) => item.player.puuid === "player-4",
+    (item: TrainingProfile) => item.player?.puuid === document.player.puuid,
   );
   await expect(selector).toContainText("Práctica de mid");
   await expect(
@@ -129,7 +198,7 @@ test("creates a mid account, switches training without mixing goals or matches a
   });
   expect(exported.ok()).toBeTruthy();
   const copy = await exported.json();
-  expect(copy.player.puuid).toBe("player-4");
+  expect(copy.player.puuid).toBe(document.player.puuid);
   expect(copy.matches).toHaveLength(1);
   expect(copy.matches[0].role).toBe("MIDDLE");
   expect(copy.coaching_context.active_goals).toHaveLength(0);
@@ -160,7 +229,7 @@ test("creates a mid account, switches training without mixing goals or matches a
   ]);
   const wrongImport = await request.post("/api/import", {
     headers: { [PROFILE_HEADER]: "default" },
-    data: await midDocument(),
+    data: document,
   });
   expect(wrongImport.status()).toBe(400);
   await openAccounts(page);
@@ -203,18 +272,15 @@ test("mobile training selection fits the screen and remains independent between 
   request,
   context,
 }) => {
-  const response = await request.post("/api/profiles", {
-    data: {
-      label: "Mid móvil",
-      role: "MIDDLE",
-      document: await midDocument("player-9", "MobileMid#TEST"),
-    },
-  });
-  expect(response.ok()).toBeTruthy();
-  await response.json();
+  const mobile = await createProfile(
+    request,
+    "MIDDLE",
+    "MobileMid#TEST",
+    "Mid móvil",
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await chooseAccount(page, "Mid móvil");
+  await chooseAccount(page, mobile.label);
   await expect(page.getByRole("heading", { name: "MobileMid" })).toBeVisible();
   expect(
     await page.evaluate(
@@ -250,14 +316,8 @@ test("filters, preferences and coaching drafts persist in the database across ac
   request,
   browser,
 }) => {
-  await request.post("/api/profiles/selection", { data: { id: "default" } });
-  const profiles = await (await request.get("/api/profiles")).json();
-  const primary = profiles.find(
-    (item: { id: string }) => item.id === "default",
-  );
-  const mid = profiles.find(
-    (item: { player: { puuid: string } }) => item.player.puuid === "player-4",
-  );
+  const { primary, mid } = await createProfilePair(request);
+  await setCoachChatMode(request, primary.id, mid.id);
   await page.goto("/#matches");
   await page.getByPlaceholder("Buscar campeón, rival o ID…").fill("Xayah");
   await page.getByLabel("Filtrar resultado").selectOption("win");
@@ -365,11 +425,8 @@ test("a failed draft save prevents account changes until retry succeeds", async 
   page,
   request,
 }) => {
-  await request.post("/api/profiles/selection", { data: { id: "default" } });
-  const profiles = await (await request.get("/api/profiles")).json();
-  const mid = profiles.find(
-    (item: { player: { puuid: string } }) => item.player.puuid === "player-4",
-  );
+  const { primary, mid } = await createProfilePair(request);
+  await setCoachChatMode(request, primary.id);
   let fails = true;
   await page.route("**/api/workspace", (route) =>
     fails && route.request().method() === "PATCH"
@@ -404,26 +461,19 @@ test("a failed draft save prevents account changes until retry succeeds", async 
   ).toContainText(mid.label);
   const workspace = await (
     await request.get("/api/workspace", {
-      headers: { [PROFILE_HEADER]: "default" },
+      headers: { [PROFILE_HEADER]: primary.id },
     })
   ).json();
   expect(workspace["coach.chatDraft"]).toBe(
     "Este borrador debe conservarse incluso al fallar la conexión",
   );
-  await request.post("/api/profiles/selection", { data: { id: "default" } });
 });
 
 test("goal and review drafts, saved reflections, sessions and replay links remain private to their account", async ({
   page,
   request,
 }) => {
-  const profiles = await (await request.get("/api/profiles")).json();
-  const primary = profiles.find(
-    (item: { id: string }) => item.id === "default",
-  );
-  const mid = profiles.find(
-    (item: { player: { puuid: string } }) => item.player.puuid === "player-4",
-  );
+  const { primary, mid } = await createProfilePair(request);
   await page.goto("/#plan");
   await page
     .getByRole("button", { name: "Nuevo objetivo", exact: true })
@@ -558,7 +608,7 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   ).toBeVisible();
   const exported = await (
     await request.get("/api/export", {
-      headers: { [PROFILE_HEADER]: "default" },
+      headers: { [PROFILE_HEADER]: primary.id },
     })
   ).json();
   expect(

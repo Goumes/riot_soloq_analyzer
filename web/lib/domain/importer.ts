@@ -256,9 +256,11 @@ function validateTimeline(value: unknown, mid: string): MatchTimeline | null {
       return;
     }
     if (!v || typeof v !== "object") return;
-    for (const [key, x] of Object.entries(v)) {
+    const object = v as JsonRecord;
+    for (const key of Object.keys(object)) {
+      const x = object[key];
       if (
-        ["event_id", "next_death_event_id"].includes(key) &&
+        (key === "event_id" || key === "next_death_event_id") &&
         x != null &&
         !eventIds.has(x)
       )
@@ -266,8 +268,8 @@ function validateTimeline(value: unknown, mid: string): MatchTimeline | null {
       if (key === "snapshot_id" && x != null && !sampleIds.has(x))
         throw new ValidationError(`Snapshot no resuelto en ${mid}.`);
       if (
-        (key.endsWith("event_ids") || key.includes("event_ids_")) &&
         Array.isArray(x) &&
+        (key.endsWith("event_ids") || key.includes("event_ids_")) &&
         x.some((id) => !eventIds.has(id))
       )
         throw new ValidationError(`Evento no resuelto en ${mid}.`);
@@ -431,6 +433,9 @@ export function summarizeMatch(source: MatchDetail | JsonRecord): MatchSummary {
 }
 export function normalizeMatch(value: unknown, player: Player): MatchDetail {
   ensureFinite(value);
+  return normalizeValidatedMatch(value, player);
+}
+function normalizeValidatedMatch(value: unknown, player: Player): MatchDetail {
   const m = record(value, "partida");
   const id = m.match_id;
   if (!isPlatformMatchId(id, player.platform))
@@ -586,7 +591,8 @@ export function parseDocument(value: unknown): ImportDocument {
     throw new ValidationError(`Importa como máximo ${maxMatches} partidas por archivo.`);
   const unique = new Map<string, MatchDetail>();
   for (const row of rows) {
-    const match = normalizeMatch(row, player);
+    // The full document already passed the finite-number and depth checks.
+    const match = normalizeValidatedMatch(row, player);
     const previous = unique.get(match.match_id);
     unique.set(match.match_id, preserveMatchEvidence(previous, match));
   }

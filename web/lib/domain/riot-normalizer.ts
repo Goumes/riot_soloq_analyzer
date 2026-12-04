@@ -227,10 +227,9 @@ function compactFrame(frame: Row | undefined): Row | null {
 
 function makeSnapshot(
   frame: Row,
-  participants: Map<number, Participant>,
+  teams: { label: "ally" | "enemy"; team: number; participantKeys: string[] }[],
   playerId: number,
   opponentId: Numeric,
-  playerTeam: number,
   matchId: string,
   kills: Event[],
 ): Sample {
@@ -240,24 +239,22 @@ function makeSnapshot(
     opponentId === null ? null : compactFrame(row(pframes[String(opponentId)]));
   const timestamp = number(frame.timestamp)! / 1000;
   const totals: Row = {};
-  for (const [label, team] of [
-    ["ally", playerTeam],
-    ["enemy", 300 - playerTeam],
-  ] as const) {
-    const states = Array.from(participants)
-      .filter(([, p]) => p.team_id === team)
-      .map(([pid]) =>
-        pframes[String(pid)] === undefined ? null : row(pframes[String(pid)]),
-      );
-    totals[`${label}_participants_sampled`] = states.filter(
-      (s) => s !== null,
-    ).length;
-    for (const [key, raw] of [
-      ["gold", "totalGold"],
-      ["xp", "xp"],
-    ])
-      totals[`${label}_${key}`] =
-        states.length === 5 ? sum(states.map((s) => s?.[raw])) : null;
+  for (const { label, team, participantKeys } of teams) {
+    let sampled = 0;
+    let gold: Numeric = participantKeys.length === 5 ? 0 : null;
+    let xp: Numeric = gold;
+    for (const key of participantKeys) {
+      const raw = pframes[key];
+      if (raw !== undefined) sampled++;
+      const state = row(raw);
+      const frameGold = number(state.totalGold);
+      const frameXp = number(state.xp);
+      gold = gold === null || frameGold === null ? null : gold + frameGold;
+      xp = xp === null || frameXp === null ? null : xp + frameXp;
+    }
+    totals[`${label}_participants_sampled`] = sampled;
+    totals[`${label}_gold`] = gold;
+    totals[`${label}_xp`] = xp;
     totals[`${label}_kills`] = count(
       kills,
       (e) => e.killer_team_id === team && e.timestamp_seconds <= timestamp,
@@ -747,13 +744,22 @@ async function extractTimeline(
     playerTeam,
   );
   const kills = events.filter((e) => e.type === "CHAMPION_KILL");
+  const teams = ([
+    ["ally", playerTeam],
+    ["enemy", 300 - playerTeam],
+  ] as const).map(([label, team]) => ({
+    label,
+    team,
+    participantKeys: Array.from(participantMap)
+      .filter(([, participant]) => participant.team_id === team)
+      .map(([id]) => String(id)),
+  }));
   const snapshots = frames.map((frame) =>
     makeSnapshot(
       frame,
-      participantMap,
+      teams,
       playerId,
       number(opponent?.participantId),
-      playerTeam,
       matchId,
       kills,
     ),

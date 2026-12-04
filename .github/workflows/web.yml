@@ -26,6 +26,8 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run benchmark:analytics -- --check
+      - run: npm run benchmark:analytics -- --storage --check
       - run: npm run build
       - run: npm run deploy -- --dry-run
       - run: npm --prefix web exec playwright install --with-deps chromium

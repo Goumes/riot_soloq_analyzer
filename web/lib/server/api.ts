@@ -5,11 +5,9 @@ import {
 } from "../domain/records.ts";
 import type {
   Annotation,
-  AppBootstrap,
   CoachingContext,
   CoachSession,
   Goal,
-  JsonRecord,
 } from "../domain/types.ts";
 import {
   parseDocument,
@@ -24,7 +22,7 @@ import {
   storage,
   runtimeSecret,
 } from "./resources.ts";
-import { keyStatus } from "./riot-credentials.ts";
+import { buildBootstrap } from "./bootstrap.ts";
 import {
   publicJob,
   refreshRank,
@@ -186,58 +184,15 @@ export const handler = route(async (request, path: string[]) => {
     method === "POST"
   )
     return json(await evolutionMoments(repo, await body(request)));
-  if (resource === "bootstrap" && method === "GET") {
-    const [
-      player,
-      context,
-      matches,
-      annotations,
-      sessions,
-      ranks,
-      staticData,
-      settings,
-      active,
-      updated,
-      availableProfiles,
-      workspace,
-    ] = await Promise.all([
-      repo.player(),
-      repo.context(),
-      repo.listMatches(),
-      repo.listAnnotations(),
-      repo.listSessions(),
-      repo.rankHistory(),
-      repo.meta<Record<string, JsonRecord>>("static_data"),
-      keyStatus(runtimeSecret("RIOT_API_KEY")),
-      repo.activeJob(),
-      repo.meta<string>("updated_at"),
-      profiles.list(),
-      repo.workspace(),
-    ]);
-    const counts = new Map<string, number>();
-    annotations.forEach((n) =>
-      counts.set(n.match_id, (counts.get(n.match_id) || 0) + 1),
+  if (resource === "bootstrap" && method === "GET")
+    return json(
+      await buildBootstrap(
+        repo,
+        profiles,
+        owner.hosted,
+        runtimeSecret("RIOT_API_KEY"),
+      ),
     );
-    const value: AppBootstrap = {
-      profiles: availableProfiles,
-      active_profile_id: profileId,
-      workspace,
-      player,
-      context,
-      matches: matches.map((m) => ({
-        ...m,
-        note_count: counts.get(m.match_id) || 0,
-      })),
-      annotations,
-      sessions,
-      rank_history: ranks,
-      static_data: staticData || {},
-      settings: { ...settings, hosted: owner.hosted },
-      active_refresh: active ? publicJob(active) : null,
-      updated_at: updated,
-    };
-    return json(value);
-  }
   if (resource === "matches" && identifier && method === "GET") {
     const match = await repo.match(identifier);
     if (!match) throw new HttpError(404, "La partida no está disponible.");

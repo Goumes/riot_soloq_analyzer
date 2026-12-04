@@ -245,12 +245,6 @@ export const handler = route(async (request, path: string[]) => {
   }
   if (resource === "import" && method === "POST") {
     const parsed = parseDocument(await body(request, 30 * 1024 * 1024));
-    const active = await repo.activeJob();
-    if (active)
-      throw new HttpError(
-        409,
-        "Espera a que termine la actualización antes de importar.",
-      );
     return json(await repo.importDocument(parsed));
   }
   if (resource === "context" && method === "GET")

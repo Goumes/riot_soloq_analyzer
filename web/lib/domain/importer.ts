@@ -540,7 +540,14 @@ export function preserveMatchEvidence(
     retained?.data_quality.valid_for_event_metrics !== true
   )
     return incoming;
-  const merged = { ...incoming, timeline: retained };
+  const timelineSource =
+    previous.timeline_provenance ?? previous.normalization_provenance;
+  const { timeline_provenance: _, ...current } = incoming;
+  const merged = {
+    ...current,
+    timeline: retained,
+    ...(timelineSource ? { timeline_provenance: timelineSource } : {}),
+  };
   return { ...merged, ...summarizeMatch(merged), timeline: retained };
 }
 export interface ImportDocument {

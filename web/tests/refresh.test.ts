@@ -8,6 +8,7 @@ import type { Player } from "../lib/domain/types.ts";
 import { Repository, type StoredJob } from "../lib/server/repository.ts";
 import { createRefreshService, publicJob } from "../lib/server/refresh.ts";
 import { HttpError } from "../lib/server/http.ts";
+import { D1PayloadStore } from "../lib/server/payload-store.ts";
 import { RiotGateway, retryAfterSeconds } from "../lib/server/riot.ts";
 import { MemoryR2, SQLiteD1 } from "./helpers/storage.ts";
 
@@ -212,7 +213,10 @@ test("refresh scans beyond forty IDs to a known boundary and repairs missing ADC
       pages.push(start);
       return json(
         start === 0
-          ? Array.from({ length: 100 }, (_, index) => `EUW1_${1000 - index}`)
+          ? Array.from(
+              { length: 100 },
+              (_, index) => `EUW1_${1000 - (index % 99)}`,
+            )
           : ["EUW1_900", "EUW1_899", "EUW1_898", "EUW1_897"],
       );
     }),
@@ -221,7 +225,7 @@ test("refresh scans beyond forty IDs to a known boundary and repairs missing ADC
     coverage: Record<string, unknown>;
   };
   assert.deepEqual(pages, [0, 100]);
-  assert.equal(job.total, 102);
+  assert.equal(job.total, 101);
   assert.ok(job.ids.includes("EUW1_900"));
   assert.ok(job.ids.includes("EUW1_897"));
   assert.ok(
@@ -584,23 +588,477 @@ test("wrong metadata match_id never persists data under a different identity", a
   assert.match(job.errors[0].message, /match_id/);
 });
 
-test("a worker that lost its lease cannot publish completion metadata", async (t) => {
-  const { repository } = storage(t);
-  await repository.createJob(refreshJob(["EUW1_10"]));
+test("an import prepared before refresh publication retries against the confirmed timeline", async (t) => {
+  const { db } = storage(t);
+  const bucket = new D1PayloadStore(db.asD1());
+  const importer = new Repository(db.asD1(), bucket);
+  const refresher = new Repository(db.asD1(), bucket);
+  const id = "EUW1_10";
+  await importer.setMeta("player", player);
+  const doc = parseDocument({
+    schema_version: 3,
+    player,
+    matches: [await normalizeRiotMatch(raw(id).match, null, player)],
+  });
+  const snapshot = Promise.withResolvers<void>();
+  const resumeImport = Promise.withResolvers<void>();
+  const listMatches = importer.listMatches.bind(importer);
+  let firstRead = true;
+  t.mock.method(importer, "listMatches", async () => {
+    const matches = await listMatches();
+    if (firstRead) {
+      firstRead = false;
+      snapshot.resolve();
+      await resumeImport.promise;
+    }
+    return matches;
+  });
+  // The old API checked for an active refresh before the import took this snapshot.
+  assert.equal(await importer.activeJob(), null);
+  const importing = importer.importDocument(doc);
+  await snapshot.promise;
+  try {
+    const core = service(
+      fetcher((url) => {
+        if (url.pathname.endsWith("/ids")) return json([id]);
+        if (url.pathname.includes("/league/v4/")) return json([]);
+        const data = raw(id);
+        return json(
+          url.pathname.endsWith("/timeline") ? data.timeline : data.match,
+        );
+      }),
+    );
+    const started = await core.startRefresh(refresher);
+    const completed = await core.stepRefresh(refresher, started.id);
+    assert.equal(completed.added, 1);
+    assert.ok((await refresher.match(id))!.timeline_valid_for_events);
+  } finally {
+    resumeImport.resolve();
+  }
+  assert.deepEqual(await importing, { imported: 0, updated: 1, excluded: 0 });
+  const saved = (await importer.match(id))!;
+  assert.ok(saved.timeline_valid_for_events);
+  assert.deepEqual(saved.timeline_provenance, {
+    source: "riot_match_v5",
+    implementation: "typescript_python_schema_v3_port",
+    schema_version: 3,
+    timeline_requested: true,
+  });
+});
+
+test("an expired lease cannot publish a match, cursor or completion before another worker appears", async (t) => {
+  const { db } = storage(t);
+  const repository = new Repository(db.asD1(), new D1PayloadStore(db.asD1()));
+  await repository.setMeta("player", player);
+  let now = Date.parse("2026-10-29T12:00:00Z");
+  let expire = true;
+  const core = service(
+    fetcher((url) => {
+      if (url.pathname.endsWith("/ids")) return json(["EUW1_10"]);
+      if (url.pathname.includes("/league/v4/")) return json([]);
+      const data = raw("EUW1_10");
+      if (!url.pathname.endsWith("/timeline")) return json(data.match);
+      if (expire) now += 120_000;
+      return json(data.timeline);
+    }),
+    { now: () => now },
+  );
+  const started = await core.startRefresh(repository);
+  const result = await core.stepRefresh(repository, started.id);
+  assert.equal(result.status, "processing");
+  assert.equal(result.cursor, 0);
+  assert.equal(await repository.match("EUW1_10"), null);
+  assert.equal(
+    db.sqlite.prepare("SELECT count(*) AS n FROM payload_parts").get()!.n,
+    0,
+  );
+  assert.equal(await repository.meta("updated_at"), null);
+  assert.equal(await repository.meta("refresh_coverage"), null);
+  assert.deepEqual(await repository.rankHistory(), []);
+
+  expire = false;
+  const resumed = await core.stepRefresh(repository, started.id);
+  assert.equal(resumed.status, "completed");
+  assert.equal(resumed.cursor, 1);
+  assert.equal(resumed.added, 1);
+  assert.ok((await repository.match("EUW1_10"))?.timeline_valid_for_events);
+  assert.deepEqual(await repository.meta("refresh_coverage"), resumed.coverage);
+});
+
+test("an interrupted D1 match batch keeps the previous cursor, then resumes only the unfinished match", async (t) => {
+  const { db } = storage(t);
+  const repository = new Repository(db.asD1(), new D1PayloadStore(db.asD1()));
+  await repository.setMeta("player", player);
+  let now = Date.parse("2026-10-29T12:00:00Z");
+  let interrupt = true;
+  const details: string[] = [];
+  const core = service(
+    fetcher((url) => {
+      if (url.pathname.endsWith("/ids")) return json(["EUW1_11", "EUW1_10"]);
+      if (url.pathname.includes("/league/v4/")) return json([]);
+      const id = url.pathname.split("/")[5],
+        data = raw(id);
+      if (url.pathname.endsWith("/timeline")) {
+        if (id === "EUW1_11" && interrupt) db.failBatchAt = 3;
+        return json(data.timeline);
+      }
+      details.push(id);
+      return json(data.match);
+    }),
+    { now: () => now },
+  );
+  const started = await core.startRefresh(repository);
+  await assert.rejects(
+    core.stepRefresh(repository, started.id),
+    /batch failure/,
+  );
+  const saved = (await repository.job(started.id))!;
+  assert.equal(saved.cursor, 1);
+  assert.equal(saved.added, 1);
+  assert.ok((await repository.match("EUW1_10"))?.timeline_valid_for_events);
+  assert.equal(await repository.match("EUW1_11"), null);
+  assert.equal(
+    db.sqlite.prepare("SELECT count(*) AS n FROM payload_parts").get()!.n,
+    1,
+  );
+  assert.equal(await repository.meta("refresh_coverage"), null);
+  const firstVersion = (await repository.listMatches())[0].evidence_version;
+
+  now += 120_000;
+  interrupt = false;
+  const resumed = await core.stepRefresh(repository, started.id);
+  assert.equal(resumed.status, "completed");
+  assert.equal(resumed.cursor, 2);
+  assert.equal(resumed.added, 2);
+  assert.deepEqual(details, ["EUW1_10", "EUW1_11", "EUW1_11"]);
+  const matches = await repository.listMatches();
+  assert.equal(matches.length, 2);
+  assert.equal(
+    matches.find((item) => item.match_id === "EUW1_10")?.evidence_version,
+    firstVersion,
+  );
+  assert.deepEqual(
+    (await repository.meta<typeof resumed.coverage>("refresh_coverage"))
+      ?.results,
+    {
+      saved: 2,
+      with_valid_timeline: 2,
+      unavailable: 0,
+      discarded: 0,
+    },
+  );
+  assert.equal(await repository.meta("updated_at"), resumed.updated_at);
+});
+
+test("the acquired lease reads progress that another step committed after the initial job read", async (t) => {
+  const { db, bucket, repository } = storage(t);
+  const other = new Repository(db.asD1(), bucket.asR2());
+  await repository.createJob(refreshJob(["EUW1_10", "EUW1_11", "EUW1_12"]));
+  const read = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const readJob = repository.job.bind(repository);
+  let first = true;
+  t.mock.method(repository, "job", async (id: string) => {
+    const job = await readJob(id);
+    if (first) {
+      first = false;
+      read.resolve();
+      await resume.promise;
+    }
+    return job;
+  });
+  const requests: string[] = [];
   const core = service(
     fetcher((url) => {
       if (url.pathname.includes("/league/v4/")) return json([]);
-      const data = raw("EUW1_10");
+      const id = url.pathname.split("/")[5];
+      if (url.pathname.endsWith("/timeline")) return json(raw(id).timeline);
+      requests.push(id);
+      return json(raw(id).match);
+    }),
+  );
+  const waiting = core.stepRefresh(repository, "job-1");
+  await read.promise;
+  try {
+    const partial = await core.stepRefresh(other, "job-1");
+    assert.equal(partial.cursor, 2);
+  } finally {
+    resume.resolve();
+  }
+  const completed = await waiting;
+  assert.equal(completed.added, 3);
+  assert.deepEqual(requests, ["EUW1_10", "EUW1_11", "EUW1_12"]);
+});
+
+test("refresh retries with the timeline and references published by a concurrent import", async (t) => {
+  const { db } = storage(t);
+  const bucket = new D1PayloadStore(db.asD1());
+  const refresher = new Repository(db.asD1(), bucket);
+  const importer = new Repository(db.asD1(), bucket);
+  const id = "EUW1_10";
+  await refresher.setMeta("player", player);
+  const data = raw(id);
+  const backup = parseDocument({
+    schema_version: 3,
+    player,
+    matches: [await normalizeRiotMatch(data.match, data.timeline, player)],
+  });
+  const timestamp = "2026-10-29T12:00:00Z";
+  const event = backup.matches[0].timeline!.events[0];
+  const note = {
+    id: "review-in-backup",
+    match_id: id,
+    event_id: event.event_id,
+    goal_id: null,
+    timestamp_seconds: event.timestamp_seconds,
+    kind: "review" as const,
+    body: "Revisé el momento del evento.",
+    exercise_applied: true,
+    vod_url: null,
+    vod_offset_seconds: 0,
+    created_at: timestamp,
+    updated_at: timestamp,
+  };
+  const session = {
+    id: "session-in-backup",
+    title: "Revisión",
+    body: "Sesión de prueba.",
+    match_ids: [id],
+    goal_ids: [],
+    created_at: timestamp,
+  };
+  backup.annotations.push(note);
+  backup.sessions.push(session);
+  const staged = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const refreshEvidence = refresher.refreshMatchEvidence.bind(refresher);
+  let first = true;
+  t.mock.method(
+    refresher,
+    "refreshMatchEvidence",
+    async (...args: Parameters<typeof refreshEvidence>) => {
+      const outcome = await refreshEvidence(...args);
+      if (first) {
+        first = false;
+        staged.resolve();
+        await release.promise;
+      }
+      return outcome;
+    },
+  );
+  let detailReads = 0;
+  const core = service(
+    fetcher((url) => {
+      if (url.pathname.endsWith("/ids")) return json([id]);
+      if (url.pathname.includes("/league/v4/")) return json([]);
+      if (url.pathname.endsWith("/timeline")) return json({}, 404);
+      detailReads++;
+      return json(data.match);
+    }),
+  );
+  const started = await core.startRefresh(refresher);
+  const refreshing = core.stepRefresh(refresher, started.id);
+  await staged.promise;
+  try {
+    const imported = await importer.importDocument(backup);
+    assert.equal(imported.imported, 1);
+  } finally {
+    release.resolve();
+  }
+  const completed = await refreshing;
+  assert.equal(completed.status, "completed");
+  assert.equal(completed.added, 0);
+  assert.equal(detailReads, 1);
+  assert.deepEqual(completed.coverage?.results, {
+    saved: 1,
+    with_valid_timeline: 1,
+    unavailable: 0,
+    discarded: 0,
+  });
+  assert.deepEqual(
+    (await refresher.match(id))!.timeline,
+    backup.matches[0].timeline,
+  );
+  assert.equal((await refresher.listMatches())[0].review_status, "reviewed");
+  assert.deepEqual(await refresher.listAnnotations(), [note]);
+  assert.deepEqual(await refresher.listSessions(), [session]);
+});
+
+test("unavailable detail, invalid detail and a saved scoreboard without timeline yield distinct coverage", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  const ids = ["EUW1_10", "EUW1_11", "EUW1_12"];
+  const core = service(
+    fetcher((url) => {
+      if (url.pathname.endsWith("/ids")) return json([...ids].reverse());
+      if (url.pathname.includes("/league/v4/")) return json([]);
+      const id = url.pathname.split("/")[5];
+      if (id === ids[1]) return json({}, 404);
+      if (id === ids[2]) return json(raw("EUW1_123").match);
+      if (url.pathname.endsWith("/timeline")) return json({}, 404);
+      const data = raw(id);
+      data.match.info.participants.find(
+        (value: { puuid: string }) => value.puuid === player.puuid,
+      ).damageDealtToTurrets = 0;
+      return json(data.match);
+    }),
+  );
+  const started = await core.startRefresh(repository);
+  const partial = await core.stepRefresh(repository, started.id);
+  assert.equal(partial.status, "pending");
+  const completed = await core.stepRefresh(repository, started.id);
+  assert.equal(completed.status, "completed");
+  assert.deepEqual(completed.coverage?.results, {
+    saved: 1,
+    with_valid_timeline: 0,
+    unavailable: 1,
+    discarded: 1,
+  });
+  const detail = (await repository.match(ids[0]))!;
+  assert.equal(detail.timeline, null);
+  assert.equal(detail.metrics.deaths_at_or_after_20, null);
+  assert.equal(detail.turret_damage, 0);
+  assert.deepEqual(
+    await repository.meta("refresh_coverage"),
+    completed.coverage,
+  );
+  assert.equal((await repository.listMatches()).length, 1);
+});
+
+test("temporarily unavailable Riot detail pauses at its cursor and stops after the bounded attempts", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  await repository.createJob(refreshJob(["EUW1_10", "EUW1_11"]));
+  const details: string[] = [];
+  const core = service(
+    fetcher((url) => {
+      details.push(url.pathname.split("/")[5]);
+      return json({}, 503);
+    }),
+  );
+  for (const status of ["pending", "pending", "failed"]) {
+    const result = await core.stepRefresh(repository, "job-1");
+    assert.equal(result.status, status);
+    assert.equal(result.cursor, 0);
+    assert.equal(
+      result.retry_after_seconds,
+      status === "pending" ? 5 : undefined,
+    );
+    assert.equal("detail_retries" in publicJob(result), false);
+  }
+  assert.deepEqual(details, ["EUW1_10", "EUW1_10", "EUW1_10"]);
+  assert.deepEqual(await repository.listMatches(), []);
+  assert.equal(await repository.meta("refresh_coverage"), null);
+});
+
+test("empty discovery confirms coverage only after re-reading an overlapping import", async (t) => {
+  const { db, bucket, repository } = storage(t);
+  const importer = new Repository(db.asD1(), bucket.asR2());
+  await repository.setMeta("player", player);
+  const discovered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const id = "EUW1_10";
+  let discoveries = 0;
+  let rankCalls = 0;
+  const core = service(
+    fetcher(async (url) => {
+      if (url.pathname.includes("/league/v4/")) {
+        rankCalls++;
+        return json([]);
+      }
+      if (++discoveries === 1) {
+        discovered.resolve();
+        await resume.promise;
+        return json([]);
+      }
+      return json([id]);
+    }),
+  );
+  const refreshing = core.startRefresh(repository);
+  await discovered.promise;
+  try {
+    const data = raw(id);
+    await importer.importDocument(
+      parseDocument({
+        schema_version: 3,
+        player,
+        matches: [await normalizeRiotMatch(data.match, data.timeline, player)],
+      }),
+    );
+  } finally {
+    resume.resolve();
+  }
+  const completed = await refreshing;
+  assert.equal(completed.status, "completed");
+  assert.equal(completed.total, 0);
+  assert.equal(completed.coverage?.boundary_found, true);
+  assert.equal(discoveries, 2);
+  assert.equal(rankCalls, 1);
+  assert.deepEqual(
+    await repository.meta("refresh_coverage"),
+    completed.coverage,
+  );
+});
+
+test("repeated revision conflicts pause refresh at its cursor and leave imports recoverable", async (t) => {
+  const { db } = storage(t);
+  const bucket = new D1PayloadStore(db.asD1());
+  const repository = new Repository(db.asD1(), bucket);
+  const concurrent = new Repository(db.asD1(), bucket);
+  const id = "EUW1_10";
+  await repository.setMeta("player", player);
+  await repository.createJob(refreshJob([id]));
+  const evidence = repository.refreshMatchEvidence.bind(repository);
+  let changes = 0;
+  const changing = t.mock.method(
+    repository,
+    "refreshMatchEvidence",
+    async (...args: Parameters<typeof evidence>) => {
+      const observed = await evidence(...args);
+      await concurrent.setMeta("static_data", {
+        catalog: { version: ++changes },
+      });
+      return observed;
+    },
+  );
+  const data = raw(id);
+  const core = service(
+    fetcher((url) => {
+      if (url.pathname.includes("/league/v4/")) return json([]);
       return json(
         url.pathname.endsWith("/timeline") ? data.timeline : data.match,
       );
     }),
   );
-  const original = repository.saveJob.bind(repository);
-  repository.saveJob = async (job, lease) =>
-    lease !== undefined ? false : original(job);
-  const result = await core.stepRefresh(repository, "job-1");
-  assert.equal(result.status, "processing");
-  assert.equal(await repository.meta("updated_at"), null);
-  assert.deepEqual(await repository.rankHistory(), []);
+  const interrupted = await core.stepRefresh(repository, "job-1");
+  assert.equal(interrupted.status, "pending");
+  assert.equal(interrupted.cursor, 0);
+  assert.equal(changes, 3);
+  assert.equal(await repository.match(id), null);
+  changing.mock.restore();
+
+  const matches = repository.listMatches.bind(repository);
+  const contention = t.mock.method(repository, "listMatches", async () => {
+    const observed = await matches();
+    await concurrent.setMeta("static_data", {
+      catalog: { version: ++changes },
+    });
+    return observed;
+  });
+  const document = parseDocument({
+    schema_version: 3,
+    player,
+    matches: [await normalizeRiotMatch(data.match, data.timeline, player)],
+  });
+  await assert.rejects(repository.importDocument(document), { status: 409 });
+  assert.equal(changes, 6);
+  assert.equal(await repository.match(id), null);
+  assert.equal(
+    db.sqlite.prepare("SELECT count(*) AS n FROM payload_parts").get()!.n,
+    0,
+  );
+  contention.mock.restore();
+
+  assert.equal((await core.stepRefresh(repository, "job-1")).added, 1);
+  assert.equal((await repository.importDocument(document)).updated, 1);
 });

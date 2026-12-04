@@ -44,7 +44,10 @@ export type StoredJob = RefreshJob & {
   cursor: number;
   player: Player;
   lease_until?: number;
+  detail_retries?: number;
 };
+export const INGESTION_ATTEMPTS = 3;
+const LEASE_DURATION_MS = 120_000;
 const now = () => new Date().toISOString();
 export function storedMatchDetail(detail: MatchDetail): MatchDetail {
   const { review_status: _, ...evidence } = detail;
@@ -59,6 +62,34 @@ function mergeContextRecords<T extends JsonRecord>(current: T[], backup: T[]) {
   const known = new Set(current.map((record) => record.id));
   const added = backup.filter((record) => !known.has(record.id));
   return added.length ? [...current, ...added] : current;
+}
+
+function retainPublishedEvidence(
+  previous: MatchDetail | null | undefined,
+  incoming: MatchDetail,
+  referencedEvents: ReadonlySet<string> | undefined,
+) {
+  const merged = preserveMatchEvidence(previous, incoming);
+  if (!previous) return merged;
+  const validTimeline = previous.timeline?.data_quality.valid_for_event_metrics;
+  if (
+    (previous.data_quality.eligible_for_coaching &&
+      !merged.data_quality.eligible_for_coaching) ||
+    (validTimeline && !merged.timeline?.data_quality.valid_for_event_metrics)
+  )
+    return previous;
+  const retainedEvents = new Set(
+    merged.timeline?.events.map((event) => event.event_id),
+  );
+  if (
+    (validTimeline &&
+      previous.timeline!.events.some(
+        (event) => !retainedEvents.has(event.event_id),
+      )) ||
+    [...(referencedEvents ?? [])].some((id) => !retainedEvents.has(id))
+  )
+    return previous;
+  return merged;
 }
 
 export function validateImportReferences(
@@ -104,6 +135,57 @@ export class Repository {
   private query(sql: string, ...values: unknown[]) {
     return profileStatement(this.db, this.profileId, sql, ...values);
   }
+  async ingestionRevision() {
+    const row = await this.query(
+      "SELECT ingestion_revision FROM profiles WHERE id=(SELECT profile_id FROM current_profile) AND owner_id=?",
+      this.ownerId,
+    ).first<{ ingestion_revision: number }>();
+    if (!row) throw new HttpError(404, "El perfil ya no está disponible.");
+    return row.ingestion_revision;
+  }
+  private async publishIngestion(
+    revision: number,
+    statements: D1PreparedStatement[],
+    lease?: {
+      id: string;
+      until: number;
+      now: number;
+      useDatabaseClock: boolean;
+    },
+  ) {
+    // A stale revision deliberately violates NOT NULL to roll back the entire
+    // D1 batch, including payload parts and unrelated inserts from a backup.
+    const leaseClock = lease?.useDatabaseClock
+      ? "MAX(?, unixepoch('subsec')*1000)"
+      : "?";
+    const needsLease = lease
+      ? `AND EXISTS (SELECT 1 FROM refresh_jobs WHERE profile_id=profiles.id AND id=? AND status='processing' AND lease_until>${leaseClock} AND lease_until=?)`
+      : "";
+    const guard = this.query(
+      `INSERT INTO profiles(id,label,created_at,ingestion_revision)
+       VALUES((SELECT profile_id FROM current_profile),'','',(
+         SELECT ingestion_revision+1 FROM profiles
+         WHERE id=(SELECT profile_id FROM current_profile) AND owner_id=? AND ingestion_revision=? ${needsLease}
+       ))
+       ON CONFLICT(id) DO UPDATE SET ingestion_revision=excluded.ingestion_revision`,
+      this.ownerId,
+      revision,
+      ...(lease ? [lease.id, lease.now, lease.until] : []),
+    );
+    try {
+      await this.db.batch([guard, ...statements]);
+      return true;
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        error.message.includes(
+          "NOT NULL constraint failed: profiles.ingestion_revision",
+        )
+      )
+        return false;
+      throw error;
+    }
+  }
   private metaQuery(key: string, sql: string, ...values: unknown[]) {
     const shared = key === "riot_not_before";
     return profileStatement(
@@ -122,13 +204,16 @@ export class Repository {
     return row ? (JSON.parse(row.value) as T) : null;
   }
   async setMeta(key: string, value: unknown) {
-    await this.metaQuery(
+    await this.metaWrite(key, value).run();
+  }
+  private metaWrite(key: string, value: unknown, timestamp = now()) {
+    return this.metaQuery(
       key,
       "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
       key,
       JSON.stringify(value),
-      now(),
-    ).run();
+      timestamp,
+    );
   }
   async extendRiotCooldown(notBefore: number) {
     await this.metaQuery(
@@ -261,7 +346,10 @@ export class Repository {
       );
     return JSON.parse(await object.text()) as MatchDetail;
   }
-  private async existingMatchDetails(ids: Set<string>) {
+  private async existingMatchDetails(
+    ids: Set<string>,
+    recoverable: Set<string>,
+  ) {
     const details = new Map<string, MatchDetail>();
     if (!ids.size) return details;
     const rows = await this.query(
@@ -274,13 +362,42 @@ export class Repository {
     );
     for (const [index, row] of rows.results.entries()) {
       const object = objects[index];
-      if (!object)
+      if (!object) {
+        if (recoverable.has(row.id)) continue;
         throw new Error(
           "El detalle guardado no está disponible. Reimporta el archivo para recuperarlo.",
         );
+      }
       details.set(row.id, JSON.parse(await object.text()) as MatchDetail);
     }
     return details;
+  }
+  private async referencedEvents(ids: string[]) {
+    const references = new Map<string, Set<string>>();
+    if (!ids.length) return references;
+    const rows = await this.query(
+      "SELECT match_id,json_extract(payload,'$.event_id') AS event_id FROM annotations WHERE profile_id=(SELECT profile_id FROM current_profile) AND match_id IN (SELECT value FROM json_each(?)) AND json_type(payload,'$.event_id')='text'",
+      JSON.stringify(ids),
+    ).all<{ match_id: string; event_id: string }>();
+    for (const { match_id, event_id } of rows.results) {
+      const events = references.get(match_id) ?? new Set<string>();
+      events.add(event_id);
+      references.set(match_id, events);
+    }
+    return references;
+  }
+
+  async refreshMatchEvidence(incoming: MatchDetail) {
+    const previous = await this.match(incoming.match_id);
+    const references = previous
+      ? (await this.referencedEvents([incoming.match_id])).get(
+          incoming.match_id,
+        )
+      : undefined;
+    return {
+      previous,
+      detail: retainPublishedEvidence(previous, incoming, references),
+    };
   }
   async backupMatches() {
     const rows = await this.query(
@@ -372,6 +489,34 @@ export class Repository {
         },
       };
     }
+    for (let attempt = 0; attempt < INGESTION_ATTEMPTS; attempt++) {
+      const revision = registration ? null : await this.ingestionRevision();
+      try {
+        const result = await this.prepareImport(doc, registration);
+        if (revision === null) {
+          await this.db.batch(result.statements);
+          return result.counts;
+        }
+        if (await this.publishIngestion(revision, result.statements))
+          return result.counts;
+      } catch (error) {
+        if (
+          !(error instanceof ValidationError) ||
+          revision === null ||
+          (await this.ingestionRevision()) === revision
+        )
+          throw error;
+      }
+    }
+    throw new HttpError(
+      409,
+      "El perfil cambió durante la importación. Vuelve a intentarlo.",
+    );
+  }
+  private async prepareImport(
+    doc: ImportDocument,
+    registration?: { label: string; role: TrainingRole },
+  ) {
     const existing = await this.player();
     if (
       existing?.platform === doc.player.platform &&
@@ -462,15 +607,19 @@ export class Repository {
       contextForNotes?.active_goals.map((g) => g.id) || [],
     );
     const previousIds = new Set<string>();
+    const recoverable = new Set<string>();
     for (const match of doc.matches) {
       const previous = known.get(match.match_id);
+      if (!previous) continue;
       if (
-        previous &&
-        !match.timeline?.data_quality.valid_for_event_metrics &&
-        (previous.timeline_available !== false ||
-          previous.timeline_valid_for_events !== false)
+        previous.timeline_available !== false ||
+        previous.timeline_valid_for_events !== false ||
+        (previous.data_quality.eligible_for_coaching &&
+          !match.data_quality.eligible_for_coaching)
       )
         previousIds.add(match.match_id);
+      if (match.timeline_valid_for_events === true)
+        recoverable.add(match.match_id);
     }
     for (const note of notes)
       if (
@@ -479,12 +628,37 @@ export class Repository {
         !incoming.has(note.match_id)
       )
         previousIds.add(note.match_id);
-    const previousDetails = await this.existingMatchDetails(previousIds);
+    const [previousDetails, references] = await Promise.all([
+      this.existingMatchDetails(previousIds, recoverable),
+      this.referencedEvents([...incoming.keys()].filter((id) => known.has(id))),
+    ]);
+    const matches = new Map(
+      [...incoming].map(([id, match]) => [
+        id,
+        retainPublishedEvidence(
+          previousDetails.get(id),
+          match,
+          references.get(id),
+        ),
+      ]),
+    );
+    for (const [id, events] of references) {
+      const eventIds = new Set(
+        matches.get(id)?.timeline?.events.map((event) => event.event_id),
+      );
+      if (
+        !previousDetails.has(id) &&
+        [...events].some((event) => !eventIds.has(event))
+      )
+        throw new ValidationError(
+          "La copia no incluye los eventos referenciados de la partida guardada.",
+        );
+    }
     validateImportReferences(
       doc,
       availableIds,
       goalIds,
-      (id) => incoming.get(id) ?? previousDetails.get(id),
+      (id) => matches.get(id) ?? previousDetails.get(id),
     );
     const reviewedIds = new Set(
       notes
@@ -524,25 +698,15 @@ export class Repository {
           ),
       );
     for (const match of doc.matches) {
-      const previous = !match.timeline?.data_quality.valid_for_event_metrics
-        ? (previousDetails.get(match.match_id) ?? null)
-        : null;
       statements.push(
         ...(await this.preparePayload(
-          preserveMatchEvidence(previous, match),
+          matches.get(match.match_id)!,
           (fullBackup && match.review_status === "reviewed") ||
             reviewedIds.has(match.match_id),
         )),
       );
     }
-    const meta = (key: string, v: unknown) =>
-      this.metaQuery(
-        key,
-        "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-        key,
-        JSON.stringify(v),
-        now(),
-      );
+    const meta = (key: string, value: unknown) => this.metaWrite(key, value);
     statements.push(meta("player", doc.player), meta("updated_at", now()));
     if (doc.workspace) {
       const current = await this.workspace();
@@ -612,12 +776,15 @@ export class Repository {
       throw new ValidationError(
         "La copia contiene demasiados registros. Divide la importación en varios archivos.",
       );
-    await this.db.batch(statements);
     return {
-      imported: doc.matches.filter((m) => !known.has(m.match_id)).length,
-      updated: doc.matches.filter((m) => known.has(m.match_id)).length,
-      excluded: doc.matches.filter((m) => !m.data_quality.eligible_for_coaching)
-        .length,
+      statements,
+      counts: {
+        imported: doc.matches.filter((m) => !known.has(m.match_id)).length,
+        updated: doc.matches.filter((m) => known.has(m.match_id)).length,
+        excluded: [...matches.values()].filter(
+          (m) => !m.data_quality.eligible_for_coaching,
+        ).length,
+      },
     };
   }
   async saveContextRecord(context: CoachingContext, label?: string) {
@@ -666,20 +833,42 @@ export class Repository {
     return row ? JSON.parse(row.payload) : null;
   }
   async saveAnnotation(note: Annotation) {
-    await this.query(
+    const statement = this.query(
       "INSERT INTO annotations(profile_id,id,match_id,payload,created_at,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?) ON CONFLICT(profile_id,id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at",
       note.id,
       note.match_id,
       JSON.stringify(note),
       note.created_at,
       note.updated_at,
-    ).run();
+    );
+    const statements = [statement];
     if (note.kind === "review")
-      await this.query(
-        "UPDATE matches SET review_status=? WHERE matches.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
-        "reviewed",
-        note.match_id,
-      ).run();
+      statements.push(
+        this.query(
+          "UPDATE matches SET review_status=? WHERE matches.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+          "reviewed",
+          note.match_id,
+        ),
+      );
+    if (!note.event_id) {
+      await this.db.batch(statements);
+      return;
+    }
+    for (let attempt = 0; attempt < INGESTION_ATTEMPTS; attempt++) {
+      const revision = await this.ingestionRevision();
+      const match = await this.match(note.match_id);
+      if (
+        !match?.timeline?.events.some(
+          (event) => event.event_id === note.event_id,
+        )
+      )
+        throw new ValidationError("El evento no pertenece a la partida.");
+      if (await this.publishIngestion(revision, statements)) return;
+    }
+    throw new HttpError(
+      409,
+      "La partida cambió durante la revisión. Vuelve a intentarlo.",
+    );
   }
   async deleteAnnotation(id: string) {
     await this.query(
@@ -716,48 +905,89 @@ export class Repository {
     return r ? { ...JSON.parse(r.payload), status: r.status } : null;
   }
   async createJob(job: StoredJob) {
-    await this.query(
+    await this.insertJob(job).run();
+    return (await this.activeJob()) || job;
+  }
+  private insertJob(job: StoredJob) {
+    return this.query(
       "INSERT INTO refresh_jobs(profile_id,id,status,payload,updated_at,lease_until) SELECT (SELECT profile_id FROM current_profile),?,?,?,?,0 WHERE NOT EXISTS (SELECT 1 FROM refresh_jobs WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND status IN ('pending','processing'))",
       job.id,
       job.status,
       JSON.stringify(job),
       job.updated_at,
-    ).run();
-    return (await this.activeJob()) || job;
+    );
   }
-  async acquireLease(id: string): Promise<number | false> {
-    const lease = Date.now() + 120000;
+  private completionWrites(job: StoredJob) {
+    if (job.status !== "completed") return [];
+    return [
+      this.metaWrite("updated_at", job.updated_at, job.updated_at),
+      ...(job.coverage
+        ? [this.metaWrite("refresh_coverage", job.coverage, job.updated_at)]
+        : []),
+    ];
+  }
+  async publishRefreshJob(job: StoredJob, revision: number) {
+    return this.publishIngestion(revision, [
+      ...(job.status === "pending" ? [this.insertJob(job)] : []),
+      ...this.completionWrites(job),
+    ]);
+  }
+  async publishRefreshResult(
+    revision: number,
+    job: StoredJob,
+    lease: number,
+    clock: () => number,
+    detail?: MatchDetail,
+  ) {
+    const writes = detail ? await this.preparePayload(detail) : [];
+    const time = clock();
+    job.updated_at = new Date(time).toISOString();
+    return this.publishIngestion(
+      revision,
+      [
+        ...writes,
+        this.writeJob(job, time, lease),
+        ...this.completionWrites(job),
+      ],
+      {
+        id: job.id,
+        until: lease,
+        now: time,
+        useDatabaseClock: clock === Date.now,
+      },
+    );
+  }
+  async acquireLease(id: string, time = Date.now()): Promise<number | false> {
+    const lease = time + LEASE_DURATION_MS;
     const r = await this.query(
-      "UPDATE refresh_jobs SET status='processing',lease_until=? WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND status IN ('pending','processing') AND lease_until<?",
+      "UPDATE refresh_jobs SET status='processing',lease_until=? WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND status IN ('pending','processing') AND lease_until<=?",
       lease,
       id,
-      Date.now(),
+      time,
     ).run();
     return r.meta.changes > 0 ? lease : false;
   }
   async leaseJob(id: string) {
     return (await this.acquireLease(id)) !== false;
   }
-  async saveJob(job: StoredJob, expectedLease?: number) {
-    job.updated_at = now();
-    const statement =
+  private writeJob(job: StoredJob, time: number, expectedLease?: number) {
+    const ownership =
       expectedLease === undefined
-        ? this.query(
-            "UPDATE refresh_jobs SET status=?,payload=?,updated_at=?,lease_until=0 WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
-            job.status,
-            JSON.stringify(job),
-            job.updated_at,
-            job.id,
-          )
-        : this.query(
-            "UPDATE refresh_jobs SET status=?,payload=?,updated_at=?,lease_until=0 WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND lease_until=?",
-            job.status,
-            JSON.stringify(job),
-            job.updated_at,
-            job.id,
-            expectedLease,
-          );
-    const result = await statement.run();
+        ? ""
+        : "AND status='processing' AND lease_until=? AND lease_until>?";
+    return this.query(
+      `UPDATE refresh_jobs SET status=?,payload=?,updated_at=?,lease_until=? WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND id=? ${ownership}`,
+      job.status,
+      JSON.stringify(job),
+      job.updated_at,
+      job.status === "processing" ? (expectedLease ?? 0) : 0,
+      job.id,
+      ...(expectedLease === undefined ? [] : [expectedLease, time]),
+    );
+  }
+  async saveJob(job: StoredJob, expectedLease?: number, time = Date.now()) {
+    job.updated_at = new Date(time).toISOString();
+    const result = await this.writeJob(job, time, expectedLease).run();
     return result.meta.changes > 0;
   }
 }

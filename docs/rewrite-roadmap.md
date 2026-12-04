@@ -45,7 +45,7 @@ Tras la auditoría, la corrección temporal, el modelo de dominio y la restaurac
 
 La migración a Rust requiere un ADR favorable y evidencia de paridad. La evaluación incluye límites del Worker y del escritorio, coste de serialización y despliegue. Los experimentos usan fixtures locales. El benchmarking de otros jugadores y la integración con el cliente requieren fuente, permisos y condiciones de uso verificados.
 
-El ADR de evaluación mantiene el motor TypeScript y difiere `migrate-analytics-engine` hasta medir una mejora en un recorrido representativo. `redesign-data-pipeline` puede avanzar con los contratos y la restauración ya verificados. [Decisión y condiciones de adopción](adr/0002-evaluar-nucleo-analitico-rust.md).
+El ADR de evaluación mantiene el motor TypeScript y difiere `migrate-analytics-engine` hasta medir una mejora en un recorrido representativo. [Decisión y condiciones de adopción](adr/0002-evaluar-nucleo-analitico-rust.md).
 
 Los cambios futuros se activan al resolver su decisión de entrada. La escala de copias por encima del límite de un archivo se decidirá cuando la restauración acotada aporte un protocolo y medidas reproducibles.
 

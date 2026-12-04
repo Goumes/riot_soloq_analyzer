@@ -18,6 +18,7 @@ export const profiles = sqliteTable(
     platform: text("platform"),
     createdAt: text("created_at").notNull(),
     ownerId: text("owner_id").notNull().default("local"),
+    ingestionRevision: integer("ingestion_revision").notNull().default(0),
   },
   (t) => [
     uniqueIndex("profiles_owner_account_idx").on(t.ownerId, t.puuid, t.platform),

@@ -224,6 +224,19 @@ export interface CoachSession {
   created_at: string;
   proposals?: JsonRecord[];
 }
+export interface RefreshCoverage {
+  scanned: number;
+  boundary_found: boolean;
+  exhausted: boolean;
+  limit_reached: boolean;
+  max_matches: number;
+  results?: {
+    saved: number;
+    with_valid_timeline: number;
+    unavailable: number;
+    discarded: number;
+  };
+}
 export interface RefreshJob {
   id: string;
   status: "pending" | "processing" | "completed" | "failed";
@@ -237,6 +250,7 @@ export interface RefreshJob {
   updated_at: string;
   retry_after_seconds?: number;
   message?: string;
+  coverage?: RefreshCoverage;
 }
 export interface AppBootstrap {
   workspace: import("./workspace.ts").Workspace;

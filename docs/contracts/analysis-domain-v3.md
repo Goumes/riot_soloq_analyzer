@@ -25,8 +25,12 @@
 
 La copia v3 admite `matches` como lista o historial con valores que envuelven cada partida en `data`. El importador conserva las relaciones válidas y aplica el alcance de cola al normalizar las partidas. Los próximos contratos que crucen lenguajes pueden derivar validación de estas implementaciones y sus escenarios de prueba. [Importador](../../web/lib/domain/importer.ts) · [Pruebas del contrato](../../web/tests/analysis-domain.test.ts) · [Pruebas de reasignación](../../web/tests/riot-identity.test.ts).
 
+Cuando una importación o actualización conserva una cronología válida anterior junto a un marcador más reciente, `timeline_provenance` recoge la procedencia de la cronología si el registro previo la contiene. El campo es opcional en las copias v3. La procedencia de la normalización del marcador continúa en `normalization_provenance`. [Fusión de evidencia](../../web/lib/domain/importer.ts).
+
 ## Compatibilidad del almacén anterior
 
 Las migraciones SQL son el historial autoritativo del esquema de D1. La actualización desde `0003` conserva el perfil existente bajo el propietario `local`, las observaciones de ambas colas y las claves de los objetos de partida y del coach. La prueba recupera los vínculos entre partida, evento, nota, mensaje e instantánea mediante un sustituto local del almacén de origen. [Migraciones](../../web/drizzle/) · [Prueba de actualización](../../web/tests/data-migration-contract.test.ts).
 
 `0004` conserva los resúmenes y referencias en D1, crea `payload_parts` vacío y deja el contenido de los objetos en R2. El lector actual necesita los bloques de `payload_parts` para abrir el detalle. El traslado al alojamiento previsto parte de una copia v3 exportada con acceso al almacén de origen e importada en una base D1 nueva. [Migración 0004](../../web/drizzle/0004_private_web.sql) · [Almacén actual](../../web/lib/server/resources.ts) · [Arquitectura](../architecture.md).
+
+`0005` inicia la revisión de ingestión por perfil en cero. Los trabajos pendientes conservan el cursor y las partidas ya confirmadas. La actualización retoma el cursor guardado incluso si el trabajo es anterior a los contadores de cobertura por resultado. [Migración 0005](../../web/drizzle/0005_ingestion_revision.sql) · [Prueba de actualización](../../web/tests/data-migration-contract.test.ts).

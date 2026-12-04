@@ -10,7 +10,7 @@ import { normalizeRiotMatch } from "../lib/domain/riot-normalizer.ts";
 import type { Annotation, Player } from "../lib/domain/types.ts";
 import { ChatRepository } from "../lib/server/chat-repository.ts";
 import { ProfilesRepository } from "../lib/server/profiles.ts";
-import { Repository } from "../lib/server/repository.ts";
+import { Repository, type StoredJob } from "../lib/server/repository.ts";
 import fixture from "./fixtures/riot-parity.json" with { type: "json" };
 import { MemoryR2, SQLiteD1 } from "./helpers/storage.ts";
 
@@ -202,4 +202,52 @@ test("migrating a 0003 database preserves profile, rank and legacy evidence refe
     snapshot,
   );
   assert.deepEqual(db.sqlite.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("the ingestion revision migration keeps a partially processed refresh resumable", async (t) => {
+  const pending = {
+    id: "legacy-refresh",
+    status: "pending",
+    player: {
+      riot_id: "Synthetic#TEST",
+      puuid: fixture.puuid,
+      platform: "euw1",
+      regional_routing: "europe",
+    },
+    ids: ["EUW1_1", "EUW1_2"],
+    cursor: 1,
+    total: 2,
+    processed: 1,
+    added: 1,
+    skipped: 0,
+    errors: [],
+    remaining: 1,
+    created_at: "2026-10-30T12:00:00Z",
+    updated_at: "2026-10-30T12:01:00Z",
+  } satisfies StoredJob;
+  const db = new SQLiteD1({
+    before: "0005_ingestion_revision.sql",
+    insert(sqlite) {
+      sqlite
+        .prepare(
+          "INSERT INTO refresh_jobs(profile_id,id,status,payload,updated_at,lease_until) VALUES('default',?,'pending',?,?,0)",
+        )
+        .run(pending.id, JSON.stringify(pending), pending.updated_at);
+    },
+  });
+  t.after(() => db.close());
+
+  const repo = new Repository(db.asD1(), new MemoryR2());
+  assert.equal(
+    db.sqlite
+      .prepare("SELECT ingestion_revision FROM profiles WHERE id='default'")
+      .get()?.ingestion_revision,
+    0,
+  );
+  assert.deepEqual(await repo.activeJob(), pending);
+  assert.notEqual(await repo.acquireLease(pending.id), false);
+  assert.deepEqual(await repo.job(pending.id), {
+    ...pending,
+    status: "processing",
+  });
 });

@@ -47,7 +47,8 @@ export class SQLiteD1 {
   }
   prepare(sql: string) { return new SQLiteStatement(this, sql); }
   async batch(statements: SQLiteStatement[]) {
-    const failAt = this.failBatchAt; this.failBatchAt = null;
+    const failAt = this.failBatchAt;
+    if (failAt !== null && failAt < statements.length) this.failBatchAt = null;
     this.sqlite.exec('BEGIN IMMEDIATE');
     try {
       const result = statements.map((statement, index) => {

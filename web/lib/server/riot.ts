@@ -4,6 +4,12 @@ import { PLATFORMS } from "../domain/importer.ts";
 import { isPlatformMatchId } from "../domain/riot-match-id.ts";
 import { HttpError } from "./http.ts";
 
+export class RiotUnavailableError extends HttpError {
+  constructor(message: string) {
+    super(502, message);
+  }
+}
+
 export interface RiotGatewayOptions {
   fetcher?: typeof fetch;
   now?: () => number;
@@ -49,8 +55,7 @@ export class RiotGateway {
         },
       );
     } catch {
-      throw new HttpError(
-        502,
+      throw new RiotUnavailableError(
         "Riot no responde en este momento. Inténtalo de nuevo.",
       );
     }
@@ -74,8 +79,7 @@ export class RiotGateway {
           typeof error?.detail === "string" &&
           /blocked access|browser.*signature/i.test(error.detail)
         )
-          throw new HttpError(
-            502,
+          throw new RiotUnavailableError(
             "El acceso a Riot está bloqueado desde este servidor. Esta respuesta no permite comprobar la clave personal.",
           );
       }
@@ -87,7 +91,9 @@ export class RiotGateway {
     if (response.status === 404)
       throw new HttpError(404, "Riot no dispone de esta partida o cuenta.");
     if (!response.ok)
-      throw new HttpError(502, "Riot no ha podido completar la consulta.");
+      throw new RiotUnavailableError(
+        "Riot no ha podido completar la consulta.",
+      );
     try {
       return await response.json();
     } catch {
@@ -159,7 +165,7 @@ export class RiotGateway {
     ) {
       throw new HttpError(502, "Riot devolvió un historial inválido.");
     }
-    return [...new Set(data)] as string[];
+    return data as string[];
   }
 
   private async matchResource(

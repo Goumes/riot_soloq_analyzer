@@ -14,4 +14,4 @@ Con Node 22.20 o posterior, `npm --prefix web ci` instala las dependencias de in
 
 Desde Windows con Visual Studio Build Tools (C++), Windows SDK, Rust 1.100.1 y el target `x86_64-pc-windows-msvc`, `npm run build:desktop` genera `desktop-preview/target/x86_64-pc-windows-msvc/release/soloq-lab-rank-preview.exe`. Abre ese archivo para comprobar la build de producción. El perfil sintético vive en memoria. WebView2 usa un identificador de aplicación dedicado y la prueba automatizada crea un perfil desechable.
 
-El [workflow](../.github/workflows/windows-rank-preview.yml) valida el ejecutable compilado en Windows antes de subirlo. La retención solicitada para el artefacto es de 14 días. El cambio [windows-rank-preview](../openspec/changes/windows-rank-preview/tasks.md) registra el estado del punto de control.
+El [workflow](../.github/workflows/windows-rank-preview.yml) valida el ejecutable compilado en Windows antes de subirlo. La retención solicitada para el artefacto es de 14 días. El cambio [windows-rank-preview](../openspec/changes/archive/2026-12-04-windows-rank-preview/tasks.md) registra el estado del punto de control.

@@ -10,7 +10,7 @@ El primer punto de control de SoloQ Lab como aplicación de escritorio debe perm
 
 ### Dependencies
 
-- Reutiliza [ranked-progression](../../specs/ranked-progression/spec.md). `extend-ranked-history` conserva su alcance futuro.
+- Reutiliza [ranked-progression](../../../specs/ranked-progression/spec.md). `extend-ranked-history` conserva su alcance futuro.
 - Aporta evidencia de un solo recorrido a `evaluate-tauri-desktop`. La decisión general y el manejo de perfiles reales dependen de la evaluación y de `harden-security`.
 
 ## Capabilities

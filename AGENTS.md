@@ -23,10 +23,10 @@ Respeta los cambios preexistentes y los límites de edición acordados. Coordina
 
 Prioriza herramientas deterministas y recupera solo el contexto de la tarea. Delega cuando aporte paralelismo o revisión independiente. Ajusta la profundidad al riesgo y conserva en OpenSpec o ADRs las decisiones que permitan retomar el trabajo. Consulta la [selección de modelos en Codex](docs/codex-models.md) si trabajas en ese cliente.
 
+La verificación habitual de web es `npm run typecheck`, `npm run lint` y `npm test`. Prepara el escáner con `npm run repo:setup` en cada clon. Ejecuta `npm run build` antes de `npm run test:e2e`. Para el puente, instala el paquete con Python 3.12 y ejecuta `python -m unittest discover -s tests`. Los checks de GitHub reúnen las comprobaciones del producto y de OpenSpec.
+
 ## Operaciones largas y continuidad
 
-- Delega la espera de compilaciones, pruebas, CI y subagentes a una operación bloqueante o monitor en segundo plano que devuelva el estado final. Para GitHub Actions usa `gh run watch <id> --exit-status` cuando esté autenticado, o concentra las consultas y la espera en un solo monitor. Evita sondeos que requieran una intervención del agente por muestra.
+- Delega la espera de compilaciones, pruebas, CI y subagentes a una operación bloqueante o monitor en segundo plano que devuelva el estado final. Para GitHub Actions usa [GitHub CLI autenticada](docs/spec-driven-development.md#reanudación-y-medición) o concentra las consultas y la espera en un solo monitor. Evita sondeos que requieran una intervención del agente por muestra.
 - Durante la espera, adelanta tareas independientes del mismo alcance. Reutiliza evidencia válida del SHA y consulta solo los pasos y el tramo de log que expliquen el fallo. Delega revisiones y trabajo paralelo cuando aporten una comprobación distinta.
 - Si una operación sigue pendiente y no puedes mantener la espera, registra rama, commit, ID o enlace, comprobación pendiente y cómo retomarla en el cambio OpenSpec. Marca la tarea cuando exista evidencia del resultado.
-
-La verificación habitual de web es `npm run typecheck`, `npm run lint` y `npm test`. Prepara el escáner con `npm run repo:setup` en cada clon. Ejecuta `npm run build` antes de `npm run test:e2e`. Para el puente, instala el paquete con Python 3.12 y ejecuta `python -m unittest discover -s tests`. Los checks de GitHub reúnen las comprobaciones del producto y de OpenSpec.

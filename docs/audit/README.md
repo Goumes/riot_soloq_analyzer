@@ -1,5 +1,7 @@
 # Auditoría inicial de SoloQ Lab
 
+La [auditoría de cumplimiento de la visión](strategic-vision.md) reconcilia estos hallazgos históricos con las correcciones y pruebas posteriores.
+
 La revisión se hizo sobre la rama `develop`, con el commit `8ef2634` y la transición a web privada presente en el árbol de trabajo. Los deltas cerrados posteriormente se consultan en el archivo de OpenSpec.
 
 | Dominio | Evidencia y límites |

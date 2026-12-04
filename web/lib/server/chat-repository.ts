@@ -15,6 +15,11 @@ import type {
 } from "../domain/chat.ts";
 import type { CoachingContext, Goal } from "../domain/types.ts";
 import { HttpError } from "./http.ts";
+import {
+  inventorySources,
+  verifyCoachCitations,
+  type CoachSourceInventory,
+} from "./coach-evidence.ts";
 
 const now = () => new Date().toISOString();
 const LEASE_MS = 20 * 60 * 1000;
@@ -42,16 +47,19 @@ export function validateChatBackupReferences(
   const threadIds = new Set(backup.threads.map((t) => t.id));
   if (
     threadIds.size !== backup.threads.length ||
-    new Set(backup.messages.map((m) => m.id)).size !==
-      backup.messages.length ||
-    new Set(backup.proposals.map((p) => p.id)).size !==
-      backup.proposals.length
+    new Set(backup.messages.map((m) => m.id)).size !== backup.messages.length ||
+    new Set(backup.proposals.map((p) => p.id)).size !== backup.proposals.length
   )
     throw new HttpError(
       400,
       "Hay identificadores de coaching duplicados en la copia.",
     );
-  const snapshotIds = new Set(backup.snapshots.map((s) => s.id));
+  const snapshots = new Map(backup.snapshots.map((s) => [s.id, s]));
+  if (snapshots.size !== backup.snapshots.length)
+    throw new HttpError(
+      400,
+      "Hay instantáneas de contexto duplicadas en la copia.",
+    );
   const requests = new Set<string>();
   for (const t of backup.threads)
     if (
@@ -64,9 +72,15 @@ export function validateChatBackupReferences(
       );
   for (const m of backup.messages) {
     const key = `${m.thread_id}:${m.client_request_id || m.id}:${m.role}`;
+    const snapshot = m.context_snapshot_id
+      ? snapshots.get(m.context_snapshot_id)
+      : undefined;
     if (
       !threadIds.has(m.thread_id) ||
-      (m.context_snapshot_id && !snapshotIds.has(m.context_snapshot_id)) ||
+      (m.context_snapshot_id &&
+        (!snapshot ||
+          snapshot.thread_id !== m.thread_id ||
+          (m.run_id && snapshot.run_id !== m.run_id))) ||
       requests.has(key)
     )
       throw new HttpError(
@@ -80,16 +94,24 @@ export function validateChatBackupReferences(
       !threadIds.has(p.thread_id) ||
       (p.status === "applied" && (!p.goal_id || !goalIds.has(p.goal_id)))
     )
-      throw new HttpError(
-        400,
-        "Una propuesta contiene referencias inválidas.",
-      );
-  for (const s of backup.snapshots)
+      throw new HttpError(400, "Una propuesta contiene referencias inválidas.");
+  for (const s of backup.snapshots) {
     if (!threadIds.has(s.thread_id))
       throw new HttpError(
         400,
         "Una instantánea referencia una conversación inexistente.",
       );
+    const sources = inventorySources(s.data as Record<string, unknown>, s.id);
+    if (
+      sources.some((source) =>
+        source.match_ids?.some((id) => !matchIds.has(id)),
+      )
+    )
+      throw new HttpError(
+        400,
+        "Una fuente referencia una partida inexistente.",
+      );
+  }
 }
 export class ChatRepository {
   constructor(
@@ -160,14 +182,92 @@ export class ChatRepository {
     ).run();
     return (await this.thread(thread.id))!;
   }
-  async snapshot(id: string): Promise<Record<string, unknown> | null> {
+  async snapshot(
+    id: string,
+    withToolSources = false,
+  ): Promise<Record<string, unknown> | null> {
     const row = await this.query(
-      "SELECT payload_key FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      "SELECT payload_key,source_batches FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
       id,
-    ).first<{ payload_key: string }>();
+    ).first<{ payload_key: string; source_batches: string }>();
     if (!row) return null;
     const object = await this.bucket.get(row.payload_key);
-    return object ? JSON.parse(await object.text()) : null;
+    if (!object) return null;
+    const data = JSON.parse(await object.text()) as Record<string, unknown>;
+    return withToolSources
+      ? this.snapshotWithToolSources(data, row.source_batches)
+      : data;
+  }
+  private async snapshotWithToolSources(
+    data: Record<string, unknown>,
+    batches: string,
+    requireAll = false,
+  ) {
+    const keys = JSON.parse(batches) as string[];
+    if (!keys.length) return data;
+    const objects = await getPayloads(this.bucket, keys);
+    const inventories = await Promise.all(
+      objects.map(async (object) => {
+        if (!object && requireAll)
+          throw new HttpError(
+            409,
+            "Falta el inventario de una consulta del turno.",
+          );
+        return object ? JSON.parse(await object.text()) : null;
+      }),
+    );
+    return {
+      ...data,
+      tool_source_inventories: [
+        ...(Array.isArray(data.tool_source_inventories)
+          ? data.tool_source_inventories
+          : []),
+        ...inventories.filter((inventory) => inventory !== null),
+      ],
+    };
+  }
+  async addToolSources(message: ChatMessage, inventory: CoachSourceInventory) {
+    const key = `profiles/${this.profileId}/coach/context/${message.context_snapshot_id}/${crypto.randomUUID()}.json`;
+    const activeSnapshot = `profile_id=(SELECT profile_id FROM current_profile)
+      AND id=? AND thread_id=? AND run_id=? AND json_array_length(source_batches)<30
+      AND EXISTS (SELECT 1 FROM chat_threads WHERE profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?)`;
+    const scope = [
+      message.context_snapshot_id,
+      message.thread_id,
+      message.run_id,
+      message.thread_id,
+      message.run_id,
+    ];
+    // A failed guard aborts the D1 batch, including any prepared payload parts.
+    const guard = this.query(
+      `SELECT CASE WHEN EXISTS (SELECT 1 FROM chat_snapshots WHERE ${activeSnapshot})
+        THEN 1 ELSE json('') END`,
+      ...scope,
+    );
+    const writes = await payloadWrites(
+      this.bucket,
+      key,
+      JSON.stringify(inventory),
+    );
+    try {
+      await this.db.batch([
+        guard,
+        ...writes,
+        this.query(
+          `UPDATE chat_snapshots SET source_batches=json_insert(source_batches,'$[#]',?)
+            WHERE ${activeSnapshot}`,
+          key,
+          ...scope,
+        ),
+      ]);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("malformed JSON"))
+        throw new HttpError(
+          409,
+          "No se pudo asociar la consulta al turno activo.",
+        );
+      throw error;
+    }
   }
   async requestMessage(
     threadId: string,
@@ -227,6 +327,7 @@ export class ChatRepository {
     },
     snapshot: unknown,
     inference?: CoachInference,
+    sourceSnapshotId?: string,
   ) {
     const existing = await this.requestMessage(
       thread.id,
@@ -240,7 +341,7 @@ export class ChatRepository {
       };
     const stamp = now(),
       runId = crypto.randomUUID(),
-      snapshotId = crypto.randomUUID();
+      snapshotId = sourceSnapshotId ?? crypto.randomUUID();
     const message: ChatMessage = {
       id: crypto.randomUUID(),
       thread_id: thread.id,
@@ -252,6 +353,7 @@ export class ChatRepository {
       run_id: runId,
       client_request_id: input.client_request_id,
       context_snapshot_id: snapshotId,
+      ...(sourceSnapshotId ? { source_inventory_version: 1 as const } : {}),
       ...(inference ? { inference } : {}),
     };
     const user: ChatMessage = {
@@ -358,8 +460,25 @@ export class ChatRepository {
   ) {
     const thread = await this.thread(message.thread_id);
     if (!thread || thread.active_run_id !== message.run_id) return null;
-    const stamp = now(),
-      nextMessage = { ...message, ...extra, status, updated_at: stamp };
+    const stamp = now();
+    const content = extra.content ?? message.content;
+    const verifiedContent =
+      message.source_inventory_version && message.context_snapshot_id
+        ? verifyCoachCitations(
+            content,
+            inventorySources(
+              await this.snapshot(message.context_snapshot_id, true),
+              message.context_snapshot_id,
+            ),
+          )
+        : content;
+    const nextMessage = {
+      ...message,
+      ...extra,
+      content: verifiedContent,
+      status,
+      updated_at: stamp,
+    };
     const result = await this.db.batch([
       this.query(
         "UPDATE chat_messages SET payload=? WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND EXISTS (SELECT 1 FROM chat_threads WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?)",
@@ -508,13 +627,14 @@ export class ChatRepository {
     ).results.map((r) => JSON.parse(r.payload));
     const rows = (
       await this.query(
-        "SELECT id,thread_id,run_id,payload_key,created_at FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile) ORDER BY created_at",
+        "SELECT id,thread_id,run_id,payload_key,created_at,source_batches FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile) ORDER BY created_at",
       ).all<{
         id: string;
         thread_id: string;
         run_id: string;
         payload_key: string;
         created_at: string;
+        source_batches: string;
       }>()
     ).results;
     const objects = await getPayloads(
@@ -529,8 +649,15 @@ export class ChatRepository {
             409,
             "Falta una instantánea de contexto; recupera el almacenamiento antes de exportar.",
           );
-        const { payload_key: _, ...meta } = row;
-        return { ...meta, data: JSON.parse(await object.text()) };
+        const { payload_key: _, source_batches, ...meta } = row;
+        return {
+          ...meta,
+          data: await this.snapshotWithToolSources(
+            JSON.parse(await object.text()),
+            source_batches,
+            true,
+          ),
+        };
       }),
     );
     return { version: 1, threads, messages, proposals, snapshots };
@@ -542,6 +669,9 @@ export class ChatRepository {
   ) {
     validateChatBackupReferences(backup, matchIds, goalIds);
     const statements: D1PreparedStatement[] = [];
+    const snapshots = new Map(
+      backup.snapshots.map((snapshot) => [snapshot.id, snapshot.data]),
+    );
     for (const thread of backup.threads) {
       const { provider_thread_id: _, ...rest } = thread;
       const restored = { ...rest, active_run_id: null };
@@ -556,8 +686,24 @@ export class ChatRepository {
       );
     }
     for (const m of backup.messages) {
+      const snapshot = (m.context_snapshot_id &&
+        snapshots.get(m.context_snapshot_id)) as
+        Record<string, unknown> | undefined;
+      const traceable =
+        m.role === "assistant" &&
+        (m.source_inventory_version === 1 ||
+          (snapshot?.schema_version === 3 && !!snapshot.source_inventory));
       const restored = {
         ...m,
+        ...(traceable && {
+          source_inventory_version: 1,
+          content: verifyCoachCitations(
+            m.content,
+            m.context_snapshot_id
+              ? inventorySources(snapshot ?? null, m.context_snapshot_id)
+              : [],
+          ),
+        }),
         status: ["pending", "streaming"].includes(m.status)
           ? "interrupted"
           : m.status,

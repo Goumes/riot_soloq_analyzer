@@ -1,0 +1,14 @@
+.desktop-preview {
+  width: min(100% - 32px, 1080px);
+  margin: 0 auto;
+  padding: 28px 0;
+  --font-sans: system-ui, sans-serif;
+  --font-heading: system-ui, sans-serif;
+}
+
+.desktop-preview > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 20px;
+}

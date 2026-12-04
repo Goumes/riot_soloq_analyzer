@@ -1,0 +1,19 @@
+{
+  "productName": "SoloQ Lab Rank Preview",
+  "version": "0.1.0",
+  "identifier": "lab.soloq.rank-preview",
+  "build": {
+    "frontendDist": "../web/dist/rank-preview"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": [],
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["icons/icon.ico"]
+  }
+}

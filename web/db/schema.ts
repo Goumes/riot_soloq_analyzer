@@ -152,6 +152,7 @@ export const chatSnapshots = sqliteTable(
     threadId: text("thread_id").notNull(),
     runId: text("run_id").notNull(),
     payloadKey: text("payload_key").notNull(),
+    sourceBatches: text("source_batches").notNull().default("[]"),
     createdAt: text("created_at").notNull(),
   },
   (t) => [

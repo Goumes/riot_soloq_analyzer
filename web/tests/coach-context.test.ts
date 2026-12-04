@@ -20,11 +20,15 @@ import {
   type ChatDependencies,
 } from "../lib/server/chat.ts";
 import { SQLiteD1, MemoryR2 } from "./helpers/storage.ts";
-import { seedCoachScenario, seedExchange } from "./helpers/coach-scenario.ts";
+import {
+  auditPlayer,
+  seedCoachScenario,
+  seedExchange,
+} from "./helpers/coach-scenario.ts";
 import type { CoachBridge } from "../lib/server/chat-bridge.ts";
-import type { ChatMessage } from "../lib/domain/chat.ts";
+import { chatBackupSchema, type ChatMessage } from "../lib/domain/chat.ts";
 import { ProfilesRepository } from "../lib/server/profiles.ts";
-import { defaultContext } from "../lib/domain/importer.ts";
+import { defaultContext, parseDocument } from "../lib/domain/importer.ts";
 import { DEFAULT_PROFILE_ID } from "../lib/domain/profiles.ts";
 import {
   DEFAULT_EVOLUTION_FILTERS,
@@ -32,6 +36,18 @@ import {
 } from "../lib/domain/evolution.ts";
 import { prepareEvolutionScope } from "../lib/domain/evolution-scope.ts";
 import { normalizeRankSnapshot } from "../lib/domain/rank.ts";
+import {
+  buildCoachSourceInventory,
+  inventorySources,
+  type CoachSourceInventory,
+} from "../lib/server/coach-evidence.ts";
+import { handleChatApi } from "../lib/server/chat-api.ts";
+import {
+  coachTextParts,
+  referenceHref,
+  unverifiedSourceId,
+  type CoachReference,
+} from "../lib/domain/coach-references.ts";
 
 async function setup(t: { after(fn: () => void): void }, games = 40) {
   const db = new SQLiteD1(),
@@ -450,6 +466,28 @@ test("an attached comparison persists the same filtered blocks, metric and cases
   assert.equal(comparison.metric.aggregation, "mean");
   assert.equal(comparison.delta, model.comparison.delta);
   const [baseline, current] = comparison.blocks;
+  const [quantitativeSource] = inventorySources(
+    snapshot.data as Record<string, unknown>,
+    snapshot.id,
+  ).filter((source) => source.path.join(".") === "packet.evolution_comparison");
+  assert.equal(quantitativeSource.type, "metric");
+  assert.equal(quantitativeSource.unit, "muertes");
+  assert.match(quantitativeSource.definition!, /Cuántas veces mueres/);
+  assert.deepEqual(
+    quantitativeSource.samples?.map(({ n, total, value, from, through }) => ({
+      n,
+      total,
+      value,
+      from,
+      through,
+    })),
+    comparison.blocks.map((block) => ({
+      n: block.sample_size,
+      total: 10,
+      value: block.value,
+      ...block.dates,
+    })),
+  );
   assert.equal(baseline.dates.through, goal.after_game_start_timestamp);
   assert.ok(current.dates.from > goal.after_game_start_timestamp);
   for (const [block, sample, example] of [
@@ -497,6 +535,204 @@ test("an attached comparison persists the same filtered blocks, metric and cases
     1,
     "Reject stale comparisons before starting inference",
   );
+});
+
+test("the turn keeps only delivered sources, retains corrected evidence, and restores old and new snapshots", async (t) => {
+  const { db, bucket, repo, chats, deps, thread, seed, work } = await setup(
+    t,
+    2,
+  );
+  const original = seed.matches[0];
+  const observed = original.timeline!.events[0];
+  const omitted = original.timeline!.events[1];
+  const asked = {
+    content: "¿Cómo practico el ejercicio?",
+    client_request_id: crypto.randomUUID(),
+  };
+  const otherProfile = await new ProfilesRepository(
+    db.asD1(),
+    bucket.asR2(),
+  ).create({
+    label: "Otro entrenamiento",
+    role: "MIDDLE",
+    document: {
+      schema_version: 3,
+      player: { ...auditPlayer, riot_id: "Otro#TEST", puuid: "another-player" },
+      matches: [],
+    },
+  });
+  const otherChats = new ChatRepository(
+    db.asD1(),
+    bucket.asR2(),
+    otherProfile.id,
+  );
+  const otherRepository = new Repository(
+    db.asD1(),
+    bucket.asR2(),
+    otherProfile.id,
+  );
+  const otherDeps = { ...deps, chats: otherChats, repository: otherRepository };
+  const foreignThread = await createChatThread(otherDeps, {});
+  const foreignId = crypto.randomUUID();
+  const foreignInventory = await buildCoachSourceInventory(foreignId, [
+    {
+      type: "player",
+      path: ["packet", "statement"],
+      label: "Dato ajeno",
+      record: "Privado",
+    },
+  ]);
+  const foreignTurn = await otherChats.beginTurn(
+    foreignThread,
+    {
+      ...asked,
+      match_ids: [],
+      goal_ids: [],
+    },
+    { schema_version: 3, source_inventory: foreignInventory },
+    undefined,
+    foreignId,
+  );
+  await otherChats.finish(foreignTurn.message, "completed");
+  const foreign = foreignInventory.sources[0].id;
+  const forged = `source:${crypto.randomUUID()}:${"f".repeat(32)}`;
+  let historical = "";
+  deps.bridge.turn = async (input) => {
+    const [page, comparison] = (await Promise.all([
+      runCoachTool(
+        deps,
+        thread.id,
+        "get_match_evidence",
+        {
+          match_id: original.match_id,
+          event_id: observed.event_id,
+          limit: 1,
+        },
+        String(input.run_id),
+      ),
+      runCoachTool(
+        deps,
+        thread.id,
+        "compare_recent_matches",
+        {
+          games: 1,
+        },
+        String(input.run_id),
+      ),
+    ])) as { source_inventory: CoachSourceInventory }[];
+    historical = page.source_inventory.sources.find(
+      (source) => source.path.join(".") === "events.0",
+    )!.id;
+    assert.ok(
+      comparison.source_inventory.sources.some(
+        (source) => source.type === "metric",
+      ),
+    );
+    const text = [historical, forged, foreign, omitted.event_id]
+      .map((id) => `[cita](${referenceHref(id)})`)
+      .join(" ");
+    return new Response(JSON.stringify({ type: "done", text }) + "\n");
+  };
+  const result = await (await sendChatMessage(deps, thread.id, asked)).text();
+  await Promise.all(work);
+  const answer = JSON.parse(result.trim().split("\n").at(-1)!)
+    .message as ChatMessage;
+  assert.equal(answer.source_inventory_version, 1);
+  assert.deepEqual(
+    coachTextParts(answer.content)
+      .map((part) => part.referenceId)
+      .filter(Boolean),
+    [historical, unverifiedSourceId, unverifiedSourceId, unverifiedSourceId],
+  );
+  const backup = chatBackupSchema.parse(await chats.backup());
+  const data = backup.snapshots[0].data as Record<string, unknown>;
+  assert.equal(data.schema_version, 3);
+  assert.equal((data.tool_source_inventories as unknown[]).length, 2);
+  assert.ok(
+    inventorySources(data, backup.snapshots[0].id).some(
+      (source) => source.id === historical,
+    ),
+  );
+
+  const resolve = async (scope: ChatDependencies, ids: string[]) => {
+    const response = await handleChatApi(
+      new Request("http://local.invalid/api/coach/references", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ids }),
+      }),
+      ["coach", "references"],
+      scope,
+    );
+    return ((await response.json()) as { references: CoachReference[] })
+      .references;
+  };
+  const [first, fabricated, unauthorized] = await resolve(deps, [
+    historical,
+    forged,
+    foreign,
+  ]);
+  assert.equal(first.kind, "source");
+  assert.equal(first.freshness, "current");
+  assert.equal(fabricated.kind, "unverified");
+  assert.equal(unauthorized.kind, "unverified");
+  assert.equal((await resolve(otherDeps, [historical]))[0].kind, "unverified");
+
+  const corrected = structuredClone(original);
+  corrected.timeline!.events[0].position = { x: 1234, y: 5678 };
+  await repo.saveMatch(corrected);
+  const [updated] = await resolve(deps, [historical]);
+  assert.equal(updated.kind, "source");
+  assert.equal(updated.freshness, "changed");
+  assert.equal(updated.source.version, first.source.version);
+  assert.deepEqual(updated.source.record, first.source.record);
+
+  deps.bridge.turn = async () =>
+    new Response(
+      JSON.stringify({
+        type: "done",
+        text: `[otra consulta](${referenceHref(historical)})`,
+      }) + "\n",
+    );
+  await (
+    await sendChatMessage(deps, thread.id, {
+      ...asked,
+      client_request_id: crypto.randomUUID(),
+    })
+  ).text();
+  const currentAnswer = (await chats.messages(thread.id)).at(-1)!;
+  assert.equal(
+    coachTextParts(currentAnswer.content)[0].referenceId,
+    unverifiedSourceId,
+  );
+
+  await seedExchange(
+    chats,
+    thread,
+    "Una cita anterior",
+    `[partida](${referenceHref(original.match_id)})`,
+  );
+  const restored = await setup(t, 0);
+  await restored.repo.importDocument(
+    parseDocument({
+      schema_version: 3,
+      player: auditPlayer,
+      matches: [corrected, seed.matches[1]],
+      coaching_context: seed.context,
+      web_coaching: chatBackupSchema.parse(await chats.backup()),
+    }),
+  );
+  const restoredHistory = await restored.chats.messages(thread.id);
+  assert.equal(
+    restoredHistory.find((message) => message.id === answer.id)?.content,
+    answer.content,
+  );
+  assert.equal(restoredHistory.at(-1)?.source_inventory_version, undefined);
+  assert.equal(
+    coachTextParts(restoredHistory.at(-1)!.content)[0].referenceId,
+    original.match_id,
+  );
+  assert.deepEqual(await resolve(restored.deps, [historical]), [updated]);
 });
 
 test("the attached CS/min comparison shares its conditional interval or insufficient evidence", async (t) => {

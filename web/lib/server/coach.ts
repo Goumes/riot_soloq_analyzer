@@ -217,7 +217,9 @@ export async function coachPacket(repo: Repository, selection: Selection) {
       b.game_start_timestamp - a.game_start_timestamp ||
       b.match_id.localeCompare(a.match_id),
   )) {
-    const detail = await repo.match(summary.match_id);
+    const detail = await repo.match(summary.match_id, {
+      includeEvidenceVersion: true,
+    });
     if (!detail?.timeline) {
       timelineQuality.push({
         match_id: summary.match_id,
@@ -232,6 +234,7 @@ export async function coachPacket(repo: Repository, selection: Selection) {
         ? "valid_for_event_metrics"
         : "unreconciled_or_incomplete_timeline",
       data_quality: timeline.data_quality,
+      evidence_version: detail.evidence_version,
     });
     details.push(detail);
     if (!timeline.data_quality.valid_for_event_metrics) continue;

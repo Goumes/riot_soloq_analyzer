@@ -1,55 +1,53 @@
 # Secuencia de reescritura
 
-La secuencia deriva de la [visión estratégica original](product/vision.md) y de la [auditoría inicial](audit/). OpenSpec conserva el comportamiento verificable de los cambios activos y archivados. Consulta `npm run spec -- list` para el estado actual.
+La [matriz de cumplimiento](audit/strategic-vision.md) contrasta la [visión original](product/vision.md) con la implementación verificada en `937e895`. OpenSpec conserva el historial y los contratos de las entregas. Un cambio archivado acredita su alcance concreto. La salida del programa se decide con los criterios de la visión.
 
-## Fases y puertas de salida
+## Etapa desktop-first
 
-| Fase de la visión | Entrega y dependencias |
-|---|---|
-| 1 · Descubrimiento | Reutilizar la auditoría y el benchmark archivados. Contrastar referencias de producto y escalar la carga sintética de 100 a 100.000 partidas antes de atribuir un cuello de botella a producción. |
-| 2 · Diseño | Cerrar las fronteras de datos y comparar backend Rust, híbrido Rust/Python y stack actual con núcleo Rust opcional. Decidir mediante ADR con paridad funcional, coste de integración, portabilidad, operación y resultados medidos. |
-| 3 · Fundamentos | Preservar datos e identidades con restauración, migraciones y pipeline verificables antes de ampliar fuentes. |
-| 4 · Motor | Ampliar métricas personales verificadas y análisis temporal, espacial y contextual. Incorporar incertidumbre y benchmarking una vez que haya cohortes comparables y una fuente permitida. |
-| 5 · Coaching | Enlazar afirmaciones con partidas, métricas, muestra e incertidumbre. Evaluar ejercicios y recomendaciones longitudinales con un contrato independiente del proveedor. |
-| 6 · Experiencia | Revisar rango y LP, el dashboard, la navegación y la accesibilidad de móvil a ultrawide. Evaluar web/PWA, Electron, Tauri e híbrido antes de decidir escritorio. |
-| 7 · Integración | Probar migraciones, compatibilidad de histórico, contratos, flujos de navegador y CI sobre una referencia recuperable. |
-| 8 · Optimización | Medir antes y después con la misma carga. Priorizar rendimiento que afecte al jugador y revisar seguridad, licencias y coste de operación. |
-| 9 · Validación | Contrastar arquitectura, estadística, UX, seguridad y rendimiento mediante revisión independiente. Cerrar solo con los criterios de éxito verificados o un bloqueo documentado. |
-
-## Cambios y dependencias
-
-| Cambio | Depende de | Entrega que permite integrarlo |
+| Orden | Cambio o propuesta a preparar | Puerta de salida |
 |---|---|---|
-| `bootstrap-spec-driven-development` | — | Instalación, validación, coordinación y continuidad verificadas. |
-| `audit-existing-architecture` | Bootstrap | Evidencia y capacidades iniciales revisadas. |
-| `align-checkpoint-metric-validity` | Bootstrap y auditoría | Evolución y coach admiten las mismas muestras de oro, CS y XP a 10/14 min. |
-| `define-domain-model` | Auditoría | Identidad, unidades y ausencia de evidencia definidas mediante fixtures. |
-| `verify-coach-tool-contract` | Modelo de dominio | Primer fixture de contrato compartido entre el puente Python y el servidor TypeScript. |
-| `establish-data-contracts` | Modelo de dominio, contrato inicial del coach y restauración | JSON Schema del callback, compatibilidad de la copia v3 y prueba de actualización SQL. |
-| `repair-backup-roundtrip` | Auditoría | Copia y restauración probadas en los límites soportados. |
-| `benchmark-analytics-engine` | Auditoría y métricas temporales | Línea base reproducible de TypeScript. |
-| `evaluate-rust-architecture` | Benchmark y contratos | ADR de viabilidad basado en paridad, latencia, memoria y coste de integración. |
-| `migrate-analytics-engine` | ADR favorable, contratos y métricas temporales | Primer agregado con paridad y retorno al motor actual. |
-| `redesign-data-pipeline` | Contratos y restauración | Reintentos, concurrencia y publicación coherente bajo fallos. |
-| `implement-statistical-validation` | Modelo y métricas temporales | Primera comparación con cobertura e incertidumbre explícitas. |
-| `implement-player-benchmarking` | Validación estadística y pipeline | Primera métrica en cohortes comparables con procedencia. |
-| `redesign-ranked-progression` | Modelo de dominio | Trayectoria con resolución, cobertura y procedencia por cola. |
-| `implement-evidence-traceability` | Contratos | Identificadores resolubles y cobertura recuperable por afirmación. |
-| `redesign-ai-coaching` | Trazabilidad y validación estadística | Primer flujo de recomendaciones y evaluación de su evidencia. |
-| `redesign-frontend` | Modelo de dominio | Primera mejora de interpretación y accesibilidad validada en navegador. |
-| `harden-security` | Contratos | Verificación de límites de confianza y protección de datos. |
-| `evaluate-tauri-desktop` | Endurecimiento de seguridad | ADR de viabilidad para un eventual cliente de escritorio. |
-| `optimize-performance` | Benchmark y pipeline | Un cuello de botella medido, corregido y vuelto a medir. |
+| 0 · Punto de control | [windows-rank-preview](../openspec/changes/archive/2026-12-04-windows-rank-preview/proposal.md), con ramas de trabajo, revisión independiente y CI temporal. | Ejecutable Windows x64 descargable y vinculado al commit. Arranque real y gráfico con subida, bajada, 0 LP y hueco offline. Guion manual y caducidad. Continuar solo tras indicación del usuario. |
+| 1 · Arquitectura y medición | Completar `evaluate-tauri-desktop` con `harden-security` y la evidencia del piloto. | Comparar Tauri, Electron histórico, web/PWA y alternativas con compilaciones de producción, mismas cargas y ADR. Medir frío <2 s, caliente <1 s, navegación y filtros <100 ms, dashboard <500 ms, RAM total <200 MB, CPU en reposo <1 %, 60 FPS e impacto sobre el juego. Registrar p50, p95 y p99 cuando proceda y justificar los ajustes. |
+| 2 · Datos locales | Proponer persistencia y sincronización tras decidir arquitectura. | Probar SQLite u otra persistencia, versiones e invalidación incremental, trabajo fuera del hilo principal, consulta offline, migración y restauración sin pérdida. Acordar autoridad, conflictos, consistencia y recuperación con Workers, D1 y R2. Compartir la lógica con web y medir el coste de serialización y carga. |
+| 3 · Sesiones pospartida | Proponer detección, sincronización y notificaciones nativas tras verificar políticas de Riot y límites de confianza. | Señales permitidas, recuperación tras cortes, secreto fuera del paquete y aislamiento dev/pruebas/producción. Medir impacto sobre el juego. |
+| 4 · Operación y distribución | Proponer comandos reproducibles, instalador y releases desde el candidato estabilizado. | Desarrollo con recarga, preview de producción, PR y CI por plataforma, instalación y actualización verificadas, changelog, versionado semántico y recuperación. Revisar firma y actualizaciones sin credenciales de GitHub en el cliente. Retener tres pre-releases y al menos tres estables, proteger hitos y tags, acotar artefactos y cachés. |
 
-Tras la auditoría, la corrección temporal, el modelo de dominio y la restauración tienen ámbitos separados. Tras acordar contratos, la trazabilidad y la evaluación de Rust pueden avanzar en paralelo con datos y seguridad. Cuando coincidan sobre un esquema o migración, el coordinador integra primero al propietario de ese contrato y actualiza la base de los demás.
+## Entregas incrementales
 
-La migración a Rust requiere un ADR favorable y evidencia de paridad. La evaluación incluye límites del Worker y del escritorio, coste de serialización y despliegue. Los experimentos usan fixtures locales. El benchmarking de otros jugadores y la integración con el cliente requieren fuente, permisos y condiciones de uso verificados.
+| Prioridad y fases | Entrega y dependencias | Puerta de salida medible |
+|---|---|---|
+| P0 · Corrección (4, 7) | [`reconcile-analytic-eligibility`](../openspec/changes/reconcile-analytic-eligibility/proposal.md). Parte del catálogo, el modelo y la trazabilidad existentes. | Evolución, Coach y ficha coinciden en elegibilidad con la misma entrada. Fixtures ±15/±16 s, oro 0, CS/min negativo, participación >100 % y cronología no reconciliada. Comparar valores, n y exclusiones; cubrir ficha sin candidatos y marcador disponible. |
+| P0 · Límites de confianza (3, 7, 8) | [`harden-security`](../openspec/changes/harden-security/proposal.md), tareas 1.1–1.2 viables con contratos ya archivados. | En el Worker comprobar cada familia de rutas con dos perfiles y recursos con ID coincidente, identidad ausente/ajena, origen y caché, privacidad de datos y errores, exportación, correlación del callback con su turno y un solo efecto ante duplicados. |
+| P0 · Objetivos seguros (5, 7) | [`redesign-ai-coaching`](../openspec/changes/redesign-ai-coaching/proposal.md). Reutilizar trazabilidad y validación estadística archivadas. Coordinar con seguridad al cambiar callbacks. | Confirmación vinculada al perfil y la versión; rechazo, reintento, carreras y cambio de perfil sin efectos parciales. Rúbrica versionada con datos ausentes, excepciones y límites de inferencia. Cero errores críticos de procedencia, cobertura inventada o atribución causal en los casos de aceptación. |
+| P1 · Copias y conservación (3, 7, 8) | [`restore-large-profile-histories`](../openspec/changes/restore-large-profile-histories/proposal.md), tras aislamiento de rutas y contratos de persistencia. Acordar la autoridad de los metadatos con procedencia. | Restaurar 1.501 partidas con cronologías, notas, objetivos, rango y conversaciones, equivalencia de huellas y enlaces, y reanudación tras un corte. Rechazar manipulación y cruce de perfil. Medir bytes, sentencias, llamadas y RAM para fijar límites y evaluar ciclo de vida de bloques. Mantener lectura v3. |
+| P1 · Diagnóstico personal (4) | [`deepen-match-diagnostics`](../openspec/changes/deepen-match-diagnostics/proposal.md), después de paridad de elegibilidad. Un primer indicador de conversión/oportunidades; luego distribución de eventos observados y patrones por ventana. | Candidatos enlazados, regla de ventana, contexto y cobertura replicables. Dos ventanas, casos solapados, victorias/derrotas y ausencias con una cuenta por oportunidad. Contrastar candidatos con anotaciones independientes. Mapa y tabla concuerdan en posiciones observadas y excluidas. |
+| P1 · Recuperación de evidencia y UX (6) | [`redesign-frontend`](../openspec/changes/redesign-frontend/proposal.md). Modelo archivado, paridad de elegibilidad antes de mostrar nuevos indicadores. Trabajar con los recorridos compartidos una vez fijado el alcance de plataforma. | Recorrido dashboard → indicador → partidas/eventos → Plan, con filtros, foco y contexto conservados. Probar teclado, zoom, vídeo (local, embebido, VOD externo), cero/vacío/error/carga, cuatro anchos (360/768/1440/2560 px) y alternativa textual a los gráficos. |
+| P1 · Seguimiento de práctica (4, 5) | [`track-training-outcomes`](../openspec/changes/track-training-outcomes/proposal.md). Después de consentimiento/atomicidad y estabilidad de métricas. | Una métrica de una habilidad, umbral práctico acordado, línea base y al menos dos ventanas posteriores disjuntas. Validar escenarios de cambio sostenido, variación pequeña, falta de datos, cambio de contexto e incertidumbre. Citar muestras y conservar una decisión revisable. |
+| P1 · Versiones y operación (3, 7) | [`version-analysis-provenance`](../openspec/changes/version-analysis-provenance/proposal.md). Aprovechar procedencia de ingesta y snapshots por turno; acordar el intercambio con copias. | Una métrica de marcador y otra de cronología. Con la misma entrada se reutilizan resultados; una corrección o versión nueva invalida solo los afectados. Evidencia histórica accesible; contadores agregados de reintentos, fallos y cobertura sin datos personales. |
+| P2 · Progresión competitiva (4, 6) | [`extend-ranked-history`](../openspec/changes/extend-ranked-history/proposal.md). Se apoya en el rango observado archivado y en el pipeline. Vincular con evolución de habilidades cuando ambos periodos tengan cobertura. | Calendario versionado y al menos dos transiciones de temporada, observaciones importadas, 0 LP y huecos verificables. Winrate y rachas con denominador reproducible, filtros y remakes. Evidencia de utilidad y coste antes de ampliar cadencia o sincronización de colas. |
+| P2 · Referencia entre jugadores (4) | [`implement-player-benchmarking`](../openspec/changes/implement-player-benchmarking/proposal.md) conserva el piloto. Validación estadística y pipeline ya tienen primera entrega. La publicación exige fuente y condiciones de uso documentadas. | La misma métrica en UI y Coach, con unidad y periodo. Fixture separa cola, rol, campeón, parche, región y banda oficial fechada. Publicar n de jugadores y partidas, exclusiones, cobertura, sesgos de selección y marco de muestreo. Evaluar incertidumbre por jugador/sesión antes de inferir diferencias. |
+| P2 · Ensayo alojado (7, 8) | `harden-security` 2.1, tras controles locales, requiere un entorno autorizado y dos identidades. Riot y el permiso oficial del Coach alojado siguen su propia puerta de acceso. | Evidencia anonimizada de entrada, aislamiento, recuperación y restauración en el destino. Una simulación local acredita el flujo de aplicación. La ejecución con servicio autorizado acredita la integración. |
+| P3 · Aceptación integral (7–9) | [`validate-strategic-outcomes`](../openspec/changes/validate-strategic-outcomes/proposal.md). Integrar entregas, auditar dependencias/licencias, guardar referencia recuperable y publicar dictamen independiente. | Cero regresiones críticas en datos, seguridad o navegación en la matriz acordada. Comparar al menos las tres tareas principales con la referencia, tiempos y errores, y medir una intervención de entrenamiento con seguimiento voluntario y motivos de abandono. Registrar cada criterio de §17 con versión, muestra, método, resultado y responsable. |
 
-El ADR de evaluación mantiene el motor TypeScript y difiere `migrate-analytics-engine` hasta medir una mejora en un recorrido representativo. [Decisión y condiciones de adopción](adr/0002-evaluar-nucleo-analitico-rust.md).
+Los números de fase corresponden a la visión. Descubrimiento y diseño ya tienen línea base y ADR; la validación independiente de producto sigue prevista en la fase 9. P0 bloquea publicar o usar en un diagnóstico los resultados afectados. La planificación se ordena por fiabilidad, utilidad, calidad del motor, UX, mantenibilidad, rendimiento y coste. Los trabajos sin dependencias comunes pueden avanzar en paralelo, con una persona responsable por contrato compartido.
 
-Los cambios futuros se activan al resolver su decisión de entrada. La escala de copias por encima del límite de un archivo se decidirá cuando la restauración acotada aporte un protocolo y medidas reproducibles.
+## Comprobaciones de la entrega final
+
+- **Analítica y Coach.** Congelar un conjunto de resultados esperados con baja cobertura, valores cero, mezcla de contexto, contradicciones, efecto práctico y excepción relevante. Dos revisores evalúan apoyo de cada afirmación, incertidumbre, ausencia de causalidad no sustentada, acción concreta y adaptación. Registrar modelo/esfuerzo, muestreo, discrepancias, coste, latencia y tokens donde el proveedor los informe.
+- **Experiencia.** Antes de medir, fijar un guion y umbral con los jugadores participantes. Medir éxito y tiempo de «cómo juego», «qué limita mi progreso» y «qué debo entrenar», con enlace a evidencia. Probar 200 % de zoom, teclado, lector de pantalla y contraste; resolver errores bloqueantes. Medir móvil, tablet, escritorio y ultrawide con el mismo conjunto.
+- **Rendimiento.** Conservar los presupuestos actuales de arranque, copia y paquete del Coach. Ejecutar fases pertinentes con 100, 1.000, 10.000 y 100.000 partidas sintéticas, con cronologías densas/ausentes. Registrar medianas, p95, CPU, RSS pico, bytes, arranque frío, sincronización y render. Cuando un tamaño supere el límite del producto, medir el rechazo y la etapa aislada por separado. Separar latencia de servicio, emulación y laboratorio.
+- **Mantenibilidad y entrega.** Comprobar CI del SHA candidato, restauración y migración desde copia versionada y paridad de contratos; añadir verificación de formato, revisión de dependencias y licencias y ensayar dos builds limpios trazables. Verificar el paquete y el rollout en el entorno autorizado que corresponda. Para invariantes de alto riesgo, generar combinaciones de unidades, ausencias, identidades y concurrencia que las fixtures fijas aún no cubran.
+- **Utilidad y seguimiento.** Comparar línea base y revisión posterior de objetivos en jugadores voluntarios. Documentar cobertura, abandono, contexto y práctica declarada. Una mejora observada en esa muestra permite evaluar utilidad, con un grado de atribución que depende del diseño.
+
+## Decisiones de entrada y trabajo diferido
+
+- **Escritorio.** `evaluate-tauri-desktop` sigue abierto y recibe evidencia del primer hito. Evaluar web, PWA, Electron, Tauri e híbrido con tareas equivalentes, permisos Riot vigentes, portabilidad de respaldos, alcance offline, automatización, recursos y coste de distribución. Registrar en ADR la decisión desktop-first y su justificación, incluyendo el valor de recuperar capacidades Windows y la viabilidad de un frontend compartido. La migración de perfiles reales depende de esa decisión y de los límites de seguridad.
+- **Rust.** `migrate-analytics-engine` queda diferido según el [ADR 0002](adr/0002-evaluar-nucleo-analitico-rust.md). Reabrir solo ante ≥20 % de mejora del p95 en dos mediciones de un recorrido representativo, incluyendo proyección y transferencia, paridad y presupuesto del destino. Los cambios analíticos previstos usan el motor TypeScript vigente.
+- **Cohortes y modelos avanzados.** Piloto sintético antes de publicación. Ampliar controles de representatividad y los métodos inferenciales después de comprobar el valor de los diagnósticos descriptivos. Anomalías, predicción y probabilidades requieren un caso de entrenamiento concreto y validación fuera de muestra.
+- **Cambios existentes.** Se mantienen los seis planes activos y sus tareas pendientes. El piloto de benchmarking, el corte inicial de frontend y los controles de seguridad tienen criterios de continuación en este roadmap. Los cambios archivados se reutilizan según la [reconciliación de evidencias](audit/strategic-vision.md#reconciliación-con-cambios-archivados).
 
 ## Referencias de producto
+
 
 | Referencia | Criterio para SoloQ Lab |
 |---|---|

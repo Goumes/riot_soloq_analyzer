@@ -7,6 +7,8 @@ import {
 } from "../domain/chat.ts";
 import { body, HttpError, json } from "./http.ts";
 import { resolveCoachReferences } from "./coach-references.ts";
+import { resolveEvidenceReferences } from "./coach-evidence.ts";
+import { unverifiedSourceId } from "../domain/coach-references.ts";
 import {
   cancelChat,
   chatDetail,
@@ -57,8 +59,24 @@ export async function handleChatApi(
         .strict(),
       await body(request),
     );
+    const versioned = (id: string) =>
+      id.startsWith("source:") || id === unverifiedSourceId;
+    const [existing, sources] = await Promise.all([
+      resolveCoachReferences(
+        deps.repository,
+        input.ids.filter((id) => !versioned(id)),
+      ),
+      resolveEvidenceReferences(
+        deps.repository,
+        deps.chats,
+        input.ids.filter(versioned),
+      ),
+    ]);
+    const references = new Map(
+      [...existing, ...sources].map((reference) => [reference.id, reference]),
+    );
     return json({
-      references: await resolveCoachReferences(deps.repository, input.ids),
+      references: [...new Set(input.ids)].map((id) => references.get(id)),
     });
   }
   if (resource === "status" && method === "GET")

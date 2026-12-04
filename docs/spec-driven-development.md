@@ -29,9 +29,17 @@ En cambios puramente editoriales o refactors sin efectos observables, registra e
 
 El coordinador elige cambios con dependencias satisfechas, conserva la visión de arquitectura y asigna un responsable por componente o contrato. Cada asignación incluye ID de cambio, tareas seleccionadas, archivos editables, especificaciones concretas, entradas y salidas, criterio de aceptación y verificación. La investigación y la revisión pueden ejecutarse en paralelo con permisos de lectura. [Subagentes de Codex](https://learn.chatgpt.com/docs/agent-configuration/subagents).
 
-Usa una rama por cambio cuando haya ediciones o pruebas aisladas. Desde una base recuperable, `git worktree add ../soloq-<id> -b change/<id> <ref-base>` crea el árbol de trabajo. Si la base necesaria contiene ediciones ajenas sin commit, coordina ámbitos disjuntos en el árbol compartido o acuerda primero una base recuperable. Evita compartir puertos, bases de prueba o artefactos de build entre worktrees. [Worktrees en Codex](https://learn.chatgpt.com/docs/environments/git-worktrees).
+Usa `main` como rama estable y `develop` para integración. Crea ramas `feature/`, `fix/`, `refactor/` o `experiment/` desde una referencia recuperable de integración. Reserva `release/` para estabilización y `hotfix/` para urgencias desde la estable. Vincula rama, commits y PR al ID de OpenSpec y registra en la PR el alcance de cualquier commit preexistente. Usa commits pequeños con un mensaje convencional y evita reescrituras destructivas. Integra por PR tras verificaciones y revisión. Promueve candidatos estabilizados a `main`, etiqueta cada versión estable y reintegra sus correcciones en `develop`. Limpia ramas de trabajo integradas cuando su historia esté preservada.
+
+Usa un worktree cuando haya ediciones o pruebas aisladas. Desde una base recuperable, `git worktree add ../soloq-<id> -b feature/<id> <ref-base>` crea el árbol de trabajo. Si la base necesaria contiene ediciones ajenas sin commit, coordina ámbitos disjuntos en el árbol compartido o acuerda primero una base recuperable. Evita compartir puertos, bases de prueba o artefactos de build entre worktrees. [Worktrees en Codex](https://learn.chatgpt.com/docs/environments/git-worktrees).
 
 Los agentes devuelven el diff o commit, los escenarios comprobados y los riesgos relevantes. El coordinador integra en orden de dependencia, revisa primero los contratos y vuelve a ejecutar los checks sobre el conjunto integrado. Si dos propuestas cambian el mismo requisito, designa un propietario del delta y rebasa el otro cambio sobre la decisión integrada.
+
+## Revisión de pull requests
+
+Para cambios triviales, autorrevisa y ejecuta los checks dirigidos. Para cambios funcionales, delega una revisión independiente de solo lectura. En cambios críticos, añade los perfiles pertinentes según el riesgo (seguridad, datos, analítica, accesibilidad o rendimiento, entre otros). Antes de la release estable, revisa el conjunto desde la anterior usando las evidencias acumuladas. Aplica la [selección de modelos y esfuerzo](codex-models.md).
+
+Entrega al revisor el diff, los contratos, requisitos de aceptación y evidencia reproducible. Pídele hallazgos con gravedad, impacto y referencias. El coordinador contrasta, corrige y vuelve a comprobar los problemas confirmados. Distingue bloqueantes, errores relevantes, mejoras opcionales y preferencias. Registra en la PR qué se auditó, los hallazgos confirmados, las correcciones y checks del SHA candidato. Los bloqueantes abiertos impiden la integración.
 
 ## Contratos y evidencia
 
@@ -44,5 +52,7 @@ Para cada métrica o recomendación, prueba la unidad y granularidad, datos falt
 ## Reanudación y medición
 
 Empieza por [AGENTS.md](../AGENTS.md), `git status --short --branch`, `npm run spec -- list` y `npm run spec -- status --change <id>`. Lee la próxima tarea viable y los ADR vinculados. Antes de cerrar, actualiza solamente los checks respaldados por pruebas, anota bloqueos junto a la tarea y deja commits pequeños de tus archivos cuando el entorno lo permita. El par Git/OpenSpec conserva el estado.
+
+Para retomar una ejecución de GitHub Actions con la CLI autenticada, usa `gh run watch <id> --exit-status`. Si falla, `gh run view <id> --log-failed` recupera sus fallos. Si el watch termina antes que CI, registra el run y el SHA en el cambio. Aplica la misma estrategia de espera a comandos largos y a las revisiones delegadas.
 
 En la revisión de cada cambio, extrae de Git y CI el tiempo transcurrido, fallos de checks útiles y archivos con conflictos. Cuando el entorno los exponga, añade en la conversación de revisión los tokens de la tarea, reanálisis evitado y motivos de rechazo. Deja los valores desconocidos como desconocidos. Compara los primeros cinco cambios por tarea o escenario verificado, junto al tiempo dedicado a mantener specs. Retira pasos si el coste reiterado supera los errores o el retrabajo que detectan.

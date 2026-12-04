@@ -21,4 +21,4 @@ Las referencias actuales permiten encontrar una partida y una versión de datos.
 
 ## Impact
 
-Afecta a las instantáneas de contexto, el registro de fuentes de herramientas, las referencias del chat y las copias de conversaciones. [Auditoría del coach](../../../docs/audit/experience-coaching.md).
+Afecta a las instantáneas de contexto, el registro de fuentes de herramientas, las referencias del chat y las copias de conversaciones. [Auditoría del coach](../../../../docs/audit/experience-coaching.md).

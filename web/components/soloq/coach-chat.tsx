@@ -946,6 +946,7 @@ export function CoachChat({
           .map((message) => ({
             text: message.content,
             streaming: ["pending", "streaming"].includes(message.status),
+            traceable: message.source_inventory_version === 1,
           })),
         ...proposals.flatMap((proposal) =>
           [
@@ -1486,6 +1487,7 @@ export function CoachChat({
                         <CoachMessageBody
                           text={message.content}
                           playerText={message.role === "user"}
+                          traceable={message.source_inventory_version === 1}
                           streaming={["pending", "streaming"].includes(
                             message.status,
                           )}
@@ -1518,6 +1520,7 @@ export function CoachChat({
                         !["pending", "streaming"].includes(message.status) && (
                           <CopyCoachResponse
                             text={message.content}
+                            traceable={message.source_inventory_version === 1}
                             onCopy={(value) =>
                               void copy(value, "Respuesta copiada.")
                             }

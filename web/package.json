@@ -16,7 +16,11 @@
     "test:e2e": "playwright test",
     "format:check": "prettier --check app components/soloq lib/domain lib/server lib/client db tests",
     "db:migrate": "node scripts/migrate.mjs",
-    "deploy": "node scripts/deploy.mjs"
+    "deploy": "node scripts/deploy.mjs",
+    "dev:rank-preview": "vite --config vite.desktop.config.ts",
+    "build:rank-preview": "vite build --config vite.desktop.config.ts",
+    "preview:rank-preview": "vite preview --config vite.desktop.config.ts",
+    "test:rank-preview": "playwright test --config playwright.rank-preview.config.ts"
   },
   "dependencies": {
     "drizzle-orm": "0.45.2",

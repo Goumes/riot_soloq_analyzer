@@ -124,6 +124,7 @@ export const chatMessageSchema = z.object({
   run_id: identifier.optional(),
   client_request_id: z.string().max(150).optional(),
   context_snapshot_id: identifier.optional(),
+  source_inventory_version: z.literal(1).optional(),
   error_code: z.string().max(100).optional(),
   error_message: z.string().max(1000).optional(),
   usage: z.record(z.string(), z.unknown()).optional(),

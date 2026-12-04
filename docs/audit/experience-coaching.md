@@ -1,5 +1,7 @@
 # Auditoría del espacio web y del coach
 
+La [auditoría estratégica posterior](strategic-vision.md#coaching-escritorio-y-experiencia) recoge el contrato ejecutable del puente y la trazabilidad por turno incorporados después de esta línea base.
+
 Se revisó el árbol de trabajo de la web privada y el puente Python. Las especificaciones de [espacio web](../../openspec/specs/player-workspace/spec.md), [coach](../../openspec/specs/coach-workspace/spec.md) y [puente local](../../openspec/specs/coach-bridge/spec.md) recogen las capacidades sustentadas por esta revisión.
 
 ## Evidencia reproducible

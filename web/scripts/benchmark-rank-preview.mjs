@@ -1,65 +1,169 @@
 import { chromium } from "@playwright/test";
-import { performance } from "node:perf_hooks";
+import { arch, cpus, release, totalmem } from "node:os";
+import { fileURLToPath } from "node:url";
+import { preview } from "vite";
+import { withNativeRankPreview } from "../desktop-preview/native-rank-preview.ts";
 
-const url = "http://127.0.0.1:5176/";
+const browserURL = "http://127.0.0.1:5176/";
+const nativeExecutable = process.env.SOLOQ_RANK_PREVIEW_EXE;
+const viewport = { width: 1080, height: 850 };
 const samples = 30;
-const durations = { newBrowserMs: [], reloadMs: [], changeViewMs: [] };
 
-async function rankIsReady(page) {
-  await page.waitForFunction(() => {
-    const points = document.querySelectorAll(".rank-point-demo");
-    const gap = document.querySelector(
-      ".rank-coverage-band .recharts-reference-area-rect",
-    );
-    return points.length === 4 && gap?.getBoundingClientRect().width > 0;
+async function rankReadyAt(page) {
+  const marker = await page.waitForFunction(() => {
+    const [ready] = performance.getEntriesByName("rank-preview-ready", "mark");
+    return ready && performance.timeOrigin + ready.startTime;
   });
+  return marker.jsonValue();
 }
 
-for (let index = 0; index < samples; index++) {
-  const started = performance.now();
-  const browser = await chromium.launch();
-  try {
-    const page = await browser.newPage({
-      viewport: { width: 1080, height: 850 },
+async function measure(page, launchedAt, version) {
+  page.setDefaultTimeout(10_000);
+  const initialReadyAt = await rankReadyAt(page);
+
+  const reloadStarted = Date.now();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  const reloadedReadyAt = await rankReadyAt(page);
+
+  const changeViewMs = await page
+    .getByRole("button", { name: "Rango visible" })
+    .evaluate(async (button) => {
+      const curve = () =>
+        document
+          .querySelector(".rank-chart .recharts-area-curve")
+          ?.getAttribute("d");
+      const originalCurve = curve();
+      if (!originalCurve || button.getAttribute("aria-pressed") !== "false") {
+        throw new Error("Missing initial LP chart state");
+      }
+      const started = performance.now();
+      button.click();
+      return new Promise((resolve, reject) => {
+        function checkChart() {
+          if (
+            curve() &&
+            curve() !== originalCurve &&
+            button.getAttribute("aria-pressed") === "true"
+          ) {
+            requestAnimationFrame(() => resolve(performance.now() - started));
+          } else if (performance.now() - started > 5_000) {
+            reject(new Error("Rank view did not draw a new trajectory"));
+          } else {
+            requestAnimationFrame(checkChart);
+          }
+        }
+        requestAnimationFrame(checkChart);
+      });
     });
-    page.setDefaultTimeout(10_000);
-    await page.goto(url, { waitUntil: "domcontentloaded" });
-    await rankIsReady(page);
-    durations.newBrowserMs.push(performance.now() - started);
 
-    const reloadStarted = performance.now();
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await rankIsReady(page);
-    durations.reloadMs.push(performance.now() - reloadStarted);
+  const sample = {
+    launchMs: initialReadyAt - launchedAt,
+    reloadMs: reloadedReadyAt - reloadStarted,
+    changeViewMs,
+  };
+  if (
+    Object.values(sample).some((value) => !Number.isFinite(value) || value <= 0)
+  ) {
+    throw new Error("Invalid benchmark timings");
+  }
+  return {
+    version,
+    viewport: await page.evaluate(() => ({
+      width: innerWidth,
+      height: innerHeight,
+      scale: devicePixelRatio,
+    })),
+    sample,
+  };
+}
 
-    const visibleRank = page.getByRole("button", { name: "Rango visible" });
-    await visibleRank.waitFor();
-    const interactionStarted = performance.now();
-    await visibleRank.click();
-    await page
-      .getByRole("button", { name: "Rango visible", pressed: true })
-      .waitFor();
-    await page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          requestAnimationFrame(() => requestAnimationFrame(resolve));
-        }),
-    );
-    durations.changeViewMs.push(performance.now() - interactionStarted);
+async function measureChromium() {
+  const launchedAt = Date.now();
+  const browser = await chromium.launch({ headless: !nativeExecutable });
+  try {
+    const page = await browser.newPage({ viewport });
+    await page.goto(browserURL, { waitUntil: "domcontentloaded" });
+    return await measure(page, launchedAt, browser.version());
   } finally {
     await browser.close();
   }
 }
 
-const summary = Object.fromEntries(
-  Object.entries(durations).map(([name, values]) => {
-    const ordered = [...values].sort((a, b) => a - b);
-    const percentile = (fraction) =>
-      Math.round(ordered[Math.ceil(samples * fraction) - 1]);
-    return [
-      name,
-      { p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99) },
-    ];
-  }),
+function report(runs) {
+  const [{ version, viewport, sample }] = runs;
+  const summary = Object.fromEntries(
+    Object.keys(sample).map((metric) => {
+      const ordered = runs
+        .map((run) => run.sample[metric])
+        .sort((a, b) => a - b);
+      const percentile = (fraction) =>
+        Math.round(ordered[Math.ceil(runs.length * fraction) - 1]);
+      return [
+        metric,
+        { p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99) },
+      ];
+    }),
+  );
+  return { version, viewport, summary, samples: runs.map((run) => run.sample) };
+}
+
+const candidates = { chromium: measureChromium };
+if (nativeExecutable) {
+  candidates.tauri = () => withNativeRankPreview(nativeExecutable, measure);
+}
+const results = Object.fromEntries(
+  Object.keys(candidates).map((name) => [name, []]),
 );
-console.log(JSON.stringify({ samples, summary, durations }, null, 2));
+const server = nativeExecutable
+  ? await preview({
+      configFile: fileURLToPath(
+        new URL("../vite.desktop.config.ts", import.meta.url),
+      ),
+      logLevel: "silent",
+    })
+  : undefined;
+try {
+  const entries = Object.entries(candidates);
+  for (let index = 0; index < samples; index++) {
+    const ordered = index % 2 === 0 ? entries : [...entries].reverse();
+    for (const [name, run] of ordered) {
+      try {
+        results[name].push(await run());
+      } catch (error) {
+        throw new Error(`${name}, sample ${index + 1} of ${samples}`, {
+          cause: error,
+        });
+      }
+    }
+  }
+} finally {
+  if (server) {
+    await new Promise((resolve, reject) =>
+      server.httpServer.close((error) => (error ? reject(error) : resolve())),
+    );
+  }
+}
+
+console.log(
+  JSON.stringify(
+    {
+      schema: 2,
+      commit: process.env.GITHUB_SHA ?? null,
+      system: {
+        platform: process.platform,
+        osRelease: release(),
+        arch: arch(),
+        cpu: cpus()[0]?.model,
+        logicalCpus: cpus().length,
+        totalMemory: totalmem(),
+        node: process.version,
+        runner: JSON.parse(process.env.SOLOQ_RANK_RUNNER ?? "null"),
+      },
+      results: Object.fromEntries(
+        Object.entries(results).map(([name, runs]) => [name, report(runs)]),
+      ),
+    },
+    null,
+    2,
+  ),
+);

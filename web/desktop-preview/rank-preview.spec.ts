@@ -1,10 +1,6 @@
 import { chromium, expect, test, type Page } from "@playwright/test";
-import { spawn, type ChildProcess } from "node:child_process";
-import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { createServer } from "node:net";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { withNativeRankPreview } from "./native-rank-preview.ts";
 
 async function checkRankPage(page: Page, url: string) {
   const unexpectedRequests: string[] = [];
@@ -94,18 +90,6 @@ async function checkRankPage(page: Page, url: string) {
   expect(unexpectedRequests).toEqual([]);
 }
 
-async function reserveLoopbackPort() {
-  const listener = createServer().listen(0, "127.0.0.1");
-  await once(listener, "listening");
-  const address = listener.address();
-  if (!address || typeof address === "string")
-    throw new Error("Missing CDP port");
-  await new Promise<void>((resolve, reject) => {
-    listener.close((error) => (error ? reject(error) : resolve()));
-  });
-  return address.port;
-}
-
 test("the packaged rank page exposes LP movements and a discontinuity with local assets", async ({
   baseURL,
 }, testInfo) => {
@@ -129,95 +113,11 @@ test("the packaged rank page exposes LP movements and a discontinuity with local
   expect(bytes.readUInt32LE(pe)).toBe(0x4550);
   expect(bytes.readUInt16LE(pe + 4)).toBe(0x8664);
 
-  const configuredPort = process.env.SOLOQ_RANK_PREVIEW_CDP_PORT;
-  const port = configuredPort
-    ? Number(configuredPort)
-    : await reserveLoopbackPort();
-  if (!Number.isInteger(port) || port < 1 || port > 65535)
-    throw new Error("Invalid WebView2 CDP port");
-  const endpoint = `http://127.0.0.1:${port}`;
-  const profile = await mkdtemp(join(tmpdir(), "soloq-preview-"));
-  let app: ChildProcess | undefined;
-  try {
-    app = spawn(executable, [], {
-      stdio: "ignore",
-      env: {
-        ...process.env,
-        ...(!configuredPort && {
-          WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
-        }),
-        WEBVIEW2_USER_DATA_FOLDER: profile,
-      },
+  await withNativeRankPreview(executable, async (page) => {
+    await checkRankPage(page, "http://tauri.localhost/");
+    await testInfo.attach("windows-rank-preview", {
+      body: await page.screenshot(),
+      contentType: "image/png",
     });
-    await once(app, "spawn");
-    let lastProbe = "CDP was not probed";
-    try {
-      await expect
-        .poll(
-          async () => {
-            if (app?.exitCode !== null || app.signalCode !== null)
-              throw new Error(
-                `The app exited with code ${app?.exitCode}, signal ${app?.signalCode}`,
-              );
-            try {
-              const response = await fetch(`${endpoint}/json/version`, {
-                signal: AbortSignal.timeout(1000),
-              });
-              lastProbe = `HTTP ${response.status}`;
-              return response.ok;
-            } catch (error) {
-              lastProbe =
-                error instanceof Error
-                  ? String(error.cause ?? error)
-                  : String(error);
-              return false;
-            }
-          },
-          { timeout: 35_000 },
-        )
-        .toBe(true);
-    } catch (error) {
-      throw new Error(
-        `WebView2 CDP unavailable at ${endpoint} (app PID ${app.pid}, exit ${app.exitCode}, signal ${app.signalCode}, ${lastProbe})`,
-        { cause: error },
-      );
-    }
-    console.log(`WebView2 CDP ready for app PID ${app.pid} at ${endpoint}`);
-
-    const nativeBrowser = await chromium.connectOverCDP(endpoint, {
-      noDefaults: true,
-    });
-    try {
-      const [context] = nativeBrowser.contexts();
-      const appPage = () =>
-        context
-          .pages()
-          .find((page) => page.url().startsWith("http://tauri.localhost/"));
-      await expect
-        .poll(appPage, {
-          message: "an app page served by the native Tauri protocol",
-          timeout: 15_000,
-        })
-        .toBeDefined();
-      const page = appPage()!;
-      await checkRankPage(page, "http://tauri.localhost/");
-      await testInfo.attach("windows-rank-preview", {
-        body: await page.screenshot(),
-        contentType: "image/png",
-      });
-    } finally {
-      await nativeBrowser.close();
-    }
-  } finally {
-    if (app?.pid && app.exitCode === null && app.signalCode === null) {
-      app.kill();
-      await once(app, "exit");
-    }
-    await rm(profile, {
-      recursive: true,
-      force: true,
-      maxRetries: 8,
-      retryDelay: 250,
-    });
-  }
+  });
 });

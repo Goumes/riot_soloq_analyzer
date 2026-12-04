@@ -2,7 +2,7 @@ name: Demostración de rango Windows x64
 
 on:
   push:
-    branches: [feature/windows-rank-preview]
+    branches: [feature/windows-rank-preview, experiment/windows-rank-benchmark]
     paths:
       - .github/workflows/windows-rank-preview.yml
       - desktop-preview/**
@@ -10,6 +10,11 @@ on:
       - package.json
       - web/**
   workflow_dispatch:
+    inputs:
+      benchmark:
+        description: Medir el piloto en Chromium y WebView2
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,11 +51,21 @@ jobs:
           cache-on-failure: true
       - name: Compilar el ejecutable de producción
         run: npm run build:desktop
+      - name: Instalar Chromium para la comparación
+        if: inputs.benchmark || github.ref_name == 'experiment/windows-rank-benchmark'
+        run: npm --prefix web exec playwright install chromium
       - name: Verificar el arranque y el gráfico en WebView2
-        run: ./desktop-preview/test-windows.ps1 -Executable desktop-preview/target/x86_64-pc-windows-msvc/release/soloq-lab-rank-preview.exe
-      - name: Preparar artefacto con su procedencia
+        env:
+          RUN_RANK_BENCHMARK: ${{ inputs.benchmark || github.ref_name == 'experiment/windows-rank-benchmark' }}
         run: |
           New-Item -ItemType Directory -Path release/rank-preview | Out-Null
+          $options = @{ Executable = 'desktop-preview/target/x86_64-pc-windows-msvc/release/soloq-lab-rank-preview.exe' }
+          if ($env:RUN_RANK_BENCHMARK -eq 'true') {
+            $options.BenchmarkOutput = 'release/rank-preview/benchmark.json'
+          }
+          ./desktop-preview/test-windows.ps1 @options
+      - name: Preparar artefacto con su procedencia
+        run: |
           $name = 'soloq-lab-rank-preview.exe'
           Copy-Item "desktop-preview/target/x86_64-pc-windows-msvc/release/$name" release/rank-preview
           $hash = (Get-FileHash "release/rank-preview/$name" -Algorithm SHA256).Hash.ToLowerInvariant()

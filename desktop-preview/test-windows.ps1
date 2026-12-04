@@ -1,6 +1,7 @@
 param(
   [Parameter(Mandatory)]
-  [string] $Executable
+  [string] $Executable,
+  [string] $BenchmarkOutput
 )
 
 $ErrorActionPreference = 'Stop'
@@ -48,6 +49,20 @@ try {
     Get-Process -Name msedgewebview2 -ErrorAction SilentlyContinue |
       Select-Object Id, Path | Format-Table -AutoSize
     throw "The native rank preview smoke test exited with code $exitCode."
+  }
+  if ($BenchmarkOutput) {
+    $env:SOLOQ_RANK_RUNNER = @{
+      image = $env:ImageVersion
+      os = (Get-CimInstance Win32_OperatingSystem).Caption
+      disk = @(Get-CimInstance Win32_DiskDrive | Select-Object Model, MediaType)
+      power = (powercfg /GETACTIVESCHEME | Out-String).Trim()
+      webview2 = @($versions)
+    } | ConvertTo-Json -Compress -Depth 3
+    $benchmark = node web/scripts/benchmark-rank-preview.mjs
+    if ($LASTEXITCODE -ne 0) {
+      throw "The Windows rank benchmark exited with code $LASTEXITCODE."
+    }
+    $benchmark | Set-Content -Encoding utf8 -LiteralPath $BenchmarkOutput
   }
 } finally {
   Remove-ItemProperty -LiteralPath $policy -Name $exe.Name

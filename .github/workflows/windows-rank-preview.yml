@@ -68,6 +68,7 @@ jobs:
           path: release/rank-preview
           if-no-files-found: error
           retention-days: 14
+          overwrite: true
       - name: Enlazar la descarga en el resumen
         env:
           ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}

@@ -1,0 +1,71 @@
+name: Demostración de rango Windows x64
+
+on:
+  push:
+    branches: [feature/windows-rank-preview]
+    paths:
+      - .github/workflows/windows-rank-preview.yml
+      - desktop-preview/**
+      - package.json
+      - web/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-rank-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - name: Verificar el cálculo del perfil sintético
+        run: node --experimental-transform-types --experimental-test-isolation=none --test web/tests/rank-preview.test.ts web/tests/rank.test.ts
+      - name: Preparar Rust para Windows x64
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --target x86_64-pc-windows-msvc
+          Add-Content -Path $env:GITHUB_ENV -Value 'RUSTUP_TOOLCHAIN=1.100.1'
+      - name: Compilar el ejecutable de producción
+        run: npm run build:desktop
+      - name: Verificar el arranque y el gráfico en WebView2
+        run: |
+          $env:SOLOQ_RANK_PREVIEW_EXE = (Resolve-Path 'desktop-preview/target/x86_64-pc-windows-msvc/release/soloq-lab-rank-preview.exe').Path
+          npm run test:rank-preview
+      - name: Preparar artefacto con su procedencia
+        run: |
+          New-Item -ItemType Directory -Path .build/rank-preview | Out-Null
+          $name = 'soloq-lab-rank-preview.exe'
+          Copy-Item "desktop-preview/target/x86_64-pc-windows-msvc/release/$name" .build/rank-preview
+          $hash = (Get-FileHash ".build/rank-preview/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -Encoding ascii .build/rank-preview/SHA256SUMS.txt
+          @{
+            commit = $env:GITHUB_SHA
+            target = 'x86_64-pc-windows-msvc'
+            run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          } | ConvertTo-Json | Set-Content -Encoding utf8 .build/rank-preview/build.json
+      - name: Adjuntar el ejecutable al run
+        id: artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: soloq-lab-rank-preview-windows-x64-${{ github.sha }}
+          path: .build/rank-preview
+          if-no-files-found: error
+          retention-days: 14
+      - name: Enlazar la descarga en el resumen
+        env:
+          ARTIFACT_URL: ${{ steps.artifact.outputs.artifact-url }}
+        run: |
+          "Demostración Windows x64 del commit $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "[Descargar ejecutable, SHA-256 y metadatos]($env:ARTIFACT_URL) · Retención de 14 días" >> $env:GITHUB_STEP_SUMMARY

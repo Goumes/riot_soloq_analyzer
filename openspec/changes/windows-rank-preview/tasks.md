@@ -1,6 +1,6 @@
 ## 1. Perfil y trazabilidad del rango
 
-- [ ] 1.1 Compartir la vista de rango y aislar los datos y acciones del perfil sintético. Verificar los dos tramos, 0 LP, las partidas por intervalo y el hueco mediante pruebas de dominio y de la vista compilada.
+- [x] 1.1 Compartir la vista de rango y aislar los datos y acciones del perfil sintético. Verificar los dos tramos, 0 LP, las partidas por intervalo y el hueco mediante pruebas de dominio y de la vista compilada.
 
 ## 2. Windows y entrega
 

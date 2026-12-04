@@ -77,7 +77,9 @@ export function referenceId(href: string): string | null {
 }
 export const momentTime = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
-export function matchReferenceLabel(match: MatchSummary) {
+export function matchReferenceLabel(
+  match: Pick<MatchSummary, "game_start_timestamp" | "champion" | "win">,
+) {
   const date = new Date(match.game_start_timestamp).toLocaleString("es-ES", {
     day: "numeric",
     month: "short",

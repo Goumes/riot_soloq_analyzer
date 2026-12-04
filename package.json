@@ -25,7 +25,13 @@
     "db:migrate": "npm --prefix web run db:migrate",
     "deploy": "npm --prefix web run deploy --",
     "coach:setup": "npm ci && node scripts/coach-local.mjs setup",
-    "coach": "node scripts/coach-local.mjs start"
+    "coach": "node scripts/coach-local.mjs start",
+    "dev:web": "npm run dev",
+    "dev:rank-preview": "npm --prefix web run dev:rank-preview",
+    "build:rank-preview": "npm --prefix web run build:rank-preview",
+    "preview:rank-preview": "npm --prefix web run preview:rank-preview",
+    "test:rank-preview": "npm --prefix web run test:rank-preview",
+    "build:desktop": "npm run build:rank-preview && cargo build --manifest-path desktop-preview/Cargo.toml --release --locked --target x86_64-pc-windows-msvc"
   },
   "dependencies": {
     "@openai/codex": "0.169.1"

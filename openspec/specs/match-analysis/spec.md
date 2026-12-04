@@ -73,3 +73,12 @@ El sistema SHALL permitir asociar una URL HTTP o HTTPS de VOD y un desfase en se
 
 - **WHEN** el usuario abre un archivo de vídeo compatible en el navegador y solicita ir a un momento de la partida
 - **THEN** el reproductor usa el instante del juego más el desfase de vídeo, con un mínimo de cero segundos
+
+### Requirement: Elegibilidad de los candidatos derivados de revisión
+
+El detalle y el Coach SHALL aplicar la misma condición de reconciliación de cronología al publicar candidatos de revisión.
+
+#### Scenario: Cronología incoherente
+
+- **WHEN** el marcador y los eventos no reconcilian, aunque existan secuencias derivadas guardadas
+- **THEN** ambos consumidores excluyen esos candidatos y el detalle mantiene el marcador disponible con el motivo de la exclusión

@@ -264,29 +264,31 @@ test("empty cohorts and missing metrics do not become zero performance", async (
 });
 
 test("cohorts exclude checkpoints outside the same time window as Evolution", async () => {
-  const timeline = structuredClone(fixture.raw_timeline);
-  const frame = timeline.info.frames.find(
-    (sample: { timestamp: number }) => sample.timestamp === 600_000,
-  );
-  assert.ok(frame);
-  frame.timestamp = 616_000;
-  const match = normalizeMatch(
-    await normalizeRiotMatch(fixture.raw_match, timeline, player),
-    player,
-  );
-  const metric = trainingMetric("gold_delta_at_10");
-  assert.ok(metric);
-  assert.equal(match.timeline_valid_for_events, true);
-  assert.equal(match.checkpoint_deltas[10].offset_seconds, 16);
-  assert.equal(match.metrics[metric.id], 0);
-  assert.equal(metricValue(match, metric), null);
-  assert.deepEqual(cohortStats([match]).metrics[metric.id], {
-    n: 0,
-    mean: null,
-    median: null,
-    p25: null,
-    p75: null,
-  });
+  for (const offset of [-16, 16]) {
+    const timeline = structuredClone(fixture.raw_timeline);
+    const frame = timeline.info.frames.find(
+      (sample: { timestamp: number }) => sample.timestamp === 600_000,
+    );
+    assert.ok(frame);
+    frame.timestamp = 600_000 + offset * 1000;
+    const match = normalizeMatch(
+      await normalizeRiotMatch(fixture.raw_match, timeline, player),
+      player,
+    );
+    const metric = trainingMetric("gold_delta_at_10");
+    assert.ok(metric);
+    assert.equal(match.timeline_valid_for_events, true);
+    assert.equal(match.checkpoint_deltas[10].offset_seconds, offset);
+    assert.equal(match.metrics[metric.id], 0);
+    assert.equal(metricValue(match, metric), null);
+    assert.deepEqual(cohortStats([match]).metrics[metric.id], {
+      n: 0,
+      mean: null,
+      median: null,
+      p25: null,
+      p75: null,
+    });
+  }
 });
 
 test("cohorts keep signed checkpoint values and zero only with valid evidence", async () => {

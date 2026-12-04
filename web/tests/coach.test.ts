@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { defaultContext, normalizeMatch } from "../lib/domain/importer.ts";
+import {
+  defaultContext,
+  normalizeMatch,
+  parseDocument,
+} from "../lib/domain/importer.ts";
 import { normalizeRiotMatch } from "../lib/domain/riot-normalizer.ts";
 import type {
   Annotation,
@@ -11,6 +15,9 @@ import type {
   Player,
 } from "../lib/domain/types.ts";
 import { coachPacket } from "../lib/server/coach.ts";
+import { coachingEvidence } from "../lib/server/coach-context.ts";
+import { metricComparison } from "../lib/domain/evolution.ts";
+import { trainingMetric } from "../lib/domain/training-metrics.ts";
 import type { Repository } from "../lib/server/repository.ts";
 
 const fixture = JSON.parse(
@@ -148,6 +155,91 @@ test("the coach comparison leaves checkpoint changes unavailable when the refere
   assert.equal(comparison.delta[key], null);
 });
 
+test("Evolution and the Coach exclude the same unsupported samples from a v3 import", async () => {
+  const timeline = structuredClone(fixture.raw_timeline);
+  const frame = timeline.info.frames.find(
+    (sample: { timestamp: number }) => sample.timestamp === 900_000,
+  );
+  assert.ok(frame);
+  frame.timestamp = 916_000;
+  const raw = await normalizeRiotMatch(fixture.raw_match, timeline, player);
+  const [selected] = parseDocument({
+    schema_version: 3,
+    player,
+    matches: [
+      {
+        ...raw,
+        game_start_timestamp: 3000,
+        cs_per_min: -1,
+        kill_participation_percent: 110,
+        gold_per_min: -1,
+        vision_score: -1,
+      },
+    ],
+  }).matches;
+  const reference = {
+    ...(await detailed()),
+    match_id: "EUW1_12",
+    game_start_timestamp: 2000,
+  };
+  assert.equal(selected.timeline_valid_for_events, true);
+  assert.equal(selected.checkpoint_deltas[15].offset_seconds, 16);
+  assert.equal(selected.metrics.gold_delta_at_15, 0);
+  assert.equal(selected.metrics.cs_per_min, -1);
+  assert.equal(selected.metrics.kill_participation_percent, 110);
+
+  const repo = await store([selected, reference]);
+  const packet = await coachPacket(repo, { match_ids: [selected.match_id] });
+  const evidence = await coachingEvidence(repo, selected.match_id);
+  assert.ok(evidence);
+  const contextMetrics = evidence.match.metrics as MatchSummary["metrics"];
+  const { cohort, comparison } = packet.selection;
+  for (const [key, expected] of [
+    ["gold_delta_at_10", 0],
+    ["gold_delta_at_15", null],
+    ["cs_per_min", null],
+    ["kill_participation_percent", null],
+    ["gold_per_min", null],
+    ["vision_score", null],
+  ] as const) {
+    const n = expected === null ? 0 : 1;
+    const definition = trainingMetric(key);
+    if (definition) {
+      const current = metricComparison(
+        [selected, reference],
+        definition,
+        1,
+        "mean",
+      ).current;
+      assert.equal(current.n, n, key);
+      assert.equal(current.value, expected, key);
+    }
+    assert.equal(cohort.metrics[key].n, n, key);
+    assert.equal(cohort.metrics[key].mean, expected, key);
+    assert.equal(comparison.current.metrics[key].n, n, key);
+    assert.equal(comparison.current.metrics[key].mean, expected, key);
+    assert.equal(packet.match_briefs[0].metrics[key], expected, key);
+    assert.equal(contextMetrics[key], expected, key);
+    if (!n) assert.equal(comparison.delta[key], null, key);
+  }
+  assert.equal(
+    metricComparison(
+      [selected, reference],
+      trainingMetric("vision_score_per_min")!,
+      1,
+      "mean",
+    ).current.n,
+    0,
+  );
+  assert.equal(packet.match_briefs[0].gold_per_min, null);
+  assert.equal(packet.match_briefs[0].vision_score, null);
+  assert.equal(packet.match_briefs[0].cs_per_min, null);
+  assert.equal(evidence.match.kill_participation_percent, null);
+  assert.equal(packet.match_briefs[0].checkpoint_deltas[15].gold, null);
+  assert.equal(packet.match_briefs[0].checkpoint_deltas[15].offset_seconds, 16);
+  assert.equal(selected.checkpoint_deltas[15].gold, 0);
+});
+
 test("patch relaxation is explicit and never mixes another champion or later matches", async () => {
   const selected = await detailed();
   selected.game_start_timestamp = 3000;
@@ -236,4 +328,23 @@ test("unreconciled or incomplete timelines provide no automatic sequence or deat
     packet.timeline_quality[0].status,
     "unreconciled_or_incomplete_timeline",
   );
+});
+
+test("the Coach rejects stored candidates when a legacy scoreboard disagrees on kills or assists", async () => {
+  const match = await detailed();
+  for (const key of ["kills", "assists"] as const) {
+    const changed = { ...match, [key]: match[key] + 1 };
+    const packet = await coachPacket(await store([changed]), {});
+    assert.deepEqual(packet.review_sequences, []);
+    assert.deepEqual(packet.death_review_candidates, []);
+    assert.equal(packet.timeline_quality[0].exclusion_reason, "scoreboard");
+    assert.equal(packet.match_briefs[0][key], changed[key]);
+    const normalized = normalizeMatch(changed, player);
+    assert.equal(normalized.timeline_valid_for_events, false);
+    assert.equal(normalized[key], changed[key]);
+    assert.deepEqual(
+      normalized.timeline?.review_sequences,
+      match.timeline?.review_sequences,
+    );
+  }
 });

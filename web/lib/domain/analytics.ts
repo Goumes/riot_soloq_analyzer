@@ -1,10 +1,8 @@
 import type { CohortStats, Goal, MatchSummary } from "./types.ts";
 import {
   hasReliableTimeline,
-  isDeathCounter,
-  metricValue,
   observedDeathCounter,
-  trainingMetric,
+  summaryMetricReader,
 } from "./training-metrics.ts";
 const numeric = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
@@ -44,17 +42,8 @@ export function cohortStats(input: MatchSummary[]): CohortStats {
   const keys = new Set(matches.flatMap((m) => Object.keys(m.metrics)));
   const metrics: CohortStats["metrics"] = {};
   for (const key of keys) {
-    const definition = trainingMetric(key);
-    const deathCounter = isDeathCounter(key);
     const v = matches
-      .map((match) => {
-        if (definition?.checkpoint !== undefined) {
-          return metricValue(match, definition);
-        }
-        return deathCounter
-          ? observedDeathCounter(match, key)
-          : match.metrics[key];
-      })
+      .map(summaryMetricReader(key))
       .filter(numeric)
       .sort((a, b) => a - b);
     metrics[key] = {

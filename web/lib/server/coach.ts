@@ -12,6 +12,7 @@ import {
   goalProgress,
   isCoachingMatch,
 } from "../domain/analytics.ts";
+import { reviewEventEvidence } from "../domain/event-evidence.ts";
 import { HttpError } from "./http.ts";
 import {
   citationCatalog,
@@ -23,6 +24,8 @@ import {
   COACH_PLAN_INSTRUCTIONS,
 } from "../domain/coach-language.ts";
 import {
+  eligibleCheckpoint,
+  summaryMetricReader,
   TRAINING_METRICS,
   TRAINING_SKILLS,
 } from "../domain/training-metrics.ts";
@@ -135,6 +138,46 @@ export function scopedComparison(
   };
 }
 
+/** Publish eligible measurements and keep their stored offsets for diagnosis. */
+export function coachMatchSummary(match: MatchSummary): MatchSummary {
+  const metrics = Object.fromEntries(
+    Object.keys(match.metrics).map((key) => [
+      key,
+      summaryMetricReader(key)(match),
+    ]),
+  );
+  const checkpoint_deltas = Object.fromEntries(
+    Object.entries(match.checkpoint_deltas ?? {}).map(([minute, sample]) => [
+      minute,
+      eligibleCheckpoint(match, Number(minute))
+        ? sample
+        : { ...sample, gold: null, cs: null, xp: null },
+    ]),
+  );
+  return {
+    ...match,
+    cs_per_min: summaryMetricReader("cs_per_min")(match),
+    damage_per_min: summaryMetricReader("damage_per_min")(match),
+    ...Object.fromEntries(
+      [
+        "gold_per_min",
+        "vision_score",
+        "wards_placed",
+        "wards_killed",
+        "control_wards",
+      ]
+        .filter((key) => Object.hasOwn(match, key))
+        .map((key) => [key, summaryMetricReader(key)(match)]),
+    ),
+    kill_participation_percent: summaryMetricReader(
+      "kill_participation_percent",
+    )(match),
+    turret_damage: summaryMetricReader("turret_damage")(match),
+    metrics,
+    checkpoint_deltas,
+  };
+}
+
 export function referencedIds(
   value: unknown,
   events: Set<string>,
@@ -227,17 +270,18 @@ export async function coachPacket(repo: Repository, selection: Selection) {
       });
       continue;
     }
-    const timeline = detail.timeline;
+    const { timeline, reason } = reviewEventEvidence(detail);
     timelineQuality.push({
       match_id: summary.match_id,
-      status: timeline.data_quality.valid_for_event_metrics
+      status: timeline
         ? "valid_for_event_metrics"
         : "unreconciled_or_incomplete_timeline",
-      data_quality: timeline.data_quality,
+      data_quality: detail.timeline.data_quality,
+      ...(reason && { exclusion_reason: reason }),
       evidence_version: detail.evidence_version,
     });
     details.push(detail);
-    if (!timeline.data_quality.valid_for_event_metrics) continue;
+    if (!timeline) continue;
     const positive = timeline.review_sequences.find(
       (s) => s.category === "no_recorded_death_with_activity",
     );
@@ -310,7 +354,7 @@ export async function coachPacket(repo: Repository, selection: Selection) {
       cohort: cohortStats(matches),
       comparison: scopedComparison(all, matches),
     },
-    match_briefs: matches,
+    match_briefs: matches.map(coachMatchSummary),
     annotations,
     previous_sessions: (await repo.listSessions()).slice(0, 5),
     review_sequences: cases,

@@ -1,4 +1,14 @@
 import {
+  playerEventReconciliation,
+  timelineCoversMatch,
+  timelineReportsScoreboardMismatch,
+  type PlayerScoreboard,
+} from "./event-evidence.ts";
+import {
+  MATCH_CHECKPOINT_FIELDS,
+  MATCH_CHECKPOINT_MINUTES,
+} from "./training-metrics.ts";
+import {
   reviewDefinitionSchema,
   coachAssessmentSchema,
 } from "./training-review.ts";
@@ -300,48 +310,36 @@ function validateTimeline(value: unknown, mid: string): MatchTimeline | null {
   return t as unknown as MatchTimeline;
 }
 
-type DeathEvidenceOwner = Pick<
-  MatchDetail,
-  "participant_id" | "deaths" | "game_duration_seconds"
->;
-function reconcileDeathEvidence(
+function reconcileEventEvidence(
   timeline: MatchTimeline | null,
-  match: DeathEvidenceOwner,
+  match: PlayerScoreboard,
 ) {
   if (timeline?.data_quality.valid_for_event_metrics !== true) return timeline;
-  const events = timeline.events
-    .filter(
-      (event) =>
-        event.type === "CHAMPION_KILL" &&
-        event.victim_participant_id === match.participant_id,
-    )
-    .sort((a, b) => a.timestamp_seconds - b.timestamp_seconds);
-  const complete =
-    timeline.snapshots.some(
-      (sample) =>
-        sample.timestamp_seconds >= 0 && sample.timestamp_seconds <= 5,
-    ) &&
-    timeline.snapshots.some(
-      (sample) => sample.timestamp_seconds >= match.game_duration_seconds - 5,
-    );
-  const deathsMatch =
-    events.length === match.deaths &&
-    events.every(
-      (event) =>
-        event.timestamp_seconds >= 0 &&
-        event.timestamp_seconds <= match.game_duration_seconds + 1,
-    );
-  if (!complete || !deathsMatch)
+  const {
+    deaths: events,
+    deathsMatch,
+    scoreboardMatches,
+  } = playerEventReconciliation(timeline, match);
+  const complete = timelineCoversMatch(timeline, match.game_duration_seconds);
+  const reconciled =
+    scoreboardMatches && !timelineReportsScoreboardMismatch(timeline);
+  if (
+    !complete ||
+    !reconciled ||
+    timeline.data_quality.timeline_match_id_matches === false
+  )
     return {
       ...timeline,
       data_quality: {
         ...timeline.data_quality,
         valid_for_event_metrics: false,
         complete_time_coverage: complete,
+        event_counts_match_scoreboard: reconciled,
         imported_player_deaths_reconciled: deathsMatch,
       },
     };
 
+  events.sort((a, b) => a.timestamp_seconds - b.timestamp_seconds);
   const annotations = new Map(
     timeline.player_deaths.map((event) => [event.event_id, event]),
   );
@@ -408,7 +406,7 @@ export function summarizeMatch(source: MatchDetail | JsonRecord): MatchSummary {
     metrics[key] = valid ? finite(tl?.derived[key]) : null;
   const checkpoints: MatchSummary["checkpoint_deltas"] = {};
   const samples = new Map(tl?.snapshots?.map((s) => [s.snapshot_id, s]) || []);
-  for (const minute of [5, 10, 14, 15, 20]) {
+  for (const minute of MATCH_CHECKPOINT_MINUTES) {
     const cp = tl?.checkpoints?.[minute];
     const sample = cp?.sample ? samples.get(cp.sample.snapshot_id) : null;
     const deltas = valid ? sample?.deltas_vs_lane_opponent : null;
@@ -419,7 +417,7 @@ export function summarizeMatch(source: MatchDetail | JsonRecord): MatchSummary {
       offset_seconds: finite(cp?.sample?.offset_seconds),
       status: cp?.status || "timeline_unavailable",
     };
-    for (const field of ["gold", "cs", "xp"] as const)
+    for (const field of MATCH_CHECKPOINT_FIELDS)
       metrics[`${field}_delta_at_${minute}`] = checkpoints[minute][field];
   }
   const { timeline: _, ...rest } = m;
@@ -463,9 +461,11 @@ function normalizeValidatedMatch(value: unknown, player: Player): MatchDetail {
     Number(m.participant_id) > 10
   )
     throw new ValidationError(`La partida ${id} está incompleta.`);
-  const timeline = reconcileDeathEvidence(validateTimeline(m.timeline, id), {
+  const timeline = reconcileEventEvidence(validateTimeline(m.timeline, id), {
     participant_id: Number(m.participant_id),
+    kills: Number(m.kills),
     deaths: Number(m.deaths),
+    assists: Number(m.assists),
     game_duration_seconds: Number(m.game_duration_seconds),
   });
   const quality = m.data_quality
@@ -539,7 +539,7 @@ export function preserveMatchEvidence(
     ).some((field) => previous[field] !== incoming[field])
   )
     return incoming;
-  const retained = reconcileDeathEvidence(timeline, incoming);
+  const retained = reconcileEventEvidence(timeline, incoming);
   if (
     incoming.timeline &&
     retained?.data_quality.valid_for_event_metrics !== true

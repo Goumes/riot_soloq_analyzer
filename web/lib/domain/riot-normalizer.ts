@@ -3,6 +3,7 @@
  * extractor; descriptive event evidence never becomes a causal diagnosis.
  */
 import type { Player } from "./types.ts";
+import { MATCH_CHECKPOINT_MINUTES } from "./training-metrics.ts";
 import { COACHING_QUEUE_ID } from "./analytics.ts";
 import { trainingRoleSchema, type TrainingRole } from "./profiles.ts";
 
@@ -789,7 +790,7 @@ async function extractTimeline(
         e.participant_id === playerId,
     );
   const checkpoints: Row = {};
-  for (const minute of [5, 10, 14, 15, 20]) {
+  for (const minute of MATCH_CHECKPOINT_MINUTES) {
     const target = minute * 60,
       sample = samples.nearest(target);
     const reason =

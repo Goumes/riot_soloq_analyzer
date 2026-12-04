@@ -50,7 +50,7 @@ export const INGESTION_ATTEMPTS = 3;
 const LEASE_DURATION_MS = 120_000;
 const now = () => new Date().toISOString();
 export function storedMatchDetail(detail: MatchDetail): MatchDetail {
-  const { review_status: _, ...evidence } = detail;
+  const { review_status: _, evidence_version: _version, ...evidence } = detail;
   return {
     ...evidence,
     ...summarizeMatch(evidence),
@@ -333,7 +333,10 @@ export class Repository {
         row.payload_key.match(/\/([a-f0-9]{24})\.json$/)?.[1] ?? null,
     }));
   }
-  async match(id: string): Promise<MatchDetail | null> {
+  async match(
+    id: string,
+    options: { includeEvidenceVersion?: boolean } = {},
+  ): Promise<MatchDetail | null> {
     const row = await this.query(
       "SELECT payload_key FROM matches WHERE matches.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
       id,
@@ -344,7 +347,14 @@ export class Repository {
       throw new Error(
         "El detalle guardado no está disponible. Reimporta el archivo para recuperarlo.",
       );
-    return JSON.parse(await object.text()) as MatchDetail;
+    const detail = JSON.parse(await object.text()) as MatchDetail;
+    return options.includeEvidenceVersion
+      ? {
+          ...detail,
+          evidence_version:
+            row.payload_key.match(/\/([a-f0-9]{24})\.json$/)?.[1] ?? null,
+        }
+      : detail;
   }
   private async existingMatchDetails(
     ids: Set<string>,

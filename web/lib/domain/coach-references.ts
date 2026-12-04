@@ -7,20 +7,59 @@ import type {
 } from "./types.ts";
 import { coachingSourceName } from "./coach-sources.ts";
 
-/** IDs remain machine-readable in storage and links; labels always come from saved game data. */
-export type CoachReference = {
+type ReferenceLabel = {
   id: string;
   label: string;
-} & (
-  | { kind: "match"; match: MatchSummary }
-  | { kind: "event"; match: MatchSummary; event: TimelineEvent }
-  | { kind: "snapshot"; match: MatchSummary; snapshot: SampleState }
-  | { kind: "sequence"; match: MatchSummary; sequence: ReviewSequence }
-  | { kind: "goal"; goal: Goal }
-  | { kind: "unavailable" }
-);
+};
+export type HistoricalCoachReference = ReferenceLabel &
+  (
+    | { kind: "match"; match: MatchSummary }
+    | { kind: "event"; match: MatchSummary; event: TimelineEvent }
+    | { kind: "snapshot"; match: MatchSummary; snapshot: SampleState }
+    | { kind: "sequence"; match: MatchSummary; sequence: ReviewSequence }
+    | { kind: "goal"; goal: Goal }
+  );
+export interface CoachEvidenceSample {
+  label: string;
+  value: number | null;
+  n: number;
+  total: number;
+  match_ids: string[];
+  exposure_minutes?: number | null;
+  from?: number | null;
+  through?: number | null;
+}
+export interface CoachEvidenceSource extends ReferenceLabel {
+  type: "riot" | "metric" | "player" | "public";
+  version: string;
+  path: (string | number)[];
+  context?: Record<string, unknown>;
+  unit?: string;
+  definition?: string;
+  samples?: CoachEvidenceSample[];
+  coverage?: string;
+  record?: HistoricalCoachReference | string;
+  match_ids?: string[];
+  url?: string;
+}
+/** IDs remain machine-readable in storage and links; displayed labels come from the server. */
+export type CoachReference =
+  | HistoricalCoachReference
+  | (ReferenceLabel & {
+      kind: "source";
+      source: CoachEvidenceSource;
+      freshness: "current" | "changed" | "unknown";
+    })
+  | (ReferenceLabel & { kind: "unavailable" })
+  | (ReferenceLabel & { kind: "unverified" });
 export type ReferenceMap = Record<string, CoachReference>;
 const prefix = "soloq://reference/";
+export const unverifiedSourceId = "unverified-source";
+export const unverifiedSource = (id = unverifiedSourceId): CoachReference => ({
+  id,
+  kind: "unverified",
+  label: "Respaldo sin verificar",
+});
 export const referenceHref = (id: string) => prefix + encodeURIComponent(id);
 export function referenceId(href: string): string | null {
   if (!href.startsWith(prefix)) return null;
@@ -80,12 +119,10 @@ export function gameEventLabel(event: TimelineEvent, match: MatchSummary) {
       ? `${event.killer_champion} elimina a ${event.victim_champion}`
       : "Baja de campeón";
   }
-  return (
-    eventLabels[event.monster_type || ""] ||
-    eventLabels[event.building_type || ""] ||
-    eventLabels[event.type] ||
-    "Evento de la partida"
+  const key = [event.monster_type, event.building_type, event.type].find(
+    (value) => value && Object.hasOwn(eventLabels, value),
   );
+  return key ? eventLabels[key] : "Evento de la partida";
 }
 export const unresolvedReference = (id: string): CoachReference => ({
   id,

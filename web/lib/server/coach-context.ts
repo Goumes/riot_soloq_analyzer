@@ -93,6 +93,8 @@ function fields<T extends object>(value: T, keys: readonly string[]) {
 export function compactMatch(match: MatchSummary) {
   return fields(match, [
     "match_id",
+    "evidence_version",
+    "participant_id",
     "game_start_timestamp",
     "game_end_timestamp",
     "queue_id",
@@ -122,6 +124,7 @@ export function compactMatch(match: MatchSummary) {
 export function matchIndex(match: MatchSummary) {
   return fields(match, [
     "match_id",
+    "evidence_version",
     "game_start_timestamp",
     "queue_id",
     "champion",
@@ -219,20 +222,38 @@ function goalMetricReadings(
               m.role === role &&
               (!goal.champion || m.champion === goal.champion),
           );
-          const { current, previous, delta, enough, mixed, reason } =
-            metricComparison(
-              comparable,
-              metric,
-              DEFAULT_EVOLUTION_FILTERS.size,
-              DEFAULT_EVOLUTION_FILTERS.mode,
-              goal.after_game_start_timestamp ?? null,
-            );
+          const {
+            current,
+            previous,
+            currentMatches,
+            previousMatches,
+            delta,
+            enough,
+            mixed,
+            reason,
+          } = metricComparison(
+            comparable,
+            metric,
+            DEFAULT_EVOLUTION_FILTERS.size,
+            DEFAULT_EVOLUTION_FILTERS.mode,
+            goal.after_game_start_timestamp ?? null,
+          );
           return {
             id,
             label: metric.label,
             unit: metric.unit,
-            current,
-            previous,
+            current: {
+              ...current,
+              total_matches: currentMatches.length,
+              eligible_match_ids: currentMatches.map((match) => match.match_id),
+            },
+            previous: {
+              ...previous,
+              total_matches: previousMatches.length,
+              eligible_match_ids: previousMatches.map(
+                (match) => match.match_id,
+              ),
+            },
             scope: {
               matches_per_block: DEFAULT_EVOLUTION_FILTERS.size,
               aggregation: metric.numerator
@@ -308,7 +329,9 @@ export async function coachingPatternExamples(
     .slice(0, limit);
   const examples = await Promise.all(
     recent.map(async (match) => {
-      const detail = await repo.match(match.match_id).catch(() => null);
+      const detail = await repo
+        .match(match.match_id, { includeEvidenceVersion: true })
+        .catch(() => null);
       const moments = detail
         ? trainingMoments(detail, patternSources[pattern])
         : [];
@@ -321,6 +344,7 @@ export async function coachingPatternExamples(
         reliable_timeline: Boolean(
           detail?.timeline?.data_quality.valid_for_event_metrics,
         ),
+        timeline_evidence_version: detail?.evidence_version,
         moments,
         citations: citationCatalog(
           matchReferences(match, detail ?? undefined).filter((ref) =>
@@ -456,6 +480,7 @@ function requestedEvolutionComparison(
       total_matches: matches.length,
       dates: evolutionBlockDates(matches),
       measured_match_ids: sample.matchIds,
+      eligible_match_ids: matches.map((match) => match.match_id),
       exposure_minutes: sample.exposureMinutes,
       example: { match_id: example.match.match_id, value: example.value },
     })),
@@ -483,7 +508,9 @@ export async function coachingEvidence(
     options.at_seconds !== undefined ||
     options.offset !== undefined
   ) {
-    const detail = knownDetail ?? (await repo.match(matchId));
+    const detail =
+      knownDetail ??
+      (await repo.match(matchId, { includeEvidenceVersion: true }));
     if (!detail) return null;
     const timeline = detail.timeline;
     const events = (timeline?.events ?? []).filter(
@@ -511,6 +538,7 @@ export async function coachingEvidence(
     snapshots.forEach((s) => refs.add(s.snapshot_id));
     return {
       match_id: matchId,
+      match: compactMatch(detail),
       timeline_quality: timeline?.data_quality ?? {
         status: "timeline_unavailable",
       },
@@ -532,6 +560,7 @@ export async function coachingEvidence(
   // Candidates already occur in evidence.events: keep one canonical event record.
   return {
     match_id: matchId,
+    match: compactMatch(packet.match_briefs[0]),
     timeline_quality: packet.timeline_quality,
     review_sequences: packet.review_sequences,
     death_review_candidates: packet.death_review_candidates.map((e) => ({
@@ -544,10 +573,13 @@ export async function coachingEvidence(
   };
 }
 
-export async function trainingContext(repo: Repository, goalIds?: string[]) {
-  const [context, all, notes] = await Promise.all([
-    repo.context(),
-    repo.listMatches(),
+export async function trainingContext(
+  repo: Repository,
+  goalIds?: string[],
+  history?: CoachPlayerHistory,
+) {
+  const [{ context, matches: all }, notes] = await Promise.all([
+    history ?? loadCoachPlayerHistory(repo),
     repo.listAnnotations(),
   ]);
   const role = trainingRole(context);

@@ -5,9 +5,19 @@ import {
 } from "../tests/helpers/coach-models";
 import { expect, test } from "@playwright/test";
 import { type ChatMessage, type ChatThread } from "../lib/domain/chat";
-import type { CoachingContext, MatchDetail } from "../lib/domain/types";
-import { momentTime, referenceHref } from "../lib/domain/coach-references";
+import type {
+  AppBootstrap,
+  CoachingContext,
+  MatchDetail,
+} from "../lib/domain/types";
+import {
+  momentTime,
+  referenceHref,
+  unverifiedSourceId,
+} from "../lib/domain/coach-references";
 import { COACH_GUIDES } from "../lib/domain/coach-sources";
+import { summarizeMatch } from "../lib/domain/importer";
+import { buildCoachSourceInventory } from "../lib/server/coach-evidence";
 
 test.beforeEach(async ({ request }) => {
   await request.patch("/api/workspace", {
@@ -551,6 +561,163 @@ test("el chat y las propuestas muestran enlaces legibles que abren los datos rea
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBeTruthy();
+});
+
+test("el respaldo del turno abre las muestras y conserva un evento histórico del coach", async ({
+  page,
+  request,
+}) => {
+  const headers = { "X-SoloQ-Profile": "default" };
+  const match = (await (
+    await request.get("/api/matches/EUW1_9000001", { headers })
+  ).json()) as MatchDetail;
+  const bootstrap = (await (
+    await request.get("/api/bootstrap", { headers })
+  ).json()) as AppBootstrap;
+  const event = match.timeline?.events.find(
+    (candidate) => candidate.victim_participant_id === match.participant_id,
+  );
+  expect(event).toBeDefined();
+  const matchId = match.match_id;
+  const snapshotId = "34000000-0000-4000-8000-000000000001";
+  const runId = "e2e-evidence-run";
+  const stamp = "2026-11-01T12:00:00Z";
+  const previousMatchVersion = "a".repeat(24);
+  const sourceInventory = await buildCoachSourceInventory(snapshotId, [
+    {
+      type: "metric",
+      label: "Ritmo de farmeo",
+      path: ["evolution_comparison"],
+      definition: "Súbditos por minuto de juego.",
+      unit: "CS/min",
+      coverage: "Comparación de dos bloques conservados en el turno.",
+      samples: [
+        {
+          label: "Bloque anterior",
+          value: 0,
+          n: 1,
+          total: 2,
+          match_ids: [matchId],
+        },
+        {
+          label: "Bloque reciente",
+          value: 8.5,
+          n: 1,
+          total: 1,
+          match_ids: [matchId],
+        },
+      ],
+    },
+    {
+      type: "riot",
+      label: "Evento histórico de la partida",
+      path: ["match_evidence", "events", 0],
+      match_ids: [matchId],
+      match_versions: { [matchId]: previousMatchVersion },
+      record: {
+        id: event!.event_id,
+        kind: "event",
+        label: "Evento guardado",
+        match: {
+          ...summarizeMatch(match),
+          evidence_version: previousMatchVersion,
+        },
+        event: { ...event!, timestamp_seconds: 321 },
+      },
+    },
+  ]);
+  const [metric, riot] = sourceInventory.sources;
+  const thread: ChatThread = {
+    id: "e2e-evidence-thread",
+    title: "Evidencia guardada",
+    match_ids: [matchId],
+    goal_ids: [],
+    model: TEST_MODEL,
+    effort: "medium",
+    created_at: stamp,
+    updated_at: stamp,
+  };
+  const message: ChatMessage = {
+    id: "e2e-evidence-answer",
+    thread_id: thread.id,
+    run_id: runId,
+    context_snapshot_id: snapshotId,
+    source_inventory_version: 1,
+    role: "assistant",
+    status: "completed",
+    content: [
+      `Compara [los bloques](${referenceHref(metric.id)}).`,
+      `Revisa [la jugada](${referenceHref(riot.id)}).`,
+      `[Afirmación sin fuente](${referenceHref(unverifiedSourceId)}).`,
+    ].join("\n"),
+    created_at: stamp,
+    updated_at: stamp,
+  };
+  const imported = await request.post("/api/import", {
+    headers,
+    data: {
+      schema_version: 3,
+      export_kind: "full_analysis",
+      player: bootstrap.player,
+      matches: [],
+      web_coaching: {
+        version: 1,
+        threads: [thread],
+        messages: [message],
+        proposals: [],
+        snapshots: [
+          {
+            id: snapshotId,
+            run_id: runId,
+            thread_id: thread.id,
+            created_at: stamp,
+            data: { schema_version: 3, source_inventory: sourceInventory },
+          },
+        ],
+      },
+    },
+  });
+  expect(imported.ok(), await imported.text()).toBeTruthy();
+  const fabricatedId = `source:${snapshotId}:${"f".repeat(32)}`;
+  const rejected = await request.post("/api/coach/references", {
+    headers,
+    data: { ids: [fabricatedId] },
+  });
+  expect(rejected.ok()).toBeTruthy();
+  expect((await rejected.json()).references).toEqual([
+    expect.objectContaining({ id: fabricatedId, kind: "unverified" }),
+  ]);
+  const selection = await request.patch("/api/workspace", {
+    headers,
+    data: { key: "coach.selectedThread", value: thread.id },
+  });
+  expect(selection.ok()).toBeTruthy();
+  await page.addInitScript(() =>
+    sessionStorage.setItem("soloq.training.profile", "default"),
+  );
+  await page.goto("/#coach");
+  const answer = page.getByLabel("Respuesta del coach");
+  await expect(
+    answer.getByText("Respaldo sin verificar", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    answer.getByRole("link", { name: /sin fuente|sin verificar/ }),
+  ).toHaveCount(0);
+  await answer.getByRole("link", { name: metric.label }).click();
+  const detail = page.getByRole("dialog", { name: "Detalle de la referencia" });
+  await expect(detail).toContainText("Indicador calculado");
+  await expect(detail).toContainText("Súbditos por minuto de juego.");
+  await expect(detail).toContainText("CS/min");
+  await expect(
+    detail.getByRole("region", { name: "Bloque anterior" }),
+  ).toContainText("1 de 2");
+  await expect(
+    detail.getByRole("region", { name: "Bloque reciente" }),
+  ).toContainText("8,5");
+  await page.keyboard.press("Escape");
+  await answer.getByRole("link", { name: riot.label }).click();
+  await expect(detail).toContainText("Hay datos más recientes.");
+  await expect(detail).toContainText("5:21");
 });
 
 test("el plan guardado durante el chat aparece en el plan y en evolución sin rellenar formularios", async ({

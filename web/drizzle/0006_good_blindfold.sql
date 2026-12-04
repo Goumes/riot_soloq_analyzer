@@ -1,0 +1,1 @@
+ALTER TABLE `chat_snapshots` ADD `source_batches` text DEFAULT '[]' NOT NULL;

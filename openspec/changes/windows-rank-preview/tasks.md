@@ -1,0 +1,8 @@
+## 1. Perfil y trazabilidad del rango
+
+- [ ] 1.1 Compartir la vista de rango y aislar los datos y acciones del perfil sintético. Verificar los dos tramos, 0 LP, las partidas por intervalo y el hueco mediante pruebas de dominio y de la vista compilada.
+
+## 2. Windows y entrega
+
+- [ ] 2.1 Compilar el host nativo Windows x64, ejecutar el binario de producción y verificar la vista en el WebView.
+- [ ] 2.2 Revisar el cambio de forma independiente, publicar el artefacto con SHA y caducidad y documentar tres pasos de validación manual. Detenerse en el punto de control.

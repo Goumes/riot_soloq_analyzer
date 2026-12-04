@@ -17,6 +17,8 @@ SoloQ Lab convierte partidas de League of Legends en evidencia para que un jugad
 3. Usa `$openspec-apply-change` para implementar. Verifica los escenarios con pruebas y revisa de forma independiente cuando haya cambios de contrato, seguridad, migraciones o riesgo de regresión. Actualiza el plan de forma explícita si cambia la decisión.
 4. Archiva con OpenSpec cuando todas las tareas tengan evidencia e incorpora sus deltas. Ejecuta `npm run spec:check` junto a las pruebas afectadas. Conserva las tareas abiertas y los bloqueos en el cambio, con commits recuperables de tu alcance cuando Git lo permita.
 
+Abre ramas de trabajo y aplica la [política de integración y revisión independiente](docs/spec-driven-development.md#revisión-de-pull-requests). El roadmap fija los hitos de escritorio y el punto de control vigente.
+
 Respeta los cambios preexistentes y los límites de edición acordados. Coordina un único responsable por contrato compartido. Usa worktrees para cambios paralelos que necesiten ejecución o integración independiente. Guarda claves y datos reales fuera de Git según [las reglas de seguridad](docs/repository-security.md).
 
 Prioriza herramientas deterministas y recupera solo el contexto de la tarea. Delega cuando aporte paralelismo o revisión independiente. Ajusta la profundidad al riesgo y conserva en OpenSpec o ADRs las decisiones que permitan retomar el trabajo. Consulta la [selección de modelos en Codex](docs/codex-models.md) si trabajas en ese cliente.

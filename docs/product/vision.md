@@ -1,5 +1,11 @@
 # Reescritura integral de riot_soloq_analyzer — Next Generation
 
+## Orientación desktop-first
+
+SoloQ Lab acompaña las sesiones de League of Legends desde una aplicación rápida y ligera. Windows x64 es el primer destino. La aplicación debe consultar datos ya sincronizados sin conexión y ofrecer revisión pospartida con evidencia. La web sigue como interfaz complementaria cuando el coste lo permita. Ambas comparten dominio TypeScript, contratos y componentes donde el recorrido lo permita.
+
+Se mantienen los objetivos analíticos, de coaching y de evaluación de esta visión. El [roadmap](../rewrite-roadmap.md#etapa-desktop-first) ordena el desarrollo, automatización, distribución y conservación. El primer punto de control es una demostración aislada de rango y LP. Se requiere validación antes de migrar el resto.
+
 ## 1. Objetivo principal
 
 Quiero que realices una auditoría, rediseño, reestructuración y reescritura profunda de la aplicación actual.

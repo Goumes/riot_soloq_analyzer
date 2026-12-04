@@ -2,6 +2,16 @@
 
 La [matriz de cumplimiento](audit/strategic-vision.md) contrasta la [visión original](product/vision.md) con la implementación verificada en `937e895`. OpenSpec conserva el historial y los contratos de las entregas. Un cambio archivado acredita su alcance concreto. La salida del programa se decide con los criterios de la visión.
 
+## Etapa desktop-first
+
+| Orden | Cambio o propuesta a preparar | Puerta de salida |
+|---|---|---|
+| 0 · Punto de control | [windows-rank-preview](../openspec/changes/windows-rank-preview/proposal.md), con ramas de trabajo, revisión independiente y CI temporal. | Ejecutable Windows x64 descargable y vinculado al commit. Arranque real y gráfico con subida, bajada, 0 LP y hueco offline. Guion manual y caducidad. Continuar solo tras indicación del usuario. |
+| 1 · Arquitectura y medición | Completar `evaluate-tauri-desktop` con `harden-security` y la evidencia del piloto. | Comparar Tauri, Electron histórico, web/PWA y alternativas con compilaciones de producción, mismas cargas y ADR. Medir frío <2 s, caliente <1 s, navegación y filtros <100 ms, dashboard <500 ms, RAM total <200 MB, CPU en reposo <1 %, 60 FPS e impacto sobre el juego. Registrar p50, p95 y p99 cuando proceda y justificar los ajustes. |
+| 2 · Datos locales | Proponer persistencia y sincronización tras decidir arquitectura. | Probar SQLite u otra persistencia, versiones e invalidación incremental, trabajo fuera del hilo principal, consulta offline, migración y restauración sin pérdida. Acordar autoridad, conflictos, consistencia y recuperación con Workers, D1 y R2. Compartir la lógica con web y medir el coste de serialización y carga. |
+| 3 · Sesiones pospartida | Proponer detección, sincronización y notificaciones nativas tras verificar políticas de Riot y límites de confianza. | Señales permitidas, recuperación tras cortes, secreto fuera del paquete y aislamiento dev/pruebas/producción. Medir impacto sobre el juego. |
+| 4 · Operación y distribución | Proponer comandos reproducibles, instalador y releases desde el candidato estabilizado. | Desarrollo con recarga, preview de producción, PR y CI por plataforma, instalación y actualización verificadas, changelog, versionado semántico y recuperación. Revisar firma y actualizaciones sin credenciales de GitHub en el cliente. Retener tres pre-releases y al menos tres estables, proteger hitos y tags, acotar artefactos y cachés. |
+
 ## Entregas incrementales
 
 | Prioridad y fases | Entrega y dependencias | Puerta de salida medible |
@@ -31,7 +41,7 @@ Los números de fase corresponden a la visión. Descubrimiento y diseño ya tien
 
 ## Decisiones de entrada y trabajo diferido
 
-- **Escritorio.** `evaluate-tauri-desktop` sigue abierto para la siguiente sesión. Evaluar web, PWA, Electron, Tauri e híbrido con tareas equivalentes, permisos Riot vigentes, portabilidad de respaldos, alcance offline, automatización, recursos y coste de distribución. Registrar en ADR la decisión desktop-first y su justificación, incluyendo el valor de recuperar capacidades Windows y la viabilidad de un frontend compartido. La propuesta de ejecución depende de esa decisión y de los límites de seguridad.
+- **Escritorio.** `evaluate-tauri-desktop` sigue abierto y recibe evidencia del primer hito. Evaluar web, PWA, Electron, Tauri e híbrido con tareas equivalentes, permisos Riot vigentes, portabilidad de respaldos, alcance offline, automatización, recursos y coste de distribución. Registrar en ADR la decisión desktop-first y su justificación, incluyendo el valor de recuperar capacidades Windows y la viabilidad de un frontend compartido. La migración de perfiles reales depende de esa decisión y de los límites de seguridad.
 - **Rust.** `migrate-analytics-engine` queda diferido según el [ADR 0002](adr/0002-evaluar-nucleo-analitico-rust.md). Reabrir solo ante ≥20 % de mejora del p95 en dos mediciones de un recorrido representativo, incluyendo proyección y transferencia, paridad y presupuesto del destino. Los cambios analíticos previstos usan el motor TypeScript vigente.
 - **Cohortes y modelos avanzados.** Piloto sintético antes de publicación. Ampliar controles de representatividad y los métodos inferenciales después de comprobar el valor de los diagnósticos descriptivos. Anomalías, predicción y probabilidades requieren un caso de entrenamiento concreto y validación fuera de muestra.
 - **Cambios existentes.** Se mantienen los seis planes activos y sus tareas pendientes. El piloto de benchmarking, el corte inicial de frontend y los controles de seguridad tienen criterios de continuación en este roadmap. Los cambios archivados se reutilizan según la [reconciliación de evidencias](audit/strategic-vision.md#reconciliación-con-cambios-archivados).

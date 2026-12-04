@@ -28,6 +28,7 @@ import {
   type EvolutionScope,
 } from "../domain/evolution-scope.ts";
 import {
+  summaryMetricReader,
   trainingMetric,
   TRAINING_METRICS,
   TRAINING_SKILLS,
@@ -41,7 +42,12 @@ import {
 } from "../domain/rank.ts";
 import type { Repository } from "./repository.ts";
 import { HttpError } from "./http.ts";
-import { coachPacket, referencedIds, scopedComparison } from "./coach.ts";
+import {
+  coachMatchSummary,
+  coachPacket,
+  referencedIds,
+  scopedComparison,
+} from "./coach.ts";
 import {
   citationCatalog,
   goalReference,
@@ -91,7 +97,7 @@ function fields<T extends object>(value: T, keys: readonly string[]) {
 }
 /** Explicit projection prevents imported/raw Match-V5 payloads from leaking into every prompt. */
 export function compactMatch(match: MatchSummary) {
-  return fields(match, [
+  return fields(coachMatchSummary(match), [
     "match_id",
     "evidence_version",
     "participant_id",
@@ -122,23 +128,26 @@ export function compactMatch(match: MatchSummary) {
   ]);
 }
 export function matchIndex(match: MatchSummary) {
-  return fields(match, [
-    "match_id",
-    "evidence_version",
-    "game_start_timestamp",
-    "queue_id",
-    "champion",
-    "role",
-    "patch",
-    "win",
-    "game_duration_seconds",
-    "kills",
-    "deaths",
-    "assists",
-    "cs_per_min",
-    "data_quality",
-    "timeline_available",
-  ]);
+  return fields(
+    { ...match, cs_per_min: summaryMetricReader("cs_per_min")(match) },
+    [
+      "match_id",
+      "evidence_version",
+      "game_start_timestamp",
+      "queue_id",
+      "champion",
+      "role",
+      "patch",
+      "win",
+      "game_duration_seconds",
+      "kills",
+      "deaths",
+      "assists",
+      "cs_per_min",
+      "data_quality",
+      "timeline_available",
+    ],
+  );
 }
 function compactGoal(goal: Goal) {
   return fields(goal, [

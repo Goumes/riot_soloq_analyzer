@@ -1,6 +1,8 @@
 import type { Goal, MatchSummary } from "./types.ts";
 
 export const LATE_GAME_START_SECONDS = 20 * 60;
+export const MATCH_CHECKPOINT_MINUTES = [5, 10, 14, 15, 20] as const;
+export const MATCH_CHECKPOINT_FIELDS = ["gold", "cs", "xp"] as const;
 
 export interface TrainingMetric {
   id: string;
@@ -266,27 +268,43 @@ export function hasReliableTimeline(match: MatchSummary) {
     return match.timeline_valid_for_events;
   return deathCounters.some((key) => observedDeathCounter(match, key) !== null);
 }
+type CheckpointField = (typeof MATCH_CHECKPOINT_FIELDS)[number];
+
+export function eligibleCheckpoint(match: MatchSummary, minute: number) {
+  const sample = match.checkpoint_deltas?.[minute];
+  return sample &&
+    number(sample.offset_seconds) &&
+    Math.abs(sample.offset_seconds) <= 15 &&
+    hasReliableTimeline(match)
+    ? sample
+    : null;
+}
+
+function checkpointMetricValue(
+  match: MatchSummary,
+  minute: number,
+  field: CheckpointField,
+) {
+  const value = eligibleCheckpoint(match, minute)?.[field];
+  return number(value) ? value : null;
+}
 export function metricValue(
   match: MatchSummary,
   definition: TrainingMetric,
 ): number | null {
-  if (definition.timeline && !hasReliableTimeline(match)) return null;
   if (
     definition.phaseStart !== undefined &&
     match.game_duration_seconds <= definition.phaseStart
   )
     return null;
   if (definition.checkpoint) {
-    const sample = match.checkpoint_deltas?.[definition.checkpoint];
-    if (
-      !sample ||
-      !number(sample.offset_seconds) ||
-      Math.abs(sample.offset_seconds) > 15
-    )
-      return null;
-    const value = sample[definition.field as "gold" | "cs" | "xp"];
-    return number(value) ? value : null;
+    return checkpointMetricValue(
+      match,
+      definition.checkpoint,
+      definition.field as CheckpointField,
+    );
   }
+  if (definition.timeline && !hasReliableTimeline(match)) return null;
   const key = definition.numerator || definition.field || definition.id;
   const raw = isDeathCounter(key)
     ? observedDeathCounter(match, key)
@@ -300,6 +318,43 @@ export function metricValue(
       ? (raw * 60) / match.game_duration_seconds
       : null;
   return raw;
+}
+
+const checkpointReaders = new Map<
+  string,
+  (match: MatchSummary) => number | null
+>(
+  MATCH_CHECKPOINT_MINUTES.flatMap((minute) =>
+    MATCH_CHECKPOINT_FIELDS.map(
+      (field) =>
+        [
+          `${field}_delta_at_${minute}`,
+          (match: MatchSummary) => checkpointMetricValue(match, minute, field),
+        ] as const,
+    ),
+  ),
+);
+
+const nonNegativeStoredMetrics = new Set(
+  TRAINING_METRICS.flatMap(({ perMinute, field }) =>
+    perMinute && field ? [field] : [],
+  ),
+);
+
+export function summaryMetricReader(key: string) {
+  const definition = trainingMetric(key);
+  if (definition)
+    return (match: MatchSummary) => metricValue(match, definition);
+  const nonNegative = nonNegativeStoredMetrics.has(key);
+  return (
+    checkpointReaders.get(key) ??
+    ((match: MatchSummary) => {
+      const value = nonNegative
+        ? (match.metrics[key] ?? match[key])
+        : match.metrics[key];
+      return number(value) && (!nonNegative || value >= 0) ? value : null;
+    })
+  );
 }
 
 const aliases: Record<string, string> = {

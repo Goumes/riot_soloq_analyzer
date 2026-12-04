@@ -1,6 +1,7 @@
 "use client";
 import { useFormDraft } from "@/lib/client/form-drafts";
 import { useWorkspaceState } from "@/lib/client/workspace";
+import { reviewEventEvidence } from "@/lib/domain/event-evidence";
 import { trainingRole, roleLabel } from "@/lib/domain/profiles";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -1075,8 +1076,10 @@ function ReviewPanel(
   );
   const [eventId, setEventId] = useState<string | null>(draft.event_id || null);
   const notes = data.annotations.filter((a) => a.match_id === match.match_id);
-  const deaths = match.timeline?.player_deaths || [];
-  const sequences = match.timeline?.review_sequences || [];
+  const { timeline: reviewTimeline, reason } = reviewEventEvidence(match);
+  const excludedTimeline = reason !== null && reason !== "missing";
+  const deaths = reviewTimeline?.player_deaths ?? [];
+  const sequences = reviewTimeline?.review_sequences ?? [];
   const goals = data.context?.active_goals || [];
   const formRef = useRef<HTMLFormElement>(null);
   async function save(e: React.FormEvent<HTMLFormElement>) {
@@ -1158,6 +1161,16 @@ function ReviewPanel(
               title="Momentos para observar"
               subtitle="Asociaciones temporales, pendientes de tu interpretación."
             />
+            {excludedTimeline && (
+              <p className="muted">
+                {reason === "coverage"
+                  ? "La cronología tiene cobertura incompleta."
+                  : reason === "scoreboard"
+                    ? "Los eventos de la cronología no coinciden con el marcador."
+                    : "La cronología no se ha podido validar para la revisión."}{" "}
+                Puedes consultar el marcador y escribir una nota.
+              </p>
+            )}
             <div className="review-moment-list">
               {deaths.map((d, i) => (
                 <button
@@ -1194,14 +1207,16 @@ function ReviewPanel(
                 </button>
               ))}
             </div>
-            {!deaths.length && (
+            {!excludedTimeline && !deaths.length && (
               <p className="muted">
                 No hay muertes registradas en la cronología disponible.
               </p>
             )}
-            <div className="subsection-label">
-              DESPUÉS DE CONSEGUIR UNA VENTAJA
-            </div>
+            {!excludedTimeline && (
+              <div className="subsection-label">
+                DESPUÉS DE CONSEGUIR UNA VENTAJA
+              </div>
+            )}
             <div className="review-moment-list">
               {sequences.slice(0, 14).map((s) => (
                 <button
@@ -1236,7 +1251,7 @@ function ReviewPanel(
                 </button>
               ))}
             </div>
-            {!sequences.length && (
+            {!excludedTimeline && !sequences.length && (
               <p className="muted">No hay secuencias disponibles.</p>
             )}
             <div className="inline-note">

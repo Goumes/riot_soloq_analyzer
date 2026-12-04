@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { reviewEventEvidence } from "./event-evidence.ts";
 import {
   goalMetrics,
   goalReviewFocus,
@@ -230,8 +231,8 @@ export function trainingMoments(
   detail: MatchDetail,
   sources: string[],
 ): TrainingMoment[] {
-  const timeline = detail.timeline;
-  if (!timeline?.data_quality.valid_for_event_metrics) return [];
+  const { timeline } = reviewEventEvidence(detail);
+  if (!timeline) return [];
   const items: TrainingMoment[] = [];
   if (sources.includes("advantage_followups"))
     for (const sequence of timeline.review_sequences)

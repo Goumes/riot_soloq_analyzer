@@ -19,8 +19,8 @@ Una muestra de oro a 15:16 puede entrar en el Coach como dato de minuto 15 y una
 
 ### Modified Capabilities
 
-- [`competitive-analytics`](../../specs/competitive-analytics/spec.md) incorpora elegibilidad uniforme de muestras y jugadas derivadas.
-- [`match-analysis`](../../specs/match-analysis/spec.md) alinea los candidatos de revisión entre consumidores.
+- [`competitive-analytics`](../../../specs/competitive-analytics/spec.md) incorpora elegibilidad uniforme de muestras y jugadas derivadas.
+- [`match-analysis`](../../../specs/match-analysis/spec.md) alinea los candidatos de revisión entre consumidores.
 
 ## Impact
 

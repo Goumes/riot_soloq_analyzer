@@ -119,3 +119,32 @@ test("window names come from provider duration and missing limits do not imply 1
   assert.equal(usageWindowLabel(1440), "1 día");
   assert.deepEqual(unavailableCoachUsage().buckets, []);
 });
+
+test("the local bridge refuses other origins and never follows redirects with its credential", async () => {
+  const token = "fixture-token-for-local-coach-only-1234";
+  assert.throws(
+    () => new HttpCoachBridge("https://example.test", token),
+    /Invalid coaching bridge URL/,
+  );
+  let requested = 0;
+  const bridge = new HttpCoachBridge(
+    "http://127.0.0.1:8767",
+    token,
+    async (url, init) => {
+      requested++;
+      assert.equal(url, "http://127.0.0.1:8767/status");
+    assert.equal(init?.redirect, "manual");
+      assert.equal(
+        new Headers(init?.headers).get("authorization"),
+        `Bearer ${token}`,
+      );
+      return Response.json({
+        connected: false,
+        authenticated: false,
+        models: [],
+      });
+    },
+  );
+  await bridge.status();
+  assert.equal(requested, 1);
+});

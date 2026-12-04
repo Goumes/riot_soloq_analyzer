@@ -1,5 +1,12 @@
 "use client";
-import { ArrowRight, MessageSquareText, Swords, Target } from "lucide-react";
+import {
+  ArrowRight,
+  MessageSquareText,
+  NotebookPen,
+  Swords,
+  Target,
+  Trophy,
+} from "lucide-react";
 import { useWorkspaceState } from "@/lib/client/workspace";
 import { goalProgress } from "@/lib/domain/analytics";
 import {
@@ -110,9 +117,6 @@ export function Dashboard({
                     ? "TU SIGUIENTE PARTIDA"
                     : "ELIGE QUÉ QUIERES ENTRENAR"}
               </span>
-              {data.context?.player_profile.target_rank && (
-                <Badge>Meta: {data.context.player_profile.target_rank}</Badge>
-              )}
             </div>
             <h2>{priority?.focus || "Empieza con una decisión concreta"}</h2>
             <p>
@@ -155,17 +159,20 @@ export function Dashboard({
           <div className="stats-grid dashboard-context-stats">
             <Stat
               label="PARTIDAS JUGADAS"
+              icon={<Swords size={14} />}
               value={String(recent.length)}
               note="Últimas diez del rol de entrenamiento"
             />
             <Stat
               label="PARTIDAS CON NOTAS"
+              icon={<NotebookPen size={14} />}
               value={String(reviewed)}
               suffix={recent.length ? ` / ${recent.length}` : undefined}
               note="Una nota no confirma por sí sola el ejercicio"
             />
             <Stat
               label="VICTORIAS"
+              icon={<Trophy size={14} />}
               value={
                 recent.length
                   ? number(

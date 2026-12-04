@@ -15,6 +15,7 @@ import {
   ValidationError,
 } from "../lib/domain/importer.ts";
 import { normalizeRiotMatch } from "../lib/domain/riot-normalizer.ts";
+import { metricValue, trainingMetric } from "../lib/domain/training-metrics.ts";
 import type {
   Goal,
   MatchDetail,
@@ -260,6 +261,62 @@ test("empty cohorts and missing metrics do not become zero performance", async (
     },
   });
   assert.equal(cohortStats([invalid]).n, 0);
+});
+
+test("cohorts exclude checkpoints outside the same time window as Evolution", async () => {
+  const timeline = structuredClone(fixture.raw_timeline);
+  const frame = timeline.info.frames.find(
+    (sample: { timestamp: number }) => sample.timestamp === 600_000,
+  );
+  assert.ok(frame);
+  frame.timestamp = 616_000;
+  const match = normalizeMatch(
+    await normalizeRiotMatch(fixture.raw_match, timeline, player),
+    player,
+  );
+  const metric = trainingMetric("gold_delta_at_10");
+  assert.ok(metric);
+  assert.equal(match.timeline_valid_for_events, true);
+  assert.equal(match.checkpoint_deltas[10].offset_seconds, 16);
+  assert.equal(match.metrics[metric.id], 0);
+  assert.equal(metricValue(match, metric), null);
+  assert.deepEqual(cohortStats([match]).metrics[metric.id], {
+    n: 0,
+    mean: null,
+    median: null,
+    p25: null,
+    p75: null,
+  });
+});
+
+test("cohorts keep signed checkpoint values and zero only with valid evidence", async () => {
+  const first = await summary(1, 100);
+  first.checkpoint_deltas[10] = {
+    gold: 0,
+    cs: -8,
+    xp: 40,
+    offset_seconds: -15,
+    status: "available",
+  };
+  const second = await summary(2, 200);
+  second.checkpoint_deltas[10] = {
+    gold: -200,
+    cs: 0,
+    xp: -20,
+    offset_seconds: 15,
+    status: "available",
+  };
+  const unavailable = await summary(3, 300, { checkpoint_deltas: {} });
+  const unverified = await summary(4, 400, {
+    timeline_valid_for_events: false,
+  });
+  const stats = cohortStats([first, second, unavailable, unverified]);
+  assert.equal(stats.metrics.gold_delta_at_10.n, 2);
+  assert.equal(stats.metrics.gold_delta_at_10.mean, -100);
+  assert.equal(stats.metrics.cs_delta_at_10.n, 2);
+  assert.equal(stats.metrics.cs_delta_at_10.mean, -4);
+  assert.equal(stats.metrics.xp_delta_at_10.n, 2);
+  assert.equal(stats.metrics.xp_delta_at_10.mean, 10);
 });
 
 test("goal progress starts strictly after activation and honors champion and role scope", async () => {

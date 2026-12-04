@@ -1,0 +1,67 @@
+{
+  "tool": "get_pattern_examples",
+  "request": { "thread_id": "thread-demo", "run_id": "run-demo" },
+  "integralDecimalArguments": "{\"pattern\":\"fights\",\"limit\":1.0}",
+  "cases": [
+    {
+      "name": "default limit for fights",
+      "arguments": { "pattern": "fights" },
+      "expectedExamples": 3
+    },
+    {
+      "name": "inclusive lower limit for deaths",
+      "arguments": { "pattern": "deaths", "limit": 1 },
+      "expectedExamples": 1
+    },
+    {
+      "name": "inclusive upper limit for late deaths",
+      "arguments": { "pattern": "late_deaths", "limit": 5 },
+      "expectedExamples": 5
+    },
+    {
+      "name": "explicit limit for objectives",
+      "arguments": { "pattern": "objectives", "limit": 2 },
+      "expectedExamples": 2
+    },
+    {
+      "name": "missing pattern",
+      "arguments": { "limit": 2 },
+      "expectedExamples": null
+    },
+    {
+      "name": "unknown pattern",
+      "arguments": { "pattern": "laning" },
+      "expectedExamples": null
+    },
+    {
+      "name": "extra field",
+      "arguments": { "pattern": "fights", "game": "EUW1_123" },
+      "expectedExamples": null
+    },
+    {
+      "name": "limit below minimum",
+      "arguments": { "pattern": "fights", "limit": 0 },
+      "expectedExamples": null
+    },
+    {
+      "name": "limit above maximum",
+      "arguments": { "pattern": "fights", "limit": 6 },
+      "expectedExamples": null
+    },
+    {
+      "name": "fractional limit",
+      "arguments": { "pattern": "fights", "limit": 1.5 },
+      "expectedExamples": null
+    },
+    {
+      "name": "string limit",
+      "arguments": { "pattern": "fights", "limit": "1" },
+      "expectedExamples": null
+    },
+    {
+      "name": "boolean limit",
+      "arguments": { "pattern": "fights", "limit": true },
+      "expectedExamples": null
+    }
+  ]
+}

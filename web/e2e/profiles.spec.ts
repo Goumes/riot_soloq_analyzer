@@ -515,41 +515,9 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
     ),
   ).toBeVisible();
   await detail
-    .getByRole("tab", { name: "Repetición y VOD", exact: true })
+    .getByRole("tab", { name: "Vídeo", exact: true })
     .click();
-  const replayCalls: string[] = [];
-  await page.route("**/api/league/**", (route) => {
-    const path = new URL(route.request().url()).pathname;
-    replayCalls.push(path);
-    return route.fulfill({
-      headers: {
-        "access-control-allow-origin": new URL(page.url()).origin,
-        "access-control-allow-methods": "GET, POST, OPTIONS",
-        "access-control-allow-headers": "authorization, content-type",
-        "access-control-allow-private-network": "true",
-      },
-      json: {
-        connected: true,
-        state: "ready",
-        availability: "downloaded",
-        availability_label: "Lista para ver",
-        can_download: false,
-        can_watch: true,
-        should_poll: false,
-        message: "Cliente simulado disponible",
-      },
-    });
-  });
-  await detail
-    .getByRole("button", {
-      name: "Consultar estado de repetición",
-      exact: true,
-    })
-    .click();
-  await detail
-    .getByRole("button", { name: "Ver en League", exact: true })
-    .click();
-  expect(replayCalls.some((path) => path.endsWith("/watch"))).toBeTruthy();
+
   await detail
     .getByRole("textbox", { name: "URL del VOD", exact: true })
     .fill("https://media.example/review");

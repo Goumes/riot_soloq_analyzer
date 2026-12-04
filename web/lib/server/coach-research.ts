@@ -29,7 +29,7 @@ async function publicPage(url: string, fetchPage: typeof fetch) {
   try {
     const response = await fetchPage(url, {
       signal: AbortSignal.timeout(5000),
-      redirect: "error",
+      redirect: "manual",
       credentials: "omit",
       headers: { Accept: "text/html" },
     });

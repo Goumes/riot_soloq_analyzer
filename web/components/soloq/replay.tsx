@@ -3,8 +3,6 @@ import { useFormDraft } from "@/lib/client/form-drafts";
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Play, Video } from "lucide-react";
 import { api } from "@/lib/client/api";
-import { LeagueConnection } from "./league-connection";
-import { ReplayDownload } from "./replay-download";
 import type { MatchDetail } from "@/lib/domain/types";
 import {
   Button,
@@ -14,6 +12,19 @@ import {
   PanelTitle,
   type ViewProps,
 } from "./shared";
+
+function webVideoUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password
+      ? url.href
+      : "";
+  } catch {
+    return "";
+  }
+}
 
 export function ReplayPanel({
   match,
@@ -41,14 +52,9 @@ export function ReplayPanel({
   }, []);
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (url) {
-      try {
-        const parsed = new URL(url);
-        if (!["https:", "http:"].includes(parsed.protocol)) throw new Error();
-      } catch {
-        notify("Introduce una URL HTTP o HTTPS válida.", true);
-        return;
-      }
+    if (url && !webVideoUrl(url)) {
+      notify("Introduce una URL HTTP o HTTPS válida.", true);
+      return;
     }
     setSaving(true);
     try {
@@ -71,25 +77,11 @@ export function ReplayPanel({
       setSaving(false);
     }
   }
-  const source = localUrl || url;
+  const safeUrl = webVideoUrl(url);
+  const source = localUrl || safeUrl;
   const directVideo = localUrl || /\.(mp4|webm|ogg)(\?|$)/i.test(url);
   return (
     <>
-      <div className="detail-two-columns">
-        <ReplayDownload
-          key={`${data.active_profile_id}:${match.match_id}:${data.settings.league_dir ?? "auto"}`}
-          match={match}
-          profileId={data.active_profile_id}
-          notify={notify}
-        />
-        <Panel>
-          <PanelTitle
-            title="Cliente de League"
-            subtitle="Integrado en SoloQ Lab y disponible al iniciar la aplicación."
-          />
-          <LeagueConnection data={data} reload={reload} notify={notify} />
-        </Panel>
-      </div>
       <Panel>
         <PanelTitle
           title="Tu vídeo de la partida"
@@ -163,12 +155,12 @@ export function ReplayPanel({
             src={source}
             preload="metadata"
           />
-        ) : url ? (
+        ) : safeUrl ? (
           <a
-            href={url}
+            href={safeUrl}
             className="external-vod"
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
           >
             <ExternalLink size={18} />
             Abrir VOD en su plataforma

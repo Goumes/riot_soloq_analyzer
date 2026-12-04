@@ -187,21 +187,6 @@ test("the personal credential comes only from server configuration and its statu
   }
 });
 
-test("native replay configuration accepts local installation directories and rejects URLs and network shares", async () => {
-  const { leagueDirectorySchema } = await import("../lib/domain/league.ts");
-  assert.equal(
-    leagueDirectorySchema.parse("E:\\Games\\League"),
-    "E:\\Games\\League",
-  );
-  for (const url of [
-    "https://external.example:9000",
-    "relative/League",
-    "\\\\server\\share\\League",
-    "//server/share/League",
-  ])
-    assert.equal(leagueDirectorySchema.safeParse(url).success, false);
-});
-
 test("an upstream network block is distinguished from an unauthorized personal key", async () => {
   const { RiotGateway } = await import("../lib/server/riot.ts");
   const gateway = new RiotGateway("synthetic", {

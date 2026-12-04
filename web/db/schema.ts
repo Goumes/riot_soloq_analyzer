@@ -1,5 +1,6 @@
 import {
   integer,
+  blob,
   sqliteTable,
   text,
   index,
@@ -16,8 +17,21 @@ export const profiles = sqliteTable(
     puuid: text("puuid"),
     platform: text("platform"),
     createdAt: text("created_at").notNull(),
+    ownerId: text("owner_id").notNull().default("local"),
   },
-  (t) => [uniqueIndex("profiles_account_idx").on(t.puuid, t.platform)],
+  (t) => [
+    uniqueIndex("profiles_owner_account_idx").on(t.ownerId, t.puuid, t.platform),
+    index("profiles_owner_idx").on(t.ownerId, t.createdAt, t.id),
+  ],
+);
+export const payloadParts = sqliteTable(
+  "payload_parts",
+  {
+    key: text("key").notNull(),
+    part: integer("part").notNull(),
+    bytes: blob("bytes", { mode: "buffer" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.part] })],
 );
 export const appMeta = sqliteTable(
   "app_meta",

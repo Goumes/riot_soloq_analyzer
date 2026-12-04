@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "soloq-lab"
 version = "0.2.0"
-description = "Aplicación local SoloQ Lab con coaching y cliente de League integrados"
+description = "Puente local de SoloQ Lab con ChatGPT"
 requires-python = ">=3.12"
 dependencies = [
     "requests>=2.31,<3",
@@ -19,7 +19,7 @@ dev = ["ruff>=0.11,<1"]
 soloq-coach = "coach_bridge.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["coach_bridge*", "league_client*"]
+include = ["coach_bridge*"]
 exclude = ["tests*", "scripts*", "web*"]
 
 [tool.ruff]

@@ -1146,6 +1146,7 @@ export async function normalizeRiotMatch(
     team_kills: own.kills,
     enemy_kills: enemy.kills,
     level: get(selected, "champLevel"),
+    profile_icon_id: get(selected, "profileIcon"),
     cs: cs(selected),
     cs_per_min: rate(cs(selected), minutes),
     gold: get(selected, "goldEarned"),

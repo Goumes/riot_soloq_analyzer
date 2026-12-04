@@ -29,6 +29,16 @@ import {
 } from "../domain/importer.ts";
 import { ChatRepository } from "./chat-repository.ts";
 import { mergeRankHistory } from "../domain/rank.ts";
+import {
+  MAX_BACKUP_MATCHES,
+  MAX_BACKUP_STATEMENTS,
+} from "../domain/backup-limits.ts";
+import { HttpError } from "./http.ts";
+import {
+  getPayloads,
+  payloadWrites,
+  type PayloadStore,
+} from "./payload-store.ts";
 export type StoredJob = RefreshJob & {
   ids: string[];
   cursor: number;
@@ -36,21 +46,66 @@ export type StoredJob = RefreshJob & {
   lease_until?: number;
 };
 const now = () => new Date().toISOString();
+export function storedMatchDetail(detail: MatchDetail): MatchDetail {
+  const { review_status: _, ...evidence } = detail;
+  return {
+    ...evidence,
+    ...summarizeMatch(evidence),
+    timeline: evidence.timeline,
+  };
+}
+
+function mergeContextRecords<T extends JsonRecord>(current: T[], backup: T[]) {
+  const known = new Set(current.map((record) => record.id));
+  const added = backup.filter((record) => !known.has(record.id));
+  return added.length ? [...current, ...added] : current;
+}
+
+export function validateImportReferences(
+  doc: ImportDocument,
+  availableIds: ReadonlySet<string>,
+  goalIds: ReadonlySet<string>,
+  detailFor: (id: string) => MatchDetail | undefined,
+) {
+  for (const note of doc.annotations ?? []) {
+    if (
+      !availableIds.has(note.match_id) ||
+      (note.goal_id && !goalIds.has(note.goal_id))
+    )
+      throw new ValidationError(
+        "Una nota de la copia referencia una partida u objetivo inexistente.",
+      );
+    if (
+      note.event_id &&
+      !detailFor(note.match_id)?.timeline?.events.some(
+        (event) => event.event_id === note.event_id,
+      )
+    )
+      throw new ValidationError("Una nota referencia un evento inexistente.");
+  }
+  for (const session of doc.sessions ?? []) {
+    if (
+      session.match_ids.some((id) => !availableIds.has(id)) ||
+      session.goal_ids.some((id) => !goalIds.has(id))
+    )
+      throw new ValidationError(
+        "Una sesión referencia partidas u objetivos inexistentes.",
+      );
+  }
+}
+
 export class Repository {
   constructor(
     private db: D1Database,
-    private bucket: R2Bucket,
+    private bucket: PayloadStore,
     readonly profileId: string = DEFAULT_PROFILE_ID,
+    private ownerId = "local",
   ) {}
   private query(sql: string, ...values: unknown[]) {
     return profileStatement(this.db, this.profileId, sql, ...values);
   }
   private metaQuery(key: string, sql: string, ...values: unknown[]) {
-    const shared = [
-      "riot_not_before",
-      "static_data",
-      "selected_profile",
-    ].includes(key);
+    const shared = key === "riot_not_before";
     return profileStatement(
       this.db,
       shared ? GLOBAL_PROFILE_ID : this.profileId,
@@ -140,8 +195,10 @@ export class Repository {
   }
   async rebindPlayer(next: Player, fingerprint: string) {
     const duplicate = await this.db
-      .prepare("SELECT id FROM profiles WHERE puuid=? AND platform=? AND id<>?")
-      .bind(next.puuid, next.platform, this.profileId)
+      .prepare(
+        "SELECT id FROM profiles WHERE owner_id=? AND puuid=? AND platform=? AND id<>?",
+      )
+      .bind(this.ownerId, next.puuid, next.platform, this.profileId)
       .first();
     if (duplicate)
       throw new ValidationError(
@@ -150,8 +207,8 @@ export class Repository {
     const timestamp = now();
     await this.db.batch([
       this.db
-        .prepare("UPDATE profiles SET puuid=? WHERE id=?")
-        .bind(next.puuid, this.profileId),
+        .prepare("UPDATE profiles SET puuid=? WHERE id=? AND owner_id=?")
+        .bind(next.puuid, this.profileId, this.ownerId),
       this.query(
         "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),'player',?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
         JSON.stringify(next),
@@ -204,15 +261,57 @@ export class Repository {
       );
     return JSON.parse(await object.text()) as MatchDetail;
   }
+  private async existingMatchDetails(ids: Set<string>) {
+    const details = new Map<string, MatchDetail>();
+    if (!ids.size) return details;
+    const rows = await this.query(
+      "SELECT id,payload_key FROM matches WHERE profile_id=(SELECT profile_id FROM current_profile) AND id IN (SELECT value FROM json_each(?))",
+      JSON.stringify([...ids]),
+    ).all<{ id: string; payload_key: string }>();
+    const objects = await getPayloads(
+      this.bucket,
+      rows.results.map((row) => row.payload_key),
+    );
+    for (const [index, row] of rows.results.entries()) {
+      const object = objects[index];
+      if (!object)
+        throw new Error(
+          "El detalle guardado no está disponible. Reimporta el archivo para recuperarlo.",
+        );
+      details.set(row.id, JSON.parse(await object.text()) as MatchDetail);
+    }
+    return details;
+  }
+  async backupMatches() {
+    const rows = await this.query(
+      "SELECT payload_key,review_status FROM matches WHERE profile_id=(SELECT profile_id FROM current_profile) ORDER BY start_time DESC,id DESC LIMIT ?",
+      MAX_BACKUP_MATCHES + 1,
+    ).all<{ payload_key: string; review_status: string }>();
+    if (rows.results.length > MAX_BACKUP_MATCHES)
+      throw new HttpError(
+        413,
+        `El perfil supera las ${MAX_BACKUP_MATCHES} partidas que admite una copia completa.`,
+      );
+    const objects = await getPayloads(
+      this.bucket,
+      rows.results.map((row) => row.payload_key),
+    );
+    return Promise.all(
+      objects.map(async (object, index) => {
+        if (!object)
+          throw new ValidationError(
+            "Falta el detalle de una partida. Reimpórtala antes de exportar.",
+          );
+        const detail: MatchDetail = JSON.parse(await object.text());
+        return { ...detail, review_status: rows.results[index].review_status };
+      }),
+    );
+  }
   async saveMatch(detail: MatchDetail) {
     await this.saveMatches([detail]);
   }
-  private async preparePayload(detail: MatchDetail) {
-    detail = {
-      ...detail,
-      ...summarizeMatch(detail),
-      timeline: detail.timeline,
-    };
+  private async preparePayload(detail: MatchDetail, reviewed = false) {
+    detail = storedMatchDetail(detail);
     const payload = JSON.stringify(detail);
     const hash = Array.from(
       new Uint8Array(
@@ -226,28 +325,34 @@ export class Repository {
       .join("")
       .slice(0, 24);
     const key = `profiles/${this.profileId}/matches/${detail.match_id}/${hash}.json`;
-    await this.bucket.put(key, payload, {
-      httpMetadata: { contentType: "application/json" },
-    });
+    const writes = await payloadWrites(this.bucket, key, payload);
     const summary = summarizeMatch(detail);
-    return this.query(
-      "INSERT INTO matches(profile_id,id,payload_key,summary,start_time,champion,role,patch,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?,?,?,?) ON CONFLICT(profile_id,id) DO UPDATE SET payload_key=excluded.payload_key,summary=excluded.summary,start_time=excluded.start_time,champion=excluded.champion,role=excluded.role,patch=excluded.patch,updated_at=excluded.updated_at",
-      detail.match_id,
-      key,
-      JSON.stringify(summary),
-      detail.game_start_timestamp,
-      detail.champion,
-      detail.role,
-      detail.patch,
-      now(),
-    );
+    return [
+      ...writes,
+      this.query(
+        "INSERT INTO matches(profile_id,id,payload_key,summary,start_time,champion,role,patch,updated_at,review_status) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?,?,?,?,?) ON CONFLICT(profile_id,id) DO UPDATE SET payload_key=excluded.payload_key,summary=excluded.summary,start_time=excluded.start_time,champion=excluded.champion,role=excluded.role,patch=excluded.patch,updated_at=excluded.updated_at,review_status=CASE WHEN excluded.review_status='reviewed' THEN 'reviewed' ELSE matches.review_status END",
+        detail.match_id,
+        key,
+        JSON.stringify(summary),
+        detail.game_start_timestamp,
+        detail.champion,
+        detail.role,
+        detail.patch,
+        now(),
+        reviewed ? "reviewed" : "pending",
+      ),
+    ];
   }
   async saveMatches(matches: MatchDetail[]) {
-    const statements = [];
-    for (const detail of matches)
-      statements.push(await this.preparePayload(detail));
-    for (let i = 0; i < statements.length; i += 80)
-      await this.db.batch(statements.slice(i, i + 80));
+    let statements: D1PreparedStatement[] = [];
+    for (const detail of matches) {
+      statements.push(...(await this.preparePayload(detail)));
+      if (statements.length >= 80) {
+        await this.db.batch(statements);
+        statements = [];
+      }
+    }
+    if (statements.length) await this.db.batch(statements);
   }
   async importDocument(
     doc: ImportDocument,
@@ -306,9 +411,10 @@ export class Repository {
       );
     const duplicate = await this.db
       .prepare(
-        "SELECT p.id FROM profiles p WHERE p.platform=? AND p.id<>? AND (p.puuid=? OR EXISTS (SELECT 1 FROM app_meta m,json_each(m.value,'$.previous_puuids') a WHERE m.profile_id=p.id AND m.key='player' AND a.value=?))",
+        "SELECT p.id FROM profiles p WHERE p.owner_id=? AND p.platform=? AND p.id<>? AND (p.puuid=? OR EXISTS (SELECT 1 FROM app_meta m,json_each(m.value,'$.previous_puuids') a WHERE m.profile_id=p.id AND m.key='player' AND a.value=?))",
       )
       .bind(
+        this.ownerId,
         doc.player.platform,
         this.profileId,
         doc.player.puuid,
@@ -320,62 +426,77 @@ export class Repository {
         "Esta cuenta ya tiene un perfil. Selecciónalo en el selector de cuentas.",
       );
     const currentMatches = await this.listMatches();
-    const known = new Set(currentMatches.map((m) => m.match_id));
+    const known = new Map(currentMatches.map((m) => [m.match_id, m]));
+    const incoming = new Map(doc.matches.map((m) => [m.match_id, m]));
     const notes = doc.annotations || [];
     const sessions = doc.sessions || [];
-    const availableIds = new Set([
-      ...known,
-      ...doc.matches.map((m) => m.match_id),
-    ]);
+    const availableIds = new Set([...known.keys(), ...incoming.keys()]);
     const existingContext = await this.context();
     const backupContext = doc.context;
+    const fullBackup = doc.source === "full_analysis";
     const contextForNotes =
       existingContext && backupContext
         ? {
             ...existingContext,
-            active_goals: [
-              ...existingContext.active_goals,
-              ...backupContext.active_goals.filter(
-                (g) =>
-                  !existingContext.active_goals.some((old) => old.id === g.id),
+            active_goals: mergeContextRecords(
+              existingContext.active_goals,
+              backupContext.active_goals,
+            ),
+            ...(fullBackup && {
+              hypotheses: mergeContextRecords(
+                existingContext.hypotheses,
+                backupContext.hypotheses,
               ),
-            ],
+              coaching_history: mergeContextRecords(
+                existingContext.coaching_history,
+                backupContext.coaching_history,
+              ),
+              player_feedback: mergeContextRecords(
+                existingContext.player_feedback,
+                backupContext.player_feedback,
+              ),
+            }),
           }
         : existingContext || backupContext;
     const goalIds = new Set(
       contextForNotes?.active_goals.map((g) => g.id) || [],
     );
-    for (const note of notes) {
+    const previousIds = new Set<string>();
+    for (const match of doc.matches) {
+      const previous = known.get(match.match_id);
       if (
-        !availableIds.has(note.match_id) ||
-        (note.goal_id && !goalIds.has(note.goal_id))
+        previous &&
+        !match.timeline?.data_quality.valid_for_event_metrics &&
+        (previous.timeline_available !== false ||
+          previous.timeline_valid_for_events !== false)
       )
-        throw new ValidationError(
-          "Una nota de la copia referencia una partida u objetivo inexistente.",
-        );
-      const detail =
-        doc.matches.find((m) => m.match_id === note.match_id) ||
-        (await this.match(note.match_id));
+        previousIds.add(match.match_id);
+    }
+    for (const note of notes)
       if (
         note.event_id &&
-        !detail?.timeline?.events.some((e) => e.event_id === note.event_id)
+        known.has(note.match_id) &&
+        !incoming.has(note.match_id)
       )
-        throw new ValidationError("Una nota referencia un evento inexistente.");
-    }
-    for (const session of sessions)
-      if (
-        session.match_ids.some((mid) => !availableIds.has(mid)) ||
-        session.goal_ids.some((gid) => !goalIds.has(gid))
-      )
-        throw new ValidationError(
-          "Una sesión referencia partidas u objetivos inexistentes.",
-        );
+        previousIds.add(note.match_id);
+    const previousDetails = await this.existingMatchDetails(previousIds);
+    validateImportReferences(
+      doc,
+      availableIds,
+      goalIds,
+      (id) => incoming.get(id) ?? previousDetails.get(id),
+    );
+    const reviewedIds = new Set(
+      notes
+        .filter((note) => note.kind === "review")
+        .map((note) => note.match_id),
+    );
     const statements: D1PreparedStatement[] = [];
     if (registration)
       statements.push(
         this.db
           .prepare(
-            "INSERT INTO profiles(id,label,role,puuid,platform,created_at) VALUES(?,?,?,?,?,?)",
+            "INSERT INTO profiles(id,label,role,puuid,platform,created_at,owner_id) VALUES(?,?,?,?,?,?,?)",
           )
           .bind(
             this.profileId,
@@ -384,13 +505,14 @@ export class Repository {
             doc.player.puuid,
             doc.player.platform,
             now(),
+            this.ownerId,
           ),
       );
     else
       statements.push(
         this.db
           .prepare(
-            "UPDATE profiles SET label=CASE WHEN puuid IS NULL THEN ? ELSE label END,puuid=?,platform=?,role=? WHERE id=?",
+            "UPDATE profiles SET label=CASE WHEN puuid IS NULL THEN ? ELSE label END,puuid=?,platform=?,role=? WHERE id=? AND owner_id=?",
           )
           .bind(
             doc.player.riot_id,
@@ -398,16 +520,19 @@ export class Repository {
             doc.player.platform,
             trainingRole(contextForNotes),
             this.profileId,
+            this.ownerId,
           ),
       );
     for (const match of doc.matches) {
-      const previous =
-        known.has(match.match_id) &&
-        !match.timeline?.data_quality.valid_for_event_metrics
-          ? await this.match(match.match_id)
-          : null;
+      const previous = !match.timeline?.data_quality.valid_for_event_metrics
+        ? (previousDetails.get(match.match_id) ?? null)
+        : null;
       statements.push(
-        await this.preparePayload(preserveMatchEvidence(previous, match)),
+        ...(await this.preparePayload(
+          preserveMatchEvidence(previous, match),
+          (fullBackup && match.review_status === "reviewed") ||
+            reviewedIds.has(match.match_id),
+        )),
       );
     }
     const meta = (key: string, v: unknown) =>
@@ -434,6 +559,13 @@ export class Repository {
       (notes.length ||
         sessions.length ||
         doc.chat?.threads.length ||
+        (fullBackup &&
+          (currentContext.active_goals !== existingContext.active_goals ||
+            currentContext.hypotheses !== existingContext.hypotheses ||
+            currentContext.coaching_history !==
+              existingContext.coaching_history ||
+            currentContext.player_feedback !==
+              existingContext.player_feedback)) ||
         currentContext.player.riot_id !== doc.player.riot_id)
     )
       statements.push(
@@ -475,8 +607,8 @@ export class Repository {
           this.profileId,
         ).prepareImport(doc.chat, availableIds, goalIds)),
       );
-    // D1 batch is atomic. Limit import transaction to remain below its statement ceiling.
-    if (statements.length > 5000)
+    // Keep the atomic D1 batch within the application's statement budget.
+    if (statements.length > MAX_BACKUP_STATEMENTS)
       throw new ValidationError(
         "La copia contiene demasiados registros. Divide la importación en varios archivos.",
       );
@@ -496,9 +628,7 @@ export class Repository {
     if (previous) {
       const id = crypto.randomUUID();
       const payloadKey = `profiles/${this.profileId}/context/${id}.json`;
-      await this.bucket.put(payloadKey, JSON.stringify(previous), {
-        httpMetadata: { contentType: "application/json" },
-      });
+      await this.bucket.put(payloadKey, JSON.stringify(previous));
       revisions.push({ id, changed_at: timestamp, payload_key: payloadKey });
     }
     await this.db.batch([

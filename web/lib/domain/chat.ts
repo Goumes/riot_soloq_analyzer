@@ -5,7 +5,7 @@ import { evolutionScopeSchema } from "./evolution-scope.ts";
 
 export const coachModelId = z
   .string()
-  .regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}$/);
+  .regex(/^[A-Za-z0-9@][A-Za-z0-9._:/-]{0,119}$/);
 const effortId = z.string().regex(/^[a-z][a-z0-9_-]{0,31}$/);
 export const coachChoiceSchema = z
   .object({ model: coachModelId.optional(), effort: effortId.optional() })
@@ -38,6 +38,12 @@ export function resolveCoachModel(
   return { model, effort: choice.effort ?? model.default_effort };
 }
 const identifier = z.string().min(1).max(150);
+export const coachToolRequestSchema = z.strictObject({
+  thread_id: identifier,
+  run_id: z.string().max(150).optional(),
+  name: z.string().min(1).max(100),
+  arguments: z.record(z.string(), z.unknown()),
+});
 const timestamp = z.string().datetime({ offset: true });
 export const coachingFollowupSchema = z
   .object({
@@ -120,7 +126,7 @@ export const chatMessageSchema = z.object({
   context_snapshot_id: identifier.optional(),
   error_code: z.string().max(100).optional(),
   error_message: z.string().max(1000).optional(),
-  usage: z.record(z.unknown()).optional(),
+  usage: z.record(z.string(), z.unknown()).optional(),
   inference: inferenceSchema.optional(),
 });
 export const proposedGoalSchema = z

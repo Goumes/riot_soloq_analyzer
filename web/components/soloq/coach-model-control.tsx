@@ -1,6 +1,6 @@
 "use client";
 
-import { SlidersHorizontal } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import {
   resolveCoachModel,
   type CoachChoice,
@@ -37,7 +37,6 @@ export function CoachModelControl({
     <div className="coach-model">
       <details>
         <summary>
-          <SlidersHorizontal size={14} aria-hidden="true" />
           <span>
             {selected
               ? choice.model
@@ -45,6 +44,7 @@ export function CoachModelControl({
                 : `Automático · ${selected.model.display_name}`
               : "Modelo pendiente"}
           </span>
+          <ChevronDown size={14} aria-hidden="true" />
         </summary>
         <div className="coach-model-options">
           <Field label="Modelo del próximo mensaje">

@@ -15,6 +15,8 @@ import type { Player } from "../domain/types.ts";
 import { HttpError } from "./http.ts";
 import { Repository } from "./repository.ts";
 import { RiotGateway } from "./riot.ts";
+import { localOwner, type WorkspaceOwner } from "./identity.ts";
+import type { PayloadStore } from "./payload-store.ts";
 
 type ProfileRow = {
   id: string;
@@ -26,15 +28,17 @@ type ProfileRow = {
 export class ProfilesRepository {
   constructor(
     private db: D1Database,
-    private bucket: R2Bucket,
+    private bucket: PayloadStore,
+    private owner: WorkspaceOwner = localOwner,
   ) {}
   async list(): Promise<TrainingProfile[]> {
     const rows = await this.db
       .prepare(
         `SELECT p.id,p.label,p.role,p.created_at,m.value AS player
       FROM profiles p LEFT JOIN app_meta m ON m.profile_id=p.id AND m.key='player'
-      WHERE p.puuid IS NOT NULL ORDER BY p.created_at,p.id`,
+      WHERE p.owner_id=? AND p.puuid IS NOT NULL ORDER BY p.created_at,p.id`,
       )
+      .bind(this.owner.id)
       .all<ProfileRow>();
     return rows.results.map((row) => ({
       ...row,
@@ -43,29 +47,62 @@ export class ProfilesRepository {
   }
   async exists(id: string) {
     return !!(await this.db
-      .prepare("SELECT id FROM profiles WHERE id=?")
-      .bind(id)
+      .prepare("SELECT id FROM profiles WHERE id=? AND owner_id=?")
+      .bind(id, this.owner.id)
       .first());
   }
+  async requireOwned(id: string) {
+    const parsed = profileIdSchema.safeParse(id);
+    if (!parsed.success)
+      throw new HttpError(
+        400,
+        "El identificador del perfil no tiene un formato válido.",
+      );
+    if (!(await this.exists(parsed.data)))
+      throw new HttpError(
+        404,
+        "Este perfil ya no está disponible. Selecciona otra cuenta.",
+      );
+    return parsed.data;
+  }
   async preferred() {
-    const saved = await new Repository(this.db, this.bucket).meta<string>(
-      "selected_profile",
-    );
+    const saved = await new Repository(
+      this.db,
+      this.bucket,
+      this.owner.homeProfile,
+      this.owner.id,
+    ).meta<string>("selected_profile");
     const parsed = profileIdSchema.safeParse(saved);
-    return parsed.success && (await this.exists(parsed.data))
-      ? parsed.data
-      : DEFAULT_PROFILE_ID;
+    if (parsed.success && (await this.exists(parsed.data))) return parsed.data;
+    if (this.owner.hosted && !(await this.exists(this.owner.homeProfile)))
+      await this.db
+        .prepare(
+          "INSERT INTO profiles(id,label,created_at,owner_id) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING",
+        )
+        .bind(
+          this.owner.homeProfile,
+          "Mi entrenamiento",
+          new Date().toISOString(),
+          this.owner.id,
+        )
+        .run();
+    return this.owner.homeProfile;
   }
   async select(id: string) {
     if (!(await this.exists(id)))
       throw new HttpError(404, "Esta cuenta no está disponible.");
-    await new Repository(this.db, this.bucket).setMeta("selected_profile", id);
+    await new Repository(
+      this.db,
+      this.bucket,
+      this.owner.homeProfile,
+      this.owner.id,
+    ).setMeta("selected_profile", id);
   }
   async update(id: string, input: unknown) {
     const value = profileDetailsSchema.safeParse(input);
     if (!value.success)
       throw new HttpError(400, "Revisa el nombre y el rol del entrenamiento.");
-    const repo = new Repository(this.db, this.bucket, id);
+    const repo = new Repository(this.db, this.bucket, id, this.owner.id);
     const context = await repo.context();
     if (!context)
       throw new HttpError(404, "El entrenamiento no está disponible.");
@@ -116,7 +153,7 @@ export class ProfilesRepository {
       });
     }
     const id = crypto.randomUUID();
-    const repo = new Repository(this.db, this.bucket, id);
+    const repo = new Repository(this.db, this.bucket, id, this.owner.id);
     await repo.importDocument(document, {
       label: value.label,
       role: value.role,

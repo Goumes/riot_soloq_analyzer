@@ -41,8 +41,7 @@ def main():
 
     signal.signal(signal.SIGTERM, terminate)
     print(
-        f"Servicio interno de SoloQ Lab en http://127.0.0.1:{server.server_port}; "
-        "coaching y League integrados.",
+        f"Coach local de SoloQ Lab en http://127.0.0.1:{server.server_port}.",
         flush=True,
     )
     try:

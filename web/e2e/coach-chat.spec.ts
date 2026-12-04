@@ -162,24 +162,10 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
   let thread: ChatThread | null = null;
   let messages: ChatMessage[] = [];
   let sends = 0;
-  const usageRequests: string[] = [];
   await page.route("**/api/coach/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const now = "2026-10-30T12:00:00Z";
-    if (path === "/api/coach/usage") {
-      usageRequests.push(request.url());
-      return route.fulfill({
-        json: {
-          status: "unavailable",
-          scope: "codex",
-          fetched_at: now,
-          stale: false,
-          ordinary_usage_allowed: null,
-          buckets: [],
-        },
-      });
-    }
     if (path === "/api/coach/status")
       return route.fulfill({
         json: {
@@ -270,7 +256,6 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
   await expect(
     page.getByText("Tu cuenta de ChatGPT está conectada"),
   ).toBeVisible();
-  await page.getByText("Uso de la cuenta", { exact: true }).click();
   await page.locator(".coach-model summary").press("Enter");
   await page
     .getByLabel("Modelo del próximo mensaje")
@@ -291,13 +276,6 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
   await expect(
     page.getByRole("button", { name: "Copiar respuesta" }),
   ).toBeVisible();
-  await expect
-    .poll(() =>
-      usageRequests.some(
-        (url) => new URL(url).searchParams.get("force") === "true",
-      ),
-    )
-    .toBeTruthy();
   await expect(
     page.getByText("Cambios guardados", { exact: true }),
   ).toBeVisible();
@@ -331,7 +309,7 @@ test("el coach conserva la conversación y el contexto al recargar", async ({
   expect(errors).toEqual([]);
 });
 
-test("la cuenta gratuita abre el chat en automático y puede recuperar una opción antigua", async ({
+test("el coach web abre el chat en automático y puede recuperar una opción antigua", async ({
   page,
   request,
 }) => {
@@ -406,98 +384,6 @@ test("el coach móvil muestra la conexión pendiente y conserva la pregunta", as
       () => document.documentElement.scrollWidth <= innerWidth,
     ),
   ).toBeTruthy();
-});
-
-test("la aplicación repara la conexión y abre el acceso oficial sin terminal ni perder el borrador", async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const native = { repaired: false, opened: [] as string[] };
-    Object.assign(window, {
-      __coachNative: native,
-      soloqDesktop: {
-        recoverCoach: async () => {
-          native.repaired = true;
-          return { ok: true };
-        },
-        openCoachLogin: async (url: string) => {
-          native.opened.push(url);
-          return { ok: true };
-        },
-      },
-    });
-  });
-  let authenticated = false;
-  await page.route("**/api/coach/**", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path === "/api/coach/status") {
-      const repaired = await page.evaluate(
-        () =>
-          (window as unknown as { __coachNative: { repaired: boolean } })
-            .__coachNative.repaired,
-      );
-      return route.fulfill({
-        json: {
-          connected: repaired,
-          authenticated,
-          state: authenticated
-            ? "ready"
-            : repaired
-              ? "auth_required"
-              : "unavailable",
-          can_logout: true,
-          models: authenticated ? TEST_MODELS : [],
-        },
-      });
-    }
-    if (path === "/api/coach/threads") return route.fulfill({ json: [] });
-    if (path === "/api/coach/usage")
-      return route.fulfill({
-        json: {
-          status: "unavailable",
-          scope: "codex",
-          stale: false,
-          fetched_at: null,
-          ordinary_usage_allowed: null,
-          buckets: [],
-        },
-      });
-    if (path === "/api/coach/auth/login") {
-      authenticated = true;
-      return route.fulfill({
-        json: {
-          login_id: "synthetic-login",
-          auth_url: "https://auth.openai.com/authorize?state=synthetic",
-        },
-      });
-    }
-    return route.fulfill({ json: {} });
-  });
-  await page.goto("/#coach");
-  const draft = page.getByRole("textbox", { name: "Tu mensaje al coach" });
-  await draft.fill("Mi pregunta debe conservarse tras reparar.");
-  await page
-    .getByRole("button", { name: "Comprobar conexión del coach" })
-    .click();
-  await expect(
-    page.getByRole("button", { name: "Conectar ChatGPT", exact: true }),
-  ).toBeEnabled();
-  await expect(draft).toHaveValue("Mi pregunta debe conservarse tras reparar.");
-  await page
-    .getByRole("button", { name: "Conectar ChatGPT", exact: true })
-    .click();
-  await expect(
-    page.getByText("Tu cuenta de ChatGPT está conectada", { exact: true }),
-  ).toBeVisible();
-  await expect(draft).toHaveValue("Mi pregunta debe conservarse tras reparar.");
-  await expect(page.getByText("npm start", { exact: true })).toHaveCount(0);
-  expect(
-    await page.evaluate(
-      () =>
-        (window as unknown as { __coachNative: { opened: string[] } })
-          .__coachNative.opened,
-    ),
-  ).toEqual(["https://auth.openai.com/authorize?state=synthetic"]);
 });
 
 test("el chat y las propuestas muestran enlaces legibles que abren los datos reales, también al recargar", async ({

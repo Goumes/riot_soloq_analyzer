@@ -21,6 +21,7 @@ import {
   switchTrainingProfile,
 } from "@/lib/client/api";
 import { PLATFORMS } from "@/lib/domain/importer";
+import { MAX_BACKUP_FILE_BYTES } from "@/lib/domain/backup-limits";
 import {
   ROLE_LABELS,
   type TrainingProfile,
@@ -111,8 +112,8 @@ export function ProfileSwitcher({
       if (source === "json") {
         if (!file)
           throw new Error("Selecciona el JSON completo de esa cuenta.");
-        if (file.size > 25 * 1024 * 1024)
-          throw new Error("El archivo supera el límite de 25 MB.");
+        if (file.size > MAX_BACKUP_FILE_BYTES)
+          throw new Error("El archivo supera el límite de 25 MiB.");
         input.document = JSON.parse(await file.text());
       } else {
         input.riot_id = riotId.trim();

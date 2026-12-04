@@ -306,7 +306,7 @@ export function LabApp() {
     if (!data?.settings.riot_key_configured) {
       navigate("data");
       notify(
-        "Configura RIOT_API_KEY en el servidor para actualizar las partidas.",
+        "La conexión con Riot aún no está configurada para actualizar las partidas.",
       );
       return;
     }

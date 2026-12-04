@@ -1,23 +1,18 @@
+import js from "@eslint/js";
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import hooks from "eslint-plugin-react-hooks";
+import tseslint from "typescript-eslint";
 
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
+export default defineConfig([
+  globalIgnores(["dist/**", ".next/**", ".vinext/**", ".wrangler/**", ".runtime/**", "test-results/**", "playwright-report/**"]),
   {
+    files: ["**/*.ts", "**/*.tsx"],
+    extends: [js.configs.recommended, tseslint.configs.recommended],
+    plugins: { "react-hooks": hooks },
     rules: {
-      "@typescript-eslint/no-unused-vars": ["warn", { ignoreRestSiblings: true }],
+      ...hooks.configs.recommended.rules,
+      "@typescript-eslint/no-unused-vars": ["warn", { ignoreRestSiblings: true, varsIgnorePattern: "^_" }],
+      "@typescript-eslint/no-non-null-assertion": "off",
     },
   },
-  globalIgnores([
-    "dist/**",
-    ".vinext/**",
-    ".wrangler/**",
-    ".runtime/**",
-    "test-results/**",
-    "playwright-report/**",
-  ]),
 ]);
-
-export default eslintConfig;

@@ -28,6 +28,7 @@ export function referenceId(href: string): string | null {
     const id = decodeURIComponent(href.slice(prefix.length));
     return id.length > 0 &&
       id.length <= 200 &&
+      // eslint-disable-next-line no-control-regex -- Reference IDs cannot contain ASCII control characters.
       !/[\s<>/\\?#\u0000-\u001f]/.test(id)
       ? id
       : null;

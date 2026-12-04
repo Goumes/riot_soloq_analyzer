@@ -17,10 +17,10 @@ export function json(value: unknown, status = 200) {
     },
   });
 }
-export function route(
-  fn: (request: Request, context: unknown) => Promise<Response>,
+export function route<Context>(
+  fn: (request: Request, context: Context) => Promise<Response>,
 ) {
-  return async (request: Request, context: unknown) => {
+  return async (request: Request, context: Context) => {
     try {
       if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
         const origin = request.headers.get("origin");
@@ -84,7 +84,4 @@ export async function body(request: Request, maxBytes = 1024 * 1024) {
     offset += c.length;
   }
   return JSON.parse(new TextDecoder().decode(all)) as unknown;
-}
-export async function params(context: unknown) {
-  return await (context as { params: Promise<Record<string, string>> }).params;
 }

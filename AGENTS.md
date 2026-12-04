@@ -1,0 +1,23 @@
+# SoloQ Lab
+
+SoloQ Lab convierte partidas de League of Legends en evidencia para que un jugador entienda su progreso y elija qué entrenar. Protege el aislamiento entre jugadores, distingue datos ausentes de ceros válidos y limita las conclusiones a la evidencia disponible.
+
+## Mapa del repositorio
+
+- [Visión de producto](docs/product/vision.md), [secuencia de reescritura](docs/rewrite-roadmap.md), [especificaciones vigentes](openspec/specs/) y [cambios OpenSpec](openspec/changes/).
+- [Arquitectura de la web privada](docs/architecture.md), [auditoría de partida](docs/audit/README.md) y [decisiones arquitectónicas](docs/adr/).
+- `web/lib/domain/` contiene cálculos y modelos, `web/lib/server/` integra servicios y persistencia y `web/components/soloq/` presenta los datos. `coach_bridge/` ejecuta la integración local con Codex.
+- [Desarrollo con OpenSpec](docs/spec-driven-development.md) reúne la instalación, coordinación, criterios de aceptación y continuidad. Las skills propias se mantienen en `skills/`.
+
+## Trabajo
+
+1. Revisa `git status --short --branch`, `npm run spec -- list` y la tarea viable del cambio con `npm run spec -- status --change <id>`. Carga las capacidades y decisiones aplicables a tu tarea.
+2. Usa `$openspec` para explorar y proponer modificaciones de comportamiento o de contrato. Alinea propuesta, delta, diseño, tareas y dependencias antes de aplicar. Los cambios puramente tipográficos o internos sin efectos observables pueden ir directamente a revisión y a las pruebas pertinentes.
+3. Usa `$openspec-apply-change` para implementar. Verifica los escenarios con pruebas y revisa de forma independiente cuando haya cambios de contrato, seguridad, migraciones o riesgo de regresión. Actualiza el plan de forma explícita si cambia la decisión.
+4. Archiva con OpenSpec cuando todas las tareas tengan evidencia e incorpora sus deltas. Ejecuta `npm run spec:check` junto a las pruebas afectadas. Conserva las tareas abiertas y los bloqueos en el cambio, con commits recuperables de tu alcance cuando Git lo permita.
+
+Respeta los cambios preexistentes y los límites de edición acordados. Coordina un único responsable por contrato compartido. Usa worktrees para cambios paralelos que necesiten ejecución o integración independiente. Guarda claves y datos reales fuera de Git según [las reglas de seguridad](docs/repository-security.md).
+
+Prioriza herramientas deterministas y recupera solo el contexto de la tarea. Delega cuando aporte paralelismo o revisión independiente. Ajusta la profundidad al riesgo y conserva en OpenSpec o ADRs las decisiones que permitan retomar el trabajo. Consulta la [selección de modelos en Codex](docs/codex-models.md) si trabajas en ese cliente.
+
+La verificación habitual de web es `npm run typecheck`, `npm run lint` y `npm test`. Prepara el escáner con `npm run repo:setup` en cada clon. Ejecuta `npm run build` antes de `npm run test:e2e`. Para el puente, instala el paquete con Python 3.12 y ejecuta `python -m unittest discover -s tests`. Los checks de GitHub reúnen las comprobaciones del producto y de OpenSpec.

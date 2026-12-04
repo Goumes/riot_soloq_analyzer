@@ -8,7 +8,7 @@ import { normalizeRiotMatch } from "../lib/domain/riot-normalizer.ts";
 import { type ChatThread } from "../lib/domain/chat.ts";
 import type { Annotation, Player } from "../lib/domain/types.ts";
 import { Repository, type StoredJob } from "../lib/server/repository.ts";
-import { ProfilesRepository, callbackProfile } from "../lib/server/profiles.ts";
+import { ProfilesRepository } from "../lib/server/profiles.ts";
 import { ChatRepository } from "../lib/server/chat-repository.ts";
 import { coachPacket } from "../lib/server/coach.ts";
 import { createRefreshService } from "../lib/server/refresh.ts";
@@ -124,9 +124,7 @@ test("accounts isolate the same match, note, session and goal identifiers while 
   assert.ok(await main.annotation("same-note"));
   assert.equal(await middle.annotation("same-note"), null);
   await main.setMeta("static_data", { catalog: { version: "synthetic" } });
-  assert.deepEqual(await middle.meta("static_data"), {
-    catalog: { version: "synthetic" },
-  });
+  assert.deepEqual(await middle.meta("static_data"), {});
   await main.extendRiotCooldown(5000);
   await middle.extendRiotCooldown(3000);
   assert.equal(await middle.meta("riot_not_before"), 5000);
@@ -134,8 +132,8 @@ test("accounts isolate the same match, note, session and goal identifiers while 
   assert.deepEqual(await middle.meta("rank_history"), [{ account: "mid" }]);
 });
 
-test("coach messages, evidence objects, callbacks and backups remain bound to their account", async (t) => {
-  const { db, bucket, main, middle } = await setup(t);
+test("coach messages, evidence objects and backups remain bound to their account", async (t) => {
+  const { db, bucket, middle } = await setup(t);
   const first = new ChatRepository(db.asD1(), bucket.asR2());
   const second = new ChatRepository(db.asD1(), bucket.asR2(), middle.profileId);
   await first.createThread(thread("Principal"));
@@ -150,22 +148,10 @@ test("coach messages, evidence objects, callbacks and backups remain bound to th
     account: "principal",
   });
   const b = await second.beginTurn(thread("Mid"), input, { account: "mid" });
-  assert.equal(
-    await callbackProfile(db.asD1(), "same-thread", a.message.run_id),
-    main.profileId,
-  );
-  assert.equal(
-    await callbackProfile(db.asD1(), "same-thread", b.message.run_id),
-    middle.profileId,
-  );
   await first.finish(a.message, "completed", {
     content: "Respuesta principal",
   });
   await second.finish(b.message, "completed", { content: "Respuesta mid" });
-  assert.equal(
-    await callbackProfile(db.asD1(), "same-thread", b.message.run_id),
-    middle.profileId,
-  );
   const firstBackup = await first.backup(),
     secondBackup = await second.backup();
   assert.equal(firstBackup.threads[0].title, "Principal");

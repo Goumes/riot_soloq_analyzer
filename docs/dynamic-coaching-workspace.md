@@ -68,7 +68,7 @@ Una interpretación del LLM sigue siendo una interpretación: el contrato valida
 
 Las pruebas cubren títulos y límites de regeneración, conflictos con renombrados, cierre de turnos, persistencia y respaldos; esquemas inválidos, códigos internos, fuentes antiguas y aislamiento de cuentas; indicadores diferentes por entrenamiento, notas, cronologías incompletas y cambios de ejercicio. En navegador se verifican rueda, renombrado y recarga, enlaces a minutos, vista general, cambios de cuenta, móvil y ausencia de peticiones de inferencia al visitar Evolución.
 
-Además se ejecutaron dos conversaciones reales con datos sintéticos y almacenamiento temporal mediante `scripts/evaluate-coach.mjs --live --workspace`. El coach tituló el chat, guardó una lectura con fuentes y configuró reflexiones, momentos e indicadores. En la siguiente respuesta sustituyó el plan y guardó un ejercicio de decisiones con reflexiones y momentos, sin imponer métricas numéricas. No se modificaron datos personales ni partidas reales. Esta comprobación confirma la integración, no constituye una evaluación estadística del modelo.
+Además se ejecutaron dos conversaciones reales con datos sintéticos y almacenamiento temporal en la edición Windows. El coach tituló el chat, guardó una lectura con fuentes y configuró reflexiones, momentos e indicadores. En la siguiente respuesta sustituyó el plan y guardó un ejercicio de decisiones con reflexiones y momentos, sin imponer métricas numéricas. No se modificaron datos personales ni partidas reales. Esta comprobación confirma la integración, no constituye una evaluación estadística del modelo.
 
 ## Pantalla principal y ventana instalada
 

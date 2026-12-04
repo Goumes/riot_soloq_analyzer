@@ -19,7 +19,7 @@ test("research reads only the selected public guides and uses the offline notes 
     async (url, options) => {
       requests.push(String(url));
       assert.equal(options?.credentials, "omit");
-      assert.equal(options?.redirect, "error");
+      assert.equal(options?.redirect, "manual");
       assert.doesNotMatch(String(url), /Private/);
       if (url !== guide.url) throw new Error("offline");
       return page(

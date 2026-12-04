@@ -1,6 +1,5 @@
 "use client";
 import { useWorkspaceHas, useWorkspaceState } from "@/lib/client/workspace";
-import { useDesktopApplication } from "@/lib/client/desktop";
 import { trainingRole } from "@/lib/domain/profiles";
 import { activeTrainingGoals } from "@/lib/domain/evolution";
 import { evolutionSelectionMatches } from "@/lib/domain/evolution-scope";
@@ -114,7 +113,6 @@ export function CoachChat({
   openMatch,
   navigate,
 }: ViewProps) {
-  const desktop = useDesktopApplication();
   const profileId = data.active_profile_id;
   const coachApi = useCallback(
     <T,>(path: string, options?: RequestInit) =>
@@ -212,7 +210,6 @@ export function CoachChat({
   const [applying, setApplying] = useState<string | null>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [usageRevision, setUsageRevision] = useState(0);
-  const [usageOpen, setUsageOpen] = useState(false);
   const [choice, setChoice] = useWorkspaceState("coach.inference", {});
   const [renaming, setRenaming] = useState<ChatThread | null>(null);
   const [renameValue, setRenameValue] = useState("");
@@ -512,7 +509,6 @@ export function CoachChat({
     setLoginLoading(true);
     setStatusError("");
     try {
-      if (!status?.connected && desktop) await desktop.recoverCoach();
       const start = (selected: "browser" | "device") =>
         coachApi<CoachLogin>("/api/coach/auth/login", {
           method: "POST",
@@ -529,8 +525,7 @@ export function CoachChat({
       setLoginPending(true);
       const url = officialLoginUrl(next.auth_url ?? next.verification_url);
       if (url) {
-        if (desktop) await desktop.openCoachLogin(url);
-        else window.open(url, "_blank", "noopener,noreferrer");
+        window.open(url, "_blank", "noopener,noreferrer");
       }
     } catch (cause) {
       setStatusError(errorText(cause));
@@ -543,8 +538,7 @@ export function CoachChat({
     setStatusLoading(true);
     setStatusError("");
     try {
-      if (desktop) await desktop.recoverCoach();
-      else await coachApi("/api/coach/recover", { method: "POST", body: "{}" });
+      await coachApi("/api/coach/recover", { method: "POST", body: "{}" });
       await checkStatus();
     } catch (error) {
       setStatusError(errorText(error));
@@ -977,52 +971,63 @@ export function CoachChat({
         </div>
         <div className="coach-chat-connection-copy">
           <strong>
-            {connected
-              ? "Tu cuenta de ChatGPT está conectada"
-              : status?.connected
-                ? "Conecta tu cuenta de ChatGPT"
-                : "Activa tu conexión con ChatGPT"}
+            {data.settings.hosted
+              ? "Coach web pendiente de autorización"
+              : connected
+                ? "Tu cuenta de ChatGPT está conectada"
+                : status?.connected
+                  ? "Conecta tu cuenta de ChatGPT"
+                  : "Activa tu conexión con ChatGPT"}
           </strong>
           <p>
-            {connected
-              ? models.length
-                ? "Usa los modelos disponibles para tu cuenta."
-                : status?.message ||
-                  "ChatGPT aún no ofrece un modelo disponible para esta cuenta."
-              : "Puedes conectar una cuenta gratuita. El historial y el plan siguen disponibles mientras tanto."}
+            {data.settings.hosted
+              ? status?.message ||
+                "Puedes seguir consultando las conversaciones guardadas."
+              : connected
+                ? models.length
+                  ? "Usa los modelos disponibles para tu cuenta."
+                  : status?.message ||
+                    "ChatGPT aún no ofrece un modelo disponible para esta cuenta."
+                : "Puedes conectar una cuenta gratuita. El historial y el plan siguen disponibles mientras tanto."}
           </p>
         </div>
-        <div className="coach-chat-connection-actions">
-          {!status?.authenticated && !loginPending && (
-            <Button
-              onClick={() => void connect()}
-              loading={loginLoading}
-              disabled={statusLoading}
-            >
-              <Link2 size={14} />
-              Conectar ChatGPT
-            </Button>
-          )}
-          <Button
-            variant="secondary"
-            onClick={() => void (status?.connected ? checkStatus() : repair())}
-            loading={statusLoading}
-            aria-label="Comprobar conexión del coach"
-          >
-            <RefreshCw size={14} />
-            <span>{status?.connected ? "Comprobar" : "Reparar conexión"}</span>
-          </Button>
-          {status?.authenticated && status.can_logout && (
+        {!data.settings.hosted && (
+          <div className="coach-chat-connection-actions">
+            {!status?.authenticated && !loginPending && (
+              <Button
+                onClick={() => void connect()}
+                loading={loginLoading}
+                disabled={statusLoading}
+              >
+                <Link2 size={14} />
+                Conectar ChatGPT
+              </Button>
+            )}
             <Button
               variant="secondary"
-              onClick={() => void disconnect()}
-              disabled={sending || !!thread?.active_run_id}
+              onClick={() =>
+                void (status?.connected ? checkStatus() : repair())
+              }
+              loading={statusLoading}
+              aria-label="Comprobar conexión del coach"
             >
-              Desconectar ChatGPT
+              <RefreshCw size={14} />
+              <span>
+                {status?.connected ? "Comprobar" : "Reparar conexión"}
+              </span>
             </Button>
-          )}
-        </div>
-        {!status?.connected && !statusLoading && (
+            {status?.authenticated && status.can_logout && (
+              <Button
+                variant="secondary"
+                onClick={() => void disconnect()}
+                disabled={sending || !!thread?.active_run_id}
+              >
+                Desconectar ChatGPT
+              </Button>
+            )}
+          </div>
+        )}
+        {!data.settings.hosted && !status?.connected && !statusLoading && (
           <div className="coach-chat-setup">
             <p>Estamos recuperando el motor de coaching automáticamente.</p>
             <small>
@@ -1095,22 +1100,6 @@ export function CoachChat({
           </div>
         )}
       </section>
-
-      {connected && (
-        <details
-          className="coach-usage-disclosure"
-          onToggle={(event) => setUsageOpen(event.currentTarget.open)}
-        >
-          <summary>Uso de la cuenta</summary>
-          {usageOpen && (
-            <CoachUsageMeter
-              authenticated={connected}
-              refreshRevision={usageRevision}
-              selectedModel={nextModel?.model.model}
-            />
-          )}
-        </details>
-      )}
 
       <div className="coach-chat-layout">
         <aside
@@ -1701,7 +1690,9 @@ export function CoachChat({
                   ? "Cuéntale a tu coach qué quieres trabajar…"
                   : connected
                     ? "Prepara tu pregunta mientras eliges un modelo…"
-                    : "Prepara tu pregunta mientras conectas ChatGPT…"
+                    : data.settings.hosted
+                      ? "Puedes guardar un borrador para más adelante…"
+                      : "Prepara tu pregunta mientras conectas ChatGPT…"
               }
               rows={3}
               maxLength={20000}
@@ -1716,12 +1707,21 @@ export function CoachChat({
                 }
               }}
             />
-            {connected && models.length > 0 && (
-              <CoachModelControl
-                models={models}
-                choice={choice}
-                onChange={setChoice}
-              />
+            {connected && (
+              <div className="coach-composer-settings">
+                {models.length > 0 && (
+                  <CoachModelControl
+                    models={models}
+                    choice={choice}
+                    onChange={setChoice}
+                  />
+                )}
+                <CoachUsageMeter
+                  authenticated={connected}
+                  refreshRevision={usageRevision}
+                  selectedModel={nextModel?.model.model}
+                />
+              </div>
             )}
             <div className="coach-chat-composer-bottom">
               <span>

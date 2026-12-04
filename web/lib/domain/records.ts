@@ -36,7 +36,7 @@ export const sessionInputSchema = z
     body: z.string().trim().min(1).max(100000),
     match_ids: z.array(id).max(100).default([]),
     goal_ids: z.array(id).max(30).default([]),
-    proposals: z.array(z.record(z.unknown())).max(20).optional(),
+    proposals: z.array(z.record(z.string(), z.unknown())).max(20).optional(),
   })
   .strict();
 export const annotationRecordSchema = annotationInputSchema.extend({

@@ -1,6 +1,7 @@
 import type { Player } from "../domain/types.ts";
 import { COACHING_QUEUE_ID } from "../domain/analytics.ts";
 import { PLATFORMS } from "../domain/importer.ts";
+import { isPlatformMatchId } from "../domain/riot-match-id.ts";
 import { HttpError } from "./http.ts";
 
 export interface RiotGatewayOptions {
@@ -43,6 +44,7 @@ export class RiotGateway {
         `https://${host}.api.riotgames.com${path}`,
         {
           headers: { "X-Riot-Token": this.key, Accept: "application/json" },
+          redirect: "manual",
           signal: AbortSignal.timeout(15000),
         },
       );
@@ -150,11 +152,10 @@ export class RiotGateway {
       region,
       `/lol/match/v5/matches/by-puuid/${encodeURIComponent(player.puuid)}/ids?queue=${COACHING_QUEUE_ID}&start=${start}&count=${count}`,
     );
-    const pattern = new RegExp(`^${player.platform.toUpperCase()}_[0-9]+$`);
     if (
       !Array.isArray(data) ||
       data.length > count ||
-      data.some((id) => typeof id !== "string" || !pattern.test(id))
+      data.some((id) => !isPlatformMatchId(id, player.platform))
     ) {
       throw new HttpError(502, "Riot devolvió un historial inválido.");
     }

@@ -1,6 +1,7 @@
 "use client";
 import { useFormDraft } from "@/lib/client/form-drafts";
 import { trainingRole, roleLabel, ROLE_LABELS } from "@/lib/domain/profiles";
+import { MAX_BACKUP_FILE_BYTES } from "@/lib/domain/backup-limits";
 import { useRef, useState } from "react";
 import {
   Check,
@@ -12,10 +13,11 @@ import {
   Info,
   KeyRound,
   Link2,
+  LogOut,
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { api, downloadJson } from "@/lib/client/api";
+import { api, downloadJson, flushPendingWorkspace } from "@/lib/client/api";
 import type { CoachingContext } from "@/lib/domain/types";
 import {
   Badge,
@@ -26,12 +28,8 @@ import {
   PanelTitle,
   type ViewProps,
 } from "./shared";
-import { LeagueConnection } from "./league-connection";
-import { DesktopRiotKey, DesktopSettings } from "./desktop-settings";
-import { useDesktopApplication } from "@/lib/client/desktop";
 
 export function DataView({ data, reload, notify, addAccount }: ViewProps) {
-  const desktop = useDesktopApplication();
   const { draft, capture, clear } = useFormDraft("training-profile");
   const [importing, setImporting] = useState(false);
   const [report, setReport] = useState<
@@ -48,8 +46,8 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
     const messages: typeof report = [];
     for (const file of Array.from(files)) {
       try {
-        if (file.size > 25 * 1024 * 1024)
-          throw new Error("El archivo supera el límite de 25 MB.");
+        if (file.size > MAX_BACKUP_FILE_BYTES)
+          throw new Error("El archivo supera el límite de 25 MiB.");
         const content = JSON.parse(await file.text());
         if (content.player_profile && Array.isArray(content.active_goals)) {
           await api("/api/context", {
@@ -198,7 +196,7 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
         <Panel>
           <PanelTitle
             title="Importar análisis"
-            subtitle="Restaura una copia o añade tus archivos de partidas y entrenamiento."
+            subtitle="Restaura un Respaldo completo de SoloQ Lab para continuar desde cualquier dispositivo."
           />
           <div
             className={`import-dropzone ${drag ? "dragging" : ""} ${importing ? "busy" : ""}`}
@@ -233,7 +231,7 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
                 ? "Procesando tus archivos…"
                 : "Arrastra tus JSON aquí"}
             </h3>
-            <p>O haz clic para buscar en tu ordenador</p>
+            <p>O toca para buscar en este dispositivo</p>
             <span>
               Copia de SoloQ Lab, partidas v3 o contexto · Máx. 25 MB / archivo
             </span>
@@ -303,10 +301,8 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
             <KeyRound size={14} />
             <p>
               {data.settings.riot_key_configured
-                ? "La clave personal está configurada en el servidor y se comparte entre tus cuentas de entrenamiento."
-                : desktop
-                  ? "Introduce tu clave personal de Riot para conectar tus cuentas de entrenamiento."
-                  : "Configura RIOT_API_KEY en web/.dev.vars y reinicia la aplicación para conectar Riot."}
+                ? "La conexión con Riot se gestiona en el servidor."
+                : "La conexión con Riot está pendiente. Puedes entrenar con una copia de tus partidas."}
             </p>
           </div>
           <Button
@@ -317,17 +313,8 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
           >
             <RefreshCw size={15} /> Comprobar conexión con Riot
           </Button>
-          <DesktopRiotKey notify={notify} />
         </Panel>
       </div>
-      <DesktopSettings notify={notify} />
-      <Panel>
-        <PanelTitle
-          title="Repeticiones en tu ordenador"
-          subtitle="Conecta la aplicación con el cliente local de League of Legends."
-        />
-        <LeagueConnection data={data} reload={reload} notify={notify} />
-      </Panel>
       <div className="detail-two-columns">
         <Panel>
           <PanelTitle
@@ -411,7 +398,7 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
         <Panel>
           <PanelTitle
             title="Transparencia y respaldo"
-            subtitle="Explora qué conservamos y llévate tu trabajo."
+            subtitle="Tu progreso se guarda en este espacio. Descarga una copia para llevártelo."
           />
           <div className="sample-detail">
             <div>
@@ -455,6 +442,7 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
                   downloadJson(
                     "soloq-lab-respaldo-completo.json",
                     await api("/api/export"),
+                    0,
                   );
                   notify(
                     "Respaldo completo descargado. Puedes restaurarlo desde Importar análisis.",
@@ -496,6 +484,32 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
           </p>
         </Panel>
       </div>
+      {data.settings.hosted && (
+        <Panel>
+          <PanelTitle
+            title="Tu sesión web"
+            subtitle="Abre SoloQ Lab con el mismo acceso desde otro dispositivo para continuar tu entrenamiento."
+            action={
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  try {
+                    await flushPendingWorkspace();
+                    window.location.assign("/cdn-cgi/access/logout");
+                  } catch {
+                    notify(
+                      "Guarda tus cambios antes de cerrar la sesión.",
+                      true,
+                    );
+                  }
+                }}
+              >
+                <LogOut size={15} /> Cerrar sesión
+              </Button>
+            }
+          />
+        </Panel>
+      )}
     </>
   );
 }

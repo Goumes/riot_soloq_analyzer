@@ -1,0 +1,20 @@
+schema: spec-driven
+
+context: |
+  Language: Spanish
+  Escribe los artefactos en español. Conserva los encabezados estructurales,
+  los identificadores y las palabras SHALL/MUST y WHEN/THEN del esquema.
+  SoloQ Lab es un espacio privado para analizar partidas de League of Legends
+  y orientar el entrenamiento. La web y el puente local tienen límites de confianza
+  separados. Usa datos sintéticos en tests y ejemplos.
+rules:
+  proposal:
+    - Identifica dependencias por ID de cambio y enlaza las capacidades afectadas.
+  specs:
+    - Usa escenarios observables y explicita unidades, ausencias o cohortes cuando sean relevantes.
+  tasks:
+    - Define comprobaciones reproducibles y deja abiertas las tareas que aún no tengan evidencia.
+operations:
+  archive:
+    guidance:
+      - Completa y verifica las tareas, incorpora los deltas y ejecuta npm run spec:check.

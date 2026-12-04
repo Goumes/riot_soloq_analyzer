@@ -28,11 +28,13 @@ export class HttpCoachBridge implements CoachBridge {
   constructor(
     private baseUrl: string,
     private token: string,
-    private fetcher: typeof fetch = fetch,
+    private fetcher: typeof fetch = (input, init) => fetch(input, init),
   ) {
     const url = new URL(baseUrl);
     if (
       !["http:", "https:"].includes(url.protocol) ||
+      !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
+      url.pathname !== "/" ||
       url.username ||
       url.password ||
       url.search ||
@@ -56,6 +58,7 @@ export class HttpCoachBridge implements CoachBridge {
     try {
       response = await this.fetcher(this.baseUrl + path, {
         method,
+        redirect: "manual",
         headers: {
           Authorization: `Bearer ${this.token}`,
           "Content-Type": "application/json",
@@ -67,6 +70,13 @@ export class HttpCoachBridge implements CoachBridge {
       throw new HttpError(
         503,
         "El motor de coaching no responde todavía. La aplicación intentará recuperarlo.",
+      );
+    }
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel();
+      throw new HttpError(
+        503,
+        "El puente local devolvió una redirección inesperada.",
       );
     }
     if (!response.ok) {

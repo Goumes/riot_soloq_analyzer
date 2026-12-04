@@ -1,35 +1,36 @@
 {
   "name": "soloq-lab",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=22.13.0"
+    "node": ">=22.20.0"
   },
   "scripts": {
-    "setup": "node scripts/project.mjs setup",
-    "start": "node scripts/project.mjs start",
-    "dev": "node scripts/project.mjs dev",
-    "build": "node scripts/project.mjs build",
-    "test": "node scripts/project.mjs test",
-    "test:runtime": "node --experimental-test-isolation=none --test scripts/tests/*.test.mjs",
-    "test:e2e": "node scripts/project.mjs test:e2e",
-    "typecheck": "node scripts/project.mjs typecheck",
-    "lint": "node scripts/project.mjs lint",
-    "repo:setup": "node scripts/project.mjs repo:setup",
+    "setup": "npm ci && npm --prefix web ci && npm run db:migrate",
+    "start": "npm --prefix web run start",
+    "dev": "npm --prefix web run dev",
+    "build": "npm --prefix web run build",
+    "test": "npm --prefix web test && npm run test:repository",
+    "test:e2e": "npm --prefix web run test:e2e",
+    "typecheck": "npm --prefix web run typecheck",
+    "lint": "npm --prefix web run lint",
+    "spec": "openspec",
+    "spec:setup": "openspec init --scope project --tools codex --profile core --no-animation && node scripts/install-project-skills.mjs",
+    "spec:check": "openspec validate --all --strict --no-interactive && openspec validate --archived --strict --no-interactive",
+    "benchmark:analytics": "node --disable-warning=ExperimentalWarning --experimental-transform-types web/scripts/benchmark-analytics.mjs",
+    "repo:setup": "python3 scripts/setup_repository.py",
     "repo:check": "node scripts/check-repository.mjs --all",
     "test:repository": "node --experimental-test-isolation=none --test scripts/tests/repository.test.mjs",
-    "db:migrate": "node scripts/project.mjs db:migrate",
-    "coach:login": "node scripts/project.mjs coach:login",
-    "package:windows": "node scripts/project.mjs package:windows",
-    "installer:stage": "python scripts/build_installer.py",
-    "installer:dist": "electron-builder --config desktop/electron-builder.yml --win nsis --x64 --publish never"
+    "db:migrate": "npm --prefix web run db:migrate",
+    "deploy": "npm --prefix web run deploy --",
+    "coach:setup": "npm ci && node scripts/coach-local.mjs setup",
+    "coach": "node scripts/coach-local.mjs start"
   },
   "dependencies": {
     "@openai/codex": "0.169.1"
   },
   "devDependencies": {
-    "electron": "45.2.1",
-    "electron-builder": "26.18.0"
+    "@fission-ai/openspec": "2.2.0"
   }
 }

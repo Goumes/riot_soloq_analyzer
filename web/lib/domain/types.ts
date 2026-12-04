@@ -115,6 +115,7 @@ export interface MatchSummary {
   game_start_timestamp: number;
   champion: string;
   champion_id?: number;
+  profile_icon_id?: number | null;
   role: string;
   patch: string;
   side: string;
@@ -133,6 +134,8 @@ export interface MatchSummary {
   team_id: number;
   participant_id: number;
   items: number[];
+  summoner_spells?:
+    { spell1?: number | null; spell2?: number | null } | (number | null)[];
   keystone_id?: number | null;
   data_quality: {
     eligible_for_coaching: boolean;
@@ -248,7 +251,7 @@ export interface AppBootstrap {
   static_data: Record<string, JsonRecord>;
   settings: {
     riot_key_configured: boolean;
-    league_dir: string | null;
+    hosted?: boolean;
   };
   active_refresh: RefreshJob | null;
   updated_at: string | null;

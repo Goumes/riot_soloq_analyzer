@@ -354,7 +354,8 @@ def _validate(rule: dict, value: object) -> None:
         for item in value:
             _validate(rule["items"], item)
     elif kind == "integer":
-        if type(value) is not int or not rule["minimum"] <= value <= rule["maximum"]:
+        integral = type(value) is int or (type(value) is float and value.is_integer())
+        if not integral or not rule["minimum"] <= value <= rule["maximum"]:
             raise ValueError("Límite de herramienta inválido")
     elif (
         not isinstance(value, str)

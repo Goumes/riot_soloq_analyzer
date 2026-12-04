@@ -24,9 +24,22 @@ export function playerBanner(data: AppBootstrap, goalChampion?: string) {
     ? data.matches.find((match) => fold(match.champion) === fold(chosen))
         ?.champion || chosen
     : null;
+  const profileIconId = data.matches.reduce<{ id: number; at: number } | null>(
+    (latest, match) => {
+      const id = match.profile_icon_id;
+      return typeof id === "number" &&
+        Number.isSafeInteger(id) &&
+        id > 0 &&
+        (!latest || match.game_start_timestamp > latest.at)
+        ? { id, at: match.game_start_timestamp }
+        : latest;
+    },
+    null,
+  )?.id;
   return {
     role,
     champion,
+    profileIconId,
     source: data.context?.player_profile.primary_champion?.trim()
       ? "Campeón principal"
       : goalChampion?.trim()

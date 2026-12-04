@@ -17,7 +17,7 @@ import {
   validateContext,
   ValidationError,
 } from "../domain/importer.ts";
-import { body, HttpError, json, params, route } from "./http.ts";
+import { body, HttpError, json, route } from "./http.ts";
 import {
   repository,
   profilesRepository,
@@ -40,9 +40,9 @@ import { handleChatApi, validCoachToken } from "./chat-api.ts";
 import { PROFILE_HEADER, profileIdSchema } from "../domain/profiles.ts";
 import { callbackProfile, resolveProfilePlayer } from "./profiles.ts";
 import { workspaceEntrySchema } from "../domain/workspace.ts";
-import { handleLeagueApi, leagueSettings } from "./league-api.ts";
-import { HttpLeagueBridge } from "./league-bridge.ts";
 import { evolutionMoments } from "./evolution-moments.ts";
+import { requireWebOrigin, requireWorkspaceOwner } from "./identity.ts";
+import { exportProfileBackup } from "./backup.ts";
 const id = z.string().min(1).max(150);
 const noteSchema = annotationInputSchema;
 const sessionSchema = sessionInputSchema;
@@ -99,20 +99,18 @@ async function noteWithRelations(
     updated_at: timestamp,
   } as Annotation;
 }
-export const handler = route(async (request, ctx) => {
-  const routeParams = await params(ctx);
-  const path = Array.isArray(routeParams.path)
-    ? routeParams.path
-    : String(routeParams.path || "").split("/");
+export const handler = route(async (request, path: string[]) => {
   const [resource, identifier, action] = path;
   const method = request.method;
   if (resource === "health" && !identifier && method === "GET")
     return json({ service: "soloq-lab", protocol: 1 });
-  const profiles = profilesRepository();
-  let profileId = parse(
-    profileIdSchema,
-    request.headers.get(PROFILE_HEADER) || (await profiles.preferred()),
-  );
+  const owner = await requireWorkspaceOwner(request, {
+    team: runtimeSecret("SOLOQ_ACCESS_TEAM"),
+    audience: runtimeSecret("SOLOQ_ACCESS_AUDIENCE"),
+    local: runtimeSecret("SOLOQ_LOCAL_DEV"),
+  });
+  if (owner.hosted) requireWebOrigin(request);
+  const profiles = profilesRepository(owner);
   if (resource === "profiles" && !identifier && method === "GET")
     return json(await profiles.list());
   if (
@@ -130,16 +128,22 @@ export const handler = route(async (request, ctx) => {
   if (resource === "profiles" && !identifier && method === "POST") {
     const input = await body(request, 30 * 1024 * 1024);
     const created = await profiles.create(input, (riotId, platform) =>
-      resolveProfilePlayer(repository(), riotId, platform),
+      resolveProfilePlayer(
+        repository(owner.homeProfile, owner),
+        riotId,
+        platform,
+      ),
     );
     return json(created, 201);
   }
-  const isCallback =
+  const callback =
     resource === "coach" &&
     method === "POST" &&
     (identifier === "tools" ||
       (identifier === "runs" && path[3] === "complete"));
-  if (isCallback) {
+  let candidate = request.headers.get(PROFILE_HEADER);
+  if (callback) {
+    if (owner.hosted) throw new HttpError(404, "Esta operación no existe.");
     if (
       !(await validCoachToken(
         request,
@@ -150,34 +154,22 @@ export const handler = route(async (request, ctx) => {
     const value = record(await body(request.clone() as Request));
     if (typeof value.thread_id !== "string")
       throw new HttpError(400, "Falta la conversación del callback.");
-    const run =
+    candidate = await callbackProfile(
+      storage().db,
+      value.thread_id,
       identifier === "runs"
         ? path[2]
         : typeof value.run_id === "string"
           ? value.run_id
-          : undefined;
-    profileId = await callbackProfile(storage().db, value.thread_id, run);
-  }
-  if (!(await profiles.exists(profileId)))
-    throw new HttpError(
-      404,
-      "Este perfil ya no está disponible. Selecciona otra cuenta.",
+          : undefined,
     );
+  }
+  const profileId = await profiles.requireOwned(
+    candidate || (await profiles.preferred()),
+  );
   if (resource === "profiles" && method === "PATCH" && identifier === profileId)
     return json(await profiles.update(profileId, await body(request)));
-  const repo = repository(profileId);
-  const installation = repository();
-  const defaultDirectory = runtimeSecret("SOLOQ_LEAGUE_DIR");
-  if (resource === "league")
-    return handleLeagueApi(request, path, {
-      installation,
-      account: repo,
-      defaultDirectory,
-      bridge: new HttpLeagueBridge(
-        runtimeSecret("SOLOQ_COACH_BRIDGE_URL") || "http://127.0.0.1:8767",
-        runtimeSecret("SOLOQ_COACH_BRIDGE_TOKEN") || "",
-      ),
-    });
+  const repo = repository(profileId, owner);
   if (resource === "workspace" && method === "PATCH") {
     const value = parse(workspaceEntrySchema, await body(request));
     await repo.saveWorkspace(value.key, value.value);
@@ -186,7 +178,7 @@ export const handler = route(async (request, ctx) => {
   if (resource === "workspace" && method === "GET")
     return json(await repo.workspace());
   if (resource === "coach" && identifier !== "packet")
-    return handleChatApi(request, path, chatDependencies(profileId));
+    return handleChatApi(request, path, chatDependencies(repo, owner.hosted));
   if (
     resource === "evolution" &&
     identifier === "moments" &&
@@ -208,7 +200,6 @@ export const handler = route(async (request, ctx) => {
       updated,
       availableProfiles,
       workspace,
-      league,
     ] = await Promise.all([
       repo.player(),
       repo.context(),
@@ -222,7 +213,6 @@ export const handler = route(async (request, ctx) => {
       repo.meta<string>("updated_at"),
       profiles.list(),
       repo.workspace(),
-      leagueSettings({ installation, defaultDirectory }),
     ]);
     const counts = new Map<string, number>();
     annotations.forEach((n) =>
@@ -242,10 +232,7 @@ export const handler = route(async (request, ctx) => {
       sessions,
       rank_history: ranks,
       static_data: staticData || {},
-      settings: {
-        ...settings,
-        league_dir: league.league_dir,
-      },
+      settings: { ...settings, hosted: owner.hosted },
       active_refresh: active ? publicJob(active) : null,
       updated_at: updated,
     };
@@ -407,25 +394,7 @@ export const handler = route(async (request, ctx) => {
     return json(publicJob(job));
   }
   if (resource === "export" && method === "GET") {
-    const player = await repo.player();
-    if (!player) throw new HttpError(400, "No hay datos para exportar.");
-    const summaries = await repo.listMatches();
-    const matches = [];
-    for (const m of summaries) matches.push(await repo.match(m.match_id));
-    return json({
-      schema_version: 3,
-      export_kind: "full_analysis",
-      generated_at: new Date().toISOString(),
-      player,
-      coaching_context: await repo.context(),
-      matches,
-      rank_history: await repo.rankHistory(),
-      static_data: (await repo.meta("static_data")) || {},
-      web_annotations: await repo.listAnnotations(),
-      web_sessions: await repo.listSessions(),
-      web_coaching: await chatRepository(profileId).backup(),
-      web_workspace: await repo.workspace(),
-    });
+    return exportProfileBackup(repo, chatRepository(profileId));
   }
   throw new HttpError(404, "Esta operación no existe.");
 });

@@ -37,9 +37,9 @@ test("el historial importado permite revisar una partida y preparar el contexto 
   await expect(
     detail.getByRole("heading", { name: "Tu biblioteca de decisiones" }),
   ).toBeVisible();
-  await detail.getByRole("tab", { name: "Repetición y VOD" }).click();
+  await detail.getByRole("tab", { name: "Vídeo" }).click();
   await expect(
-    detail.getByRole("button", { name: "Descargar repetición", exact: true }),
+    detail.getByRole("button", { name: "Guardar VOD", exact: true }),
   ).toBeVisible();
   await detail.getByRole("button", { name: "Cerrar detalle" }).click();
   await page

@@ -1,4 +1,9 @@
 import { DEFAULT_PROFILE_ID } from "../domain/profiles.ts";
+import {
+  getPayloads,
+  payloadWrites,
+  type PayloadStore,
+} from "./payload-store.ts";
 import { profileStatement } from "./profile-sql.ts";
 import type {
   ChatBackup,
@@ -29,10 +34,67 @@ function publicThread(row: ThreadRow): ChatThread {
     updated_at: row.updated_at,
   };
 }
+export function validateChatBackupReferences(
+  backup: ChatBackup,
+  matchIds: ReadonlySet<string>,
+  goalIds: ReadonlySet<string>,
+) {
+  const threadIds = new Set(backup.threads.map((t) => t.id));
+  if (
+    threadIds.size !== backup.threads.length ||
+    new Set(backup.messages.map((m) => m.id)).size !==
+      backup.messages.length ||
+    new Set(backup.proposals.map((p) => p.id)).size !==
+      backup.proposals.length
+  )
+    throw new HttpError(
+      400,
+      "Hay identificadores de coaching duplicados en la copia.",
+    );
+  const snapshotIds = new Set(backup.snapshots.map((s) => s.id));
+  const requests = new Set<string>();
+  for (const t of backup.threads)
+    if (
+      t.match_ids.some((id) => !matchIds.has(id)) ||
+      t.goal_ids.some((id) => !goalIds.has(id))
+    )
+      throw new HttpError(
+        400,
+        "Una conversación referencia partidas u objetivos inexistentes.",
+      );
+  for (const m of backup.messages) {
+    const key = `${m.thread_id}:${m.client_request_id || m.id}:${m.role}`;
+    if (
+      !threadIds.has(m.thread_id) ||
+      (m.context_snapshot_id && !snapshotIds.has(m.context_snapshot_id)) ||
+      requests.has(key)
+    )
+      throw new HttpError(
+        400,
+        "Los mensajes de la copia contienen referencias inválidas.",
+      );
+    requests.add(key);
+  }
+  for (const p of backup.proposals)
+    if (
+      !threadIds.has(p.thread_id) ||
+      (p.status === "applied" && (!p.goal_id || !goalIds.has(p.goal_id)))
+    )
+      throw new HttpError(
+        400,
+        "Una propuesta contiene referencias inválidas.",
+      );
+  for (const s of backup.snapshots)
+    if (!threadIds.has(s.thread_id))
+      throw new HttpError(
+        400,
+        "Una instantánea referencia una conversación inexistente.",
+      );
+}
 export class ChatRepository {
   constructor(
     private db: D1Database,
-    private bucket: R2Bucket,
+    private bucket: PayloadStore,
     readonly profileId: string = DEFAULT_PROFILE_ID,
   ) {}
   private query(sql: string, ...values: unknown[]) {
@@ -205,9 +267,7 @@ export class ChatRepository {
       context_snapshot_id: snapshotId,
     };
     const key = `profiles/${this.profileId}/coach/context/${snapshotId}.json`;
-    await this.bucket.put(key, JSON.stringify(snapshot), {
-      httpMetadata: { contentType: "application/json" },
-    });
+    await this.bucket.put(key, JSON.stringify(snapshot));
     const rows = [
       this.query(
         `UPDATE chat_threads SET payload=json_set(payload,'$.match_ids',json(?),
@@ -367,9 +427,7 @@ export class ChatRepository {
     const stamp = now(),
       revisionId = crypto.randomUUID(),
       key = `profiles/${this.profileId}/context/${revisionId}.json`;
-    await this.bucket.put(key, JSON.stringify(previous), {
-      httpMetadata: { contentType: "application/json" },
-    });
+    await this.bucket.put(key, JSON.stringify(previous));
     const applied = entries.map(({ proposal, goal }) => ({
       proposal: {
         ...proposal,
@@ -459,17 +517,22 @@ export class ChatRepository {
         created_at: string;
       }>()
     ).results;
-    const snapshots = [];
-    for (const row of rows) {
-      const object = await this.bucket.get(row.payload_key);
-      if (!object)
-        throw new HttpError(
-          409,
-          "Falta una instantánea de contexto; recupera el almacenamiento antes de exportar.",
-        );
-      const { payload_key: _, ...meta } = row;
-      snapshots.push({ ...meta, data: JSON.parse(await object.text()) });
-    }
+    const objects = await getPayloads(
+      this.bucket,
+      rows.map((row) => row.payload_key),
+    );
+    const snapshots = await Promise.all(
+      rows.map(async (row, index) => {
+        const object = objects[index];
+        if (!object)
+          throw new HttpError(
+            409,
+            "Falta una instantánea de contexto; recupera el almacenamiento antes de exportar.",
+          );
+        const { payload_key: _, ...meta } = row;
+        return { ...meta, data: JSON.parse(await object.text()) };
+      }),
+    );
     return { version: 1, threads, messages, proposals, snapshots };
   }
   async prepareImport(
@@ -477,57 +540,7 @@ export class ChatRepository {
     matchIds: Set<string>,
     goalIds: Set<string>,
   ) {
-    const threadIds = new Set(backup.threads.map((t) => t.id));
-    if (
-      threadIds.size !== backup.threads.length ||
-      new Set(backup.messages.map((m) => m.id)).size !==
-        backup.messages.length ||
-      new Set(backup.proposals.map((p) => p.id)).size !==
-        backup.proposals.length
-    )
-      throw new HttpError(
-        400,
-        "Hay identificadores de coaching duplicados en la copia.",
-      );
-    const snapshotIds = new Set(backup.snapshots.map((s) => s.id));
-    const requests = new Set<string>();
-    for (const t of backup.threads)
-      if (
-        t.match_ids.some((id) => !matchIds.has(id)) ||
-        t.goal_ids.some((id) => !goalIds.has(id))
-      )
-        throw new HttpError(
-          400,
-          "Una conversación referencia partidas u objetivos inexistentes.",
-        );
-    for (const m of backup.messages) {
-      const key = `${m.thread_id}:${m.client_request_id || m.id}:${m.role}`;
-      if (
-        !threadIds.has(m.thread_id) ||
-        (m.context_snapshot_id && !snapshotIds.has(m.context_snapshot_id)) ||
-        requests.has(key)
-      )
-        throw new HttpError(
-          400,
-          "Los mensajes de la copia contienen referencias inválidas.",
-        );
-      requests.add(key);
-    }
-    for (const p of backup.proposals)
-      if (
-        !threadIds.has(p.thread_id) ||
-        (p.status === "applied" && (!p.goal_id || !goalIds.has(p.goal_id)))
-      )
-        throw new HttpError(
-          400,
-          "Una propuesta contiene referencias inválidas.",
-        );
-    for (const s of backup.snapshots)
-      if (!threadIds.has(s.thread_id))
-        throw new HttpError(
-          400,
-          "Una instantánea referencia una conversación inexistente.",
-        );
+    validateChatBackupReferences(backup, matchIds, goalIds);
     const statements: D1PreparedStatement[] = [];
     for (const thread of backup.threads) {
       const { provider_thread_id: _, ...rest } = thread;
@@ -573,16 +586,21 @@ export class ChatRepository {
           p.created_at,
         ),
       );
+    const existingSnapshots = backup.snapshots.length
+      ? new Set(
+          (
+            await this.query(
+              "SELECT id FROM chat_snapshots WHERE profile_id=(SELECT profile_id FROM current_profile)",
+            ).all<{ id: string }>()
+          ).results.map((row) => row.id),
+        )
+      : new Set<string>();
     for (const s of backup.snapshots) {
       const key = `profiles/${this.profileId}/coach/context/${s.id}.json`;
-      const exists = await this.query(
-        "SELECT id FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
-        s.id,
-      ).first();
-      if (!exists)
-        await this.bucket.put(key, JSON.stringify(s.data), {
-          httpMetadata: { contentType: "application/json" },
-        });
+      if (!existingSnapshots.has(s.id))
+        statements.push(
+          ...(await payloadWrites(this.bucket, key, JSON.stringify(s.data))),
+        );
       statements.push(
         this.query(
           "INSERT INTO chat_snapshots(profile_id,id,thread_id,run_id,payload_key,created_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?) ON CONFLICT(profile_id,id) DO NOTHING",

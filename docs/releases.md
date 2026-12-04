@@ -1,62 +1,38 @@
-# Instaladores y releases
+# Alojamiento privado de SoloQ Lab
 
-El repositorio distribuye el instalador desde sus
-[Releases](https://github.com/Goumes/riot_soloq_analyzer/releases).
-El flujo `.github/workflows/windows-release.yml` se activa al subir cambios del
-producto a `develop`, la rama por defecto. Un cambio solo de documentación o de
-pruebas de la web no publica una versión. Los commits exclusivamente `docs:`,
-`test:`, `style:` o `ci:` tampoco generan otro instalador. También admite ejecución manual.
+Cloudflare ofrece Workers Free sin tarjeta e incluye D1 en ese plan. Podemos usar el subdominio `workers.dev` de la cuenta para alojar SoloQ Lab por 0 €. D1 Free permite hasta 500 MB por base. Si se agota la cuota gratuita, se limitan las peticiones o las escrituras según el límite alcanzado. [Workers Free](https://www.cloudflare.com/products/workers/) · [Cuotas de D1](https://developers.cloudflare.com/d1/platform/limits/) · [Subdominio workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/).
 
-## Versionado
+## Preparar Cloudflare
 
-Se calcula a partir de la última release publicada y los commits posteriores:
+1. Crea una cuenta de Cloudflare, entra en **Workers & Pages** y elige el subdominio `workers.dev`.
+2. En **D1 SQL Database**, crea una base llamada `soloq-lab-web`. Guarda su ID para conectarla al Worker con el binding `DB`. [Crear una base D1](https://developers.cloudflare.com/d1/get-started/).
 
-- `feat:` o `feat(ámbito):`: incremento menor.
-- `fix:`, rendimiento, dependencias u otros cambios del producto: incremento de parche.
-- `!:` o `BREAKING CHANGE:`: incremento mayor.
-- Primera release: versión base de `package.json`.
+## Preparar el Worker sin publicarlo
 
-La versión se inyecta en el paquete de escritorio que se construye. El tag de
-la release apunta al SHA exacto del código probado; no se generan commits
-automáticos ni bucles de publicación. Una ejecución manual permite elegir
-`auto`, `patch`, `minor` o `major`. No se reutilizan versiones ya publicadas.
+Autentica Wrangler en el navegador, selecciona una cuenta con Workers Free y define `CLOUDFLARE_ACCOUNT_ID` y `SOLOQ_D1_DATABASE_ID` con los identificadores de la cuenta y la base. Los identificadores sirven para seleccionar los recursos. Wrangler gestiona la sesión de Cloudflare mediante OAuth.
 
-## Comprobaciones antes de publicar
-
-1. Pruebas Python, JavaScript y TypeScript, tipos, lint y recorridos de navegador con Chromium.
-2. Compilación de la web y congelado de Python con sus dependencias.
-3. Verificación SHA-256 del Node oficial incluido y preparación de Codex, workerd
-   y el runtime de Visual C++ local.
-4. Generación del instalador NSIS con identidad estable.
-5. Instalación en Windows, arranque sin Node/Python/npm en PATH, escritura de un
-   borrador en la base, reinstalación y comprobación de que sigue guardado.
-6. Publicación del instalador y su SHA-256 solo si han pasado los pasos anteriores. GitHub añade las notas automáticas y usa `docs/release-notes/v<versión>.md` si existe.
-
-El job de Windows inicia después de Chromium y publica los archivos directamente
-en GitHub Releases. La publicación usa el token efímero de Actions en el paso
-final y el checkout de Windows no persiste sus credenciales. El instalador
-nunca incluye `.dev.vars`, bases personales, objetos del jugador, credenciales
-de ChatGPT ni el paquete privado de migración.
-
-Las versiones se descargan desde GitHub y el instalador actualiza la instalación
-existente. No se almacena un token de GitHub en el cliente ni se instala una
-actualización durante una partida o conversación.
-
-## Construcción local de un instalador
-
-Desde Windows x64 con Node >=22.13, Python >=3.12 y Visual Studio Build Tools:
-
-```powershell
-npm ci
-python -m pip install -e .[dev] pyinstaller==6.22.3
-npm ci --prefix web
-npm ci --prefix desktop/runtime
-npm --prefix web run build
-python scripts/build_installer.py
-npm run installer:dist
+```bash
+npm run build
+npm run deploy -- --prepare
 ```
 
-El `.exe` aparece en `release/`, excluido de Git. El instalador funciona sin estas
-herramientas en el equipo del usuario. La firma de código puede configurarse con
-el mecanismo de certificados de electron-builder; no se incluyen certificados
-ni claves privadas en el repositorio.
+El comando aplica las migraciones a D1 y prepara el Worker con las rutas y vistas previas desactivadas. Esto permite configurar la infraestructura antes de integrar el acceso de los jugadores. Cloudflare Zero Trust queda fuera de este flujo porque su alta gratuita pide datos de pago. [Alta en Zero Trust](https://developers.cloudflare.com/cloudflare-one/setup/).
+
+## Requisitos para la publicación
+
+La web debe gestionar su sesión y limitar la entrada a las cuentas invitadas. Firebase Authentication en el plan Spark es una alternativa sin tarjeta para permitir el acceso con cualquier correo, verificación y recuperación de contraseña. Esta integración queda pendiente. Antes de habilitar `workers.dev`, prueba que la misma cuenta recupera su progreso en dos dispositivos y que otra cuenta no puede acceder a ese espacio. [Plan Spark](https://firebase.google.com/pricing) · [Acceso por correo en Firebase](https://firebase.google.com/docs/auth/web/password-auth).
+
+El uso del plan de ChatGPT para el Coach alojado depende de una autorización independiente de OpenAI. El Coach local conserva la sesión personal del jugador en el equipo donde se ejecuta. [Uso del plan en apps alojadas](https://developers.openai.com/siwc/token-sharing-open-source).
+
+La clave de Riot para consultar el historial se configura como secreto del Worker antes de abrir la web. Cada persona importa su respaldo desde su propia sesión. [Secretos en Workers](https://developers.cloudflare.com/workers/configuration/secrets/) · [Traer el progreso de Windows](../README.md#traer-tu-progreso-de-windows).
+
+## Comprobar el paquete
+
+Desde la raíz, con las dependencias instaladas:
+
+```bash
+npm run build
+npm run deploy -- --dry-run
+```
+
+El ensayo usa un identificador de D1 de prueba y se ejecuta sin cuenta de Cloudflare, sin publicar y sin migrar datos remotos.

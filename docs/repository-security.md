@@ -21,8 +21,8 @@ las plantillas tampoco se envían a Docker. Los paquetes npm son privados.
 
 ## Protección de commits y pushes
 
-`npm run setup` instala y activa los hooks cuando hay metadatos Git. Para preparar
-únicamente estas protecciones después de clonar:
+Con Python 3.12, ejecuta la preparación de las protecciones después de clonar.
+El escáner es necesario para `npm test` y para los hooks locales:
 
 ```bash
 npm run repo:setup

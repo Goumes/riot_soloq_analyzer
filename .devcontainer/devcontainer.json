@@ -10,7 +10,11 @@
       "version": "22"
     }
   },
-  "postCreateCommand": "npm run setup",
+  "postCreateCommand": "npm run setup && npm run spec:setup",
+  "remoteEnv": {
+    "PATH": "${containerWorkspaceFolder}/node_modules/.bin:${containerEnv:PATH}",
+    "OPENSPEC_TELEMETRY": "0"
+  },
   "forwardPorts": [
     5173
   ],
@@ -23,13 +27,9 @@
   "customizations": {
     "vscode": {
       "extensions": [
-        "ms-python.python",
-        "charliermarsh.ruff",
         "openai.chatgpt"
       ],
       "settings": {
-        "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
-        "python.analysis.typeCheckingMode": "basic",
         "editor.formatOnSave": true
       }
     }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   chatMessageInputSchema,
   chatThreadInputSchema,
+  coachToolRequestSchema,
 } from "../domain/chat.ts";
 import { body, HttpError, json } from "./http.ts";
 import { resolveCoachReferences } from "./coach-references.ts";
@@ -163,7 +164,7 @@ export async function handleChatApi(
           provider_thread_id: z.string().max(300).optional(),
           code: z.string().max(100).optional(),
           error: z.string().max(1000).optional(),
-          usage: z.record(z.unknown()).optional(),
+          usage: z.record(z.string(), z.unknown()).optional(),
         })
         .strict(),
       await body(request),
@@ -173,17 +174,7 @@ export async function handleChatApi(
   if (resource === "tools" && method === "POST") {
     if (!(await validCoachToken(request, deps.token)))
       throw new HttpError(401, "La conexión del agente no está autorizada.");
-    const tool = parse(
-      z
-        .object({
-          thread_id: z.string().min(1).max(150),
-          run_id: z.string().max(150).optional(),
-          name: z.string().min(1).max(100),
-          arguments: z.record(z.unknown()),
-        })
-        .strict(),
-      await body(request),
-    );
+    const tool = parse(coachToolRequestSchema, await body(request));
     return json({
       result: await runCoachTool(
         deps,

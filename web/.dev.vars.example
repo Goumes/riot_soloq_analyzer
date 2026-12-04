@@ -1,9 +1,4 @@
-# Copia este archivo a .dev.vars. No lo subas al repositorio.
-# Clave personal de Riot; opcional para explorar JSON ya importados.
+# Exclusivo de Wrangler local en 127.0.0.1.
+SOLOQ_LOCAL_DEV="1"
+# Opcional. Clave personal de la aplicación en Riot Developer Portal.
 RIOT_API_KEY=""
-# Opcional: carpeta de League en este ordenador; también configurable desde la web.
-SOLOQ_LEAGUE_DIR=""
-# El asistente de configuración genera este secreto local (no es una API key).
-SOLOQ_COACH_BRIDGE_TOKEN=""
-SOLOQ_COACH_BRIDGE_URL="http://127.0.0.1:8767"
-SOLOQ_COACH_APP_URL="http://127.0.0.1:5173"

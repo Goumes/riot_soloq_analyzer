@@ -75,7 +75,7 @@ const state = join(temporary, "state");
 const secrets = join(temporary, ".dev.vars");
 writeFileSync(
   secrets,
-  `RIOT_API_KEY=""\n`,
+  `SOLOQ_LOCAL_DEV="1"\nRIOT_API_KEY=""\n`,
   { mode: 0o600 },
 );
 let app;

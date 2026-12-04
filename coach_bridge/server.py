@@ -10,16 +10,12 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
-from league_client.errors import LeagueClientError
-from league_client.service import LeagueService
-
 from .config import MAX_BODY, Config, origin
 from .protocol import RpcError
 from .service import BridgeError, CoachService
 
 
-def make_handler(config: Config, service: CoachService, league: LeagueService | None = None):
-    league = league or LeagueService()
+def make_handler(config: Config, service: CoachService):
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "SoloQCoach/1"
@@ -136,17 +132,7 @@ def make_handler(config: Config, service: CoachService, league: LeagueService | 
         def _post(self):
             self._validate()
             data = self._body()
-            if self.path == "/league/status":
-                self._write(200, league.dispatch("status", data))
-            elif match := re.fullmatch(
-                r"/league/replays/([A-Z0-9_]+)/(?P<action>availability|download|watch)", self.path
-            ):
-                action = match["action"]
-                self._write(
-                    200 if action == "availability" else 202,
-                    league.dispatch(action, data, match[1]),
-                )
-            elif self.path == "/auth/login":
+            if self.path == "/auth/login":
                 if set(data) != {"method"}:
                     raise BridgeError("Solicitud de acceso inválida")
                 self._write(200, service.login(data["method"]))
@@ -197,11 +183,6 @@ def make_handler(config: Config, service: CoachService, league: LeagueService | 
                 operation()
             except BridgeError as exc:
                 self._write(exc.status, {"error": {"message": str(exc), "code": exc.code}})
-            except LeagueClientError as exc:
-                self._write(
-                    exc.status,
-                    {**exc.as_dict(), "retry_after_seconds": exc.retry_after},
-                )
             except (RpcError, OSError):
                 try:
                     self._write(
@@ -257,7 +238,5 @@ class BridgeServer(ThreadingHTTPServer):
             self._connections.release()
 
 
-def create_server(
-    config: Config, service: CoachService, league: LeagueService | None = None
-) -> BridgeServer:
-    return BridgeServer(("127.0.0.1", config.port), make_handler(config, service, league))
+def create_server(config: Config, service: CoachService) -> BridgeServer:
+    return BridgeServer(("127.0.0.1", config.port), make_handler(config, service))

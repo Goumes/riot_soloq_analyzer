@@ -7,6 +7,8 @@ import { workspaceSchema, type Workspace } from "./workspace.ts";
 import { annotationRecordSchema, sessionRecordSchema } from "./records.ts";
 import { chatBackupSchema, type ChatBackup } from "./chat.ts";
 import { COACHING_QUEUE_ID, isMatchTimestamp } from "./analytics.ts";
+import { isPlatformMatchId } from "./riot-match-id.ts";
+import { MAX_BACKUP_MATCHES, MAX_HISTORY_MATCHES } from "./backup-limits.ts";
 import type {
   Annotation,
   CoachSession,
@@ -431,10 +433,7 @@ export function normalizeMatch(value: unknown, player: Player): MatchDetail {
   ensureFinite(value);
   const m = record(value, "partida");
   const id = m.match_id;
-  if (
-    typeof id !== "string" ||
-    !new RegExp(`^${player.platform.toUpperCase()}_[0-9]+$`).test(id)
-  )
+  if (!isPlatformMatchId(id, player.platform))
     throw new ValidationError("Hay un match_id inválido o de otra plataforma.");
   for (const key of [
     "kills",
@@ -574,8 +573,10 @@ export function parseDocument(value: unknown): ImportDocument {
     const entries = Object.values(record(input.matches, "historial"));
     rows = entries.map((v) => record(v).data);
   }
-  if (rows.length > 1000)
-    throw new ValidationError("Importa como máximo 1000 partidas por archivo.");
+  const maxMatches =
+    input.export_kind === "full_analysis" ? MAX_BACKUP_MATCHES : MAX_HISTORY_MATCHES;
+  if (rows.length > maxMatches)
+    throw new ValidationError(`Importa como máximo ${maxMatches} partidas por archivo.`);
   const unique = new Map<string, MatchDetail>();
   for (const row of rows) {
     const match = normalizeMatch(row, player);

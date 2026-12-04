@@ -124,12 +124,34 @@
 
 .rank-statistics > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-content: start;
   gap: 4px;
   min-width: 0;
   padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  border: 1px solid #3a4f64;
+  border-radius: 10px;
+  background: linear-gradient(125deg, #1b2c40, #142130);
+}
+
+.rank-statistics > div > :is(dt, dd, small) {
+  grid-column: 1;
+}
+
+.rank-statistics :is(.rank-emblem, .rank-stat-trend) {
+  grid-area: 1 / 2 / span 3 / 3;
+  align-self: center;
+  margin-inline-start: 6px;
+}
+
+.rank-stat-trend {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+  color: #a4cbff;
+  background: #263d55;
 }
 
 .rank-statistics dt,

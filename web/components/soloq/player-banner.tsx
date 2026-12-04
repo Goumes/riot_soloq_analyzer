@@ -1,9 +1,19 @@
 "use client";
 import { useState } from "react";
-import { ArrowUpRight, Swords } from "lucide-react";
+import { ArrowUpRight, Crosshair, Swords } from "lucide-react";
+import { profileIconUrl, useAssetVersion } from "@/lib/client/assets";
+import { useWorkspaceState } from "@/lib/client/workspace";
 import { playerBanner } from "@/lib/domain/player-banner";
 import { roleLabel } from "@/lib/domain/profiles";
-import { Badge, Button, Champion, date, type ViewProps } from "./shared";
+import { rankLabel, rankTrajectory } from "@/lib/domain/rank";
+import {
+  Badge,
+  Button,
+  Champion,
+  RankEmblem,
+  date,
+  type ViewProps,
+} from "./shared";
 
 export function PlayerBanner({
   data,
@@ -12,12 +22,20 @@ export function PlayerBanner({
 }: Pick<ViewProps, "data" | "navigate"> & { champion?: string }) {
   const identity = playerBanner(data, champion);
   const [failed, setFailed] = useState<string | null>(null);
+  const [failedIcon, setFailedIcon] = useState<string | null>(null);
+  const [, setEvolutionGoal] = useWorkspaceState("evolution.goalId", "auto");
+  const version = useAssetVersion();
+  const avatar = profileIconUrl(version, identity.profileIconId);
+  const observed = rankTrajectory(data.rank_history, data.player?.platform, {
+    queue: "RANKED_SOLO_5x5",
+    range: "all",
+    season: "all",
+  }).latest;
   const name = data.player!.riot_id.split("#")[0];
   const rankTarget = data.context?.player_profile.target_rank;
   return (
     <section className="player-banner" aria-label="Tu perfil de jugador">
       {identity.splash && failed !== identity.splash && (
-        // eslint-disable-next-line @next/next/no-img-element -- Official Data Dragon splash, used as decorative artwork.
         <img
           className="player-banner-art"
           src={identity.splash}
@@ -30,7 +48,14 @@ export function PlayerBanner({
       )}
       <div className="player-banner-content">
         <div className="player-banner-avatar">
-          {identity.champion ? (
+          {avatar && avatar !== failedIcon ? (
+            <img
+              src={avatar}
+              alt=""
+              className="player-profile-icon"
+              onError={() => setFailedIcon(avatar)}
+            />
+          ) : identity.champion ? (
             <Champion name={identity.champion} size={88} />
           ) : (
             <Swords size={38} />
@@ -64,7 +89,8 @@ export function PlayerBanner({
           <div className="player-banner-context">
             {rankTarget && (
               <span>
-                Tu meta: <strong>{rankTarget}</strong>
+                <Crosshair size={14} aria-hidden="true" /> Meta{" "}
+                <strong>{rankTarget}</strong>
               </span>
             )}
             {identity.latest && (
@@ -75,13 +101,35 @@ export function PlayerBanner({
             )}
           </div>
         </div>
-        <Button
-          variant="secondary"
-          className="player-banner-edit"
-          onClick={() => navigate("data")}
-        >
-          Editar perfil <ArrowUpRight size={15} />
-        </Button>
+        <div className="player-banner-actions">
+          {observed?.position && (
+            <button
+              type="button"
+              className="player-rank"
+              onClick={() => {
+                setEvolutionGoal("general");
+                navigate("evolution");
+              }}
+            >
+              <RankEmblem tier={observed.position.tier} />
+              <span>
+                <small>Último Solo/Dúo</small>
+                <strong>
+                  {rankLabel(observed.position)} ·{" "}
+                  {observed.position.leaguePoints} LP
+                </strong>
+              </span>
+              <ArrowUpRight size={14} aria-hidden="true" />
+            </button>
+          )}
+          <Button
+            variant="secondary"
+            className="player-banner-edit"
+            onClick={() => navigate("data")}
+          >
+            Editar perfil <ArrowUpRight size={15} />
+          </Button>
+        </div>
       </div>
     </section>
   );

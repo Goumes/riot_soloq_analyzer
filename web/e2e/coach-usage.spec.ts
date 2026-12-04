@@ -64,10 +64,12 @@ test("muestra ventanas independientes, cuota agotada y actualización manual sin
     return route.fulfill({ json: value });
   });
   await page.goto("/#coach");
-  await page.getByText("Uso de la cuenta", { exact: true }).click();
   const usage = page.getByRole("region", {
     name: "Uso disponible para coaching",
   });
+  await expect(usage.getByText("0 %", { exact: true })).toBeVisible();
+  await expect(usage.getByText("88 %", { exact: true })).toBeVisible();
+  await usage.locator("summary").press("Enter");
   await expect(usage.getByText("0 % restante", { exact: true })).toBeVisible();
   await expect(usage.getByText("88 % restante", { exact: true })).toBeVisible();
   await expect(

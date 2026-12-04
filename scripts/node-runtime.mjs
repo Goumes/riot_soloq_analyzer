@@ -2,25 +2,6 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 
-export function npmCommand({
-  execPath = process.execPath,
-  env = process.env,
-  platform = process.platform,
-} = {}) {
-  const candidates = [
-    env.npm_execpath,
-    join(dirname(execPath), "node_modules/npm/bin/npm-cli.js"),
-  ];
-  const cli = candidates.find(
-    (path) => path && path.endsWith(".js") && existsSync(path),
-  );
-  if (cli) return { command: execPath, args: [cli] };
-  if (platform === "win32")
-    throw new Error(
-      "No se encuentra npm. Instala Node.js con npm incluido y vuelve a abrir SoloQ Lab.",
-    );
-  return { command: "npm", args: [] };
-}
 export function pythonExecutable(root, platform = process.platform) {
   return platform === "win32"
     ? join(root, ".venv-windows", "Scripts", "python.exe")

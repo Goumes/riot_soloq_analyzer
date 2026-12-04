@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import type { AppBootstrap, MatchSummary } from "@/lib/domain/types";
+import type { RankEntry } from "@/lib/domain/rank";
 
 export interface ViewProps {
   data: AppBootstrap;
@@ -60,9 +61,17 @@ export const eligible = (
     .filter((m) => m.role === role)
     .sort((a, b) => b.game_start_timestamp - a.game_start_timestamp);
 
-export function Champion({ name, size = 40 }: { name: string; size?: number }) {
+export function Champion({
+  name,
+  size = 40,
+  patch,
+}: {
+  name: string;
+  size?: number;
+  patch?: string;
+}) {
   const [failed, setFailed] = useState<string | null>(null);
-  const version = useAssetVersion();
+  const version = useAssetVersion(patch);
   const url =
     version && /^[A-Za-z0-9]+$/.test(name)
       ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${name}.png`
@@ -73,7 +82,6 @@ export function Champion({ name, size = 40 }: { name: string; size?: number }) {
         <span>{name.slice(0, 2)}</span>
       ) : (
         // Data Dragon already provides compact champion icons; the local app needs no image optimizer.
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={url}
           alt={name}
@@ -82,6 +90,15 @@ export function Champion({ name, size = 40 }: { name: string; size?: number }) {
         />
       )}
     </span>
+  );
+}
+export function RankEmblem({ tier }: { tier: RankEntry["tier"] }) {
+  return (
+    <img
+      className="rank-emblem"
+      src={`/riot/ranks/${tier.toLowerCase()}.webp`}
+      alt=""
+    />
   );
 }
 export function Badge({
@@ -193,6 +210,7 @@ export function Stat({
   note,
   change,
   tone,
+  icon,
 }: {
   label: string;
   value: string;
@@ -200,10 +218,18 @@ export function Stat({
   note?: string;
   change?: string;
   tone?: "mint" | "red";
+  icon?: ReactNode;
 }) {
   return (
     <div className="stat">
-      <span className="stat-label">{label}</span>
+      <span className="stat-label">
+        {icon && (
+          <span className="stat-icon" aria-hidden="true">
+            {icon}
+          </span>
+        )}
+        {label}
+      </span>
       <div className="stat-value">
         {value}
         <small>{suffix}</small>
@@ -326,7 +352,7 @@ export function MatchRow({
         <span>{match.win ? "Victoria" : "Derrota"}</span>
         <small>{clock(match.game_duration_seconds)}</small>
       </div>
-      <Champion name={match.champion} />
+      <Champion name={match.champion} patch={match.patch} />
       <div className="match-champion">
         <strong>{match.champion}</strong>
         <small>
@@ -358,7 +384,11 @@ export function MatchRow({
             {match.lane_opponent?.champion && (
               <>
                 <span>vs.</span>
-                <Champion name={match.lane_opponent.champion} size={28} />
+                <Champion
+                  name={match.lane_opponent.champion}
+                  size={28}
+                  patch={match.patch}
+                />
               </>
             )}
           </div>
@@ -377,13 +407,25 @@ export function MatchRow({
 }
 export const chartTooltip = {
   contentStyle: {
-    background: "#14202d",
-    border: "1px solid #2c3946",
+    background: "#111d2b",
+    border: "1px solid #3a4d60",
     borderRadius: 10,
+    boxShadow: "0 12px 28px #050c14a8",
     color: "#eef0f2",
     fontSize: 12,
   },
   labelStyle: { color: "#98a5b4" },
   itemStyle: { color: "#e4eaf0" },
 };
-export const axisStyle = { fontSize: 11, fill: "#7c8b9c" };
+export const axisStyle = { fontSize: 11, fill: "#a2b3c3" };
+
+export function ChartGradient({ id, color }: { id: string; color: string }) {
+  return (
+    <defs>
+      <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stopColor={color} stopOpacity={0.33} />
+        <stop offset="100%" stopColor={color} stopOpacity={0.02} />
+      </linearGradient>
+    </defs>
+  );
+}

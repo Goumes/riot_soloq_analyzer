@@ -1,3 +1,71 @@
-import handler from "vinext/server/fetch-handler";
+import { handler } from "../lib/server/api.ts";
+import { requireWorkspaceOwner } from "../lib/server/identity.ts";
+import { HttpError, json } from "../lib/server/http.ts";
 
-export default handler;
+type WorkerEnv = Cloudflare.Env & Record<string, string | undefined>;
+
+export default {
+  async fetch(request: Request, env: WorkerEnv) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/")) {
+      let path: string[];
+      try {
+        path = url.pathname.slice(5).split("/").map(decodeURIComponent);
+      } catch {
+        return json(
+          { error: "La dirección solicitada no tiene un formato válido." },
+          400,
+        );
+      }
+      return handler(request, path);
+    }
+
+    try {
+      await requireWorkspaceOwner(request, {
+        team: env.SOLOQ_ACCESS_TEAM,
+        audience: env.SOLOQ_ACCESS_AUDIENCE,
+        local: env.SOLOQ_LOCAL_DEV,
+      });
+    } catch (error) {
+      return json(
+        {
+          error:
+            error instanceof HttpError
+              ? error.message
+              : "No se pudo validar el acceso.",
+        },
+        error instanceof HttpError ? error.status : 401,
+      );
+    }
+    const response = await env.ASSETS?.fetch(request);
+    if (!response) return new Response(null, { status: 404 });
+    const headers = new Headers(response.headers);
+    headers.set("Referrer-Policy", "no-referrer");
+    headers.set("X-Content-Type-Options", "nosniff");
+    headers.set("X-Frame-Options", "DENY");
+    headers.set(
+      "Permissions-Policy",
+      "camera=(), microphone=(), geolocation=()",
+    );
+    if (headers.get("Content-Type")?.includes("text/html")) {
+      headers.set("Cache-Control", "private, no-store");
+      if (url.protocol === "https:")
+        headers.set(
+          "Content-Security-Policy",
+          [
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self' 'unsafe-inline'",
+            "connect-src 'self' https://ddragon.leagueoflegends.com",
+            "img-src 'self' data: https://ddragon.leagueoflegends.com",
+            "media-src 'self' https: blob:",
+            "object-src 'none'",
+            "base-uri 'none'",
+            "form-action 'self'",
+            "frame-ancestors 'none'",
+          ].join("; "),
+        );
+    }
+    return new Response(response.body, { status: response.status, headers });
+  },
+};

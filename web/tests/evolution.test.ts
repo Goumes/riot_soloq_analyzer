@@ -74,7 +74,7 @@ async function data(
     sessions: [],
     rank_history: [],
     static_data: {},
-    settings: { riot_key_configured: false, league_dir: null },
+    settings: { riot_key_configured: false },
     active_refresh: null,
     updated_at: null,
   };

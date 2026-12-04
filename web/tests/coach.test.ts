@@ -131,6 +131,23 @@ test("comparison uses earlier same-champion, same-role and same-patch reference 
   assert.equal(comparison.overlap, 0);
 });
 
+test("the coach comparison leaves checkpoint changes unavailable when the reference lacks evidence", async () => {
+  const selected = await detailed();
+  selected.game_start_timestamp = 3000;
+  const earlier = await prior(1, 2000);
+  const key = "gold_delta_at_14";
+  assert.equal(earlier.metrics[key], 0);
+  const packet = await coachPacket(await store([selected, earlier]), {
+    match_ids: [selected.match_id],
+  });
+  const comparison = packet.selection.comparison;
+  assert.equal(packet.selection.cohort.metrics[key].n, 1);
+  assert.equal(comparison.current.metrics[key].mean, 0);
+  assert.equal(comparison.reference.metrics[key].n, 0);
+  assert.equal(comparison.reference.metrics[key].mean, null);
+  assert.equal(comparison.delta[key], null);
+});
+
 test("patch relaxation is explicit and never mixes another champion or later matches", async () => {
   const selected = await detailed();
   selected.game_start_timestamp = 3000;

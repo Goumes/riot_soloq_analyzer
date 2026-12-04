@@ -1,9 +1,8 @@
 "use client";
-import { ItemIcon } from "@/lib/client/assets";
 import { useFormDraft } from "@/lib/client/form-drafts";
 import { useWorkspaceState } from "@/lib/client/workspace";
 import { trainingRole, roleLabel } from "@/lib/domain/profiles";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
@@ -11,6 +10,8 @@ import {
   ChevronRight,
   Clock3,
   Code2,
+  Coins,
+  Crosshair,
   Download,
   Flag,
   Info,
@@ -19,12 +20,14 @@ import {
   Search,
   Skull,
   Swords,
+  Users,
   X,
 } from "lucide-react";
 import {
+  Area,
   CartesianGrid,
+  ComposedChart,
   Line,
-  LineChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -44,6 +47,7 @@ import {
   Badge,
   Button,
   Champion,
+  ChartGradient,
   chartTooltip,
   clock,
   date,
@@ -59,6 +63,7 @@ import {
   Stat,
   type ViewProps,
 } from "./shared";
+import { MatchLoadout } from "./match-loadout";
 import { ReplayPanel } from "./replay";
 import {
   gameEventLabel,
@@ -412,7 +417,7 @@ export function MatchDetailView(
     { id: "summary", label: "Resumen", icon: Swords },
     { id: "timeline", label: "Cronología", icon: Clock3 },
     { id: "review", label: "Revisión y notas", icon: BookOpen },
-    { id: "replay", label: "Repetición y VOD", icon: Play },
+    { id: "replay", label: "Vídeo", icon: Play },
     { id: "raw", label: "Datos completos", icon: Code2 },
   ];
   return (
@@ -459,8 +464,10 @@ export function MatchDetailView(
         </div>
       ) : (
         <div className="detail-content">
-          <div className="match-detail-hero">
-            <Champion name={match.champion} size={76} />
+          <div
+            className={`match-detail-hero ${match.win ? "victory" : "defeat"}`}
+          >
+            <Champion name={match.champion} size={76} patch={match.patch} />
             <div>
               <div className="detail-hero-meta">
                 <Badge tone={match.win ? "mint" : "red"}>
@@ -610,9 +617,9 @@ function MatchSummaryPanel({
 }) {
   const timeline = match.timeline;
   const [metric, setMetric] = useState<"gold" | "cs" | "xp">("gold");
+  const gradient = useId();
   const charts =
     timeline?.snapshots.map((s) => ({
-      minute: Math.round((s.timestamp_seconds / 60) * 10) / 10,
       seconds: s.timestamp_seconds,
       lane: s.deltas_vs_lane_opponent?.[metric],
       team: metric === "gold" ? s.team_state.gold_diff : undefined,
@@ -626,22 +633,26 @@ function MatchSummaryPanel({
       <div className="stats-grid detail-stats">
         <Stat
           label="CS / MINUTO"
+          icon={<Crosshair size={14} />}
           value={number(match.cs_per_min)}
           note={`${number(match.cs, 0)} súbditos totales`}
         />
         <Stat
           label="DAÑO / MINUTO"
+          icon={<Swords size={14} />}
           value={number(match.damage_per_min, 0)}
           note="Daño a campeones"
         />
         <Stat
           label="PARTICIPACIÓN"
+          icon={<Users size={14} />}
           value={number(match.kill_participation_percent, 0)}
           suffix="%"
           note="Kills + asistencias / kills del equipo"
         />
         <Stat
           label="ORO TOTAL"
+          icon={<Coins size={14} />}
           value={number(match.gold, 0)}
           note={`Daño a torres: ${number(match.turret_damage, 0)}`}
         />
@@ -655,6 +666,7 @@ function MatchSummaryPanel({
               {(["gold", "cs", "xp"] as const).map((k) => (
                 <button
                   key={k}
+                  aria-pressed={metric === k}
                   className={metric === k ? "active" : ""}
                   onClick={() => setMetric(k)}
                 >
@@ -664,68 +676,79 @@ function MatchSummaryPanel({
             </div>
           }
         />
-        {charts.length ? (
+        {charts.some((point) => point.lane != null || point.team != null) ? (
           <>
-            <div className="chart-container large">
+            <div className="chart-container large league-plot">
               <ResponsiveContainer width="100%" height="100%">
-                <LineChart
+                <ComposedChart
                   data={charts}
-                  margin={{ top: 15, right: 20, left: -10, bottom: 10 }}
+                  margin={{ top: 18, right: 18, left: 0, bottom: 10 }}
                   onClick={(state) => {
-                    if (state?.activeLabel)
-                      onSelect(Number(state.activeLabel) * 60);
+                    const at = Number(state?.activeLabel);
+                    if (Number.isFinite(at)) onSelect(at);
                   }}
                 >
+                  <ChartGradient id={gradient} color="#72ddc9" />
                   <CartesianGrid
                     stroke="#26313d"
                     strokeDasharray="3 5"
                     vertical={false}
                   />
                   <XAxis
-                    dataKey="minute"
+                    dataKey="seconds"
+                    type="number"
+                    domain={["dataMin", "dataMax"]}
+                    minTickGap={28}
                     tick={axisStyle}
                     axisLine={false}
                     tickLine={false}
-                    tickFormatter={(v) => `${v}′`}
+                    tickFormatter={clock}
                   />
-                  <YAxis tick={axisStyle} axisLine={false} tickLine={false} />
+                  <YAxis
+                    width={55}
+                    tick={axisStyle}
+                    axisLine={false}
+                    tickLine={false}
+                  />
                   <Tooltip
                     {...chartTooltip}
                     formatter={(v, name) => [
                       signed(Number(v)),
                       name === "lane" ? "Frente a rival" : "Equipo",
                     ]}
-                    labelFormatter={(v) => `Minuto ${v}`}
+                    labelFormatter={(v) => clock(Number(v))}
                   />
                   <ReferenceLine y={0} stroke="#5b6774" strokeDasharray="3 3" />
                   {selectedTime !== null && (
-                    <ReferenceLine
-                      x={Math.round((selectedTime / 60) * 10) / 10}
-                      stroke="#d6b675"
-                    />
+                    <ReferenceLine x={selectedTime} stroke="#d6b675" />
                   )}
-                  <Line
-                    type="monotone"
+                  <Area
+                    type="linear"
                     dataKey="lane"
                     name="lane"
-                    stroke="#81cfb7"
+                    stroke="#72ddc9"
+                    fill={`url(#${gradient})`}
+                    baseValue={0}
                     dot={false}
+                    activeDot={{ r: 5, stroke: "#0e202c", strokeWidth: 2 }}
                     strokeWidth={2.5}
                     connectNulls={false}
+                    isAnimationActive={false}
                   />
                   {metric === "gold" && (
                     <Line
-                      type="monotone"
+                      type="linear"
                       dataKey="team"
                       name="team"
-                      stroke="#c9ae75"
+                      stroke="#e4bd77"
                       dot={false}
                       strokeWidth={1.5}
                       strokeDasharray="5 4"
                       connectNulls={false}
+                      isAnimationActive={false}
                     />
                   )}
-                </LineChart>
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
             <div className="chart-legend">
@@ -744,8 +767,16 @@ function MatchSummaryPanel({
           </>
         ) : (
           <Empty
-            title="Cronología no disponible"
-            description="Esta partida conserva sus estadísticas finales. Añade sus datos de eventos para consultar lo que pasó durante el juego."
+            title={
+              charts.length
+                ? "Diferencial no disponible"
+                : "Cronología no disponible"
+            }
+            description={
+              charts.length
+                ? "Las muestras de esta partida no incluyen el diferencial para esta métrica."
+                : "Esta partida conserva sus estadísticas finales. Añade sus datos de eventos para consultar lo que pasó durante el juego."
+            }
           />
         )}
       </Panel>
@@ -802,17 +833,8 @@ function MatchSummaryPanel({
           )}
         </Panel>
         <Panel>
-          <PanelTitle
-            title="Tu build"
-            subtitle="Objetos al finalizar la partida."
-          />
-          <div className="item-build">
-            {match.items
-              .filter((n) => n > 0)
-              .map((id, i) => (
-                <ItemIcon id={id} key={`${id}-${i}`} />
-              ))}
-          </div>
+          <PanelTitle title="Tu build" />
+          <MatchLoadout match={match} />
           {Object.values(match.bot_lane || {}).some(
             (value) => value?.champion,
           ) ? (

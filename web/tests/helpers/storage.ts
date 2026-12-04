@@ -9,9 +9,16 @@ class SQLiteStatement {
   constructor(database: SQLiteD1, sql: string, values: unknown[] = []) {
     this.database = database; this.sql = sql; this.values = values;
   }
-  bind(...values: unknown[]) { return new SQLiteStatement(this.database, this.sql, values); }
+  bind(...values: unknown[]) {
+    return new SQLiteStatement(this.database, this.sql, values.map((value) =>
+      value instanceof ArrayBuffer ? new Uint8Array(value) : value,
+    ));
+  }
   execute() {
-    const result = this.database.sqlite.prepare(this.sql).run(...this.values as never[]);
+    const statement = this.database.sqlite.prepare(this.sql);
+    if (statement.columns().length)
+      return { success: true, meta: { changes: 0 }, results: statement.all(...this.values as never[]) };
+    const result = statement.run(...this.values as never[]);
     return { success: true, meta: { changes: Number(result.changes), last_row_id: Number(result.lastInsertRowid) }, results: [] };
   }
   async run() { return this.execute(); }
@@ -27,12 +34,16 @@ class SQLiteStatement {
 export class SQLiteD1 {
   sqlite = new DatabaseSync(':memory:');
   failBatchAt: number | null = null;
-  constructor() {
+  constructor(seed?: { before: string; insert(sqlite: DatabaseSync): void }) {
     this.sqlite.exec('PRAGMA foreign_keys = ON');
     const directory = new URL('../../drizzle/', import.meta.url);
     const migrations = readdirSync(directory).filter(name => /^\d+.*\.sql$/.test(name)).sort();
     if (!migrations.length) throw new Error('Generate the actual migration with npm run db:generate before testing repository persistence.');
-    for (const file of migrations) this.sqlite.exec(readFileSync(new URL(file, directory), 'utf8'));
+    if (seed && !migrations.includes(seed.before)) throw new Error(`Missing migration: ${seed.before}`);
+    for (const file of migrations) {
+      if (seed?.before === file) seed.insert(this.sqlite);
+      this.sqlite.exec(readFileSync(new URL(file, directory), 'utf8'));
+    }
   }
   prepare(sql: string) { return new SQLiteStatement(this, sql); }
   async batch(statements: SQLiteStatement[]) {

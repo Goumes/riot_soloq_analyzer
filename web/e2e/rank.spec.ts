@@ -32,17 +32,20 @@ const fixture = JSON.parse(
   ),
 );
 
+test.use({ timezoneId: "UTC" });
+
 function snapshot(
   observed_at: string,
   rank: string,
   soloLp: number,
   wins: number,
   flexLp?: number,
+  tier = "GOLD",
 ) {
   const entries = [
     {
       queueType: "RANKED_SOLO_5x5",
-      tier: "GOLD",
+      tier,
       rank,
       leaguePoints: soloLp,
       wins,
@@ -65,9 +68,18 @@ async function rankedMatch(id: string, queue: number, hour: number) {
   const match = structuredClone(fixture.raw_match);
   const starts = Date.UTC(2026, 10, 18, hour);
   match.metadata.matchId = id;
-  match.info.participants.find(
+  const participant = match.info.participants.find(
     (entry: { puuid: string }) => entry.puuid === fixture.puuid,
-  ).puuid = player.puuid;
+  );
+  Object.assign(participant, {
+    puuid: player.puuid,
+    profileIcon: 29,
+    item0: 3031,
+    summoner1Id: 4,
+    perks: {
+      styles: [{ description: "primaryStyle", selections: [{ perk: 8005 }] }],
+    },
+  });
   match.info.queueId = queue;
   match.info.gameCreation = match.info.gameStartTimestamp = starts;
   match.info.gameEndTimestamp = starts + match.info.gameDuration * 1000;
@@ -75,6 +87,13 @@ async function rankedMatch(id: string, queue: number, hour: number) {
 }
 
 async function createProfile(request: APIRequestContext, populated: boolean) {
+  const { observed_at, entries } = snapshot(
+    "2026-11-17T12:00:00Z",
+    "III",
+    0,
+    7,
+    34,
+  );
   const document = {
     schema_version: 3,
     player: populated ? player : freshPlayer,
@@ -86,9 +105,10 @@ async function createProfile(request: APIRequestContext, populated: boolean) {
       : [],
     rank_history: populated
       ? [
+          snapshot("2026-04-27T12:00:00Z", "I", 123, 4, undefined, "MASTER"),
           snapshot("2026-05-04T12:00:00Z", "IV", 19, 5),
           snapshot("2026-11-15T12:00:00Z", "III", 58, 6, 20),
-          snapshot("2026-11-17T12:00:00Z", "III", 88, 7, 34),
+          { observed_at, entries },
           snapshot("2026-11-19T12:00:00Z", "II", 14, 8, 55),
         ]
       : [],
@@ -142,6 +162,40 @@ test("rank trajectory supports division changes, queue and date filters, keyboar
   });
   expect(selection.ok()).toBeTruthy();
   await page.clock.setFixedTime(new Date("2026-11-21T12:00:00Z"));
+  await page.route(
+    "**/ddragon.leagueoflegends.com/api/versions.json",
+    (route) => route.fulfill({ json: ["16.22.1", "16.21.1"] }),
+  );
+  await page.route("**/16.21.1/data/es_ES/item.json", (route) =>
+    route.fulfill({ json: { data: { "3031": { name: "Filo infinito" } } } }),
+  );
+  await page.route("**/16.21.1/data/es_ES/summoner.json", (route) =>
+    route.fulfill({
+      json: { data: { SummonerFlash: { key: "4", name: "Destello" } } },
+    }),
+  );
+  await page.route("**/16.21.1/data/es_ES/runesReforged.json", (route) =>
+    route.fulfill({
+      json: [
+        {
+          slots: [
+            {
+              runes: [
+                {
+                  id: 8005,
+                  key: "PressTheAttack",
+                  name: "Ataque intensificado",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  );
+  await page.route("**/cdn/16.21.1/img/item/3031.png", (route) =>
+    route.fulfill({ status: 404 }),
+  );
   await page.goto("/#evolution");
   await page
     .getByRole("button", { name: "Visión general", exact: true })
@@ -154,23 +208,59 @@ test("rank trajectory supports division changes, queue and date filters, keyboar
   const range = rank.getByLabel("Intervalo de rango");
   const observations = rank.getByLabel("Observación que quieres revisar");
   const selected = rank.locator(".rank-selection");
+  const coverage = rank.getByText("Tramos sin continuidad (2)", {
+    exact: true,
+  });
   await expect(rank.getByRole("heading", { name: "Rango y LP" })).toBeVisible();
   await expect(rank.locator(".rank-chart")).toBeVisible();
   await expect(stats).toContainText("Oro II · 14 LP");
-  await expect(stats).toContainText(
-    `Más de ${RANK_GAP_DAYS} días entre observaciones`,
+  await expect(
+    stats.locator('img[src="/riot/ranks/gold.webp"]').first(),
+  ).toBeVisible();
+  expect(
+    await stats
+      .locator('img[src="/riot/ranks/gold.webp"]')
+      .first()
+      .evaluate((image) => (image as HTMLImageElement).naturalWidth),
+  ).toBeGreaterThan(0);
+  await expect(rank.locator(".recharts-area-area")).toBeVisible();
+  await expect(rank.locator(".rank-point-riot")).toHaveCount(4);
+  await expect(rank.locator(".rank-point-backup")).toBeVisible();
+  const bands = rank.locator(
+    ".rank-coverage-band .recharts-reference-area-rect",
   );
+  await expect(bands).toHaveCount(2);
+  await expect(bands.last()).toBeVisible();
+  await expect(stats).toContainText(
+    "Intervalo que cruza un reinicio anunciado por Riot",
+  );
+  await coverage.press("Enter");
+  const gap = rank
+    .getByRole("listitem")
+    .filter({ hasText: `Más de ${RANK_GAP_DAYS} días entre observaciones` });
+  await expect(gap).toBeVisible();
+  await expect(gap).toContainText("4/5/26");
+  await expect(gap).toContainText("15/11/26");
+  await expect(
+    rank.getByRole("listitem").filter({
+      hasText: "Intervalo que cruza un reinicio anunciado por Riot",
+    }),
+  ).toBeVisible();
 
   await season.selectOption("2026-3");
   await expect(stats).toContainText("Oro III → Oro II");
+  await expect(bands).toHaveCount(0);
+  await expect(coverage).toHaveCount(0);
   await expect(observations.locator("option")).toHaveCount(3);
   const lp = rank.getByRole("button", { name: "LP observados", exact: true });
   await lp.press("Enter");
   await expect(lp).toHaveAttribute("aria-pressed", "true");
   await observations.press("ArrowDown");
-  await expect(selected).toContainText("Oro III · 88 LP");
+  await expect(selected).toContainText("Oro III · 0 LP");
+  await expect(selected).toContainText("Copia importada");
   await observations.press("ArrowUp");
   await expect(selected).toContainText("Oro II · 14 LP");
+  await expect(selected).toContainText("Riot League‑V4");
   await rank
     .getByText("Partidas conocidas entre estas observaciones (1)", {
       exact: true,
@@ -183,6 +273,14 @@ test("rank trajectory supports division changes, queue and date filters, keyboar
   await expect(page).toHaveURL(new RegExp(soloId));
   await expect(
     page.getByRole("dialog", { name: "Detalle de partida" }),
+  ).toBeVisible();
+  const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+  await expect(detail.getByRole("img", { name: "Filo infinito" })).toHaveText(
+    "3031",
+  );
+  await expect(detail.getByText("Destello", { exact: true })).toBeVisible();
+  await expect(
+    detail.getByText("Ataque intensificado", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Cerrar detalle" }).click();
 

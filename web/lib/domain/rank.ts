@@ -66,6 +66,7 @@ export interface RankPoint {
   season: string | null;
   breakBefore: RankBreak | null;
   source: "riot" | "backup";
+  hasMixedSources?: true;
 }
 
 const day = 86_400_000;
@@ -248,16 +249,31 @@ function pointsForQueue(
     const existing = points.get(at);
     // A split backup may carry two queues in separate records with the same date.
     if (existing?.position && status === "unranked") continue;
-    if (existing?.status === "unknown") continue;
+    if (existing?.status === "unknown") {
+      if (existing.source !== source && !existing.hasMixedSources)
+        points.set(at, { ...existing, hasMixedSources: true });
+      continue;
+    }
     const conflicting =
       !!existing?.position &&
       status === "ranked" &&
       (existing.position.tier !== position?.tier ||
         existing.position.rank !== position?.rank ||
         existing.position.leaguePoints !== position?.leaguePoints);
+    if (
+      existing?.source === "riot" &&
+      source === "backup" &&
+      position &&
+      existing.position &&
+      !conflicting
+    )
+      continue;
     points.set(at, {
       at,
       source,
+      ...(existing &&
+        (conflicting || status === "unknown") &&
+        existing.source !== source && { hasMixedSources: true }),
       status: conflicting ? "unknown" : status,
       position: conflicting ? null : position,
       level: position && !conflicting ? rankLevel(position) : null,
@@ -294,10 +310,27 @@ export function rankTrajectory(
     filters.range === "all"
       ? -Infinity
       : now - (filters.range === "30d" ? 30 : 90) * day;
-  const points = all.filter(
-    (point) =>
-      point.at >= start &&
-      (filters.season === "all" || point.season === filters.season),
+  const points = all
+    .filter(
+      (point) =>
+        point.at >= start &&
+        (filters.season === "all" || point.season === filters.season),
+    )
+    .map((point, index) =>
+      index === 0 && point.breakBefore
+        ? { ...point, breakBefore: null }
+        : point,
+    );
+  const coverageBreaks = points.flatMap((point, index) =>
+    point.breakBefore
+      ? [
+          {
+            from: points[index - 1].at,
+            through: point.at,
+            reason: point.breakBefore,
+          },
+        ]
+      : [],
   );
   const ranked = points.filter(
     (point): point is RankedPoint => !!point.position && point.level !== null,
@@ -317,10 +350,9 @@ export function rankTrajectory(
   const discontinuous =
     first &&
     last &&
-    points.find(
-      (point) =>
-        point.at > first.at && point.at <= last.at && point.breakBefore,
-    )?.breakBefore;
+    coverageBreaks.find(
+      ({ through }) => through > first.at && through <= last.at,
+    )?.reason;
   let change: RankChange = { kind: "unavailable", reason: "few" };
   if (last && last !== points.at(-1)) {
     change = { kind: "unavailable", reason: "rank_missing" };
@@ -345,6 +377,7 @@ export function rankTrajectory(
     last,
     peak,
     points,
+    coverageBreaks,
     change,
     total: all.length,
     seasons: seasons

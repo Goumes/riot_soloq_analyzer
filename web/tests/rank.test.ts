@@ -67,6 +67,7 @@ test("preserves legacy rows at a common time and separates Solo/Duo and Flex", (
   );
   assert.equal(combined.length, 3);
   assert.equal(read(combined).latest?.position?.leaguePoints, 0);
+  assert.equal(read(combined).latest?.source, "backup");
   assert.equal(
     rankTrajectory(combined, "euw1", { ...filters, queue: flex }, now).latest
       ?.position?.tier,
@@ -76,6 +77,32 @@ test("preserves legacy rows at a common time and separates Solo/Duo and Flex", (
     read([...combined, { ...soloRow, leaguePoints: 8 }]).latest?.status,
     "unknown",
   );
+});
+
+test("same-instant provenance is stable across observation and backup order", () => {
+  const observed_at = "2026-11-18T11:00:00Z";
+  const observedPosition = entry(solo, "GOLD", "I", 0);
+  const observation = snap(observed_at, observedPosition);
+  const legacy = { observed_at, ...observedPosition };
+  for (const history of [
+    [observation, legacy],
+    [legacy, observation],
+  ]) {
+    const trajectory = read(history);
+    assert.equal(trajectory.points.length, 1);
+    assert.equal(trajectory.latest?.source, "riot");
+    assert.equal(trajectory.latest?.position?.leaguePoints, 0);
+  }
+  const conflict = { ...legacy, leaguePoints: 12 };
+  for (const history of [
+    [observation, conflict],
+    [conflict, observation],
+  ]) {
+    const { latest } = read(history);
+    assert.equal(latest?.hasMixedSources, true);
+    assert.equal(latest?.status, "unknown");
+    assert.equal(latest?.position, null);
+  }
 });
 
 test("compares LP in a division and reports promotions as a position change", () => {
@@ -105,13 +132,27 @@ test("preserves gaps, unranked transitions and Riot resets instead of interpolat
     snap("2026-11-01T12:00:00Z", entry(solo, "GOLD", "I", 12)),
   ]);
   assert.equal(gap.points[1].breakBefore, "gap");
+  assert.deepEqual(gap.coverageBreaks, [
+    { from: gap.points[0].at, through: gap.points[1].at, reason: "gap" },
+  ]);
   assert.deepEqual(gap.change, { kind: "unavailable", reason: "gap" });
   const reset = [
     snap("2026-04-27T12:00:00Z", entry(solo, "CHALLENGER", "I", 623)),
     snap("2026-04-30T12:00:00Z", entry(solo, "MASTER", "I", 0, 13)),
   ];
-  assert.equal(read(reset).points[1].breakBefore, "riot_reset");
-  assert.equal(read(reset, filters, "kr").points[1].breakBefore, null);
+  const acrossReset = read(reset);
+  assert.deepEqual(acrossReset.coverageBreaks, [
+    {
+      from: acrossReset.points[0].at,
+      through: acrossReset.points[1].at,
+      reason: "riot_reset",
+    },
+  ]);
+  assert.deepEqual(acrossReset.change, {
+    kind: "unavailable",
+    reason: "riot_reset",
+  });
+  assert.deepEqual(read(reset, filters, "kr").coverageBreaks, []);
   const unranked = read([
     ...reset,
     { observed_at: "2026-05-01T12:00:00Z", source: RANK_SOURCE, entries: [] },
@@ -121,6 +162,33 @@ test("preserves gaps, unranked transitions and Riot resets instead of interpolat
     kind: "unavailable",
     reason: "rank_missing",
   });
+});
+
+test("displays only discontinuities with both endpoints in the selected queue and window", () => {
+  const history = [
+    { observed_at: "2026-07-26T12:00:00Z", ...entry(solo, "SILVER", "I", 20) },
+    snap(
+      "2026-11-01T12:00:00Z",
+      entry(solo, "SILVER", "I", 0),
+      entry(flex, "GOLD", "I", 14),
+    ),
+    snap(
+      "2026-11-15T12:00:00Z",
+      entry(solo, "SILVER", "I", 35),
+      entry(flex, "GOLD", "I", 20),
+    ),
+  ];
+  assert.equal(read(history).coverageBreaks.length, 1);
+  for (const selection of [
+    { ...filters, range: "30d" as const },
+    { ...filters, season: "2026-3" },
+    { ...filters, queue: flex },
+  ]) {
+    const selected = rankTrajectory(history, "euw1", selection, now);
+    assert.equal(selected.points.length, 2);
+    assert.equal(selected.points[0].breakBefore, null);
+    assert.deepEqual(selected.coverageBreaks, []);
+  }
 });
 
 test("seasons use Riot's published windows and exclude ambiguous transition days", () => {

@@ -1,16 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Activity, ArrowRight, RefreshCw } from "lucide-react";
 import {
+  Area,
+  AreaChart,
   CartesianGrid,
-  Line,
-  LineChart,
+  ReferenceArea,
+  ReferenceDot,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
+  type DotItemDotProps,
 } from "recharts";
 import { api, ApiError } from "@/lib/client/api";
 import { matchReferenceLabel } from "@/lib/domain/coach-references";
@@ -32,9 +35,11 @@ import type { Goal, JsonRecord } from "@/lib/domain/types";
 import {
   axisStyle,
   Button,
+  ChartGradient,
   Field,
   Panel,
   PanelTitle,
+  RankEmblem,
   signed,
   type ViewProps,
 } from "./shared";
@@ -53,6 +58,14 @@ const gapLabel: Record<RankBreak, string> = {
   riot_reset: "Intervalo que cruza un reinicio anunciado por Riot",
   counters_changed: "Los contadores de partidas retrocedieron",
 };
+const sourceLabel: Record<RankPoint["source"], string> = {
+  riot: "Riot League‑V4 (origen declarado)",
+  backup: "Copia importada",
+};
+const rankSourceText = (point: RankPoint) =>
+  point.hasMixedSources
+    ? "Registros de Riot League‑V4 y de copia importada"
+    : sourceLabel[point.source];
 const rankText = (point: RankPoint | null) =>
   point?.position
     ? `${rankLabel(point.position)} · ${point.position.leaguePoints} LP`
@@ -61,6 +74,32 @@ const rankText = (point: RankPoint | null) =>
       : point
         ? "Rango sin confirmar"
         : "Sin observaciones";
+
+function RankSourceDot({ cx, cy, payload }: DotItemDotProps) {
+  const point: RankPoint | null | undefined = payload?.point;
+  if (cx == null || cy == null || !point?.position) return null;
+  if (point.source === "backup") {
+    return (
+      <path
+        className="rank-point-backup"
+        d={`M ${cx} ${cy - 4} l 4 4 l -4 4 l -4 -4 Z`}
+        fill="#e2c487"
+        aria-hidden="true"
+      />
+    );
+  }
+  return (
+    <circle
+      className="rank-point-riot"
+      cx={cx}
+      cy={cy}
+      r={3}
+      fill="#142334"
+      stroke="#a4cbff"
+      aria-hidden="true"
+    />
+  );
+}
 
 function rankChangeText(change: RankChange) {
   if (change.kind === "lp") return `${signed(change.value)} LP observados`;
@@ -88,6 +127,7 @@ export function RankTrajectory({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const gradient = useId();
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
   const model = useMemo(
@@ -141,6 +181,8 @@ export function RankTrajectory({
     });
   }, [measure, model.points]);
   const goalStart = goal?.after_game_start_timestamp;
+  const activeValue =
+    measure === "rank" ? active?.level : active?.position?.leaguePoints;
   const showMarker =
     goalStart != null &&
     model.points[0]?.at <= goalStart &&
@@ -184,7 +226,7 @@ export function RankTrajectory({
     <Panel className="rank-trajectory">
       <PanelTitle
         title="Rango y LP"
-        subtitle="Observaciones de Riot por cola. Úsalas como contexto para tu entrenamiento."
+        subtitle="Observaciones fechadas por cola para dar contexto a tu entrenamiento."
         action={
           data.player && data.settings.riot_key_configured ? (
             <Button
@@ -249,6 +291,9 @@ export function RankTrajectory({
       </div>
       <dl className="rank-statistics">
         <div>
+          {model.latest?.position && (
+            <RankEmblem tier={model.latest.position.tier} />
+          )}
           <dt>Último rango observado</dt>
           <dd>{rankText(model.latest)}</dd>
           {model.latest && (
@@ -256,10 +301,16 @@ export function RankTrajectory({
           )}
         </div>
         <div>
+          <span className="rank-stat-trend">
+            <Activity size={22} aria-hidden="true" />
+          </span>
           <dt>Cambio del periodo</dt>
           <dd>{rankChangeText(model.change)}</dd>
         </div>
         <div>
+          {model.peak?.position && (
+            <RankEmblem tier={model.peak.position.tier} />
+          )}
           <dt>Pico observado del periodo</dt>
           <dd>{rankText(model.peak)}</dd>
           {model.peak && <small>{capturedDate.format(model.peak.at)}</small>}
@@ -283,19 +334,21 @@ export function RankTrajectory({
                 <button
                   onClick={() => setMeasure("rank")}
                   aria-pressed={measure === "rank"}
+                  className={measure === "rank" ? "active" : ""}
                 >
                   Rango visible
                 </button>
                 <button
                   onClick={() => setMeasure("lp")}
                   aria-pressed={measure === "lp"}
+                  className={measure === "lp" ? "active" : ""}
                 >
                   LP observados
                 </button>
               </div>
-              <div className="rank-chart">
+              <div className="rank-chart league-plot">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart
+                  <AreaChart
                     data={plot}
                     margin={{ left: 0, right: 20, top: 12, bottom: 8 }}
                     onClick={(state) => {
@@ -304,7 +357,12 @@ export function RankTrajectory({
                         setChosen(picked);
                     }}
                   >
-                    <CartesianGrid vertical={false} stroke="#2b3b49" />
+                    <ChartGradient id={gradient} color="#8cbaf8" />
+                    <CartesianGrid
+                      vertical={false}
+                      stroke="#314150"
+                      strokeDasharray="3 5"
+                    />
                     <XAxis
                       dataKey="at"
                       type="number"
@@ -312,11 +370,16 @@ export function RankTrajectory({
                       domain={["dataMin", "dataMax"]}
                       tickCount={4}
                       tick={axisStyle}
+                      axisLine={false}
+                      tickLine={false}
+                      minTickGap={25}
                       tickFormatter={(at) => chartDate.format(Number(at))}
                     />
                     <YAxis
                       dataKey="value"
                       tick={axisStyle}
+                      axisLine={false}
+                      tickLine={false}
                       width={measure === "rank" ? 92 : 46}
                       allowDecimals={false}
                       domain={
@@ -330,6 +393,16 @@ export function RankTrajectory({
                           : String(value)
                       }
                     />
+                    {model.coverageBreaks.map(({ from, through }) => (
+                      <ReferenceArea
+                        key={through}
+                        className="rank-coverage-band"
+                        x1={from}
+                        x2={through}
+                        fill="#e2c487"
+                        fillOpacity={0.14}
+                      />
+                    ))}
                     {showMarker && (
                       <ReferenceLine
                         x={goalStart}
@@ -338,6 +411,7 @@ export function RankTrajectory({
                       />
                     )}
                     <Tooltip
+                      filterNull={false}
                       content={({ active, payload }) => {
                         const point: RankPoint | null | undefined =
                           payload?.[0]?.payload?.point;
@@ -345,24 +419,44 @@ export function RankTrajectory({
                           <div className="rank-tooltip">
                             <strong>{rankText(point)}</strong>
                             <small>{capturedDate.format(point.at)}</small>
+                            <small>{rankSourceText(point)}</small>
                           </div>
                         ) : null;
                       }}
                     />
-                    <Line
+                    <Area
+                      type="linear"
                       dataKey="value"
                       name={
                         measure === "rank" ? "Rango visible" : "LP observados"
                       }
-                      stroke="#8fd8bd"
-                      strokeWidth={2}
+                      stroke="#a4cbff"
+                      fill={`url(#${gradient})`}
+                      baseValue="dataMin"
+                      strokeWidth={2.5}
                       connectNulls={false}
-                      dot={plot.length < 150}
+                      dot={RankSourceDot}
+                      activeDot={false}
                       isAnimationActive={false}
                     />
-                  </LineChart>
+                    {active && activeValue != null && (
+                      <ReferenceDot
+                        x={active.at}
+                        y={activeValue}
+                        r={7}
+                        fill="none"
+                        stroke="#d2e5ff"
+                      />
+                    )}
+                  </AreaChart>
                 </ResponsiveContainer>
               </div>
+              <p className="evolution-context-note">
+                <span aria-hidden="true">○ </span>Riot League‑V4 ·{" "}
+                <span aria-hidden="true">◆ </span>Copia importada
+                {!!model.coverageBreaks.length &&
+                  " · Sombreado sin continuidad"}
+              </p>
               {showMarker && (
                 <p className="source-note">
                   Marca en el gráfico: inicio de «{goal?.focus}»,{" "}
@@ -371,6 +465,22 @@ export function RankTrajectory({
               )}
             </>
           )}
+          {!!model.coverageBreaks.length && (
+            <details className="disclosure">
+              <summary>
+                Tramos sin continuidad ({model.coverageBreaks.length})
+              </summary>
+              <ul>
+                {model.coverageBreaks.map(({ from, through, reason }) => (
+                  <li key={through}>
+                    {capturedDate.format(from)} a {capturedDate.format(through)}
+                    {" · "}
+                    {gapLabel[reason]}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <Field label="Observación que quieres revisar">
             <select
               value={active.at}
@@ -378,15 +488,15 @@ export function RankTrajectory({
             >
               {[...model.points].reverse().map((point) => (
                 <option key={point.at} value={point.at}>
-                  {capturedDate.format(point.at)} · {rankText(point)}
+                  {capturedDate.format(point.at)} · {rankText(point)} ·{" "}
+                  {rankSourceText(point)}
                 </option>
               ))}
             </select>
           </Field>
           <p aria-live="polite" className="rank-selection">
             <strong>{rankText(active)}</strong> ·{" "}
-            {capturedDate.format(active.at)} ·{" "}
-            {active.source === "riot" ? "Riot League‑V4" : "Copia importada"}
+            {capturedDate.format(active.at)} · {rankSourceText(active)}
             {active.breakBefore ? ` · ${gapLabel[active.breakBefore]}` : ""}
           </p>
           {previous && (
@@ -431,9 +541,8 @@ export function RankTrajectory({
         </p>
       )}
       <p className="source-note">
-        Cada punto representa una consulta fechada. Los huecos y reinicios
-        interrumpen la línea. Los LP solo se restan entre posiciones
-        comparables. Las partidas del intervalo no tienen LP asignados.
+        Cada punto representa una observación fechada. Los LP solo se restan
+        entre posiciones comparables del mismo rango y división.
       </p>
     </Panel>
   );

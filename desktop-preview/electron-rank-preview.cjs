@@ -1,6 +1,19 @@
 const { app, BrowserWindow } = require("electron");
 
-const origin = "http://127.0.0.1:5176";
+const dashboard = process.env.SOLOQ_DASHBOARD_BENCHMARK_URL || undefined;
+const entry = new URL(dashboard ?? "http://127.0.0.1:5176/");
+if (
+  entry.protocol !== "http:" ||
+  entry.hostname !== "127.0.0.1" ||
+  !entry.port ||
+  entry.pathname !== (dashboard ? "/api/health" : "/") ||
+  entry.username ||
+  entry.password ||
+  entry.search ||
+  entry.hash
+) {
+  throw new Error("Expected a disposable loopback URL");
+}
 const width = Number(process.env.SOLOQ_RANK_ELECTRON_WIDTH);
 const height = Number(process.env.SOLOQ_RANK_ELECTRON_HEIGHT);
 const profile = process.env.SOLOQ_RANK_ELECTRON_PROFILE;
@@ -17,7 +30,10 @@ app.setPath("userData", profile);
 
 function allowed(url) {
   const parsed = new URL(url);
-  return parsed.origin === origin && !parsed.pathname.startsWith("/api/");
+  return (
+    parsed.origin === entry.origin &&
+    (dashboard || !parsed.pathname.startsWith("/api/"))
+  );
 }
 
 app
@@ -46,7 +62,7 @@ app
     contents.on("will-navigate", (event, url) => {
       if (!allowed(url)) event.preventDefault();
     });
-    await window.loadURL(origin);
+    await window.loadURL(entry.href);
   })
   .catch((error) => {
     console.error(error);

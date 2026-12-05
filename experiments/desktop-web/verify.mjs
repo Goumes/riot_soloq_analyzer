@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { arch, cpus, platform, release, totalmem } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "@playwright/test";
 
 import {
@@ -12,6 +13,12 @@ import { normalizeRiotMatch } from "./lib/domain/riot-normalizer.ts";
 
 const base = "http://127.0.0.1:5186";
 const expected = "Respuesta sintética del puente local.";
+const concurrentMode = process.env.SOLOQ_DESKTOP_WEB_CONCURRENT;
+const bridgeLogPath = new URL("../bridge.log", import.meta.url);
+const acceptedPair = "Worker accepted two overlapping completion callbacks";
+const heldTerminal = "Bridge held the terminal stream event";
+const releasedTerminal = "Bridge released the terminal stream event";
+const reconciliationRead = "Bridge reconciliation requested before release";
 async function read(path, init) {
   const response = await fetch(base + path, init);
   const text = await response.text();
@@ -85,7 +92,37 @@ async function stream() {
   assert(response.ok, text);
   return text.split("\n").map((line) => JSON.parse(line));
 }
-const events = await stream();
+const initialStream = stream();
+let beforeTerminal;
+if (concurrentMode === "hold-terminal") {
+  const deadline = Date.now() + 10_000;
+  let log = await readFile(bridgeLogPath, "utf8");
+  while (!(log.includes(acceptedPair) && log.includes(heldTerminal))) {
+    assert(
+      Date.now() < deadline,
+      "Timed out waiting for the callback pair and stream gate",
+    );
+    await delay(50);
+    log = await readFile(bridgeLogPath, "utf8");
+  }
+  assert(!log.includes(releasedTerminal));
+  const persisted = await read(detailPath);
+  assert.equal(persisted.thread.active_run_id, null);
+  assert.equal(persisted.messages.length, 2);
+  beforeTerminal = persisted.messages[1];
+  assert.equal(beforeTerminal.status, "completed");
+  assert.equal(beforeTerminal.content, expected);
+  assert(beforeTerminal.context_snapshot_id);
+  log = await readFile(bridgeLogPath, "utf8");
+  assert(!log.includes(reconciliationRead));
+  assert(!log.includes(releasedTerminal));
+  await writeFile(
+    new URL("../.runtime/release-terminal", import.meta.url),
+    "\n",
+    { flag: "wx" },
+  );
+}
+const events = await initialStream;
 assert.deepEqual(
   events.map((e) => e.type),
   ["start", "delta", "done"],
@@ -102,6 +139,11 @@ assert.equal(detail.messages[1].run_id, events[0].run_id);
 assert.equal(retry[0].message.id, detail.messages[1].id);
 assert.equal(detail.messages[1].content, expected);
 assert.equal(detail.messages[1].status, "completed");
+if (beforeTerminal) {
+  assert.deepEqual(detail.messages[1], beforeTerminal);
+  assert.deepEqual(events.at(-1).message, beforeTerminal);
+  assert.deepEqual(retry[0].message, beforeTerminal);
+}
 const backup = await read("/api/export");
 assert.equal(backup.matches.length, 5);
 assert(JSON.stringify(backup).includes(expected));
@@ -234,17 +276,12 @@ try {
   );
   await file.setInputFiles([]);
   assert.equal(await video.getAttribute("src"), source);
-  const bridgeLog = await readFile(
-    new URL("../bridge.log", import.meta.url),
-    "utf8",
-  );
+  const bridgeLog = await readFile(bridgeLogPath, "utf8");
   const count = (line) =>
     bridgeLog.split(/\r?\n/).filter((value) => value === line).length;
   coach.providerInferenceCount = count("Synthetic provider inference");
-  if (process.env.SOLOQ_DESKTOP_WEB_CONCURRENT === "1") {
-    const overlappingPairs = count(
-      "Worker accepted two overlapping completion callbacks",
-    );
+  if (["1", "hold-terminal"].includes(concurrentMode)) {
+    const overlappingPairs = count(acceptedPair);
     assert.equal(overlappingPairs, 1);
     coach.overlappingCompletionDeliveries = overlappingPairs * 2;
     coach.acceptedCompletionDeliveries = coach.overlappingCompletionDeliveries;
@@ -255,6 +292,14 @@ try {
   }
   assert.equal(coach.providerInferenceCount, 1);
   assert.equal(coach.acceptedCompletionDeliveries, 2);
+  if (beforeTerminal) {
+    assert.equal(count(heldTerminal), 1);
+    assert.equal(count(releasedTerminal), 1);
+    assert.equal(count(reconciliationRead), 0);
+    coach.persistedBeforeTerminalStream = true;
+    coach.reconciliationRequestsBeforeTerminal = 0;
+    coach.terminalSnapshotAndMessageUnchanged = true;
+  }
   console.log(
     JSON.stringify(
       {

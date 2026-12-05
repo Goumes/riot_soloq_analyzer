@@ -1,0 +1,57 @@
+name: Dashboard sintético en Windows x64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-dashboard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dashboard:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      SOLOQ_RANK_BENCHMARK_SIZE: 960x680
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - name: Compilar web y recursos del host de laboratorio
+        run: |
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build:rank-preview
+      - name: Preparar Rust para Windows x64
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --target x86_64-pc-windows-msvc
+          Add-Content -Path $env:GITHUB_ENV -Value 'RUSTUP_TOOLCHAIN=1.100.1'
+      - name: Restaurar caché de Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: desktop-preview -> target
+          key: dashboard-windows-2025-x64-msvc-release-${{ hashFiles('desktop-preview/build.rs', 'desktop-preview/tauri.conf.json') }}
+          cache-on-failure: true
+      - name: Compilar el host Tauri de laboratorio
+        run: cargo build --manifest-path desktop-preview/Cargo.toml --release --locked --target x86_64-pc-windows-msvc --features dashboard-benchmark
+      - run: npm --prefix web exec playwright install chromium
+      - name: Preparar Electron para la comparación
+        run: ./desktop-preview/prepare-electron-benchmark.ps1
+      - name: Medir el dashboard en Chromium, Tauri y Electron
+        run: ./desktop-preview/test-windows.ps1 -Executable desktop-preview/target/x86_64-pc-windows-msvc/release/soloq-lab-rank-preview.exe -DashboardOutput dashboard-benchmark.json
+      - name: Guardar las muestras y el entorno
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: soloq-lab-dashboard-windows-x64
+          path: dashboard-benchmark.json
+          if-no-files-found: error
+          retention-days: 14

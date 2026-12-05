@@ -2,7 +2,7 @@ name: Validar OpenSpec
 on:
   pull_request:
   push:
-    branches: [main, develop]
+    branches: [develop, master]
   workflow_dispatch:
 
 concurrency:

@@ -94,7 +94,9 @@ export async function withNativeRankPreview<T>(
         context
           .pages()
           .find((page) =>
-            page.url().startsWith(dashboardUrl ?? "http://tauri.localhost/"),
+            dashboardUrl
+              ? page.url() === dashboardUrl
+              : page.url().startsWith("http://tauri.localhost/"),
           );
       await expect
         .poll(appPage, {

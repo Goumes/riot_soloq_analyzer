@@ -40,7 +40,7 @@ fn main() {
             #[cfg(not(feature = "dashboard-benchmark"))]
             let entry = WebviewUrl::App("index.html".into());
 
-            WebviewWindowBuilder::new(app, "main", entry)
+            let window = WebviewWindowBuilder::new(app, "main", entry)
                 .title("SoloQ Lab · Demostración")
                 .inner_size(f64::from(width), f64::from(height))
                 .min_inner_size(420.0, 540.0)
@@ -49,8 +49,12 @@ fn main() {
                     return url.origin() == origin;
                     #[cfg(not(feature = "dashboard-benchmark"))]
                     return url.scheme() == "http" && url.host_str() == Some("tauri.localhost");
-                })
-                .build()?;
+                });
+            #[cfg(feature = "dashboard-benchmark")]
+            let window = window
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny);
+            window.build()?;
             Ok(())
         })
         .run(tauri::generate_context!())

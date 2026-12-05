@@ -1,13 +1,6 @@
 name: Dashboard sintético en Windows x64
 
 on:
-  push:
-    branches: [experiment/windows-desktop-dashboard]
-    paths:
-      - .github/workflows/windows-dashboard-benchmark.yml
-      - desktop-preview/**
-      - experiments/desktop-dashboard/**
-      - web/**
   workflow_dispatch:
 
 permissions:

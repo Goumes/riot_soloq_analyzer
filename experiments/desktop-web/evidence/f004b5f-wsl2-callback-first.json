@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "commit": "f004b5f165badebace1b2e0fc4376d6515b0ed1c",
+  "system": {
+    "platform": "linux",
+    "osRelease": "6.18.58.1-microsoft-standard-WSL2",
+    "arch": "x64",
+    "cpu": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "logicalCpus": 16,
+    "totalMemory": 16730943488,
+    "node": "v22.23.4",
+    "python": "Python 3.12.11",
+    "browser": "156.0.8078.4"
+  },
+  "dashboard": {
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "samples": [
+      212.40000000037253,
+      215.29999999981374,
+      203.5,
+      203.70000000018626,
+      213.09999999962747,
+      196,
+      208.1000000005588,
+      194.5,
+      213.3999999994412,
+      209.40000000037253,
+      194.5,
+      205.1000000005588,
+      221.20000000018626,
+      213.5,
+      208.1000000005588,
+      216.19999999925494,
+      197.09999999962747,
+      208.29999999981374,
+      205.90000000037253,
+      198.5,
+      201.40000000037253,
+      209.20000000018626,
+      214.5,
+      198.40000000037253,
+      199.5,
+      192.80000000074506,
+      193.29999999981374,
+      201.40000000037253,
+      200.8999999994412,
+      192.90000000037253
+    ],
+    "p50": 204,
+    "p95": 216,
+    "p99": 221
+  },
+  "coach": {
+    "status": "ready",
+    "events": [
+      "start",
+      "delta",
+      "done"
+    ],
+    "retry": [
+      "done"
+    ],
+    "messages": 2,
+    "backupMatches": 5,
+    "providerInferenceCount": 1,
+    "overlappingCompletionDeliveries": 2,
+    "acceptedCompletionDeliveries": 2,
+    "persistedBeforeTerminalStream": true,
+    "reconciliationRequestsBeforeTerminal": 0,
+    "terminalSnapshotAndMessageUnchanged": true
+  },
+  "video": {
+    "syntheticVodBytes": 1928,
+    "playedOffline": true,
+    "seekSeconds": 0.7,
+    "emptySelectionRetainedVideo": true
+  }
+}

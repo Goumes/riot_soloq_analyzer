@@ -15,6 +15,14 @@ El primer argumento selecciona el commit que se compila. Su valor predeterminado
 
 Con `SOLOQ_DESKTOP_WEB_CONCURRENT=1`, el proveedor de prueba envía dos callbacks de finalización idénticos mediante una barrera y exige que sus intervalos de solicitud se solapen. El verificador exige dos respuestas aceptadas, una sola inferencia y un par de mensajes con los mismos identificadores del turno y su reintento. El streaming normal sigue activo durante el ensayo. [Evidencia concurrente](evidence/f004b5f-wsl2-concurrent.json)
 
+Con `SOLOQ_DESKTOP_WEB_CONCURRENT=hold-terminal`, el puente experimental retiene el evento terminal y el resultado de reconciliación mientras los dos callbacks solapados completan el turno. El guion lee el mensaje ya persistido antes de liberar el evento terminal. Comprueba que se conserva íntegro, incluida su referencia de contexto, en el stream, el reintento y la lectura posterior.
+
+```bash
+SOLOQ_DESKTOP_WEB_CONCURRENT=hold-terminal bash experiments/desktop-web/run.sh f004b5f
+```
+
+En el ensayo de WSL2 se aceptaron los dos envíos solapados, con una inferencia, dos mensajes y cero lecturas de reconciliación antes de la liberación. El stream original, el reintento y el estado leído después conservaron el mensaje y snapshot terminales. [Evidencia con el evento terminal retenido](evidence/f004b5f-wsl2-callback-first.json)
+
 - **Dashboard.** Importa cinco partidas de la fixture de paridad de Riot y usa Chromium sin interfaz en 1440 × 1000. Descarta una navegación y mide 30 contextos de navegador nuevos en el mismo proceso. Bloquea peticiones externas. La medida empieza en el origen temporal de la navegación y acaba en un callback de animación tras detectar las estadísticas visibles. El informe conserva las muestras en milisegundos y los percentiles por rango más próximo.
 - **Coach.** Abre una conversación contra la API del Worker y transmite un turno por el puente Python real en loopback. El proveedor de prueba genera la respuesta. Repite la solicitud y el callback de finalización. Comprueba una inferencia, dos entregas de callback aceptadas, dos mensajes persistidos y la exportación de las cinco partidas con la respuesta.
 - **Vídeo.** Genera un WebM en Chromium, activa el modo offline y usa la entrada de archivo de la ficha. Comprueba reproducción desde un blob, búsqueda temporal y conservación del vídeo tras una selección vacía.

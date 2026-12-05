@@ -1,0 +1,38 @@
+{
+  "commit": "5cf05c75e0212488f55d3cde5027672490711b09",
+  "routes": [
+    "/api/profiles/:profile",
+    "/api/workspace",
+    "/api/bootstrap",
+    "/api/matches/:match",
+    "/api/import",
+    "/api/context",
+    "/api/goals",
+    "/api/goals/synthetic-goal",
+    "/api/annotations",
+    "/api/annotations/synthetic-note",
+    "/api/sessions",
+    "/api/coach/packet",
+    "/api/evolution/moments",
+    "/api/settings/riot-check",
+    "/api/refresh",
+    "/api/rank/refresh",
+    "/api/refresh/synthetic-job/step",
+    "/api/refresh/synthetic-job",
+    "/api/export",
+    "/api/coach/threads",
+    "/api/coach/threads/:thread",
+    "/api/coach/threads/:thread/messages"
+  ],
+  "requests": {
+    "identity": 34,
+    "origin": 3,
+    "profile": 32,
+    "data": 13,
+    "providerErrors": 1,
+    "cache": 87,
+    "errors": 67
+  },
+  "syntheticJWKS": true,
+  "externalNetworkCalls": 0
+}

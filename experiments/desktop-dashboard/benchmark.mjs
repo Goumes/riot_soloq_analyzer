@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { arch, cpus, platform, release, totalmem } from "node:os";
 import { pathToFileURL } from "node:url";
 import { percentiles } from "../../web/desktop-preview/benchmark-rank-page.mjs";
+import { checkOfflineVideo, makeSyntheticVideo } from "./video.mjs";
 import { withDashboardWorker } from "./worker.mjs";
 
 const require = createRequire(
@@ -49,12 +50,15 @@ async function timeHistoryAction(locator, { expectedCount, query }) {
   );
 }
 
-async function checkReview(page, matchIds) {
+async function checkReview(page, matchIds, videoFixture) {
   await page.locator(matchRows).first().click();
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
   const timeline = detail.getByRole("tab", { name: "Cronología", exact: true });
   await timeline.click();
   await expect(timeline).toHaveAttribute("aria-selected", "true");
+  await expect(
+    detail.getByRole("heading", { name: "Eventos de la partida", exact: true }),
+  ).toBeVisible();
   await detail.getByRole("tab", { name: "Vídeo", exact: true }).click();
   const localFile = detail.locator('input[type="file"]');
   await expect(localFile).toBeAttached();
@@ -73,6 +77,9 @@ async function checkReview(page, matchIds) {
     timelineTab: true,
     localVideoPicker: true,
     exportedMatches: backup.matches.length,
+    ...(videoFixture
+      ? { video: await checkOfflineVideo(page, detail, videoFixture) }
+      : {}),
   };
 }
 
@@ -80,7 +87,7 @@ export async function sampleDashboard(
   page,
   url,
   matchIds,
-  { functional = false } = {},
+  { functional = false, videoFixture } = {},
 ) {
   const origin = new URL(url).origin;
   let blockedRequests = 0;
@@ -138,7 +145,9 @@ export async function sampleDashboard(
       expectedCount: 1,
       query: matchIds[0],
     });
-    const review = functional ? await checkReview(page, matchIds) : undefined;
+    const review = functional
+      ? await checkReview(page, matchIds, videoFixture)
+      : undefined;
     if (functional) {
       await page
         .getByRole("dialog", { name: "Detalle de partida" })
@@ -181,10 +190,14 @@ export async function withChromiumDashboard(url, visit) {
 export async function runDashboardBenchmark({
   candidates = { chromium: withChromiumDashboard },
   samples = 30,
+  verifyVideo = true,
 } = {}) {
   const entries = Object.entries(candidates);
   assert(entries.length && Number.isSafeInteger(samples) && samples > 0);
   return withDashboardWorker(async (url, matchIds) => {
+    const videoFixture = verifyVideo
+      ? await withChromiumDashboard(url, makeSyntheticVideo)
+      : undefined;
     const evidence = Object.fromEntries(
       entries.map(([name]) => [name, { samples: [] }]),
     );
@@ -201,6 +214,7 @@ export async function runDashboardBenchmark({
               version,
               ...(await sampleDashboard(page, url, matchIds, {
                 functional: index === 0,
+                videoFixture,
               })),
             };
           });

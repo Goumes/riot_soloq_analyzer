@@ -1,0 +1,17 @@
+name: Diagnóstico del arranque de Actions
+
+on:
+  push:
+    branches: [experiment/actions-local-policy]
+
+permissions: {}
+
+jobs:
+  runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Comprobar inicialización del runner
+        run: |
+          git --version
+          node --version

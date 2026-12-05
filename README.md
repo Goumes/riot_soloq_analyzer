@@ -45,4 +45,9 @@ npm run test:e2e
 
 Las pruebas de navegador usan una base local y descartable. Las reglas de protección del repositorio siguen descritas en [Seguridad del repositorio](docs/repository-security.md).
 
+## Licencia
+
+El código original de SoloQ Lab se distribuye bajo la [licencia MIT](LICENSE).
+Las dependencias, los materiales de terceros, los datos y las marcas de Riot Games conservan sus propios términos y derechos. La licencia no concede derechos sobre ellos.
+
 SoloQ Lab is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.

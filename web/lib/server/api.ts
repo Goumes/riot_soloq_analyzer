@@ -34,7 +34,11 @@ import { buildPlayerContext } from "./coach-context.ts";
 import { evolutionScopeSchema } from "../domain/evolution-scope.ts";
 import type { Repository } from "./repository.ts";
 import { chatDependencies, chatRepository } from "./chat-resources.ts";
-import { handleChatApi, validCoachToken } from "./chat-api.ts";
+import {
+  handleChatApi,
+  handleCoachCallback,
+  readCoachCallback,
+} from "./chat-api.ts";
 import { PROFILE_HEADER, profileIdSchema } from "../domain/profiles.ts";
 import { callbackProfile, resolveProfilePlayer } from "./profiles.ts";
 import { workspaceEntrySchema } from "../domain/workspace.ts";
@@ -107,7 +111,36 @@ export const handler = route(async (request, path: string[]) => {
     audience: runtimeSecret("SOLOQ_ACCESS_AUDIENCE"),
     local: runtimeSecret("SOLOQ_LOCAL_DEV"),
   });
+  const desktop = runtimeSecret("SOLOQ_LOCAL_DESKTOP") === "1";
+  if (desktop) {
+    const origin = request.headers.get("origin");
+    const site = request.headers.get("sec-fetch-site");
+    if (
+      (origin !== null && origin !== new URL(request.url).origin) ||
+      (site !== null && site !== "same-origin" && site !== "none")
+    )
+      throw new HttpError(403, "La solicitud debe venir de tu espacio local.");
+  }
   if (owner.hosted) requireWebOrigin(request);
+  const callback = await readCoachCallback(
+    request,
+    path,
+    runtimeSecret("SOLOQ_COACH_BRIDGE_TOKEN") || "",
+    owner.hosted,
+  );
+  if (callback) {
+    const profileId = await callbackProfile(
+      storage().db,
+      owner.id,
+      callback.threadId,
+      callback.runId,
+    );
+    return handleCoachCallback(
+      callback,
+      chatDependencies(repository(profileId, owner), owner.hosted),
+    );
+  }
+  if (desktop) requireWebOrigin(request);
   const profiles = profilesRepository(owner);
   if (resource === "profiles" && !identifier && method === "GET")
     return json(await profiles.list());
@@ -134,34 +167,7 @@ export const handler = route(async (request, path: string[]) => {
     );
     return json(created, 201);
   }
-  const callback =
-    resource === "coach" &&
-    method === "POST" &&
-    (identifier === "tools" ||
-      (identifier === "runs" && path[3] === "complete"));
-  let candidate = request.headers.get(PROFILE_HEADER);
-  if (callback) {
-    if (owner.hosted) throw new HttpError(404, "Esta operación no existe.");
-    if (
-      !(await validCoachToken(
-        request,
-        runtimeSecret("SOLOQ_COACH_BRIDGE_TOKEN") || "",
-      ))
-    )
-      throw new HttpError(401, "La conexión del agente no está autorizada.");
-    const value = record(await body(request.clone() as Request));
-    if (typeof value.thread_id !== "string")
-      throw new HttpError(400, "Falta la conversación del callback.");
-    candidate = await callbackProfile(
-      storage().db,
-      value.thread_id,
-      identifier === "runs"
-        ? path[2]
-        : typeof value.run_id === "string"
-          ? value.run_id
-          : undefined,
-    );
-  }
+  const candidate = request.headers.get(PROFILE_HEADER);
   const profileId = await profiles.requireOwned(
     candidate || (await profiles.preferred()),
   );

@@ -40,10 +40,20 @@ export function resolveCoachModel(
 const identifier = z.string().min(1).max(150);
 export const coachToolRequestSchema = z.strictObject({
   thread_id: identifier,
-  run_id: z.string().max(150).optional(),
+  run_id: identifier,
   name: z.string().min(1).max(100),
   arguments: z.record(z.string(), z.unknown()),
 });
+export const coachCompletionSchema = z.strictObject({
+  thread_id: identifier,
+  status: z.enum(["completed", "failed", "interrupted"]),
+  text: z.string().max(500000),
+  provider_thread_id: z.string().max(300).optional(),
+  code: z.string().max(100).optional(),
+  error: z.string().max(1000).optional(),
+  usage: z.record(z.string(), z.unknown()).optional(),
+});
+export type CoachCompletion = z.infer<typeof coachCompletionSchema>;
 const timestamp = z.string().datetime({ offset: true });
 export const coachingFollowupSchema = z
   .object({

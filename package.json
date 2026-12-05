@@ -15,6 +15,7 @@
     "test:e2e": "npm --prefix web run test:e2e",
     "typecheck": "npm --prefix web run typecheck",
     "lint": "npm --prefix web run lint",
+    "check:core": "npm run typecheck && npm run lint && npm test",
     "spec": "openspec",
     "spec:setup": "openspec init --scope project --tools codex --profile core --no-animation && node scripts/install-project-skills.mjs",
     "spec:check": "openspec validate --all --strict --no-interactive && openspec validate --archived --strict --no-interactive",
@@ -32,9 +33,6 @@
     "preview:rank-preview": "npm --prefix web run preview:rank-preview",
     "test:rank-preview": "npm --prefix web run test:rank-preview",
     "build:desktop": "npm run build:rank-preview && cargo build --manifest-path desktop-preview/Cargo.toml --release --locked --target x86_64-pc-windows-msvc"
-  },
-  "dependencies": {
-    "@openai/codex": "0.169.1"
   },
   "devDependencies": {
     "@fission-ai/openspec": "2.2.0"

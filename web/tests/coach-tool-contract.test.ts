@@ -20,7 +20,11 @@ test("the published callback schema comes from the live validator and accepts th
     name: fixture.tool,
     arguments: fixture.cases[0].arguments,
   };
-  assert.deepEqual(coachToolRequestSchema.parse(legacy), legacy);
+  assert.equal(coachToolRequestSchema.safeParse(legacy).success, false);
+  assert.equal(
+    coachToolRequestSchema.safeParse({ ...legacy, run_id: "" }).success,
+    false,
+  );
   const request = { ...legacy, run_id };
   assert.deepEqual(coachToolRequestSchema.parse(request), request);
   assert.equal(

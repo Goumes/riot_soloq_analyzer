@@ -1,0 +1,463 @@
+{
+  "schema": 1,
+  "commit": null,
+  "fixtureMatches": 5,
+  "system": {
+    "platform": "linux",
+    "arch": "x64",
+    "osRelease": "6.18.58.1-microsoft-standard-WSL2",
+    "cpu": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "logicalCpus": 16,
+    "totalMemory": 16730943488,
+    "node": "v22.23.4"
+  },
+  "candidates": {
+    "chromium": {
+      "samples": [
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 211.20000000018626,
+            "historyMs": 328.29999999981374,
+            "filterMs": 25.600000000558794
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 204.1000000005588,
+            "historyMs": 336,
+            "filterMs": 24.300000000745058
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 210.1000000005588,
+            "historyMs": 335.5,
+            "filterMs": 25.799999999813735
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 223.3999999994412,
+            "historyMs": 332.70000000018626,
+            "filterMs": 25.200000000186265
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 221.09999999962747,
+            "historyMs": 335.40000000037253,
+            "filterMs": 13
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 221,
+            "historyMs": 334.19999999925494,
+            "filterMs": 25.5
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 209.6000000005588,
+            "historyMs": 324.8999999994412,
+            "filterMs": 25.800000000745058
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 209.30000000074506,
+            "historyMs": 322,
+            "filterMs": 25.90000000037253
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 212.20000000018626,
+            "historyMs": 321.3999999994412,
+            "filterMs": 26.399999999441206
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 209.20000000018626,
+            "historyMs": 327.5,
+            "filterMs": 25.90000000037253
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 211,
+            "historyMs": 321,
+            "filterMs": 25.799999999813735
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 216,
+            "historyMs": 329.1000000005588,
+            "filterMs": 26.199999999254942
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 197.6000000005588,
+            "historyMs": 327.8999999994412,
+            "filterMs": 26
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 207.3999999994412,
+            "historyMs": 335.29999999981374,
+            "filterMs": 26.300000000745058
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 203.59999999962747,
+            "historyMs": 327.40000000037253,
+            "filterMs": 26.299999999813735
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 212.40000000037253,
+            "historyMs": 337.20000000018626,
+            "filterMs": 26.5
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 208.70000000018626,
+            "historyMs": 331,
+            "filterMs": 26.59999999962747
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 218.59999999962747,
+            "historyMs": 334.59999999962747,
+            "filterMs": 26.59999999962747
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 215.80000000074506,
+            "historyMs": 330.5,
+            "filterMs": 26.5
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 209.29999999981374,
+            "historyMs": 334.90000000037253,
+            "filterMs": 26.299999999813735
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 199.6000000005588,
+            "historyMs": 328.3999999994412,
+            "filterMs": 25.899999999441206
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 209.19999999925494,
+            "historyMs": 334.29999999981374,
+            "filterMs": 26.5
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 230.70000000018626,
+            "historyMs": 335.1000000005588,
+            "filterMs": 25.5
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 225.30000000074506,
+            "historyMs": 336.3999999994412,
+            "filterMs": 25.90000000037253
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 215.80000000074506,
+            "historyMs": 328.79999999981374,
+            "filterMs": 26.199999999254942
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 210.3999999994412,
+            "historyMs": 334.40000000037253,
+            "filterMs": 25.799999999813735
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 217.5,
+            "historyMs": 326.80000000074506,
+            "filterMs": 26.199999999254942
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 225.29999999981374,
+            "historyMs": 330,
+            "filterMs": 26.399999999441206
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 210.70000000018626,
+            "historyMs": 325.79999999981374,
+            "filterMs": 26.09999999962747
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        },
+        {
+          "version": "156.0.8078.4",
+          "timings": {
+            "dashboardMs": 214,
+            "historyMs": 325.3999999994412,
+            "filterMs": 26.600000000558794
+          },
+          "viewport": {
+            "width": 960,
+            "height": 680,
+            "scale": 1
+          },
+          "blockedRequests": 3
+        }
+      ],
+      "version": "156.0.8078.4",
+      "functional": {
+        "timelineTab": true,
+        "localVideoPicker": true,
+        "exportedMatches": 5
+      },
+      "summary": {
+        "dashboardMs": {
+          "p50": 211,
+          "p95": 225,
+          "p99": 231
+        },
+        "historyMs": {
+          "p50": 330,
+          "p95": 336,
+          "p99": 337
+        },
+        "filterMs": {
+          "p50": 26,
+          "p95": 27,
+          "p99": 27
+        }
+      }
+    }
+  }
+}

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   chatMessageInputSchema,
   chatThreadInputSchema,
+  coachCompletionSchema,
   coachToolRequestSchema,
 } from "../domain/chat.ts";
 import { body, HttpError, json } from "./http.ts";
@@ -45,11 +46,67 @@ export async function validCoachToken(request: Request, expected: string) {
   for (let i = 0; i < a.length; i++) mismatch |= a[i] ^ b[i];
   return mismatch === 0;
 }
+
+export async function readCoachCallback(
+  request: Request,
+  path: string[],
+  token: string,
+  hosted = false,
+) {
+  const [scope, resource, id, action] = path;
+  if (scope !== "coach" || request.method !== "POST") return null;
+  const tools = resource === "tools" && path.length === 2;
+  const complete =
+    resource === "runs" && id && action === "complete" && path.length === 4;
+  if (!tools && !complete) return null;
+  if (hosted) throw new HttpError(404, "Esta operación no existe.");
+  if (!(await validCoachToken(request, token)))
+    throw new HttpError(401, "La conexión del agente no está autorizada.");
+  const value = await body(request);
+  if (tools) {
+    const tool = parse(coachToolRequestSchema, value);
+    return {
+      kind: "tools",
+      threadId: tool.thread_id,
+      runId: tool.run_id,
+      tool,
+    } as const;
+  }
+  const runId = parse(z.string().min(1).max(150), id);
+  const result = parse(coachCompletionSchema, value);
+  return {
+    kind: "complete",
+    threadId: result.thread_id,
+    runId,
+    result,
+  } as const;
+}
+
+export async function handleCoachCallback(
+  callback: NonNullable<Awaited<ReturnType<typeof readCoachCallback>>>,
+  deps: ChatDependencies,
+) {
+  if (callback.kind === "complete")
+    return json(await completeChatRun(deps, callback.runId, callback.result));
+  const { threadId, runId, tool } = callback;
+  return json({
+    result: await runCoachTool(
+      deps,
+      threadId,
+      tool.name,
+      tool.arguments,
+      runId,
+    ),
+  });
+}
+
 export async function handleChatApi(
   request: Request,
   path: string[],
   deps: ChatDependencies,
 ): Promise<Response> {
+  const callback = await readCoachCallback(request, path, deps.token);
+  if (callback) return handleCoachCallback(callback, deps);
   const [, resource, id, action] = path,
     method = request.method;
   if (resource === "references" && !id && method === "POST") {
@@ -169,39 +226,6 @@ export async function handleChatApi(
   ) {
     parse(z.object({}).strict(), await body(request));
     return json(await applyCoachProposal(deps, id));
-  }
-  if (resource === "runs" && id && action === "complete" && method === "POST") {
-    if (!(await validCoachToken(request, deps.token)))
-      throw new HttpError(401, "La conexión del agente no está autorizada.");
-    const result = parse(
-      z
-        .object({
-          thread_id: z.string().min(1).max(150),
-          status: z.enum(["completed", "failed", "interrupted"]),
-          text: z.string().max(500000),
-          provider_thread_id: z.string().max(300).optional(),
-          code: z.string().max(100).optional(),
-          error: z.string().max(1000).optional(),
-          usage: z.record(z.string(), z.unknown()).optional(),
-        })
-        .strict(),
-      await body(request),
-    );
-    return json(await completeChatRun(deps, id, result));
-  }
-  if (resource === "tools" && method === "POST") {
-    if (!(await validCoachToken(request, deps.token)))
-      throw new HttpError(401, "La conexión del agente no está autorizada.");
-    const tool = parse(coachToolRequestSchema, await body(request));
-    return json({
-      result: await runCoachTool(
-        deps,
-        tool.thread_id,
-        tool.name,
-        tool.arguments,
-        tool.run_id,
-      ),
-    });
   }
   throw new HttpError(404, "Esta operación de coaching no existe.");
 }

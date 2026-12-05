@@ -1,0 +1,387 @@
+{
+  "schema": 3,
+  "commit": "1989fa31f32d658abf3f5521ecedcb0882e59718",
+  "system": {
+    "platform": "win32",
+    "osRelease": "10.0.26100",
+    "arch": "x64",
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+    "logicalCpus": 4,
+    "totalMemory": 17174360064,
+    "node": "v22.23.5",
+    "runner": {
+      "os": "Microsoft Windows Server 2025 Datacenter",
+      "webview2": [
+        "158.0.4370.45"
+      ],
+      "disk": [
+        {
+          "Model": "Microsoft Virtual Disk",
+          "MediaType": "Fixed hard disk media"
+        },
+        {
+          "Model": "Microsoft Virtual Disk",
+          "MediaType": "Fixed hard disk media"
+        }
+      ],
+      "image": "20261129.326.1",
+      "power": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)"
+    }
+  },
+  "results": {
+    "chromium": {
+      "version": "156.0.8078.4",
+      "viewport": {
+        "width": 1028,
+        "height": 749,
+        "scale": 1
+      },
+      "summary": {
+        "launchMs": {
+          "p50": 784,
+          "p95": 1144,
+          "p99": 1285
+        },
+        "reloadMs": {
+          "p50": 119,
+          "p95": 127,
+          "p99": 132
+        },
+        "changeViewMs": {
+          "p50": 23,
+          "p95": 29,
+          "p99": 32
+        }
+      },
+      "samples": [
+        {
+          "launchMs": 784.10009765625,
+          "reloadMs": 121.599853515625,
+          "changeViewMs": 23
+        },
+        {
+          "launchMs": 787.89990234375,
+          "reloadMs": 123.89990234375,
+          "changeViewMs": 23
+        },
+        {
+          "launchMs": 783.7998046875,
+          "reloadMs": 116,
+          "changeViewMs": 28.79999999998836
+        },
+        {
+          "launchMs": 1077.300048828125,
+          "reloadMs": 122.199951171875,
+          "changeViewMs": 21.79999999998836
+        },
+        {
+          "launchMs": 769.39990234375,
+          "reloadMs": 131.599853515625,
+          "changeViewMs": 27
+        },
+        {
+          "launchMs": 772.199951171875,
+          "reloadMs": 119.199951171875,
+          "changeViewMs": 22.29999999998836
+        },
+        {
+          "launchMs": 967.39990234375,
+          "reloadMs": 123.599853515625,
+          "changeViewMs": 23
+        },
+        {
+          "launchMs": 756.900146484375,
+          "reloadMs": 125.099853515625,
+          "changeViewMs": 25.600000000034925
+        },
+        {
+          "launchMs": 774,
+          "reloadMs": 121.89990234375,
+          "changeViewMs": 22.70000000001164
+        },
+        {
+          "launchMs": 792.099853515625,
+          "reloadMs": 121.699951171875,
+          "changeViewMs": 24.699999999953434
+        },
+        {
+          "launchMs": 1132.400146484375,
+          "reloadMs": 117.10009765625,
+          "changeViewMs": 22.20000000001164
+        },
+        {
+          "launchMs": 784.10009765625,
+          "reloadMs": 119.199951171875,
+          "changeViewMs": 31.800000000046566
+        },
+        {
+          "launchMs": 780.199951171875,
+          "reloadMs": 123.60009765625,
+          "changeViewMs": 23.29999999998836
+        },
+        {
+          "launchMs": 1019.2998046875,
+          "reloadMs": 119.199951171875,
+          "changeViewMs": 23.5
+        },
+        {
+          "launchMs": 1285.39990234375,
+          "reloadMs": 116.900146484375,
+          "changeViewMs": 22.199999999953434
+        },
+        {
+          "launchMs": 767.10009765625,
+          "reloadMs": 118.89990234375,
+          "changeViewMs": 29.099999999976717
+        },
+        {
+          "launchMs": 829.89990234375,
+          "reloadMs": 117,
+          "changeViewMs": 22.699999999953434
+        },
+        {
+          "launchMs": 783.699951171875,
+          "reloadMs": 113.10009765625,
+          "changeViewMs": 22.599999999976717
+        },
+        {
+          "launchMs": 776.099853515625,
+          "reloadMs": 126.699951171875,
+          "changeViewMs": 22.5
+        },
+        {
+          "launchMs": 784.89990234375,
+          "reloadMs": 115.89990234375,
+          "changeViewMs": 22.899999999965075
+        },
+        {
+          "launchMs": 773.5,
+          "reloadMs": 118,
+          "changeViewMs": 23
+        },
+        {
+          "launchMs": 771.800048828125,
+          "reloadMs": 115.099853515625,
+          "changeViewMs": 28.5
+        },
+        {
+          "launchMs": 768.5,
+          "reloadMs": 122.89990234375,
+          "changeViewMs": 26.70000000001164
+        },
+        {
+          "launchMs": 774.39990234375,
+          "reloadMs": 115.199951171875,
+          "changeViewMs": 23.900000000023283
+        },
+        {
+          "launchMs": 778,
+          "reloadMs": 116.60009765625,
+          "changeViewMs": 22.599999999976717
+        },
+        {
+          "launchMs": 771.199951171875,
+          "reloadMs": 115.89990234375,
+          "changeViewMs": 22.5
+        },
+        {
+          "launchMs": 759,
+          "reloadMs": 120.60009765625,
+          "changeViewMs": 22.400000000023283
+        },
+        {
+          "launchMs": 1143.60009765625,
+          "reloadMs": 111.199951171875,
+          "changeViewMs": 21.70000000001164
+        },
+        {
+          "launchMs": 789.199951171875,
+          "reloadMs": 117.60009765625,
+          "changeViewMs": 21.800000000046566
+        },
+        {
+          "launchMs": 788.39990234375,
+          "reloadMs": 118.39990234375,
+          "changeViewMs": 28.599999999976717
+        }
+      ]
+    },
+    "tauri": {
+      "version": "158.0.4370.45",
+      "viewport": {
+        "width": 1028,
+        "height": 749,
+        "scale": 1
+      },
+      "summary": {
+        "launchMs": {
+          "p50": 1619,
+          "p95": 1813,
+          "p99": 1897
+        },
+        "reloadMs": {
+          "p50": 133,
+          "p95": 139,
+          "p99": 139
+        },
+        "changeViewMs": {
+          "p50": 23,
+          "p95": 26,
+          "p99": 26
+        }
+      },
+      "samples": [
+        {
+          "launchMs": 1633.89990234375,
+          "reloadMs": 133.699951171875,
+          "changeViewMs": 23
+        },
+        {
+          "launchMs": 1558.5,
+          "reloadMs": 138.7001953125,
+          "changeViewMs": 21.100000000034925
+        },
+        {
+          "launchMs": 1595.199951171875,
+          "reloadMs": 138.5,
+          "changeViewMs": 22.900000000023283
+        },
+        {
+          "launchMs": 1617.10009765625,
+          "reloadMs": 135.10009765625,
+          "changeViewMs": 25
+        },
+        {
+          "launchMs": 1616.60009765625,
+          "reloadMs": 134.199951171875,
+          "changeViewMs": 21.400000000023283
+        },
+        {
+          "launchMs": 1619.300048828125,
+          "reloadMs": 134.2998046875,
+          "changeViewMs": 22.20000000001164
+        },
+        {
+          "launchMs": 1545.699951171875,
+          "reloadMs": 134,
+          "changeViewMs": 21.20000000001164
+        },
+        {
+          "launchMs": 1896.5,
+          "reloadMs": 138.699951171875,
+          "changeViewMs": 21.599999999976717
+        },
+        {
+          "launchMs": 1481.60009765625,
+          "reloadMs": 133,
+          "changeViewMs": 24
+        },
+        {
+          "launchMs": 1620.10009765625,
+          "reloadMs": 135.5,
+          "changeViewMs": 24.900000000023283
+        },
+        {
+          "launchMs": 1633.900146484375,
+          "reloadMs": 132.5,
+          "changeViewMs": 25.20000000001164
+        },
+        {
+          "launchMs": 1540.800048828125,
+          "reloadMs": 129,
+          "changeViewMs": 21.70000000001164
+        },
+        {
+          "launchMs": 1500.300048828125,
+          "reloadMs": 128.60009765625,
+          "changeViewMs": 24.300000000046566
+        },
+        {
+          "launchMs": 1698.5,
+          "reloadMs": 131.2998046875,
+          "changeViewMs": 23.79999999998836
+        },
+        {
+          "launchMs": 1659.199951171875,
+          "reloadMs": 126.800048828125,
+          "changeViewMs": 25.5
+        },
+        {
+          "launchMs": 1600.300048828125,
+          "reloadMs": 126.60009765625,
+          "changeViewMs": 24.599999999976717
+        },
+        {
+          "launchMs": 1628.300048828125,
+          "reloadMs": 136.39990234375,
+          "changeViewMs": 24.399999999965075
+        },
+        {
+          "launchMs": 1813.199951171875,
+          "reloadMs": 131.800048828125,
+          "changeViewMs": 21
+        },
+        {
+          "launchMs": 1624.800048828125,
+          "reloadMs": 134.10009765625,
+          "changeViewMs": 23.79999999998836
+        },
+        {
+          "launchMs": 1697.199951171875,
+          "reloadMs": 129,
+          "changeViewMs": 24
+        },
+        {
+          "launchMs": 1596.800048828125,
+          "reloadMs": 131.5,
+          "changeViewMs": 22.29999999998836
+        },
+        {
+          "launchMs": 1637.39990234375,
+          "reloadMs": 133.400146484375,
+          "changeViewMs": 21.099999999976717
+        },
+        {
+          "launchMs": 1638.89990234375,
+          "reloadMs": 135.900146484375,
+          "changeViewMs": 24.099999999976717
+        },
+        {
+          "launchMs": 1577.60009765625,
+          "reloadMs": 128.800048828125,
+          "changeViewMs": 24.29999999998836
+        },
+        {
+          "launchMs": 1512.5,
+          "reloadMs": 129.900146484375,
+          "changeViewMs": 26.100000000034925
+        },
+        {
+          "launchMs": 1562.60009765625,
+          "reloadMs": 134.800048828125,
+          "changeViewMs": 20.79999999998836
+        },
+        {
+          "launchMs": 1550.39990234375,
+          "reloadMs": 138.2998046875,
+          "changeViewMs": 22.5
+        },
+        {
+          "launchMs": 1653.5,
+          "reloadMs": 131,
+          "changeViewMs": 21.5
+        },
+        {
+          "launchMs": 1629.60009765625,
+          "reloadMs": 132.5,
+          "changeViewMs": 20.70000000001164
+        },
+        {
+          "launchMs": 1621.900146484375,
+          "reloadMs": 133.199951171875,
+          "changeViewMs": 21.29999999998836
+        }
+      ]
+    }
+  }
+}

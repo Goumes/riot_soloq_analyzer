@@ -2,17 +2,18 @@ name: Demostración de rango Windows x64
 
 on:
   push:
-    branches: [feature/windows-rank-preview, experiment/windows-rank-benchmark]
+    branches: [feature/windows-rank-preview]
     paths:
       - .github/workflows/windows-rank-preview.yml
       - desktop-preview/**
       - "!desktop-preview/README.md"
+      - experiments/desktop-pwa/**
       - package.json
       - web/**
   workflow_dispatch:
     inputs:
       benchmark:
-        description: Medir el piloto en Chromium y WebView2
+        description: Medir el piloto en Chromium, WebView2 y Electron
         type: boolean
         default: false
 
@@ -27,6 +28,9 @@ jobs:
   preview:
     runs-on: windows-2025
     timeout-minutes: 30
+    env:
+      # Cabe en el área de trabajo del runner para los tres contenedores.
+      SOLOQ_RANK_BENCHMARK_SIZE: ${{ inputs.benchmark && '960x680' || '' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -52,11 +56,23 @@ jobs:
       - name: Compilar el ejecutable de producción
         run: npm run build:desktop
       - name: Instalar Chromium para la comparación
-        if: inputs.benchmark || github.ref_name == 'experiment/windows-rank-benchmark'
+        if: inputs.benchmark
         run: npm --prefix web exec playwright install chromium
+      - name: Preparar Electron 45.2.1 para la comparación
+        if: inputs.benchmark
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'electron-v45.2.1-win32-x64.zip'
+          $destination = Join-Path $env:RUNNER_TEMP 'rank-benchmark-electron'
+          $expected = '7c342aee45d5b4ccafe5dfe9037028796b082735a576e21e2b4e2d8422ebb727'
+          Invoke-WebRequest 'https://github.com/electron/electron/releases/download/v45.2.1/electron-v45.2.1-win32-x64.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Unexpected Electron archive digest'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          Add-Content -Path $env:GITHUB_ENV -Value "SOLOQ_RANK_ELECTRON_EXE=$(Join-Path $destination 'electron.exe')"
       - name: Verificar el arranque y el gráfico en WebView2
         env:
-          RUN_RANK_BENCHMARK: ${{ inputs.benchmark || github.ref_name == 'experiment/windows-rank-benchmark' }}
+          RUN_RANK_BENCHMARK: ${{ inputs.benchmark || false }}
         run: |
           New-Item -ItemType Directory -Path release/rank-preview | Out-Null
           $options = @{ Executable = 'desktop-preview/target/x86_64-pc-windows-msvc/release/soloq-lab-rank-preview.exe' }
@@ -65,6 +81,7 @@ jobs:
           }
           ./desktop-preview/test-windows.ps1 @options
       - name: Preparar artefacto con su procedencia
+        id: package
         run: |
           $name = 'soloq-lab-rank-preview.exe'
           Copy-Item "desktop-preview/target/x86_64-pc-windows-msvc/release/$name" release/rank-preview
@@ -75,8 +92,15 @@ jobs:
             target = 'x86_64-pc-windows-msvc'
             run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
           } | ConvertTo-Json | Set-Content -Encoding utf8 release/rank-preview/build.json
+      - name: Medir el piloto PWA preinstalado sin servidor
+        if: inputs.benchmark
+        run: |
+          $pwaBenchmark = node experiments/desktop-pwa/check.mjs --benchmark
+          if ($LASTEXITCODE -ne 0) { throw 'The offline PWA benchmark failed' }
+          $pwaBenchmark | Set-Content -Encoding utf8 release/rank-preview/pwa-benchmark.json
       - name: Adjuntar el ejecutable al run
         id: artifact
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: soloq-lab-rank-preview-windows-x64-${{ github.sha }}

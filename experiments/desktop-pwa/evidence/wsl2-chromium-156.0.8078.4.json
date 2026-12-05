@@ -1,0 +1,231 @@
+{
+  "browserVersion": "156.0.8078.4",
+  "installabilityErrors": [],
+  "cachedResources": 18,
+  "cachePayloadSha256": "b889fe323bfe5740b8810ede0bafb489ba3137619b74cb26b462a5e74e26b2e8",
+  "offlineProcessRelaunch": true,
+  "offlineStandaloneReload": true,
+  "timings": {
+    "schema": 1,
+    "commit": null,
+    "scenario": "installed PWA, same persistent profile, new Chromium process, offline loopback origin",
+    "viewport": {
+      "width": 1028,
+      "height": 749,
+      "scale": 1
+    },
+    "system": {
+      "platform": "linux",
+      "osRelease": "6.18.58.1-microsoft-standard-WSL2",
+      "arch": "x64",
+      "cpu": "AMD Ryzen 7 5700X3D 8-Core Processor",
+      "logicalCpus": 16,
+      "totalMemory": 16730943488,
+      "node": "v22.23.4"
+    },
+    "summary": {
+      "processAndLaunchMs": {
+        "p50": 413,
+        "p95": 476,
+        "p99": 517
+      },
+      "launchCommandMs": {
+        "p50": 231,
+        "p95": 271,
+        "p99": 298
+      },
+      "reloadMs": {
+        "p50": 97,
+        "p95": 111,
+        "p99": 114
+      },
+      "changeViewMs": {
+        "p50": 26,
+        "p95": 33,
+        "p99": 33
+      }
+    },
+    "samples": [
+      {
+        "processAndLaunchMs": 403.89990234375,
+        "launchCommandMs": 218.89990234375,
+        "reloadMs": 85.5,
+        "changeViewMs": 17.100000000093132
+      },
+      {
+        "processAndLaunchMs": 396.39990234375,
+        "launchCommandMs": 223.39990234375,
+        "reloadMs": 86.60009765625,
+        "changeViewMs": 30.40000000037253
+      },
+      {
+        "processAndLaunchMs": 398.89990234375,
+        "launchCommandMs": 226.89990234375,
+        "reloadMs": 89.099853515625,
+        "changeViewMs": 17
+      },
+      {
+        "processAndLaunchMs": 405.7001953125,
+        "launchCommandMs": 229.7001953125,
+        "reloadMs": 97.099853515625,
+        "changeViewMs": 24.399999999906868
+      },
+      {
+        "processAndLaunchMs": 414.60009765625,
+        "launchCommandMs": 231.60009765625,
+        "reloadMs": 90.199951171875,
+        "changeViewMs": 33
+      },
+      {
+        "processAndLaunchMs": 402.699951171875,
+        "launchCommandMs": 224.699951171875,
+        "reloadMs": 100.10009765625,
+        "changeViewMs": 18.399999999906868
+      },
+      {
+        "processAndLaunchMs": 402,
+        "launchCommandMs": 229,
+        "reloadMs": 96,
+        "changeViewMs": 17.199999999720603
+      },
+      {
+        "processAndLaunchMs": 400.300048828125,
+        "launchCommandMs": 222.300048828125,
+        "reloadMs": 90.800048828125,
+        "changeViewMs": 25.600000000093132
+      },
+      {
+        "processAndLaunchMs": 401.5,
+        "launchCommandMs": 217.5,
+        "reloadMs": 98.60009765625,
+        "changeViewMs": 20.399999999906868
+      },
+      {
+        "processAndLaunchMs": 404.199951171875,
+        "launchCommandMs": 226.199951171875,
+        "reloadMs": 97.800048828125,
+        "changeViewMs": 29.199999999720603
+      },
+      {
+        "processAndLaunchMs": 413.199951171875,
+        "launchCommandMs": 227.199951171875,
+        "reloadMs": 86.699951171875,
+        "changeViewMs": 31.299999999813735
+      },
+      {
+        "processAndLaunchMs": 407.900146484375,
+        "launchCommandMs": 230.900146484375,
+        "reloadMs": 87.199951171875,
+        "changeViewMs": 26.899999999906868
+      },
+      {
+        "processAndLaunchMs": 391.800048828125,
+        "launchCommandMs": 217.800048828125,
+        "reloadMs": 87.800048828125,
+        "changeViewMs": 17.899999999906868
+      },
+      {
+        "processAndLaunchMs": 413.60009765625,
+        "launchCommandMs": 237.60009765625,
+        "reloadMs": 92.800048828125,
+        "changeViewMs": 26.200000000186265
+      },
+      {
+        "processAndLaunchMs": 419.800048828125,
+        "launchCommandMs": 243.800048828125,
+        "reloadMs": 87,
+        "changeViewMs": 26.200000000186265
+      },
+      {
+        "processAndLaunchMs": 429.5,
+        "launchCommandMs": 244.5,
+        "reloadMs": 94.800048828125,
+        "changeViewMs": 27.699999999720603
+      },
+      {
+        "processAndLaunchMs": 430.89990234375,
+        "launchCommandMs": 243.89990234375,
+        "reloadMs": 99.60009765625,
+        "changeViewMs": 19
+      },
+      {
+        "processAndLaunchMs": 435.800048828125,
+        "launchCommandMs": 249.800048828125,
+        "reloadMs": 107.89990234375,
+        "changeViewMs": 18.200000000186265
+      },
+      {
+        "processAndLaunchMs": 452.400146484375,
+        "launchCommandMs": 260.400146484375,
+        "reloadMs": 111.300048828125,
+        "changeViewMs": 22.399999999906868
+      },
+      {
+        "processAndLaunchMs": 464.400146484375,
+        "launchCommandMs": 246.400146484375,
+        "reloadMs": 107,
+        "changeViewMs": 27.5
+      },
+      {
+        "processAndLaunchMs": 429,
+        "launchCommandMs": 233,
+        "reloadMs": 103.199951171875,
+        "changeViewMs": 26.5
+      },
+      {
+        "processAndLaunchMs": 409.5,
+        "launchCommandMs": 228.5,
+        "reloadMs": 109.5,
+        "changeViewMs": 31.100000000093132
+      },
+      {
+        "processAndLaunchMs": 413.400146484375,
+        "launchCommandMs": 232.400146484375,
+        "reloadMs": 91.89990234375,
+        "changeViewMs": 17.600000000093132
+      },
+      {
+        "processAndLaunchMs": 421.699951171875,
+        "launchCommandMs": 234.699951171875,
+        "reloadMs": 109.699951171875,
+        "changeViewMs": 25.700000000186265
+      },
+      {
+        "processAndLaunchMs": 466.7998046875,
+        "launchCommandMs": 268.7998046875,
+        "reloadMs": 114.199951171875,
+        "changeViewMs": 26.5
+      },
+      {
+        "processAndLaunchMs": 475.5,
+        "launchCommandMs": 270.5,
+        "reloadMs": 105.300048828125,
+        "changeViewMs": 30.100000000093132
+      },
+      {
+        "processAndLaunchMs": 516.699951171875,
+        "launchCommandMs": 297.699951171875,
+        "reloadMs": 101.300048828125,
+        "changeViewMs": 18.90000000037253
+      },
+      {
+        "processAndLaunchMs": 403.2998046875,
+        "launchCommandMs": 216.2998046875,
+        "reloadMs": 97.099853515625,
+        "changeViewMs": 33.10000000009313
+      },
+      {
+        "processAndLaunchMs": 407.2001953125,
+        "launchCommandMs": 228.2001953125,
+        "reloadMs": 101.7998046875,
+        "changeViewMs": 20.90000000037253
+      },
+      {
+        "processAndLaunchMs": 421.60009765625,
+        "launchCommandMs": 236.60009765625,
+        "reloadMs": 101.599853515625,
+        "changeViewMs": 16.799999999813735
+      }
+    ]
+  }
+}

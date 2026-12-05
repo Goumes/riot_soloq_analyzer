@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "commit": "f004b5f165badebace1b2e0fc4376d6515b0ed1c",
+  "system": {
+    "platform": "linux",
+    "osRelease": "6.18.58.1-microsoft-standard-WSL2",
+    "arch": "x64",
+    "cpu": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "logicalCpus": 16,
+    "totalMemory": 16730943488,
+    "node": "v22.23.4",
+    "python": "Python 3.12.11",
+    "browser": "156.0.8078.4"
+  },
+  "dashboard": {
+    "viewport": {
+      "width": 1440,
+      "height": 1000
+    },
+    "samples": [
+      222.39999999990687, 238.90000000037253, 247.70000000018626,
+      195.89999999990687, 207.5, 196.29999999981374, 195.20000000018626,
+      192.09999999962747, 193.5, 207.29999999981374, 196.89999999990687, 196.5,
+      198.70000000018626, 202.90000000037253, 206.10000000009313,
+      204.10000000009313, 195.10000000009313, 206.3000000002794, 202,
+      193.60000000009313, 212.39999999990687, 193.09999999962747,
+      190.89999999990687, 215.1999999997206, 192.70000000018626,
+      191.09999999962747, 192.6999999997206, 194.79999999981374,
+      203.39999999990687, 192.60000000009313
+    ],
+    "p50": 197,
+    "p95": 239,
+    "p99": 248
+  },
+  "coach": {
+    "status": "ready",
+    "events": ["start", "delta", "done"],
+    "retry": ["done"],
+    "messages": 2,
+    "backupMatches": 5,
+    "providerInferenceCount": 1,
+    "acceptedCompletionDeliveries": 2
+  },
+  "video": {
+    "syntheticVodBytes": 1928,
+    "playedOffline": true,
+    "seekSeconds": 0.7,
+    "emptySelectionRetainedVideo": true
+  }
+}

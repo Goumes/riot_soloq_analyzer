@@ -21,3 +21,17 @@ createRoot(document.getElementById("root")!).render(
     />
   </main>,
 );
+
+const measurementDeadline = performance.now() + 10_000;
+function markRankPreviewReady() {
+  const points = document.querySelectorAll(".rank-point-demo");
+  const gap = document.querySelector(
+    ".rank-coverage-band .recharts-reference-area-rect",
+  );
+  if (points.length === 4 && gap?.getBoundingClientRect().width) {
+    requestAnimationFrame(() => performance.mark("rank-preview-ready"));
+  } else if (performance.now() < measurementDeadline) {
+    requestAnimationFrame(markRankPreviewReady);
+  }
+}
+requestAnimationFrame(markRankPreviewReady);

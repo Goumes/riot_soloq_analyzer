@@ -6,7 +6,7 @@ import { withNativeRankPreview } from "../desktop-preview/native-rank-preview.ts
 
 const browserURL = "http://127.0.0.1:5176/";
 const nativeExecutable = process.env.SOLOQ_RANK_PREVIEW_EXE;
-const viewport = { width: 1080, height: 850 };
+const defaultViewport = { width: 1080, height: 850, scale: 1 };
 const samples = 30;
 
 async function rankReadyAt(page) {
@@ -77,11 +77,14 @@ async function measure(page, launchedAt, version) {
   };
 }
 
-async function measureChromium() {
+async function measureChromium({ width, height, scale }) {
   const launchedAt = Date.now();
   const browser = await chromium.launch({ headless: !nativeExecutable });
   try {
-    const page = await browser.newPage({ viewport });
+    const page = await browser.newPage({
+      viewport: { width, height },
+      deviceScaleFactor: scale,
+    });
     await page.goto(browserURL, { waitUntil: "domcontentloaded" });
     return await measure(page, launchedAt, browser.version());
   } finally {
@@ -107,13 +110,7 @@ function report(runs) {
   return { version, viewport, summary, samples: runs.map((run) => run.sample) };
 }
 
-const candidates = { chromium: measureChromium };
-if (nativeExecutable) {
-  candidates.tauri = () => withNativeRankPreview(nativeExecutable, measure);
-}
-const results = Object.fromEntries(
-  Object.keys(candidates).map((name) => [name, []]),
-);
+const results = {};
 const server = nativeExecutable
   ? await preview({
       configFile: fileURLToPath(
@@ -123,12 +120,36 @@ const server = nativeExecutable
     })
   : undefined;
 try {
+  const measureTauri = () => withNativeRankPreview(nativeExecutable, measure);
+  const tauriWarmup = nativeExecutable ? await measureTauri() : undefined;
+  const viewport = tauriWarmup?.viewport ?? defaultViewport;
+  const runChromium = () => measureChromium(viewport);
+  const chromiumWarmup = await runChromium();
+  const candidates = { chromium: runChromium };
+  const versions = { chromium: chromiumWarmup.version };
+  if (tauriWarmup) {
+    candidates.tauri = measureTauri;
+    versions.tauri = tauriWarmup.version;
+  }
   const entries = Object.entries(candidates);
+  for (const [name] of entries) results[name] = [];
+
   for (let index = 0; index < samples; index++) {
     const ordered = index % 2 === 0 ? entries : [...entries].reverse();
     for (const [name, run] of ordered) {
       try {
-        results[name].push(await run());
+        const result = await run();
+        if (
+          result.version !== versions[name] ||
+          result.viewport.width !== viewport.width ||
+          result.viewport.height !== viewport.height ||
+          result.viewport.scale !== viewport.scale
+        ) {
+          throw new Error(
+            `Expected ${versions[name]} at ${JSON.stringify(viewport)}, got ${result.version} at ${JSON.stringify(result.viewport)}`,
+          );
+        }
+        results[name].push(result);
       } catch (error) {
         throw new Error(`${name}, sample ${index + 1} of ${samples}`, {
           cause: error,
@@ -147,7 +168,7 @@ try {
 console.log(
   JSON.stringify(
     {
-      schema: 2,
+      schema: 3,
       commit: process.env.GITHUB_SHA ?? null,
       system: {
         platform: process.platform,

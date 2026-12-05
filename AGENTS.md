@@ -27,6 +27,9 @@ La verificación habitual de web es `npm run typecheck`, `npm run lint` y `npm t
 
 ## Operaciones largas y continuidad
 
+- Resume Git, OpenSpec, PR y bloqueos con `node scripts/project-status.mjs`. Usa `--offline` para el estado local. Reserva la consulta remota y la espera para integraciones que las necesiten.
+- Valida localmente antes de publicar. Usa auto-merge nativo tras auditar el SHA candidato y satisfacer los checks requeridos. La configuración nativa del repositorio gestiona la eliminación de ramas.
+- Usa benchmarks sintéticos reproducibles y conserva su entorno, commit, muestras y huellas. Ejecuta compilaciones Windows y benchmarks costosos cuando cambie la superficie que miden o se prepare un hito publicable.
 - Delega la espera de compilaciones, pruebas, CI y subagentes a una operación bloqueante o monitor en segundo plano que devuelva el estado final. Para GitHub Actions usa [GitHub CLI autenticada](docs/spec-driven-development.md#reanudación-y-medición) o concentra las consultas y la espera en un solo monitor. Evita sondeos que requieran una intervención del agente por muestra.
 - Durante la espera, adelanta tareas independientes del mismo alcance. Reutiliza evidencia válida del SHA y consulta solo los pasos y el tramo de log que expliquen el fallo. Delega revisiones y trabajo paralelo cuando aporten una comprobación distinta.
 - Si una operación sigue pendiente y no puedes mantener la espera, registra rama, commit, ID o enlace, comprobación pendiente y cómo retomarla en el cambio OpenSpec. Marca la tarea cuando exista evidencia del resultado.

@@ -1,0 +1,60 @@
+name: Línea base sintética Tauri en Windows
+
+on:
+  push:
+    branches: [experiment/windows-tauri-baseline]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tauri-local-policy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - name: Obtener la revisión del ensayo
+        env:
+          CHECKOUT_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_SHA -notmatch '^[a-f0-9]{40}$') { throw 'SHA inválido.' }
+          $credential = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("x-access-token:$env:CHECKOUT_TOKEN"))
+          Write-Host "::add-mask::$credential"
+          git init --quiet .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -c credential.helper= -c "http.extraHeader=Authorization: Basic $credential" fetch --no-tags --depth=1 "https://github.com/$env:GITHUB_REPOSITORY.git" "$env:GITHUB_SHA"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git checkout --quiet --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ((git rev-parse HEAD) -ne $env:GITHUB_SHA) { throw 'La revisión obtenida difiere del candidato.' }
+          Remove-Item Env:CHECKOUT_TOKEN
+      - name: Seleccionar Node y registrar el entorno Windows
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $nodeDir = Get-ChildItem -LiteralPath (Join-Path $env:RUNNER_TOOL_CACHE 'node') -Directory |
+            Where-Object { $_.Name -match '^22\.\d+\.\d+$' } |
+            Sort-Object { [Version]$_.Name } -Descending |
+            Select-Object -First 1
+          if (-not $nodeDir -or [Version]$nodeDir.Name -lt [Version]'22.20.0') { throw 'Falta Node 22.20 o posterior en el runner.' }
+          $bin = Join-Path $nodeDir.FullName 'x64'
+          & (Join-Path $bin 'node.exe') --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors
+      - run: npm --prefix web ci
+      - name: Preparar Rust x64
+        working-directory: desktop
+        run: rustup target add x86_64-pc-windows-msvc
+      - run: node desktop/run.mjs build
+      - name: Verificar Worker y ventana nativa
+        run: |
+          node desktop/run.mjs smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./desktop/test-windows.ps1
+      - name: Registrar el ejecutable
+        run: Get-FileHash -Algorithm SHA256 desktop/target/x86_64-pc-windows-msvc/release/soloq-lab-desktop.exe

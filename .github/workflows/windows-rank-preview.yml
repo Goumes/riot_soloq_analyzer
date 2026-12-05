@@ -2,7 +2,7 @@ name: Demostración de rango Windows x64
 
 on:
   push:
-    branches: [feature/windows-rank-preview, experiment/desktop-candidates]
+    branches: [feature/windows-rank-preview]
     paths:
       - .github/workflows/windows-rank-preview.yml
       - desktop-preview/**
@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 30
     env:
       # Cabe en el área de trabajo del runner para los tres contenedores.
-      SOLOQ_RANK_BENCHMARK_SIZE: ${{ (inputs.benchmark || github.ref_name == 'experiment/desktop-candidates') && '960x680' || '' }}
+      SOLOQ_RANK_BENCHMARK_SIZE: ${{ inputs.benchmark && '960x680' || '' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -56,10 +56,10 @@ jobs:
       - name: Compilar el ejecutable de producción
         run: npm run build:desktop
       - name: Instalar Chromium para la comparación
-        if: inputs.benchmark || github.ref_name == 'experiment/desktop-candidates'
+        if: inputs.benchmark
         run: npm --prefix web exec playwright install chromium
       - name: Preparar Electron 45.2.1 para la comparación
-        if: inputs.benchmark || github.ref_name == 'experiment/desktop-candidates'
+        if: inputs.benchmark
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'electron-v45.2.1-win32-x64.zip'
           $destination = Join-Path $env:RUNNER_TEMP 'rank-benchmark-electron'
@@ -72,7 +72,7 @@ jobs:
           Add-Content -Path $env:GITHUB_ENV -Value "SOLOQ_RANK_ELECTRON_EXE=$(Join-Path $destination 'electron.exe')"
       - name: Verificar el arranque y el gráfico en WebView2
         env:
-          RUN_RANK_BENCHMARK: ${{ inputs.benchmark || github.ref_name == 'experiment/desktop-candidates' }}
+          RUN_RANK_BENCHMARK: ${{ inputs.benchmark || false }}
         run: |
           New-Item -ItemType Directory -Path release/rank-preview | Out-Null
           $options = @{ Executable = 'desktop-preview/target/x86_64-pc-windows-msvc/release/soloq-lab-rank-preview.exe' }
@@ -93,7 +93,7 @@ jobs:
             run = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
           } | ConvertTo-Json | Set-Content -Encoding utf8 release/rank-preview/build.json
       - name: Medir el piloto PWA preinstalado sin servidor
-        if: inputs.benchmark || github.ref_name == 'experiment/desktop-candidates'
+        if: inputs.benchmark
         run: |
           $pwaBenchmark = node experiments/desktop-pwa/check.mjs --benchmark
           if ($LASTEXITCODE -ne 0) { throw 'The offline PWA benchmark failed' }

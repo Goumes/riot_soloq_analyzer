@@ -70,8 +70,24 @@ async function productionAssets() {
   return assets;
 }
 
-export async function serveRankPwa(port = 0) {
+export async function serveRankPwa(
+  port = 0,
+  { fixtureRelease, missingAsset } = {},
+) {
   const assets = await productionAssets();
+  if (fixtureRelease !== undefined) {
+    if (!Number.isSafeInteger(fixtureRelease))
+      throw new TypeError("Invalid fixture release");
+    assets.set(
+      "/",
+      assets
+        .get("/")
+        .replace(
+          "</head>",
+          `<meta name="rank-fixture-release" content="${fixtureRelease}" />\n</head>`,
+        ),
+    );
+  }
   const fingerprint = createHash("sha256");
   for (const [path, content] of assets)
     fingerprint.update(path).update(content);
@@ -85,7 +101,10 @@ export async function serveRankPwa(port = 0) {
   );
 
   const server = createServer((request, response) => {
-    const body = request.method === "GET" && assets.get(request.url);
+    const body =
+      request.method === "GET" &&
+      request.url !== missingAsset &&
+      assets.get(request.url);
     if (!body) {
       response.writeHead(404).end();
       return;

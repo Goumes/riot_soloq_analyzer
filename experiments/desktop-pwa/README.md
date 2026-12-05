@@ -32,4 +32,6 @@ En WSL2 x64 6.18.58.1 con un Ryzen 7 5700X3D, Node 22.23.4 y Chromium 156.0.8078
 
 Para probar la interfaz de instalación del navegador, ejecuta `node experiments/desktop-pwa/server.mjs`, abre `http://127.0.0.1:5177/` en un perfil desechable y usa el menú de instalación de Chromium. La automatización cubre instalación por protocolo y uso offline. La integración con accesos directos del sistema y la persistencia de perfiles privados corresponden a otros ensayos.
 
+`node experiments/desktop-pwa/check-update.mjs` comprueba la recuperación de una actualización en el mismo origen. Una respuesta 404 impide activar el nuevo worker y la versión anterior sigue cargando offline. Al restablecer el recurso, se activa la versión nueva, se elimina la caché anterior y el piloto vuelve a abrir sin servidor.
+
 [Manifiestos e instalabilidad](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable) · [Dominio PWA de DevTools](https://chromedevtools.github.io/devtools-protocol/tot/PWA/)

@@ -7,6 +7,7 @@ on:
       - .github/workflows/windows-rank-preview.yml
       - desktop-preview/**
       - "!desktop-preview/README.md"
+      - experiments/desktop-pwa/**
       - package.json
       - web/**
   workflow_dispatch:
@@ -102,3 +103,6 @@ jobs:
         run: |
           "Demostración Windows x64 del commit $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
           "[Descargar ejecutable, SHA-256 y metadatos]($env:ARTIFACT_URL) · Retención de 14 días" >> $env:GITHUB_STEP_SUMMARY
+      - name: Instalar y reabrir el piloto PWA sin servidor
+        if: inputs.benchmark || github.ref_name == 'experiment/desktop-candidates'
+        run: node experiments/desktop-pwa/check.mjs

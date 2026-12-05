@@ -1,5 +1,7 @@
 import { _electron, chromium } from "@playwright/test";
-import { arch, cpus, release, totalmem } from "node:os";
+import { mkdtemp, rm } from "node:fs/promises";
+import { arch, cpus, release, tmpdir, totalmem } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { preview } from "vite";
@@ -97,37 +99,45 @@ async function withChromium({ width, height, scale }, visit) {
 }
 
 async function withElectron({ width, height, scale }, visit) {
-  const launchedAt = Date.now();
-  const electron = await _electron.launch({
-    executablePath: electronExecutable,
-    args: [
-      `--force-device-scale-factor=${scale}`,
-      fileURLToPath(
-        new URL(
-          "../../desktop-preview/electron-rank-preview.cjs",
-          import.meta.url,
-        ),
-      ),
-      String(width),
-      String(height),
-    ],
-    timeout: 35_000,
-  });
+  const profile = await mkdtemp(join(tmpdir(), "soloq-electron-rank-"));
   try {
-    const page = await electron.firstWindow({ timeout: 15_000 });
-    const version = await electron.evaluate(
-      () =>
-        `${process.versions.electron} (Chromium ${process.versions.chrome})`,
-    );
-    return await visit(
-      page,
-      launchedAt,
-      version,
-      undefined,
-      electron.process().pid,
-    );
+    const launchedAt = Date.now();
+    const electron = await _electron.launch({
+      executablePath: electronExecutable,
+      args: [
+        `--force-device-scale-factor=${scale}`,
+        fileURLToPath(
+          new URL(
+            "../../desktop-preview/electron-rank-preview.cjs",
+            import.meta.url,
+          ),
+        ),
+      ],
+      env: {
+        ...process.env,
+        SOLOQ_RANK_ELECTRON_WIDTH: String(width),
+        SOLOQ_RANK_ELECTRON_HEIGHT: String(height),
+        SOLOQ_RANK_ELECTRON_PROFILE: profile,
+      },
+      timeout: 35_000,
+    });
+    try {
+      const page = await electron.firstWindow({ timeout: 15_000 });
+      const { pid, version } = await electron.evaluate(() => ({
+        pid: process.pid,
+        version: `${process.versions.electron} (Chromium ${process.versions.chrome})`,
+      }));
+      return await visit(page, launchedAt, version, undefined, pid);
+    } finally {
+      await electron.close();
+    }
   } finally {
-    await electron.close();
+    await rm(profile, {
+      recursive: true,
+      force: true,
+      maxRetries: 8,
+      retryDelay: 250,
+    });
   }
 }
 

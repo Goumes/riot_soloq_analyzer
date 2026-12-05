@@ -1,11 +1,19 @@
 const { app, BrowserWindow } = require("electron");
 
 const origin = "http://127.0.0.1:5176";
-const [width, height] = process.argv.slice(2).map(Number);
+const width = Number(process.env.SOLOQ_RANK_ELECTRON_WIDTH);
+const height = Number(process.env.SOLOQ_RANK_ELECTRON_HEIGHT);
+const profile = process.env.SOLOQ_RANK_ELECTRON_PROFILE;
 
-if (![width, height].every((value) => Number.isInteger(value) && value > 0)) {
-  throw new Error("Expected the synthetic rank viewport width and height");
+if (
+  !profile ||
+  ![width, height].every((value) => Number.isInteger(value) && value > 0)
+) {
+  throw new Error(
+    "Expected the synthetic rank viewport and disposable profile",
+  );
 }
+app.setPath("userData", profile);
 
 function allowed(url) {
   const parsed = new URL(url);

@@ -18,28 +18,7 @@ El objetivo final del producto es ayudar al jugador a mejorar de manera medible,
 
 ## 2. Autonomía y metodología de trabajo
 
-Actúa como un equipo multidisciplinar de ingeniería de software, arquitectura, ciencia de datos, diseño de producto, UX/UI, seguridad y análisis competitivo de League of Legends.
-
-Utiliza tantos agentes y subagentes en paralelo como estén disponibles y resulte conveniente. Delega responsabilidades, coordina sus resultados y realiza revisiones cruzadas independientes.
-
-Distribuye el trabajo, entre otros, en los siguientes ámbitos:
-
-- Auditoría del repositorio y arquitectura actual.
-- Investigación tecnológica y selección de stack.
-- Ingeniería de datos.
-- Desarrollo del motor analítico.
-- Estadística y análisis competitivo.
-- Backend e infraestructura.
-- Frontend y visualización de datos.
-- UX/UI y diseño de producto.
-- Integración con League of Legends.
-- Coaching mediante inteligencia artificial.
-- Seguridad y cumplimiento de políticas de Riot.
-- Rendimiento y optimización.
-- Testing y control de calidad.
-- CI/CD y mantenimiento del repositorio.
-
-Evita conflictos entre agentes mediante una división clara de responsabilidades, contratos de interfaces y worktrees de Git cuando sea conveniente.
+Cubre arquitectura, ingeniería de datos, estadística, UX, seguridad, operaciones y análisis competitivo con revisiones proporcionales al riesgo. El agente principal conserva el contexto y usa scripts y pruebas para el trabajo determinista. Coordina el apoyo especializado, las revisiones independientes y los responsables de cada contrato según la [guía de desarrollo](../spec-driven-development.md#coordinación-entre-agentes).
 
 No te limites a recomendar cambios: implementa las mejoras, verifica su funcionamiento e intégralas en el proyecto.
 
@@ -548,7 +527,7 @@ Profiling, benchmarks, revisión de seguridad, mejora de rendimiento y eliminaci
 
 ### Fase 9 — Validación independiente
 
-Utiliza agentes que no hayan participado directamente en la implementación para realizar revisiones críticas del resultado.
+Encarga las revisiones críticas a revisores independientes de la implementación conforme a la [guía de revisión](../spec-driven-development.md#revisión-de-pull-requests).
 
 Solicita revisiones de arquitectura, código, estadística, UX, seguridad y calidad.
 
@@ -605,7 +584,7 @@ No quiero únicamente un informe, una propuesta de arquitectura o una lista de r
 
 Quiero que lleves a cabo el desarrollo.
 
-Trabaja de manera autónoma, exhaustiva e iterativa. Utiliza los agentes paralelos disponibles para maximizar la calidad del resultado y realiza revisiones cruzadas.
+Avanza por incrementos utilizables con un responsable por contrato compartido y revisiones independientes donde lo exija el riesgo.
 
 No te detengas tras completar la auditoría inicial. Continúa con la implementación, integración, pruebas y corrección de los problemas detectados.
 
@@ -632,5 +611,3 @@ Prioriza, por este orden:
 5. Mantenibilidad.
 6. Rendimiento y escalabilidad.
 7. Coste y eficiencia operativa.
-
-Comienza ahora por analizar exhaustivamente el repositorio, organizar los agentes disponibles y ejecutar el plan de transformación.

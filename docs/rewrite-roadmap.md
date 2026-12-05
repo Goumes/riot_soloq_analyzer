@@ -2,7 +2,17 @@
 
 La [matriz de cumplimiento](audit/strategic-vision.md) contrasta la [visión original](product/vision.md) con la implementación verificada en `937e895`. OpenSpec conserva el historial y los contratos de las entregas. Un cambio archivado acredita su alcance concreto. La salida del programa se decide con los criterios de la visión.
 
-## Etapa desktop-first
+## Orden de trabajo vigente
+
+Al continuar, retoma la primera tarea autorizada en ejecución o pendiente de verificar si sigue siendo viable. Si está pausada, aplazada o depende de un recurso externo, toma la primera tarea viable del orden siguiente. Consulta las tareas y comprueba la revisión o el estado local antes de reutilizar evidencia.
+
+1. El [procedimiento de continuidad con IA](../openspec/changes/archive/2026-12-05-define-ai-development-workflow/tasks.md) acredita la selección de trabajo y la reanudación entre sesiones.
+2. El siguiente hito de producto es la revisión sintética del host Tauri en Windows x64. Compila en modo optimizado, abre en WebView2, revisa una partida con vídeo local, exporta el perfil sintético y comprueba el cierre de ventana y procesos auxiliares. La aceptación de la frontera del host y el servicio requiere revisión independiente. Consulta la [decisión de escritorio](adr/0003-escritorio-tauri.md) y el estado del cambio de integración.
+3. Tras esa revisión, compara el runtime y el almacenamiento locales en el mismo Windows. La integración con Riot y el Coach requiere el perfil recuperable. La entrega privada requiere la aceptación del instalador y la validación del canal de distribución.
+
+El diagnóstico general de Actions puede prepararse en paralelo. El ensayo alojado de `harden-security` depende de un entorno autorizado y la migración analítica a Rust sigue diferida según el ADR correspondiente.
+
+## Referencia de planificación desktop-first
 
 | Orden | Cambio o propuesta a preparar | Puerta de salida |
 |---|---|---|
@@ -41,7 +51,7 @@ Los números de fase corresponden a la visión. Descubrimiento y diseño ya tien
 
 ## Decisiones de entrada y trabajo diferido
 
-- **Escritorio.** `evaluate-tauri-desktop` sigue abierto y recibe evidencia del primer hito. Evaluar web, PWA, Electron, Tauri e híbrido con tareas equivalentes, permisos Riot vigentes, portabilidad de respaldos, alcance offline, automatización, recursos y coste de distribución. Registrar en ADR la decisión desktop-first y su justificación, incluyendo el valor de recuperar capacidades Windows y la viabilidad de un frontend compartido. La migración de perfiles reales depende de esa decisión y de los límites de seguridad.
+- **Escritorio.** La [comparación de escritorio](../openspec/changes/archive/2026-12-05-evaluate-tauri-desktop/tasks.md) seleccionó Tauri. La revisión de la aplicación integrada y la decisión de runtime local siguen el orden vigente. La migración de perfiles reales depende de la recuperación del perfil y de los límites de seguridad.
 - **Rust.** `migrate-analytics-engine` queda diferido según el [ADR 0002](adr/0002-evaluar-nucleo-analitico-rust.md). Reabrir solo ante ≥20 % de mejora del p95 en dos mediciones de un recorrido representativo, incluyendo proyección y transferencia, paridad y presupuesto del destino. Los cambios analíticos previstos usan el motor TypeScript vigente.
 - **Cohortes y modelos avanzados.** Piloto sintético antes de publicación. Ampliar controles de representatividad y los métodos inferenciales después de comprobar el valor de los diagnósticos descriptivos. Anomalías, predicción y probabilidades requieren un caso de entrenamiento concreto y validación fuera de muestra.
 - **Cambios existentes.** Se mantienen los seis planes activos y sus tareas pendientes. El piloto de benchmarking, el corte inicial de frontend y los controles de seguridad tienen criterios de continuación en este roadmap. Los cambios archivados se reutilizan según la [reconciliación de evidencias](audit/strategic-vision.md#reconciliación-con-cambios-archivados).

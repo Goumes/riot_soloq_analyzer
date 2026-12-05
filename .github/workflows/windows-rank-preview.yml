@@ -2,7 +2,7 @@ name: Demostración de rango Windows x64
 
 on:
   push:
-    branches: [feature/windows-rank-preview, experiment/windows-rank-benchmark]
+    branches: [feature/windows-rank-preview, experiment/desktop-candidates]
     paths:
       - .github/workflows/windows-rank-preview.yml
       - desktop-preview/**
@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       benchmark:
-        description: Medir el piloto en Chromium y WebView2
+        description: Medir el piloto en Chromium, WebView2 y Electron
         type: boolean
         default: false
 
@@ -52,11 +52,23 @@ jobs:
       - name: Compilar el ejecutable de producción
         run: npm run build:desktop
       - name: Instalar Chromium para la comparación
-        if: inputs.benchmark || github.ref_name == 'experiment/windows-rank-benchmark'
+        if: inputs.benchmark || github.ref_name == 'experiment/desktop-candidates'
         run: npm --prefix web exec playwright install chromium
+      - name: Preparar Electron 45.2.1 para la comparación
+        if: inputs.benchmark || github.ref_name == 'experiment/desktop-candidates'
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'electron-v45.2.1-win32-x64.zip'
+          $destination = Join-Path $env:RUNNER_TEMP 'rank-benchmark-electron'
+          $expected = '7c342aee45d5b4ccafe5dfe9037028796b082735a576e21e2b4e2d8422ebb727'
+          Invoke-WebRequest 'https://github.com/electron/electron/releases/download/v45.2.1/electron-v45.2.1-win32-x64.zip' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) {
+            throw 'Unexpected Electron archive digest'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination
+          Add-Content -Path $env:GITHUB_ENV -Value "SOLOQ_RANK_ELECTRON_EXE=$(Join-Path $destination 'electron.exe')"
       - name: Verificar el arranque y el gráfico en WebView2
         env:
-          RUN_RANK_BENCHMARK: ${{ inputs.benchmark || github.ref_name == 'experiment/windows-rank-benchmark' }}
+          RUN_RANK_BENCHMARK: ${{ inputs.benchmark || github.ref_name == 'experiment/desktop-candidates' }}
         run: |
           New-Item -ItemType Directory -Path release/rank-preview | Out-Null
           $options = @{ Executable = 'desktop-preview/target/x86_64-pc-windows-msvc/release/soloq-lab-rank-preview.exe' }

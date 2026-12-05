@@ -1,4 +1,4 @@
-import { chromium, expect, type Page } from "@playwright/test";
+import { chromium, expect, type Browser, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -21,7 +21,13 @@ async function reserveLoopbackPort() {
 
 export async function withNativeRankPreview<T>(
   executable: string,
-  visit: (page: Page, launchedAt: number, version: string) => Promise<T>,
+  visit: (
+    page: Page,
+    launchedAt: number,
+    version: string,
+    browser: Browser,
+    hostPid: number | undefined,
+  ) => Promise<T>,
 ): Promise<T> {
   const configuredPort = process.env.SOLOQ_RANK_PREVIEW_CDP_PORT;
   const port = configuredPort
@@ -94,7 +100,13 @@ export async function withNativeRankPreview<T>(
         })
         .toBeDefined();
       const page = appPage()!;
-      return await visit(page, launchedAt, nativeBrowser.version());
+      return await visit(
+        page,
+        launchedAt,
+        nativeBrowser.version(),
+        nativeBrowser,
+        app.pid,
+      );
     } finally {
       await nativeBrowser.close();
     }

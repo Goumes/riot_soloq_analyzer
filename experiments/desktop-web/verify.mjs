@@ -97,6 +97,9 @@ assert.deepEqual(
 );
 const detail = await read(detailPath);
 assert.equal(detail.messages.length, 2);
+assert.equal(detail.messages[1].id, events[0].message_id);
+assert.equal(detail.messages[1].run_id, events[0].run_id);
+assert.equal(retry[0].message.id, detail.messages[1].id);
 assert.equal(detail.messages[1].content, expected);
 assert.equal(detail.messages[1].status, "completed");
 const backup = await read("/api/export");
@@ -238,9 +241,18 @@ try {
   const count = (line) =>
     bridgeLog.split(/\r?\n/).filter((value) => value === line).length;
   coach.providerInferenceCount = count("Synthetic provider inference");
-  coach.acceptedCompletionDeliveries =
-    count("Worker accepted completion callback") +
-    count("Worker accepted repeated completion callback");
+  if (process.env.SOLOQ_DESKTOP_WEB_CONCURRENT === "1") {
+    const overlappingPairs = count(
+      "Worker accepted two overlapping completion callbacks",
+    );
+    assert.equal(overlappingPairs, 1);
+    coach.overlappingCompletionDeliveries = overlappingPairs * 2;
+    coach.acceptedCompletionDeliveries = coach.overlappingCompletionDeliveries;
+  } else {
+    coach.acceptedCompletionDeliveries =
+      count("Worker accepted completion callback") +
+      count("Worker accepted repeated completion callback");
+  }
   assert.equal(coach.providerInferenceCount, 1);
   assert.equal(coach.acceptedCompletionDeliveries, 2);
   console.log(

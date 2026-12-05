@@ -75,7 +75,8 @@ export async function serveRankPwa(port = 0) {
   const fingerprint = createHash("sha256");
   for (const [path, content] of assets)
     fingerprint.update(path).update(content);
-  const scope = `soloq-rank-preview-${fingerprint.digest("hex").slice(0, 12)}`;
+  const cachePayloadSha256 = fingerprint.digest("hex");
+  const scope = `soloq-rank-preview-${cachePayloadSha256.slice(0, 12)}`;
   const precache = [...assets.keys()];
   const worker = await readFile(new URL("sw.js", import.meta.url), "utf8");
   assets.set(
@@ -105,6 +106,7 @@ export async function serveRankPwa(port = 0) {
   return {
     url: `http://127.0.0.1:${server.address().port}/`,
     precache,
+    cachePayloadSha256,
     close: () =>
       new Promise((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),

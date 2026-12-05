@@ -6,22 +6,23 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { preview } from "vite";
 import { withNativeRankPreview } from "../desktop-preview/native-rank-preview.ts";
+import {
+  rankBenchmarkViewport,
+  rankReadyAt,
+  timeRankMeasureChange,
+  percentiles,
+} from "../desktop-preview/benchmark-rank-page.mjs";
 import { measureWindowsIdle } from "./windows-runtime-resources.mjs";
 
 const browserURL = "http://127.0.0.1:5176/";
 const nativeExecutable = process.env.SOLOQ_RANK_PREVIEW_EXE;
 const electronExecutable = process.env.SOLOQ_RANK_ELECTRON_EXE;
 const headed = Boolean(nativeExecutable || electronExecutable);
-const defaultViewport = { width: 1080, height: 850, scale: 1 };
+const defaultViewport = {
+  ...rankBenchmarkViewport({ width: 1080, height: 850 }),
+  scale: 1,
+};
 const samples = 30;
-
-async function rankReadyAt(page) {
-  const marker = await page.waitForFunction(() => {
-    const [ready] = performance.getEntriesByName("rank-preview-ready", "mark");
-    return ready && performance.timeOrigin + ready.startTime;
-  });
-  return marker.jsonValue();
-}
 
 async function measure(page, launchedAt, version) {
   page.setDefaultTimeout(10_000);
@@ -31,36 +32,7 @@ async function measure(page, launchedAt, version) {
   await page.reload({ waitUntil: "domcontentloaded" });
   const reloadedReadyAt = await rankReadyAt(page);
 
-  const changeViewMs = await page
-    .getByRole("button", { name: "Rango visible" })
-    .evaluate(async (button) => {
-      const curve = () =>
-        document
-          .querySelector(".rank-chart .recharts-area-curve")
-          ?.getAttribute("d");
-      const originalCurve = curve();
-      if (!originalCurve || button.getAttribute("aria-pressed") !== "false") {
-        throw new Error("Missing initial LP chart state");
-      }
-      const started = performance.now();
-      button.click();
-      return new Promise((resolve, reject) => {
-        function checkChart() {
-          if (
-            curve() &&
-            curve() !== originalCurve &&
-            button.getAttribute("aria-pressed") === "true"
-          ) {
-            requestAnimationFrame(() => resolve(performance.now() - started));
-          } else if (performance.now() - started > 5_000) {
-            reject(new Error("Rank view did not draw a new trajectory"));
-          } else {
-            requestAnimationFrame(checkChart);
-          }
-        }
-        requestAnimationFrame(checkChart);
-      });
-    });
+  const changeViewMs = await timeRankMeasureChange(page);
 
   const sample = {
     launchMs: initialReadyAt - launchedAt,
@@ -139,13 +111,6 @@ async function withElectron({ width, height, scale }, visit) {
       retryDelay: 250,
     });
   }
-}
-
-function percentiles(values) {
-  const ordered = [...values].sort((a, b) => a - b);
-  const percentile = (fraction) =>
-    Math.round(ordered[Math.ceil(ordered.length * fraction) - 1]);
-  return { p50: percentile(0.5), p95: percentile(0.95), p99: percentile(0.99) };
 }
 
 function report(runs) {
@@ -252,6 +217,15 @@ try {
   const measureTauri = () => withNativeRankPreview(nativeExecutable, measure);
   const tauriWarmup = nativeExecutable ? await measureTauri() : undefined;
   const viewport = tauriWarmup?.viewport ?? defaultViewport;
+  if (
+    process.env.SOLOQ_RANK_BENCHMARK_SIZE &&
+    (viewport.width !== defaultViewport.width ||
+      viewport.height !== defaultViewport.height)
+  ) {
+    throw new Error(
+      `The requested native viewport was resized to ${viewport.width}x${viewport.height}`,
+    );
+  }
   const candidates = { chromium: (visit) => withChromium(viewport, visit) };
   const chromiumWarmup = await candidates.chromium(measure);
   const versions = { chromium: chromiumWarmup.version };

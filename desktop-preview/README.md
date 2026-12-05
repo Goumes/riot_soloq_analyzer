@@ -18,6 +18,8 @@ El [workflow](../.github/workflows/windows-rank-preview.yml) valida el ejecutabl
 
 ## Medición comparativa
 
-Ejecuta el workflow manualmente con `benchmark` activado. El artefacto incluye `benchmark.json`, con las muestras y el entorno de la comparación Chromium/WebView2 sobre la misma compilación de rango. El guion descarta un lanzamiento de calibración por candidato, ajusta Chromium a la superficie y escala de WebView2 y alterna el orden de las 30 repeticiones por candidato.
+Ejecuta el workflow manualmente con `benchmark` activado. El artefacto incluye `benchmark.json`, con las muestras de Chromium, Tauri/WebView2 y Electron 45.2.1 sobre la misma compilación de rango. El guion descarta un lanzamiento de calibración por candidato, iguala el viewport CSS y la escala de WebView2 y rota el orden de las 30 repeticiones por candidato. Incluye CPU y memoria del árbol de procesos tras un minuto en reposo y 120 intervalos entre callbacks de animación al desplazar la vista y cambiar de medida.
+
+Electron usa una ventana de laboratorio y un perfil temporal por lanzamiento. El workflow verifica la huella del runtime y comprueba por separado la apertura PWA sin servidor. Los guiones independientes cubren [PWA](../experiments/desktop-pwa/README.md) y [dashboard, vídeo y puente local](../experiments/desktop-web/README.md).
 
 Para verificar el guion solo con Chromium, compila con `npm run build:rank-preview`, inicia `npm run preview:rank-preview` y ejecuta `node web/scripts/benchmark-rank-preview.mjs` desde otra terminal. En este modo Chromium se abre sin interfaz y el informe solo incluye ese navegador.

@@ -6,6 +6,11 @@ import {
   chromium,
   expect,
 } from "../../web/node_modules/@playwright/test/index.mjs";
+import {
+  measureOfflineRank,
+  offlineRankViewport,
+  reportOfflineTimings,
+} from "./measure.mjs";
 import { serveRankPwa } from "./server.mjs";
 
 async function checkRankPage(page) {
@@ -35,8 +40,20 @@ const profile = await mkdtemp(join(tmpdir(), "soloq-pwa-"));
 const launch = () =>
   chromium.launchPersistentContext(profile, {
     channel: "chromium",
-    viewport: { width: 1028, height: 749 },
+    viewport: offlineRankViewport,
+    deviceScaleFactor: 1,
   });
+
+async function launchInstalledApp(context, url) {
+  const control = await context.newCDPSession(context.pages()[0]);
+  const launchRequested = Date.now();
+  const [app] = await Promise.all([
+    context.waitForEvent("page", { timeout: 10_000 }),
+    control.send("PWA.launch", { manifestId: url }),
+  ]);
+  await app.waitForURL(url, { timeout: 10_000 });
+  return { app, control, launchRequested };
+}
 
 let server;
 let context;
@@ -93,12 +110,7 @@ try {
   await assert.rejects(() => fetch(server.url));
 
   context = await launch();
-  const control = await context.newCDPSession(context.pages()[0]);
-  const [app] = await Promise.all([
-    context.waitForEvent("page", { timeout: 10_000 }),
-    control.send("PWA.launch", { manifestId: server.url }),
-  ]);
-  await app.waitForURL(server.url);
+  const { app, control } = await launchInstalledApp(context, server.url);
   await checkRankPage(app);
   assert.equal(
     await app.evaluate(() => matchMedia("(display-mode: standalone)").matches),
@@ -117,7 +129,41 @@ try {
     }),
     false,
   );
-  await control.send("PWA.uninstall", { manifestId: server.url });
+  let uninstallControl = control;
+  let timings;
+  if (process.argv.includes("--benchmark")) {
+    await context.close();
+    context = undefined;
+    const samples = [];
+    for (let index = 0; index < 30; index++) {
+      const processStarted = Date.now();
+      context = await launch();
+      try {
+        assert.equal(context.browser().version(), browserVersion);
+        const { app: offlineApp, launchRequested } = await launchInstalledApp(
+          context,
+          server.url,
+        );
+        samples.push(
+          await measureOfflineRank(offlineApp, {
+            processStarted,
+            launchRequested,
+          }),
+        );
+      } catch (error) {
+        throw new Error(`Offline PWA sample ${index + 1} of 30`, {
+          cause: error,
+        });
+      } finally {
+        await context.close();
+        context = undefined;
+      }
+    }
+    timings = reportOfflineTimings(samples);
+    context = await launch();
+    uninstallControl = await context.newCDPSession(context.pages()[0]);
+  }
+  await uninstallControl.send("PWA.uninstall", { manifestId: server.url });
   installed = false;
 
   console.log(
@@ -126,8 +172,10 @@ try {
         browserVersion,
         installabilityErrors,
         cachedResources: cachedPaths.length,
+        cachePayloadSha256: server.cachePayloadSha256,
         offlineProcessRelaunch: true,
         offlineStandaloneReload: true,
+        timings,
       },
       null,
       2,

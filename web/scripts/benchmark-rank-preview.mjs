@@ -1,10 +1,9 @@
-import { _electron, chromium } from "@playwright/test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { arch, cpus, release, tmpdir, totalmem } from "node:os";
-import { join } from "node:path";
+import { chromium } from "@playwright/test";
+import { arch, cpus, release, totalmem } from "node:os";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import { preview } from "vite";
+import { withElectronPreview } from "../desktop-preview/electron-preview.mjs";
 import { withNativeRankPreview } from "../desktop-preview/native-rank-preview.ts";
 import {
   rankBenchmarkViewport,
@@ -67,49 +66,6 @@ async function withChromium({ width, height, scale }, visit) {
     return await visit(page, launchedAt, browser.version(), browser);
   } finally {
     await browser.close();
-  }
-}
-
-async function withElectron({ width, height, scale }, visit) {
-  const profile = await mkdtemp(join(tmpdir(), "soloq-electron-rank-"));
-  try {
-    const launchedAt = Date.now();
-    const electron = await _electron.launch({
-      executablePath: electronExecutable,
-      args: [
-        `--force-device-scale-factor=${scale}`,
-        fileURLToPath(
-          new URL(
-            "../../desktop-preview/electron-rank-preview.cjs",
-            import.meta.url,
-          ),
-        ),
-      ],
-      env: {
-        ...process.env,
-        SOLOQ_RANK_ELECTRON_WIDTH: String(width),
-        SOLOQ_RANK_ELECTRON_HEIGHT: String(height),
-        SOLOQ_RANK_ELECTRON_PROFILE: profile,
-      },
-      timeout: 35_000,
-    });
-    try {
-      const page = await electron.firstWindow({ timeout: 15_000 });
-      const { pid, version } = await electron.evaluate(() => ({
-        pid: process.pid,
-        version: `${process.versions.electron} (Chromium ${process.versions.chrome})`,
-      }));
-      return await visit(page, launchedAt, version, undefined, pid);
-    } finally {
-      await electron.close();
-    }
-  } finally {
-    await rm(profile, {
-      recursive: true,
-      force: true,
-      maxRetries: 8,
-      retryDelay: 250,
-    });
   }
 }
 
@@ -235,7 +191,8 @@ try {
     versions.tauri = tauriWarmup.version;
   }
   if (electronExecutable) {
-    candidates.electron = (visit) => withElectron(viewport, visit);
+    candidates.electron = (visit) =>
+      withElectronPreview(electronExecutable, viewport, visit);
     versions.electron = (await candidates.electron(measure)).version;
   }
   const entries = Object.entries(candidates);

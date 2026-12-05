@@ -28,6 +28,7 @@ export async function withNativeRankPreview<T>(
     browser: Browser,
     hostPid: number | undefined,
   ) => Promise<T>,
+  dashboardUrl?: string,
 ): Promise<T> {
   const configuredPort = process.env.SOLOQ_RANK_PREVIEW_CDP_PORT;
   const port = configuredPort
@@ -48,6 +49,7 @@ export async function withNativeRankPreview<T>(
           WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
         }),
         WEBVIEW2_USER_DATA_FOLDER: profile,
+        ...(dashboardUrl && { SOLOQ_DASHBOARD_BENCHMARK_URL: dashboardUrl }),
       },
     });
     await once(app, "spawn");
@@ -91,10 +93,12 @@ export async function withNativeRankPreview<T>(
       const appPage = () =>
         context
           .pages()
-          .find((page) => page.url().startsWith("http://tauri.localhost/"));
+          .find((page) =>
+            page.url().startsWith(dashboardUrl ?? "http://tauri.localhost/"),
+          );
       await expect
         .poll(appPage, {
-          message: "an app page served by the native Tauri protocol",
+          message: "the local page loaded by the Tauri window",
           timeout: 15_000,
           intervals: [25, 50, 100, 250],
         })

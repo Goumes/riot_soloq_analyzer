@@ -1,7 +1,8 @@
 param(
   [Parameter(Mandatory)]
   [string] $Executable,
-  [string] $BenchmarkOutput
+  [string] $BenchmarkOutput,
+  [string] $DashboardOutput
 )
 
 $ErrorActionPreference = 'Stop'
@@ -43,6 +44,15 @@ $env:SOLOQ_RANK_PREVIEW_EXE = $exe.FullName
 $env:SOLOQ_RANK_PREVIEW_CDP_PORT = "$port"
 try {
   Write-Host "WebView2 Evergreen $($versions -join ', '), machine policy for $($exe.Name), CDP 127.0.0.1:$port"
+  if ($DashboardOutput) {
+    $env:SOLOQ_DASHBOARD_WEBVIEW2_VERSION = $versions -join ', '
+    $report = node web/scripts/benchmark-desktop-dashboard.mjs
+    if ($LASTEXITCODE -ne 0) {
+      throw "The dashboard benchmark exited with code $LASTEXITCODE."
+    }
+    $report | Set-Content -Encoding utf8 -LiteralPath $DashboardOutput
+    return
+  }
   npm run test:rank-preview
   if ($LASTEXITCODE -ne 0) {
     $exitCode = $LASTEXITCODE

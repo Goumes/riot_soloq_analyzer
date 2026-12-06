@@ -1,4 +1,5 @@
 import { TEST_MODELS } from "./helpers/coach-models.ts";
+import evaluationFixture from "./fixtures/coach-evaluation-v1.json" with { type: "json" };
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -49,6 +50,8 @@ import {
   type CoachReference,
 } from "../lib/domain/coach-references.ts";
 
+const evaluation = evaluationFixture.scenarios;
+
 async function setup(t: { after(fn: () => void): void }, games = 40) {
   const db = new SQLiteD1(),
     bucket = new MemoryR2();
@@ -89,7 +92,8 @@ async function setup(t: { after(fn: () => void): void }, games = 40) {
 }
 
 test("new players get a usable first plan context without invented match observations", async (t) => {
-  const { repo, thread, seed } = await setup(t, 0);
+  const { prompt, games } = evaluation.empty_profile;
+  const { repo, thread, seed } = await setup(t, games);
   await repo.setMeta("context", {
     ...seed.context,
     active_goals: [],
@@ -99,7 +103,7 @@ test("new players get a usable first plan context without invented match observa
   const value = await buildPlayerContext(
     repo,
     thread,
-    "Prepara mi primer entrenamiento",
+    prompt,
     [],
   );
   assert.equal(value.intent, "training");
@@ -238,7 +242,8 @@ test("explicit LP questions receive observed, compact rank history per queue", a
 });
 
 test("followups keep their original match when a newer match arrives, with fresh annotations", async (t) => {
-  const { repo, thread, seed } = await setup(t);
+  const scenario = evaluation.player_statement;
+  const { repo, thread, seed } = await setup(t, scenario.games);
   const newer = structuredClone(seed.matches[0]);
   newer.match_id = "EUW1_999999";
   newer.game_start_timestamp = 1799900000000;
@@ -246,12 +251,12 @@ test("followups keep their original match when a newer match arrives, with fresh
   const stamp = new Date().toISOString();
   await repo.saveAnnotation({
     id: "fresh-reflection",
-    match_id: "EUW1_900039",
+    match_id: scenario.focus_match_id,
     event_id: null,
     goal_id: null,
     timestamp_seconds: 990,
     kind: "reflection",
-    body: "No sabía dónde estaba el jungla.",
+    body: scenario.statement,
     exercise_applied: false,
     vod_url: null,
     vod_offset_seconds: 0,
@@ -263,17 +268,14 @@ test("followups keep their original match when a newer match arrives, with fresh
     thread,
     "¿Qué debería haber hecho?",
     [],
-    ["EUW1_900039"],
+    [scenario.focus_match_id],
   );
-  assert.deepEqual(followup.focus_match_ids, ["EUW1_900039"]);
-  assert.match(
-    JSON.stringify(followup.packet),
-    /No sabía dónde estaba el jungla/,
-  );
+  assert.deepEqual(followup.focus_match_ids, [scenario.focus_match_id]);
+  assert.ok(JSON.stringify(followup.packet).includes(scenario.statement));
   assert.equal(followup.packet.match_evidence, undefined);
   const latest = await buildPlayerContext(
     repo,
-    { ...thread, match_ids: ["EUW1_900039"] },
+    { ...thread, match_ids: [scenario.focus_match_id] },
     "Analiza mi última partida",
     [],
     followup.focus_match_ids,
@@ -282,7 +284,7 @@ test("followups keep their original match when a newer match arrives, with fresh
   const note = await buildPlayerContext(
     repo,
     thread,
-    "He añadido una reflexión a ese evento",
+    scenario.prompt,
     [],
     followup.focus_match_ids,
   );
@@ -628,7 +630,13 @@ test("the turn keeps only delivered sources, retains corrected evidence, and res
         (source) => source.type === "metric",
       ),
     );
-    const text = [historical, forged, foreign, omitted.event_id]
+    const text = [
+      historical,
+      forged,
+      foreign,
+      omitted.event_id,
+      evaluation.unknown_reference.citation,
+    ]
       .map((id) => `[cita](${referenceHref(id)})`)
       .join(" ");
     return new Response(JSON.stringify({ type: "done", text }) + "\n");
@@ -642,7 +650,7 @@ test("the turn keeps only delivered sources, retains corrected evidence, and res
     coachTextParts(answer.content)
       .map((part) => part.referenceId)
       .filter(Boolean),
-    [historical, unverifiedSourceId, unverifiedSourceId, unverifiedSourceId],
+    [historical, ...Array(4).fill(unverifiedSourceId)],
   );
   const backup = chatBackupSchema.parse(await chats.backup());
   const data = backup.snapshots[0].data as Record<string, unknown>;
@@ -778,6 +786,71 @@ test("the attached CS/min comparison shares its conditional interval or insuffic
     };
     assert.deepEqual(comparison.uncertainty, model.comparison.uncertainty);
   }
+});
+
+test("the evaluation fixture retains cohort drift and measured denominators in Coach context", async (t) => {
+  const fixture = evaluation.different_cohorts;
+  const size = fixture.size;
+  assert(size === 20);
+  const { repo, seed } = await setup(t, fixture.games);
+  await repo.saveMatches(
+    seed.matches.map((match, index) => {
+      const group = index < size ? fixture.previous : fixture.current;
+      return {
+        ...match,
+        game_start_timestamp: 1793300000000 + index * 4 * 3_600_000,
+        champion: group.champion,
+        patch: group.patch,
+        cs_per_min: group.value,
+      };
+    }),
+  );
+  const filters = {
+    ...DEFAULT_EVOLUTION_FILTERS,
+    metric: fixture.metric,
+    size,
+  } as const;
+  const model = evolutionModel(
+    {
+      context: await repo.context(),
+      matches: await repo.listMatches(),
+      annotations: [],
+      sessions: [],
+    },
+    filters,
+    "general",
+  );
+  assert.equal(model.comparison.mixed, true);
+  assert.equal(model.comparison.delta, fixture.delta);
+  const scope = prepareEvolutionScope(model, filters);
+  assert.ok(scope);
+  const { packet } = await buildPlayerContext(
+    repo,
+    { match_ids: scope.example_ids, goal_ids: [] },
+    fixture.prompt,
+    [],
+    [],
+    { evolutionScope: scope },
+  );
+  const comparison = packet.evolution_comparison as {
+    delta: number;
+    limitation: string;
+    blocks: { value: number; sample_size: number; total_matches: number }[];
+  };
+  assert.equal(comparison.delta, fixture.delta);
+  assert.match(comparison.limitation, /distintos campeones o parches/);
+  assert.deepEqual(
+    comparison.blocks.map(({ value, sample_size, total_matches }) => ({
+      value,
+      sample_size,
+      total_matches,
+    })),
+    [fixture.previous, fixture.current].map(({ value, n }) => ({
+      value,
+      sample_size: n,
+      total_matches: size,
+    })),
+  );
 });
 
 test("long multi-topic conversations retain earlier player decisions as attributed quotes, with bounded input", () => {
@@ -923,16 +996,17 @@ test("event lookup and pagination preserve traceable IDs, timestamps, samples an
 });
 
 test("a missing or invalid timeline stays explicitly unavailable instead of supplying invented events", async (t) => {
-  const { repo, thread, seed } = await setup(t, 1);
+  const { prompt, games, timeline } = evaluation.missing_timeline;
+  const { repo, thread, seed } = await setup(t, games);
   await repo.saveMatch({
     ...seed.matches[0],
-    timeline: null,
+    timeline,
     timeline_available: false,
   });
   const value = await buildPlayerContext(
     repo,
     thread,
-    "Analiza mi última partida",
+    prompt,
     [],
   );
   assert.match(

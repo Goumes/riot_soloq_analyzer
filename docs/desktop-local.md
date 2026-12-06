@@ -61,6 +61,10 @@ El informe incluye entorno, runtime y muestras. La prueba siembra cinco partidas
 
 En el Dev Container observado, un ciclo sintético de creación, lectura y borrado de 600 archivos de 32 KiB dio una mediana de 10.288 ms en el montaje 9p del repositorio y 181 ms en el sistema de archivos local de `/tmp` en tres repeticiones. La cifra caracteriza operaciones de archivos pequeños. Para comparar tiempos de compilación o acelerar cambios intensivos en E/S, trabaja en un clon del sistema de archivos Linux, con dependencias instaladas allí. Vite en desarrollo y las salidas de Cargo usan rutas de caché locales. Define `CARGO_TARGET_DIR` si necesitas otro disco para la caché de Cargo.
 
+## Verificar los lanzadores desde un clon limpio
+
+Ejecuta `node desktop/run.mjs setup`, compila con `node desktop/run.mjs build` y reutiliza esa build con `node desktop/run.mjs smoke`. En Linux o Dev Container, añade `--browser` al comando de build. Después ejecuta `node --experimental-transform-types experiments/desktop-launchers/verify.mjs`. El ensayo usa un directorio de datos temporal, abre desarrollo y preview, importa una partida sintética y confirma el aislamiento, el cierre del puerto y la retirada del perfil temporal. En GitHub Actions, la opción `verify_launchers` del workflow Windows reproduce el recorrido con la ventana nativa desde un checkout limpio.
+
 ## Datos y distribución
 
 - Desarrollo guarda el D1 y el perfil del WebView por separado de la web y de otros clones. Usa una carpeta por clon en `%LOCALAPPDATA%\SoloQ Lab\development` en Windows y en `$XDG_DATA_HOME/SoloQ Lab/development` o `~/.local/share/SoloQ Lab/development` en Linux.

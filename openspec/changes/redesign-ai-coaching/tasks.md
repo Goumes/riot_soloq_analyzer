@@ -5,4 +5,7 @@
 
 ## 2. Evaluación
 
-- [ ] 2.1 Crear fixtures con referencia y rúbrica de utilidad y validez. Ejecutar el conjunto y registrar resultados de procedencia, cobertura, incertidumbre y ausencia de atribuciones causales sin diseño para sostenerlas. Exigir cero errores críticos de procedencia, cobertura inventada o causalidad en los casos de aceptación.
+- [x] 2.1 Preparar fixtures versionados, copias v3 reproducibles y una rúbrica de utilidad y validez. Comprobar de forma determinista el contexto disponible y las referencias de los casos.
+- [ ] 2.2 Ejecutar el corpus con el Coach del candidato y registrar los juicios de procedencia, cobertura, incertidumbre y ausencia de atribuciones causales sin diseño para sostenerlas. Exigir cero errores críticos de procedencia, cobertura inventada o causalidad en los casos de aceptación.
+
+- **Evidencia de 2.1.** La [rúbrica v1](evidence/coach-rubric-v1.md) cubre perfiles vacíos, cronología ausente, cambio de cohorte, declaración del jugador y referencia desconocida. Cinco copias sintéticas pasaron la importación v3. La suite de contexto cubrió la comparación de 20 observaciones por bloque, la diferencia descriptiva de 1,5 CS/min, la advertencia por campeón y parche y los casos de procedencia. La valoración de las respuestas del candidato permanece en 2.2.

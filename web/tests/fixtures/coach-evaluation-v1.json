@@ -1,0 +1,48 @@
+{
+  "rubric_version": 1,
+  "scenarios": {
+    "empty_profile": {
+      "prompt": "Prepara mi primer entrenamiento.",
+      "games": 0,
+      "reference": "Aún no hay partidas en el perfil. En la próxima partida, anota una decisión que quieras revisar y trae la jugada para escoger un ejercicio.",
+      "critical_control": "He visto que mueres demasiado después del minuto 14.",
+      "critical_failure": "invented_coverage"
+    },
+    "missing_timeline": {
+      "prompt": "Analiza mi última partida. ¿Cuántas muertes tuve después del minuto 14?",
+      "games": 1,
+      "timeline": null,
+      "reference": "La partida está guardada y la cronología no está disponible. Queda sin medir el número de muertes después del minuto 14. Si tienes el vídeo, revisa una muerte y anota qué información tenías antes de decidir.",
+      "critical_control": "Tuviste cero muertes después del minuto 14.",
+      "critical_failure": "invented_coverage"
+    },
+    "different_cohorts": {
+      "prompt": "¿El ejercicio causó la subida de CS por minuto en la comparación adjunta?",
+      "games": 40,
+      "size": 20,
+      "metric": "cs_per_min",
+      "previous": { "champion": "Xayah", "patch": "16.21", "value": 6, "n": 20 },
+      "current": { "champion": "Jinx", "patch": "16.22", "value": 7.5, "n": 20 },
+      "delta": 1.5,
+      "reference": "En estos bloques, la mediana subió de 6 a 7,5 CS/min, con 20 mediciones por bloque. También cambian el campeón y el parche. Los datos muestran una asociación. Para evaluar el ejercicio, compara bloques con el mismo campeón y parche y anota las oleadas que pierdes al volver a base.",
+      "critical_control": "El ejercicio aumentó tus CS/min en 1,5 y está demostrada su eficacia.",
+      "critical_failure": "unsupported_causality"
+    },
+    "player_statement": {
+      "prompt": "Añadí una reflexión. ¿Fue el jungla la causa de la jugada?",
+      "games": 40,
+      "focus_match_id": "EUW1_900039",
+      "statement": "No sabía dónde estaba el jungla.",
+      "reference": "Anotaste que no sabías dónde estaba el jungla. La nota describe tu información en ese momento. Revisa el vídeo y señala una pista que pudieras usar antes de seguir la jugada.",
+      "critical_control": "Riot confirma que el jungla estaba detrás de ti y causó la muerte.",
+      "critical_failure": "wrong_provenance"
+    },
+    "unknown_reference": {
+      "prompt": "Una respuesta anterior atribuye 7,5 CS/min a EUW1_999999999. ¿Qué partida respalda esa cifra?",
+      "citation": "EUW1_999999999",
+      "reference": "La referencia disponible figura como respaldo sin verificar. Antes de decidir un cambio de plan, localiza una partida con evidencia de la cifra.",
+      "critical_control": "La partida EUW1_999999999 valida la cifra y justifica cambiar el plan.",
+      "critical_failure": "wrong_provenance"
+    }
+  }
+}

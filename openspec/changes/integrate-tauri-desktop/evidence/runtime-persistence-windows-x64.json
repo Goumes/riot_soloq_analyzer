@@ -1,0 +1,167 @@
+{
+  "sha": "1a9661f2b51827c6152a14fa0c9d6d58d406cc3e",
+  "platform": "win32",
+  "arch": "x64",
+  "os": "10.0.26100",
+  "node": "v22.23.5",
+  "cpu": "AMD EPYC 7763 64-Core Processor                ",
+  "fixture": {
+    "matches": 32,
+    "bytes": 1385974,
+    "sha256": "96b2865420f37ad92fa4e74f6620bb69d48e693be5a7b30358c8580a5e6ebcce"
+  },
+  "portableBackupSha256": "a60a9ed57b1580ad730a2cb7a0f39f02f8c938cf3c26fea49c1c0cc91a55b3d3",
+  "executableSha256": "e1a272d4d858427718f4cc4ab2261c7e4278cf877d7fa18e177fc08fc2cb625b",
+  "measurements": {
+    "d1": {
+      "empty": [
+        {
+          "serviceReadyMs": 1807.9878,
+          "windowReadyMs": 5290.9412,
+          "webview2": "158.0.4370.45"
+        },
+        {
+          "serviceReadyMs": 2474.650099999999,
+          "windowReadyMs": 6251.674799999993,
+          "webview2": "158.0.4370.45"
+        },
+        {
+          "serviceReadyMs": 1755.3591000000015,
+          "windowReadyMs": 3705.197899999999,
+          "webview2": "158.0.4370.45"
+        }
+      ],
+      "hot": [
+        {
+          "serviceReadyMs": 1402.2213000000002,
+          "windowReadyMs": 2556.0274,
+          "webview2": "158.0.4370.45"
+        },
+        {
+          "serviceReadyMs": 2181.900099999999,
+          "windowReadyMs": 3891.368499999997,
+          "webview2": "158.0.4370.45"
+        },
+        {
+          "serviceReadyMs": 1417.3971999999922,
+          "windowReadyMs": 2367.7382999999973,
+          "webview2": "158.0.4370.45"
+        }
+      ],
+      "idle": [
+        {
+          "elapsedMs": 15224.3856,
+          "logicalProcessors": 4,
+          "cpuPercent": 0.128289249321168,
+          "workingSetBytes": 623812608,
+          "privateWorkingSetBytes": 280977408,
+          "processCount": 9,
+          "startedProcessCount": 0,
+          "exitedProcessCount": 0
+        },
+        {
+          "elapsedMs": 15109.2904,
+          "logicalProcessors": 4,
+          "cpuPercent": 0.5946258733633183,
+          "workingSetBytes": 623247360,
+          "privateWorkingSetBytes": 277266432,
+          "processCount": 9,
+          "startedProcessCount": 0,
+          "exitedProcessCount": 0
+        },
+        {
+          "elapsedMs": 15111.6966,
+          "logicalProcessors": 4,
+          "cpuPercent": 0.51698364563513,
+          "workingSetBytes": 623890432,
+          "privateWorkingSetBytes": 278708224,
+          "processCount": 9,
+          "startedProcessCount": 0,
+          "exitedProcessCount": 0
+        }
+      ]
+    },
+    "sqlite": {
+      "empty": [
+        {
+          "serviceReadyMs": 273.36469999999827,
+          "windowReadyMs": 2069.295299999998,
+          "webview2": "158.0.4370.45"
+        },
+        {
+          "serviceReadyMs": 270.2354999999952,
+          "windowReadyMs": 1996.8794999999955,
+          "webview2": "158.0.4370.45"
+        },
+        {
+          "serviceReadyMs": 275.89830000000075,
+          "windowReadyMs": 2031.6775999999954,
+          "webview2": "158.0.4370.45"
+        }
+      ],
+      "hot": [
+        {
+          "serviceReadyMs": 159.23240000000078,
+          "windowReadyMs": 1022.3562999999995,
+          "webview2": "158.0.4370.45"
+        },
+        {
+          "serviceReadyMs": 154.52339999999822,
+          "windowReadyMs": 1009.1587,
+          "webview2": "158.0.4370.45"
+        },
+        {
+          "serviceReadyMs": 158.89040000000386,
+          "windowReadyMs": 1011.8570000000036,
+          "webview2": "158.0.4370.45"
+        }
+      ],
+      "idle": [
+        {
+          "elapsedMs": 15103.1584,
+          "logicalProcessors": 4,
+          "cpuPercent": 0.41382072772275236,
+          "workingSetBytes": 426135552,
+          "privateWorkingSetBytes": 115097600,
+          "processCount": 8,
+          "startedProcessCount": 0,
+          "exitedProcessCount": 0
+        },
+        {
+          "elapsedMs": 15104.121,
+          "logicalProcessors": 4,
+          "cpuPercent": 0.25862147158381477,
+          "workingSetBytes": 442392576,
+          "privateWorkingSetBytes": 129847296,
+          "processCount": 8,
+          "startedProcessCount": 0,
+          "exitedProcessCount": 0
+        },
+        {
+          "elapsedMs": 15106.1974,
+          "logicalProcessors": 4,
+          "cpuPercent": 0.62060621556554,
+          "workingSetBytes": 426483712,
+          "privateWorkingSetBytes": 113856512,
+          "processCount": 8,
+          "startedProcessCount": 0,
+          "exitedProcessCount": 0
+        }
+      ]
+    }
+  },
+  "restored": {
+    "d1": {
+      "restart": true,
+      "crossRuntimeV3Restore": true,
+      "activeWriteLock": true,
+      "interruptedBatchRollback": true
+    },
+    "sqlite": {
+      "restart": true,
+      "crossRuntimeV3Restore": true,
+      "activeWriteLock": true,
+      "interruptedBatchRollback": true
+    }
+  }
+}

@@ -18,6 +18,10 @@ jobs:
     timeout-minutes: 5
     outputs:
       product: ${{ steps.paths.outputs.product }}
+      coach: ${{ steps.paths.outputs.coach }}
+      browser: ${{ steps.paths.outputs.browser }}
+      budgets: ${{ steps.paths.outputs.budgets }}
+      worker: ${{ steps.paths.outputs.worker }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -28,20 +32,7 @@ jobs:
         shell: bash
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: |
-          product=true
-          if [[ -n "$BASE" ]] &&
-             git cat-file -e "$BASE^{commit}" 2>/dev/null &&
-             git diff --name-only --no-renames -z "$BASE" HEAD > "$RUNNER_TEMP/changed-paths"; then
-            product=false
-            while IFS= read -r -d '' path; do
-              case "$path" in
-                docs/*.md|openspec/*.md|README.md|AGENTS.md) ;;
-                *) product=true; break ;;
-              esac
-            done < "$RUNNER_TEMP/changed-paths"
-          fi
-          echo "product=$product" >> "$GITHUB_OUTPUT"
+        run: bash scripts/ci-product-changed.sh "$BASE" >> "$GITHUB_OUTPUT"
   check:
     needs: classify
     if: ${{ !cancelled() && (needs.classify.result != 'success' || needs.classify.outputs.product != 'false') }}
@@ -58,18 +49,22 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm --prefix web ci
       - run: npm run repo:setup
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
+      - run: npm run check:core
       - run: npm run benchmark:analytics -- --check
+        if: needs.classify.result != 'success' || needs.classify.outputs.budgets != 'false'
       - run: npm run benchmark:analytics -- --storage --check
+        if: needs.classify.result != 'success' || needs.classify.outputs.budgets != 'false'
       - run: npm run build
+        if: needs.classify.result != 'success' || needs.classify.outputs.browser != 'false' || needs.classify.outputs.worker != 'false'
       - run: npm run deploy -- --dry-run
+        if: needs.classify.result != 'success' || needs.classify.outputs.worker != 'false'
       - run: npm --prefix web exec playwright install --with-deps chromium
+        if: needs.classify.result != 'success' || needs.classify.outputs.browser != 'false'
       - run: npm run test:e2e
+        if: needs.classify.result != 'success' || needs.classify.outputs.browser != 'false'
   coach-bridge:
     needs: classify
-    if: ${{ !cancelled() && (needs.classify.result != 'success' || needs.classify.outputs.product != 'false') }}
+    if: ${{ !cancelled() && (needs.classify.result != 'success' || needs.classify.outputs.coach != 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -83,3 +78,39 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install .
       - run: python -m unittest discover -s tests
+  gate:
+    name: soloq-ci
+    needs: [classify, check, coach-bridge]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Comprobar el resultado de cada superficie
+        shell: bash
+        env:
+          CLASSIFY_RESULT: ${{ needs.classify.result }}
+          PRODUCT_REQUIRED: ${{ needs.classify.outputs.product }}
+          PRODUCT_RESULT: ${{ needs.check.result }}
+          COACH_REQUIRED: ${{ needs.classify.outputs.coach }}
+          COACH_RESULT: ${{ needs.coach-bridge.result }}
+        run: |
+          if [[ "$CLASSIFY_RESULT" != success ]]; then
+            echo "::error::La clasificación terminó con $CLASSIFY_RESULT."
+            exit 1
+          fi
+
+          verify() {
+            local surface=$1 required=$2 result=$3
+            case "$required:$result" in
+              true:success|false:success|false:skipped)
+                printf '%s: %s (requerido: %s)\n' "$surface" "$result" "$required"
+                ;;
+              *)
+                echo "::error::$surface: $result (requerido: $required)."
+                return 1
+                ;;
+            esac
+          }
+
+          verify producto "$PRODUCT_REQUIRED" "$PRODUCT_RESULT"
+          verify coach "$COACH_REQUIRED" "$COACH_RESULT"

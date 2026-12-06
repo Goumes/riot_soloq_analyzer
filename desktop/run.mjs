@@ -154,10 +154,12 @@ async function showWithWorker(command, dataDirectory, { args = [], env } = {}) {
     }
   } finally {
     if (child.connected) child.disconnect();
-    await Promise.race([
+    const shutdown = await Promise.race([
       finished,
       delay(5000, undefined, { ref: false }),
     ]).catch(() => undefined);
+    if (command === "preview" && shutdown?.code !== 0)
+      console.warn("El servicio local no confirmó el cierre ordenado.");
     await terminate(child);
   }
 }

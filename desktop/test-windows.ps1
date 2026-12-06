@@ -26,11 +26,14 @@ try {
   $previousTmp = $env:TMP
   $previousRiot = $env:RIOT_API_KEY
   $previousCoach = $env:SOLOQ_COACH_BRIDGE_TOKEN
+  $previousOpenAI = $env:OPENAI_API_KEY
+  $riotCanary = 'RGAPI-' + ('0' * 36)
   try {
     $env:TEMP = $runtime
     $env:TMP = $runtime
-    $env:RIOT_API_KEY = 'desktop-preview-riot-canary'
+    $env:RIOT_API_KEY = $riotCanary
     $env:SOLOQ_COACH_BRIDGE_TOKEN = 'desktop-preview-coach-canary'
+    $env:OPENAI_API_KEY = 'desktop-preview-openai-canary'
     $launcher = Start-Process node -ArgumentList 'desktop/run.mjs', 'preview' `
       -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
   } finally {
@@ -38,6 +41,7 @@ try {
     $env:TMP = $previousTmp
     $env:RIOT_API_KEY = $previousRiot
     $env:SOLOQ_COACH_BRIDGE_TOKEN = $previousCoach
+    $env:OPENAI_API_KEY = $previousOpenAI
   }
   $deadline = [DateTime]::UtcNow.AddSeconds(45)
   $entry = $null
@@ -74,8 +78,9 @@ try {
     throw 'El preview heredó credenciales o datos previos.'
   }
   $owned = @(Get-Descendants $launcher.Id)
-  if ($hostWindow.Id -notin $owned.ProcessId -or 'workerd.exe' -notin $owned.Name) {
-    throw 'La captura del árbol no contiene el host y workerd.'
+  if ($hostWindow.Id -notin $owned.ProcessId -or 'workerd.exe' -notin $owned.Name -or
+      'msedgewebview2.exe' -notin $owned.Name) {
+    throw 'La captura del árbol no contiene el host, workerd y WebView2.'
   }
   $profiles = @(Get-ChildItem -LiteralPath $runtime -Directory -Filter 'soloq-desktop-*')
   if ($profiles.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $profiles[0].FullName 'webview'))) {
@@ -107,8 +112,12 @@ try {
   if ($alive.Count -ne 0 -or (Test-Path -LiteralPath $profiles[0].FullName)) {
     throw 'El cierre dejó procesos auxiliares o el perfil temporal.'
   }
-  if ((Get-Content -LiteralPath $stdout, $stderr -Raw) -match 'desktop-preview-(riot|coach)-canary') {
+  $logs = Get-Content -LiteralPath $stdout, $stderr -Raw
+  if ($logs -match [regex]::Escape($riotCanary) -or $logs -match 'desktop-preview-(coach|openai)-canary') {
     throw 'El log contiene una credencial sintética del entorno.'
+  }
+  if ($logs -match 'no confirmó el cierre ordenado') {
+    throw 'El Worker necesitó un cierre forzado.'
   }
   Write-Host "Cierre limpio de $($owned.Count) procesos y borrado del perfil temporal verificados."
 } finally {

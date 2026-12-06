@@ -81,9 +81,9 @@ export async function verifyProfileBoundary(entry, matchId) {
 }
 
 export async function verifyHostBoundary(page, entry) {
-  let requests = 0;
-  const server = createServer((_, response) => {
-    requests++;
+  const requests = [];
+  const server = createServer((request, response) => {
+    requests.push(`${request.method} ${request.url}`);
     response.end("Synthetic external origin");
   });
   server.listen(0, "127.0.0.1");
@@ -91,10 +91,15 @@ export async function verifyHostBoundary(page, entry) {
   try {
     const otherOrigin = `http://127.0.0.1:${server.address().port}/`;
     const initial = await page.goto(entry, { waitUntil: "domcontentloaded" });
-    assert.match(
-      initial.headers()["content-security-policy"],
-      /frame-src 'none'/,
-    );
+    const policy = initial.headers()["content-security-policy"].split("; ");
+    for (const directive of [
+      "connect-src 'self'",
+      "img-src 'self' data:",
+      "media-src 'self' blob:",
+      "frame-src 'none'",
+    ]) {
+      assert(policy.includes(directive), `Falta la directiva ${directive}`);
+    }
     const blockedAsset = await page.evaluate(
       (url) =>
         new Promise((resolve) => {
@@ -112,21 +117,24 @@ export async function verifyHostBoundary(page, entry) {
           asset.src = url;
           document.body.append(asset);
         }),
-      otherOrigin,
+      new URL("asset", otherOrigin).href,
     );
     assert.equal(blockedAsset, true);
-    await assert.rejects(
-      page.goto(otherOrigin, { timeout: 5000 }),
-      /ERR_ABORTED/,
-    );
+    await page.evaluate((url) => {
+      const probe = document.createElement("a");
+      probe.href = url;
+      probe.textContent = "Destino de prueba";
+      document.body.append(probe);
+    }, new URL("navigation", otherOrigin).href);
+    await page.getByRole("link", { name: "Destino de prueba" }).click();
     assert.equal(page.url(), entry);
     const popup = await page.evaluate(
       (url) => window.open(url) === null,
-      otherOrigin,
+      new URL("popup", otherOrigin).href,
     );
     assert.equal(popup, true);
     assert.equal(page.context().pages().length, 1);
-    assert.equal(requests, 0);
+    assert.deepEqual(requests, [], "El origen testigo recibió una solicitud.");
 
     const ipc = await page.evaluate(async () => {
       const invoke = window.__TAURI_INTERNALS__?.invoke;
@@ -146,7 +154,7 @@ export async function verifyHostBoundary(page, entry) {
       navigationDenied: true,
       popupDenied: true,
       ipc,
-      externalRequests: requests,
+      externalRequests: requests.length,
     };
   } finally {
     await new Promise((resolve, reject) =>

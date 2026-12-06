@@ -17,6 +17,10 @@ Tras `node desktop/run.mjs build`, abre el candidato con `node desktop/run.mjs c
 
 Este candidato funciona con la interfaz y el almacén locales. Las llamadas salientes del servicio y del WebView están bloqueadas en esta etapa. Para traer un perfil previo, exporta su respaldo v3 en la instalación de origen e impórtalo en el candidato. Los almacenes de desarrollo y del preview sintético conservan sus propios directorios. SQLite aplica las migraciones y sus huellas en la misma transacción. Conserva una copia v3 antes de actualizar a una versión con cambios de esquema.
 
+### Coach de consulta en el candidato
+
+Prepara Python 3.12, el puente y el ejecutable fijado de Codex con `npm run coach:setup`. El candidato inicia el puente en un puerto local exclusivo y guarda su sesión bajo `%LOCALAPPDATA%\SoloQ Lab\candidate\coach`. En el Coach, inicia sesión en ChatGPT mediante el navegador del sistema. Cerrar sesión desde SoloQ Lab gestiona la sesión de esta instalación. El Coach de escritorio puede consultar el historial del perfil, abre una conversación local con evidencia y deja deshabilitadas las operaciones de entrenamiento delegadas.
+
 ## Windows x64
 
 Usa un clon nativo y una terminal PowerShell con Node.js 22, Python 3 con el lanzador `py`, Rustup, WebView2 y Visual Studio Build Tools con la carga de trabajo **Desarrollo para el escritorio con C++** y el SDK de Windows. El proyecto fija Rust 1.100.1 y conserva el lockfile de Cargo. [Requisitos de Tauri para Windows](https://v2.tauri.app/start/prerequisites/#windows).

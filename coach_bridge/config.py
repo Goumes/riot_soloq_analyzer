@@ -43,6 +43,7 @@ class Config:
     runtime: Path = Path(".coach_runtime")
     codex: str = "codex"
     managed_auth: bool = False
+    desktop: bool = False
 
     def __post_init__(self) -> None:
         if (
@@ -54,7 +55,9 @@ class Config:
                 "SOLOQ_COACH_BRIDGE_TOKEN debe contener al menos 32 caracteres sin espacios"
             )
         origin(self.app_url)
-        if not 1 <= self.port <= 65535:
+        if self.desktop and not self.managed_auth:
+            raise ValueError("El escritorio usa una sesión de ChatGPT propia")
+        if not (0 if self.desktop else 1) <= self.port <= 65535:
             raise ValueError("Puerto inválido")
 
     def callback_url(self, url: str) -> str:

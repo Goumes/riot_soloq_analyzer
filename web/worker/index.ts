@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { validCoachToken } from "../lib/server/chat-api.ts";
 import { handler } from "../lib/server/api.ts";
 import { requireWorkspaceOwner } from "../lib/server/identity.ts";
 import { HttpError, json } from "../lib/server/http.ts";
@@ -7,6 +8,7 @@ type WorkerEnv = Cloudflare.Env & Record<string, string | undefined>;
 
 export default {
   async fetch(request: Request, env: WorkerEnv) {
+    const url = new URL(request.url);
     const desktopSession = env.SOLOQ_DESKTOP_SESSION ?? "";
     if (env.SOLOQ_DESKTOP_PERSISTENT === "1" || desktopSession) {
       const provided = request.headers.get("X-SoloQ-Desktop-Session") ?? "";
@@ -14,10 +16,14 @@ export default {
         /^[0-9a-f]{64}$/.test(desktopSession) &&
         /^[0-9a-f]{64}$/.test(provided) &&
         timingSafeEqual(Buffer.from(provided, "hex"), Buffer.from(desktopSession, "hex"));
-      if (!valid)
+      const bridgeCallback =
+        env.SOLOQ_DESKTOP_PERSISTENT === "1" &&
+        request.method === "POST" &&
+        /^\/api\/coach\/(?:tools|runs\/[A-Za-z0-9_-]+\/complete)$/.test(url.pathname);
+      if (!valid && !(bridgeCallback &&
+        await validCoachToken(request, env.SOLOQ_COACH_BRIDGE_TOKEN ?? "")))
         return json({ error: "El cliente de escritorio no está autorizado." }, 403);
     }
-    const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
       let path: string[];
       try {

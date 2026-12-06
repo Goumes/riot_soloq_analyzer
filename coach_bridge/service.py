@@ -7,6 +7,7 @@ import json
 import queue
 import re
 import threading
+import webbrowser
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -70,6 +71,34 @@ class Run:
     completed: threading.Event = field(default_factory=threading.Event)
 
 
+DESKTOP_READ_TOOLS = frozenset({
+    "get_pattern_examples",
+    "get_coaching_context",
+    "list_matches",
+    "get_match",
+    "compare_recent_matches",
+    "get_match_evidence",
+    "get_conversation_memory",
+})
+
+
+def open_desktop_login(value: str) -> None:
+    try:
+        url = urlsplit(value)
+        valid = (
+            url.scheme == "https"
+            and all(32 < ord(char) < 127 for char in value)
+            and url.hostname in ("auth.openai.com", "chatgpt.com")
+            and url.port is None
+            and not url.username
+            and not url.password
+        )
+    except ValueError:
+        valid = False
+    if not valid or not webbrowser.open(value, new=2):
+        raise BridgeError("No pudimos abrir el acceso oficial a ChatGPT.", "open_login_failed", 503)
+
+
 class CoachService:
     def __init__(
         self,
@@ -79,6 +108,11 @@ class CoachService:
         completion_callback: Callable = post_json,
     ):
         self.config = config
+        self.tool_specs = (
+            [tool for tool in TOOL_SPECS if tool["name"] in DESKTOP_READ_TOOLS]
+            if config.desktop
+            else TOOL_SPECS
+        )
         self._rpc_factory, self._callback = rpc_factory, callback
         self._completion_callback = completion_callback
         self._init_lock, self._active_lock = threading.Lock(), threading.RLock()
@@ -331,6 +365,20 @@ class CoachService:
         ):
             if source in raw:
                 result[target] = raw[source]
+        if self.config.desktop:
+            try:
+                url = result.get("auth_url") or result.get("verification_url")
+                if not isinstance(url, str):
+                    raise BridgeError("ChatGPT no devolvió una URL de acceso.", "open_login_failed", 503)
+                open_desktop_login(url)
+            except Exception:
+                try:
+                    self.cancel_login()
+                except Exception:
+                    self._login = {"status": "idle"}
+                raise
+            result.pop("auth_url", None)
+            result.pop("verification_url", None)
         return result
 
     def logout(self) -> dict:
@@ -424,7 +472,7 @@ class CoachService:
                 "prompt_characters": len(data["prompt"]),
                 "instruction_characters": len(INSTRUCTIONS) + len(data.get("instructions", "")),
                 "tool_schema_characters": len(
-                    json.dumps(TOOL_SPECS, ensure_ascii=False, separators=(",", ":"))
+                    json.dumps(self.tool_specs, ensure_ascii=False, separators=(",", ":"))
                 ),
                 "tool_result_characters": 0,
                 "tools": {},
@@ -563,9 +611,13 @@ class CoachService:
                         "cwd": str(self.config.runtime.resolve() / "cwd"),
                         "approvalPolicy": "never",
                         "sandbox": "read-only",
-                        "baseInstructions": INSTRUCTIONS,
+                        "baseInstructions": (
+                            "Consulta evidencia del perfil autorizado. Cita la evidencia y distingue hechos de hipótesis. "
+                            "El Coach de escritorio sólo admite consultas."
+                            if self.config.desktop else INSTRUCTIONS
+                        ),
                         "developerInstructions": data.get("instructions"),
-                        "dynamicTools": TOOL_SPECS,
+                        "dynamicTools": self.tool_specs,
                         "ephemeral": True,
                         **(
                             {"config": {"model_reasoning_effort": run.effort}}
@@ -850,6 +902,8 @@ class CoachService:
                     name = params.get("tool")
                     if params.get("namespace"):
                         raise ValueError("Namespace de herramienta no permitido")
+                    if self.config.desktop and name not in DESKTOP_READ_TOOLS:
+                        raise ValueError("El Coach de escritorio sólo admite consultas")
                     arguments = validate_arguments(name, params.get("arguments"))
                     if name == "research_coaching":
                         if run.research_calls >= 3:

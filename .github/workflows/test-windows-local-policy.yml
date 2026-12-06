@@ -58,7 +58,8 @@ jobs:
           node desktop/run.mjs smoke
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./desktop/test-windows.ps1
-      - name: Revisar una partida y descargar el respaldo en WebView2
-        run: node --experimental-transform-types experiments/desktop-dashboard/webview2-smoke.mjs
       - name: Registrar el ejecutable
         run: Get-FileHash -Algorithm SHA256 desktop/target/x86_64-pc-windows-msvc/release/soloq-lab-desktop.exe
+      - name: Revisar una partida y descargar el respaldo en WebView2
+        timeout-minutes: 3
+        run: node --experimental-transform-types experiments/desktop-dashboard/webview2-smoke.mjs

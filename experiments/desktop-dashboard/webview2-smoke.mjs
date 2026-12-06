@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
+import { createServer } from "node:net";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { withOptimizedWorker } from "../../desktop/worker.mjs";
-import { terminate, waitForExit } from "../../scripts/processes.mjs";
+import {
+  terminate,
+  waitForExit,
+  waitForReady,
+} from "../../scripts/processes.mjs";
 import { checkOfflineVideo, makeSyntheticVideo } from "./video.mjs";
 import { withDashboardFixture } from "./worker.mjs";
 
@@ -65,30 +69,17 @@ export async function verifyReview(page, entry, matchIds) {
   return { timeline: true, playback, exportedMatches: document.matches.length };
 }
 
-async function waitForWebView(profile, host) {
-  const deadline = Date.now() + 45_000;
-  while (Date.now() < deadline) {
-    assert.equal(host.exitCode, null, "Tauri terminó antes de abrir WebView2.");
-    for (const directory of [profile, join(profile, "EBWebView")]) {
-      const file = await readFile(
-        join(directory, "DevToolsActivePort"),
-        "utf8",
-      ).catch((error) => {
-        if (error.code !== "ENOENT") throw error;
-      });
-      const port = Number(file?.split(/\r?\n/, 1)[0]);
-      if (Number.isInteger(port) && port > 0 && port <= 65535) {
-        return chromium.connectOverCDP(`http://127.0.0.1:${port}`, {
-          isLocal: true,
-          timeout: 15_000,
-        });
-      }
-    }
-    await delay(250);
-  }
-  throw new Error(
-    "WebView2 no publicó el puerto de automatización del perfil sintético.",
-  );
+async function loopbackPort() {
+  const listener = createServer();
+  await new Promise((resolve, reject) => {
+    listener.once("error", reject);
+    listener.listen(0, "127.0.0.1", resolve);
+  });
+  const { port } = listener.address();
+  await new Promise((resolve, reject) => {
+    listener.close((error) => (error ? reject(error) : resolve()));
+  });
+  return port;
 }
 
 async function main() {
@@ -99,6 +90,8 @@ async function main() {
       import.meta.url,
     ),
   );
+  const port = await loopbackPort();
+  const debuggerUrl = `http://127.0.0.1:${port}/`;
   const profile = await mkdtemp(join(tmpdir(), "soloq-webview2-smoke-"));
   try {
     await withOptimizedWorker((url) =>
@@ -114,19 +107,20 @@ async function main() {
             ...environment,
             SOLOQ_DESKTOP_LOCAL_URL: entry,
             SOLOQ_DESKTOP_WEBVIEW_DATA_DIR: profile,
-            WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:
-              "--remote-debugging-address=127.0.0.1 --remote-debugging-port=0",
+            WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
           },
         });
         const exit = waitForExit(host);
         exit.catch(() => undefined);
         try {
-          const browser = await Promise.race([
-            waitForWebView(profile, host),
-            exit.then(() => {
-              throw new Error("Tauri terminó antes de abrir WebView2.");
-            }),
-          ]);
+          await waitForReady(new URL("json/version", debuggerUrl), {
+            child: host,
+            timeoutMs: 30_000,
+          });
+          const browser = await chromium.connectOverCDP(debuggerUrl, {
+            isLocal: true,
+            timeout: 15_000,
+          });
           const [context] = browser.contexts();
           assert(context, "WebView2 no tiene contexto de navegador.");
           const page =

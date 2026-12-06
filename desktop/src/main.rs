@@ -3,6 +3,53 @@
 use std::{env, path::PathBuf};
 use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
 
+#[cfg(windows)]
+fn restrict_preview_requests(
+    webview: tauri::webview::PlatformWebview,
+    entry: &Url,
+) -> windows::core::Result<()> {
+    use webview2_com::{
+        Microsoft::Web::WebView2::Win32::COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+        WebResourceRequestedEventHandler, take_pwstr,
+    };
+    use windows::{
+        Win32::System::Com::IStream,
+        core::{PWSTR, w},
+    };
+
+    let allowed = entry.origin();
+    // Tauri runs this setup and the resource callback on the WebView2 UI thread.
+    unsafe {
+        let core = webview.controller().CoreWebView2()?;
+        let environment = webview.environment();
+        let handler = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let authorized = (|| {
+                let mut uri = PWSTR::null();
+                args.Request()?.Uri(&mut uri)?;
+                Ok::<_, windows::core::Error>(
+                    Url::parse(&take_pwstr(uri)).is_ok_and(|url| url.origin() == allowed),
+                )
+            })()
+            .unwrap_or(false);
+            if !authorized {
+                let response = environment.CreateWebResourceResponse(
+                    None::<&IStream>,
+                    403,
+                    w!("Forbidden"),
+                    w!("Cache-Control: no-store\r\n"),
+                )?;
+                args.SetResponse(&response)?;
+            }
+            Ok(())
+        }));
+        let mut token = 0;
+        core.add_WebResourceRequested(&handler, &mut token)?;
+        core.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+    }
+    Ok(())
+}
+
 fn loopback_entry(value: &str) -> Option<Url> {
     let url = Url::parse(value).ok()?;
     let port = url.port().filter(|port| *port > 0)?;
@@ -22,17 +69,34 @@ fn main() {
 
     tauri::Builder::default()
         .setup(move |app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(entry))
-                .title("SoloQ Lab")
-                .inner_size(1280.0, 850.0)
-                .min_inner_size(420.0, 540.0)
-                .data_directory(data_directory)
-                .devtools(false)
-                .disable_drag_drop_handler()
-                .on_navigation(move |url| url.origin() == origin)
-                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-                .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
-                .build()?;
+            let guarded_preview = cfg!(all(windows, not(debug_assertions)));
+            let window =
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::External(entry.clone()))
+                    .title("SoloQ Lab")
+                    .inner_size(1280.0, 850.0)
+                    .min_inner_size(420.0, 540.0)
+                    .visible(!guarded_preview)
+                    .data_directory(data_directory)
+                    .devtools(false)
+                    .disable_drag_drop_handler()
+                    .on_navigation(move |url| url.origin() == origin)
+                    .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                    .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
+                    .build()?;
+            #[cfg(windows)]
+            if guarded_preview {
+                let preview = window.clone();
+                let application = app.handle().clone();
+                window.with_webview(move |webview| {
+                    if let Err(error) = restrict_preview_requests(webview, &entry) {
+                        eprintln!("No se pudo aislar la red del WebView: {error}");
+                        application.exit(1);
+                    } else if let Err(error) = preview.show() {
+                        eprintln!("No se pudo mostrar el WebView: {error}");
+                        application.exit(1);
+                    }
+                })?;
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

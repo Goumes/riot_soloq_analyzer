@@ -43,6 +43,9 @@ export async function withOptimizedWorker(
   visit,
   { state = false, prepare = preparePreviewSchema, session } = {},
 ) {
+  if (state && !/^[0-9a-f]{64}$/.test(session ?? "")) {
+    throw new Error("Falta la credencial efímera del Worker persistente.");
+  }
   const root = join(web, "dist/server");
   const config = JSON.parse(
     await readFile(join(root, "wrangler.json"), "utf8"),
@@ -76,6 +79,7 @@ export async function withOptimizedWorker(
       SOLOQ_LOCAL_DESKTOP: "1",
       SOLOQ_DESKTOP_PREVIEW: "1",
       ...(session && { SOLOQ_DESKTOP_SESSION: session }),
+      ...(state && { SOLOQ_DESKTOP_PERSISTENT: "1" }),
     },
     outboundService: () => new Response(null, { status: 503 }),
   });

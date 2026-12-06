@@ -96,6 +96,13 @@ fn main() {
         );
         value
     });
+    #[cfg(windows)]
+    if env::var("SOLOQ_DESKTOP_PERSISTENT").as_deref() == Ok("1") {
+        assert!(
+            session_header.is_some() && !cfg!(debug_assertions),
+            "El candidato persistente requiere el filtro de sesión del host optimizado."
+        );
+    }
     let origin = entry.origin();
     let guarded_preview = cfg!(all(windows, not(debug_assertions)));
 

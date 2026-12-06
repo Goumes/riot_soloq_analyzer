@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { access, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -15,7 +16,7 @@ const windows = process.platform === "win32";
 const windowsTarget = "x86_64-pc-windows-msvc";
 const [command, ...args] = process.argv.slice(2);
 const browser = args[0] === "--browser";
-const commands = ["setup", "dev", "build", "preview", "check", "smoke"];
+const commands = ["setup", "dev", "build", "preview", "candidate", "check", "smoke"];
 
 function stopOnSignal() {
   let stop;
@@ -74,7 +75,7 @@ const cargoEnv = { ...process.env, CARGO_TARGET_DIR: target };
 const previewEnvironment = Object.fromEntries(
   Object.entries(process.env).filter(
     ([key]) =>
-      !/^(?:WEBVIEW2_.*|RIOT_API_KEY|SOLOQ_COACH_BRIDGE_TOKEN|OPENAI_API_KEY)$/i.test(
+      !/^(?:WEBVIEW2_.*|SOLOQ_DESKTOP_SESSION|RIOT_API_KEY|SOLOQ_COACH_BRIDGE_TOKEN|OPENAI_API_KEY)$/i.test(
         key,
       ),
   ),
@@ -102,7 +103,7 @@ function executable(mode) {
   return join(target, windowsTarget, mode, "soloq-lab-desktop.exe");
 }
 
-async function show(url, dataDirectory, mode, until = stopped) {
+async function show(url, dataDirectory, mode, until = stopped, session) {
   if (stopCode) return;
   console.log(`SoloQ Lab · ${url.href} · PID ${process.pid}`);
   if (browser) {
@@ -125,6 +126,10 @@ async function show(url, dataDirectory, mode, until = stopped) {
       cwd: desktop,
       env: {
         ...nativeEnv,
+        ...(session && {
+          SOLOQ_DESKTOP_PERSISTENT: "1",
+          SOLOQ_DESKTOP_SESSION: session,
+        }),
         SOLOQ_DESKTOP_LOCAL_URL: url.href,
         SOLOQ_DESKTOP_WEBVIEW_DATA_DIR: dataDirectory,
       },
@@ -150,7 +155,9 @@ async function showWithWorker(command, dataDirectory, { args = [], env } = {}) {
     const ready = await Promise.race([once(child, "message"), until]);
     if (!stopCode) {
       const mode = command === "dev" ? "debug" : "release";
-      await show(new URL(ready[0]), dataDirectory, mode, until);
+      await show(
+        new URL(ready[0]), dataDirectory, mode, until, env?.SOLOQ_DESKTOP_SESSION,
+      );
     }
   } finally {
     if (child.connected) child.disconnect();
@@ -158,7 +165,7 @@ async function showWithWorker(command, dataDirectory, { args = [], env } = {}) {
       finished,
       delay(5000, undefined, { ref: false }),
     ]).catch(() => undefined);
-    if (command === "preview" && shutdown?.code !== 0)
+    if (command !== "dev" && shutdown?.code !== 0)
       console.warn("El servicio local no confirmó el cierre ordenado.");
     await terminate(child);
   }
@@ -193,6 +200,38 @@ async function runDev() {
       env: { ...process.env, SOLOQ_DESKTOP_DEV_STATE: state },
     }),
   );
+}
+
+async function runCandidate() {
+  const directory = join(localBase, "SoloQ Lab", "candidate");
+  await access(executable("release"));
+  await mkdir(directory, { recursive: true });
+  const fingerprint = createHash("sha256")
+    .update((await realpath(directory)).toLowerCase())
+    .digest("hex").slice(0, 24);
+  // Windows releases the named pipe when the launcher exits, including crashes.
+  const instance = createServer((socket) => socket.destroy());
+  instance.listen(String.raw`\\.\pipe\soloq-lab-${fingerprint}`);
+  try {
+    await once(instance, "listening");
+  } catch (error) {
+    if (error.code === "EADDRINUSE")
+      throw new Error("Este candidato ya está abierto para el perfil local.");
+    throw error;
+  }
+  try {
+    const session = randomBytes(32).toString("hex");
+    await showWithWorker("candidate", join(directory, "webview"), {
+      args: [directory],
+      env: {
+        ...Object.fromEntries(Object.entries(previewEnvironment).filter(([key]) =>
+          !/^(?:RIOT_.*|OPENAI_.*|SOLOQ_.*|NODE_OPTIONS)$/i.test(key))),
+        SOLOQ_DESKTOP_SESSION: session,
+      },
+    });
+  } finally {
+    await new Promise((done) => instance.close(done));
+  }
 }
 
 async function smoke() {
@@ -241,8 +280,10 @@ try {
         !["dev", "build", "preview"].includes(command)))
   )
     throw new Error(
-      "Uso: node desktop/run.mjs setup|dev|build|preview|check|smoke. dev, build y preview admiten --browser.",
+      "Uso: node desktop/run.mjs setup|dev|build|preview|candidate|check|smoke. dev, build y preview admiten --browser.",
     );
+  if (command === "candidate" && (!windows || process.arch !== "x64"))
+    throw new Error("El candidato requiere Windows x64 nativo.");
   if (!windows && !browser && ["dev", "build", "preview"].includes(command))
     throw new Error(
       "El host de escritorio necesita Windows nativo. Añade --browser para usar la aplicación desde el Dev Container.",
@@ -288,6 +329,9 @@ try {
           env: previewEnvironment,
         }),
       );
+      break;
+    case "candidate":
+      await runCandidate();
       break;
     case "check":
       await npm(["run", "typecheck"]);

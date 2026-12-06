@@ -39,6 +39,7 @@ async function request(connection, path, body) {
       ...(body && { Origin: url.origin, "Content-Type": "application/json" }),
     },
     ...(body && { method: "POST", body }),
+    redirect: "error",
     signal: AbortSignal.timeout(30_000),
   });
   const raw = await response.text();
@@ -73,7 +74,13 @@ function readMessage(child, abort) {
     });
 }
 
-async function withSession(runtime, directory, visit, { crash = false } = {}) {
+async function killTree(child, done) {
+  if (windows) await terminate(child);
+  else process.kill(-child.pid, "SIGKILL");
+  await done;
+}
+
+async function withSession(runtime, directory, visit) {
   const token = randomBytes(32).toString("hex");
   const start = performance.now();
   const child = childProcess(process.execPath, ["--experimental-transform-types", session,
@@ -99,20 +106,19 @@ async function withSession(runtime, directory, visit, { crash = false } = {}) {
     const serviceReadyMs = performance.now() - start;
     assert.equal(new URL(entry).hostname, "127.0.0.1");
     const connection = { entry, token };
-    assert.deepEqual(await request(connection, "api/health"), { service: "soloq-lab", protocol: 1 });
-    const native = await nativeReady(entry, child);
+    const [health, native] = await Promise.all([
+      request(connection, "api/health"),
+      nativeReady(entry, child),
+    ]);
+    assert.deepEqual(health, { service: "soloq-lab", protocol: 1 });
     const sample = {
       serviceReadyMs,
       ...(windows && { windowReadyMs: native.windowReadyMs - start, webview2: native.webview2 }),
     };
-    return await visit({ connection, child, command, sample });
+    return await visit({ connection, child, command, sample, interrupt: () => killTree(child, done) });
   } finally {
     try {
-      if (crash && child.exitCode === null && child.signalCode === null) {
-        if (windows) await terminate(child);
-        else process.kill(-child.pid, "SIGKILL");
-        await done;
-      } else if (child.connected) {
+      if (child.connected) {
         child.disconnect();
         const result = await Promise.race([done, delay(15_000, undefined, { ref: false })]);
         assert.deepEqual(result, { code: 0, signal: null }, "Cierre normal del árbol");
@@ -176,19 +182,19 @@ try {
   assert.deepEqual(backups.d1, backups.sqlite);
   for (const runtime of runtimes) {
     const directory = join(root, runtime + "-0");
-    await withSession(runtime, directory, async ({ child, command }) => {
+    await withSession(runtime, directory, async ({ child, command, interrupt }) => {
       const messages = [];
       const record = (message) => messages.push(message);
       child.on("message", record);
       try {
         await observeWriter(directory, async () => {
           assert.deepEqual(await command("crash"), { probe: "started" });
-        });
+        }, interrupt);
         assert.deepEqual(messages, [{ probe: "started" }], "La escritura terminó antes de interrumpirla.");
       } finally {
         child.off("message", record);
       }
-    }, { crash: true });
+    });
     await withSession(runtime, directory, async ({ connection, command }) => {
       assert.deepEqual(await command("verify"), { rows: [{ id: "durable" }] });
       assert.deepEqual(await exportBackup(connection), backups[runtime]);

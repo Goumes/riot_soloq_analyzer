@@ -16,6 +16,7 @@ async function run(url, db) {
   const host = executable && childProcess(executable, [], {
     env: {
       ...process.env,
+      SOLOQ_DESKTOP_PERSISTENT: "1",
       SOLOQ_DESKTOP_LOCAL_URL: url.href,
       SOLOQ_DESKTOP_WEBVIEW_DATA_DIR: webviewData,
     },
@@ -60,7 +61,7 @@ async function run(url, db) {
 if (runtime === "d1") {
   await withOptimizedWorker(run, { state: join(directory, "d1"), prepare: prepareSchema, session });
 } else if (runtime === "sqlite") {
-  const { withLocalService } = await import("./local-service.mjs");
+  const { withLocalService } = await import("../../desktop/local-service.mjs");
   await withLocalService(directory, session, run);
 } else {
   throw new Error(`Runtime desconocido: ${runtime}`);

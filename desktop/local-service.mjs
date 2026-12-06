@@ -7,12 +7,12 @@ import { extname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { env } from "./bindings.mjs";
-import { prepareSchema } from "../../desktop/persistent-schema.mjs";
+import { env } from "./local-bindings.mjs";
+import { prepareSchema } from "./persistent-schema.mjs";
 import { openSQLite } from "./sqlite.mjs";
 
-const bindings = new URL("./bindings.mjs", import.meta.url).href;
-const assets = fileURLToPath(new URL("../../web/dist/client/", import.meta.url));
+const bindings = new URL("./local-bindings.mjs", import.meta.url).href;
+const assets = fileURLToPath(new URL("../web/dist/client/", import.meta.url));
 const types = {
   ".css": "text/css",
   ".html": "text/html; charset=utf-8",
@@ -58,6 +58,9 @@ function requestBody(incoming) {
 }
 
 export async function withLocalService(directory, session, visit) {
+  if (!/^[0-9a-f]{64}$/.test(session ?? "")) {
+    throw new Error("Falta la credencial efímera del servicio local.");
+  }
   const db = openSQLite(join(directory, "profile.sqlite"));
   const hooks = registerHooks({
     resolve(specifier, context, next) {
@@ -71,8 +74,9 @@ export async function withLocalService(directory, session, visit) {
   try {
     env.DB = db;
     env.SOLOQ_DESKTOP_SESSION = session;
+    env.SOLOQ_DESKTOP_PERSISTENT = "1";
     env.ASSETS = { fetch: asset };
-    const { default: worker } = await import("../../web/dist/server/index.js");
+    const { default: worker } = await import("../web/dist/server/index.js");
     await prepareSchema(db);
     server = createServer(async (incoming, outgoing) => {
       try {
@@ -110,6 +114,7 @@ export async function withLocalService(directory, session, visit) {
     if (server?.listening) await new Promise((done) => server.close(done));
     delete env.DB;
     delete env.SOLOQ_DESKTOP_SESSION;
+    delete env.SOLOQ_DESKTOP_PERSISTENT;
     delete env.ASSETS;
     hooks.deregister();
     globalThis.fetch = originalFetch;

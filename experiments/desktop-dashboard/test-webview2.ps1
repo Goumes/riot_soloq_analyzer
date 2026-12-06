@@ -1,4 +1,4 @@
-param([switch]$CompareRuntimes)
+param([switch]$CompareRuntimes, [switch]$Candidate)
 
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
@@ -26,6 +26,8 @@ try {
   if ($CompareRuntimes) {
     node --experimental-transform-types experiments/desktop-runtimes/compare.mjs $port |
       Tee-Object -FilePath desktop-runtime-report.json
+  } elseif ($Candidate) {
+    node --experimental-transform-types experiments/desktop-runtimes/candidate-windows.mjs $port
   } else {
     node --experimental-transform-types experiments/desktop-dashboard/webview2-smoke.mjs $port
   }

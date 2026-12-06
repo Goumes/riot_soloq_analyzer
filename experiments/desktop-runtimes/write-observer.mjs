@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
-export async function observeWriter(directory, startWrite) {
+export async function observeWriter(directory, startWrite, interrupt) {
   const files = await readdir(directory, { recursive: true, withFileTypes: true });
   const targets = files.filter((file) => file.isFile() && file.name.endsWith(".sqlite"))
     .map((file) => join(file.parentPath, file.name))
@@ -37,6 +37,7 @@ export async function observeWriter(directory, startWrite) {
     // Allow the dispatched batch to acquire the lock before the observer tries.
     await delay(500);
     assert.equal(writerBusy(), true, "La transacción no tenía el bloqueo de escritura.");
+    await interrupt();
   } finally {
     observer.close();
   }

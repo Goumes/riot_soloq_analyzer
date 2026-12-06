@@ -7,8 +7,8 @@ type WorkerEnv = Cloudflare.Env & Record<string, string | undefined>;
 
 export default {
   async fetch(request: Request, env: WorkerEnv) {
-    const desktopSession = env.SOLOQ_DESKTOP_SESSION;
-    if (desktopSession !== undefined) {
+    const desktopSession = env.SOLOQ_DESKTOP_SESSION ?? "";
+    if (env.SOLOQ_DESKTOP_PERSISTENT === "1" || desktopSession) {
       const provided = request.headers.get("X-SoloQ-Desktop-Session") ?? "";
       const valid =
         /^[0-9a-f]{64}$/.test(desktopSession) &&

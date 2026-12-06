@@ -41,7 +41,8 @@ export async function startCoachProvider(app, directory) {
     const health = await loopbackFetch(new URL("health", url), {
       redirect: "error", signal: AbortSignal.timeout(3000),
     });
-    if (!health.ok || (await health.json()).service !== "soloq-coach-bridge")
+    const identity = health.ok ? await health.json() : null;
+    if (identity?.service !== "soloq-coach-bridge" || identity?.protocol !== 1)
       throw new Error("El puente no confirmó su identidad.");
     return { token, url: url.href, close: () => terminate(provider) };
   } catch {

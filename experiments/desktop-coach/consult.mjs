@@ -124,6 +124,7 @@ try {
     });
     const completed = await turn("synthetic-success");
     assert(completed.some((event) => event.type === "done"));
+    await api("coach/proposals/synthetic-proposal/apply", {}, 403);
     interrupt = true;
     const failed = await turn("synthetic-interrupted");
     assert(failed.some((event) => event.type === "error" && event.code === "provider_disconnected"));

@@ -372,9 +372,13 @@ class CoachService:
                     raise BridgeError("ChatGPT no devolvió una URL de acceso.", "open_login_failed", 503)
                 open_desktop_login(url)
             except Exception:
-                try:
-                    self.cancel_login()
-                except Exception:
+                login_id = raw.get("loginId")
+                if isinstance(login_id, str) and login_id:
+                    try:
+                        rpc.request("account/login/cancel", {"loginId": login_id}, timeout=8)
+                    except Exception:
+                        pass
+                if self._login.get("login_id") == login_id:
                     self._login = {"status": "idle"}
                 raise
             result.pop("auth_url", None)

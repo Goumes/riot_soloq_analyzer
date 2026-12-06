@@ -77,15 +77,25 @@ try {
   if ($bootstrap.settings.riot_key_configured -ne $false -or @($bootstrap.matches).Count -ne 0) {
     throw 'El preview heredó credenciales o datos previos.'
   }
-  $owned = @(Get-Descendants $launcher.Id)
-  if ($hostWindow.Id -notin $owned.ProcessId -or 'workerd.exe' -notin $owned.Name -or
-      'msedgewebview2.exe' -notin $owned.Name) {
-    throw 'La captura del árbol no contiene el host, workerd y WebView2.'
-  }
   $profiles = @(Get-ChildItem -LiteralPath $runtime -Directory -Filter 'soloq-desktop-*')
   if ($profiles.Count -ne 1 -or -not (Test-Path -LiteralPath (Join-Path $profiles[0].FullName 'webview'))) {
     throw 'No se encontró el perfil temporal del WebView.'
   }
+  $owned = @(Get-Descendants $launcher.Id)
+  if ($hostWindow.Id -notin $owned.ProcessId -or 'workerd.exe' -notin $owned.Name) {
+    throw "La captura del árbol no contiene el host y workerd. Procesos vistos: $($owned.Name -join ', ')."
+  }
+  $webviewProfile = Join-Path $profiles[0].FullName 'webview'
+  $deadline = [DateTime]::UtcNow.AddSeconds(10)
+  do {
+    $renderer = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object {
+      $_.CommandLine -and $_.CommandLine.IndexOf($webviewProfile, [StringComparison]::OrdinalIgnoreCase) -ge 0
+    })
+    if ($renderer.Count -gt 0) { break }
+    Start-Sleep -Milliseconds 250
+  } while ([DateTime]::UtcNow -lt $deadline)
+  if ($renderer.Count -eq 0) { throw 'No se observó un proceso WebView2 del perfil temporal.' }
+  $owned = @(@($owned) + @($renderer) | Sort-Object -Property ProcessId -Unique)
   if (-not $hostWindow.CloseMainWindow() -or -not $launcher.WaitForExit(15000) -or $launcher.ExitCode -ne 0) {
     throw 'El cierre de la ventana no terminó limpiamente.'
   }

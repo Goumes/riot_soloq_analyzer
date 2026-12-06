@@ -4,6 +4,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { childProcess, terminate, waitForExit } from "../scripts/processes.mjs";
+import { startCoachProvider } from "./coach-provider.mjs";
 import { withLocalService } from "./local-service.mjs";
 
 const [directory, executable] = process.argv.slice(2);
@@ -49,7 +50,7 @@ try {
       } finally {
         await terminate(native);
       }
-    });
+    }, { startCoach: (app) => startCoachProvider(app, directory) });
   }
 } finally {
   await new Promise((done) => instance.close(done));

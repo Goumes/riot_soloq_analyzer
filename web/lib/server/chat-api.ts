@@ -225,6 +225,8 @@ export async function handleChatApi(
     method === "POST"
   ) {
     parse(z.object({}).strict(), await body(request));
+    if (deps.consultationOnly)
+      throw new HttpError(403, "El Coach de escritorio sólo admite consultas.");
     return json(await applyCoachProposal(deps, id));
   }
   throw new HttpError(404, "Esta operación de coaching no existe.");

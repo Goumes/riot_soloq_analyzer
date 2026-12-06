@@ -1,0 +1,142 @@
+{
+  "commit": "db075b47e8477780ac39e75161dfcd486de84104",
+  "kernel": "6.18.58.1-microsoft-standard-WSL2",
+  "analytics": {
+    "node": "v22.23.4",
+    "platform": "linux",
+    "architecture": "x64",
+    "cpu": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "availableParallelism": 16,
+    "warmups": 3,
+    "repetitions": 21,
+    "cases": [
+      {
+        "size": 20,
+        "packetBytes": 170693,
+        "normalize": {
+          "firstMs": 21.169,
+          "medianMs": 17.517,
+          "p95Ms": 20.897,
+          "medianHeapDeltaMiB": -4.521,
+          "digest": "16453e068728f96ccf8d1a3d83d14f931bf883f546e41760d9421bd6f4c72be2"
+        },
+        "aggregate": {
+          "firstMs": 0.279,
+          "medianMs": 0.215,
+          "p95Ms": 0.335,
+          "medianHeapDeltaMiB": 0.153,
+          "digest": "39021e26d9bedcb9a465e1d963c83e50fc709b4c771e46dc29737b2c94b1dee2"
+        },
+        "prepareCoachPacket": {
+          "firstMs": 1.931,
+          "medianMs": 1.372,
+          "p95Ms": 2.246,
+          "medianHeapDeltaMiB": 0.682,
+          "digest": "b4dc4719198bd671d44a758d1af19a11076b1566eacb1f2f3b4af36f7a0a765b"
+        },
+        "serializeCoachPacket": {
+          "firstMs": 0.818,
+          "medianMs": 0.701,
+          "p95Ms": 0.872,
+          "medianHeapDeltaMiB": 0.335,
+          "digest": "b4dc4719198bd671d44a758d1af19a11076b1566eacb1f2f3b4af36f7a0a765b"
+        }
+      },
+      {
+        "size": 200,
+        "packetBytes": 170693,
+        "normalize": {
+          "firstMs": 162.32,
+          "medianMs": 145.266,
+          "p95Ms": 155.807,
+          "medianHeapDeltaMiB": 3.309,
+          "digest": "f9dd2725810cfdcaf7631319d4c8a78267b2c1ff94098a9c8294140e1aa9dd09"
+        },
+        "aggregate": {
+          "firstMs": 1.149,
+          "medianMs": 0.813,
+          "p95Ms": 1.611,
+          "medianHeapDeltaMiB": 1.049,
+          "digest": "c0ab6874438820e9506de4d4359b827a1d86e29b06abb4e3571ced727e357915"
+        },
+        "prepareCoachPacket": {
+          "firstMs": 1.552,
+          "medianMs": 1.333,
+          "p95Ms": 1.568,
+          "medianHeapDeltaMiB": 0.681,
+          "digest": "b4dc4719198bd671d44a758d1af19a11076b1566eacb1f2f3b4af36f7a0a765b"
+        },
+        "serializeCoachPacket": {
+          "firstMs": 0.798,
+          "medianMs": 0.721,
+          "p95Ms": 0.768,
+          "medianHeapDeltaMiB": 0.335,
+          "digest": "b4dc4719198bd671d44a758d1af19a11076b1566eacb1f2f3b4af36f7a0a765b"
+        }
+      }
+    ]
+  },
+  "storage": {
+    "node": "v22.23.4",
+    "platform": "linux",
+    "architecture": "x64",
+    "cpu": "AMD Ryzen 7 5700X3D 8-Core Processor",
+    "availableParallelism": 16,
+    "warmups": 3,
+    "repetitions": 21,
+    "cases": [
+      {
+        "size": 20,
+        "startupBytes": 155974,
+        "backupBytes": 689858,
+        "startup": {
+          "firstMs": 4.322,
+          "medianMs": 1.594,
+          "p95Ms": 2.446,
+          "medianHeapDeltaMiB": 0.52,
+          "digest": "6dedb6ee3d1523713c5959faff626d3f74c0a8ea063c476ee99de2740024d3cc"
+        },
+        "reimport": {
+          "firstMs": 18.405,
+          "medianMs": 14.094,
+          "p95Ms": 15.067,
+          "medianHeapDeltaMiB": 4.92,
+          "digest": "20faf4cb951f184a809f95b00bb5a91542ef6cd361bfb9e2e654e22c5d5215f7"
+        },
+        "backup": {
+          "firstMs": 29.392,
+          "medianMs": 11.21,
+          "p95Ms": 13.4,
+          "medianHeapDeltaMiB": 5.378,
+          "digest": "40c09e31947023743b1d4559ebb2690d33522c120f8fac5d031cfd8b86936f55"
+        }
+      },
+      {
+        "size": 200,
+        "startupBytes": 1550569,
+        "backupBytes": 6891263,
+        "startup": {
+          "firstMs": 11.991,
+          "medianMs": 10.154,
+          "p95Ms": 12.525,
+          "medianHeapDeltaMiB": 4.889,
+          "digest": "b348b43b965047ab58eddcf1b2d25f686bae02fb9f8352fa287a8923966d3549"
+        },
+        "reimport": {
+          "firstMs": 144.467,
+          "medianMs": 139.478,
+          "p95Ms": 154.681,
+          "medianHeapDeltaMiB": 9.235,
+          "digest": "055004b48ced67d0cb9fc61b8b988b5197bf0a601a62da8d6c8fb51ac3b2e141"
+        },
+        "backup": {
+          "firstMs": 113.19,
+          "medianMs": 100.529,
+          "p95Ms": 123.857,
+          "medianHeapDeltaMiB": 13.261,
+          "digest": "4b8ae7b4bbf4d803c86c1cee71ed86262ab24233a6f38a4aaf62b3fa55837f07"
+        }
+      }
+    ]
+  }
+}

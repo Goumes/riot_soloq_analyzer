@@ -1,3 +1,4 @@
+import { summarizeMetricProvenance } from "./analysis-provenance.ts";
 import { eligibleMatches, goalProgress, quantile } from "./analytics.ts";
 import { csPerMinuteUncertainty } from "./evolution-uncertainty.ts";
 import { trainingRole } from "./profiles.ts";
@@ -244,6 +245,7 @@ export function metricComparison(
     enough,
     mixed,
     reason,
+    provenance: summarizeMetricProvenance([...validPrevious, ...validCurrent], metric.id),
     uncertainty:
       metric.id === "cs_per_min" && mode === "median"
         ? csPerMinuteUncertainty(previousMatches, currentMatches)

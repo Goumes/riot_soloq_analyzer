@@ -13,6 +13,10 @@ import {
 } from "../../scripts/processes.mjs";
 import { checkOfflineVideo, makeSyntheticVideo } from "./video.mjs";
 import { withDashboardFixture } from "./worker.mjs";
+import {
+  verifyHostBoundary,
+  verifyProfileBoundary,
+} from "./webview2-boundary.mjs";
 
 const require = createRequire(
   new URL("../../web/package.json", import.meta.url),
@@ -121,6 +125,8 @@ async function main() {
               new URL(initialUrl).origin === new URL(entry).origin,
           );
           const webview2 = browser.version();
+          const hostBoundary = await verifyHostBoundary(page, entry);
+          const profiles = await verifyProfileBoundary(entry, matchIds[0]);
           const review = await verifyReview(page, entry, matchIds);
           const closed = spawnSync(
             "pwsh",
@@ -142,6 +148,8 @@ async function main() {
             JSON.stringify({
               commit: process.env.GITHUB_SHA,
               webview2,
+              hostBoundary,
+              profiles,
               ...review,
             }),
           );

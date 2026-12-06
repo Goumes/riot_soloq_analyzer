@@ -71,6 +71,14 @@ const target = process.env.CARGO_TARGET_DIR
   ? resolve(process.env.CARGO_TARGET_DIR)
   : join(local, "cargo-target");
 const cargoEnv = { ...process.env, CARGO_TARGET_DIR: target };
+const previewEnvironment = Object.fromEntries(
+  Object.entries(process.env).filter(
+    ([key]) =>
+      !/^(?:WEBVIEW2_.*|RIOT_API_KEY|SOLOQ_COACH_BRIDGE_TOKEN|OPENAI_API_KEY)$/i.test(
+        key,
+      ),
+  ),
+);
 
 function cargo(args) {
   return execute("cargo", args, { cwd: desktop, env: cargoEnv });
@@ -102,9 +110,14 @@ async function show(url, dataDirectory, mode, until = stopped) {
     return;
   }
   await mkdir(dataDirectory, { recursive: true });
-  const nativeEnv = Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !/^WEBVIEW2_/i.test(key)),
-  );
+  const nativeEnv =
+    mode === "release"
+      ? previewEnvironment
+      : Object.fromEntries(
+          Object.entries(process.env).filter(
+            ([key]) => !/^WEBVIEW2_/i.test(key),
+          ),
+        );
   await execute(
     executable(mode),
     [],
@@ -141,8 +154,10 @@ async function showWithWorker(command, dataDirectory, { args = [], env } = {}) {
     }
   } finally {
     if (child.connected) child.disconnect();
-    await Promise.race([finished, delay(5000, undefined, { ref: false })])
-      .catch(() => undefined);
+    await Promise.race([
+      finished,
+      delay(5000, undefined, { ref: false }),
+    ]).catch(() => undefined);
     await terminate(child);
   }
 }
@@ -267,7 +282,9 @@ try {
     case "preview":
       if (!browser) await access(executable("release"));
       await withTemporary((directory) =>
-        showWithWorker("preview", join(directory, "webview")),
+        showWithWorker("preview", join(directory, "webview"), {
+          env: previewEnvironment,
+        }),
       );
       break;
     case "check":

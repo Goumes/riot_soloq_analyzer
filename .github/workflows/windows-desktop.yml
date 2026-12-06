@@ -43,6 +43,7 @@ jobs:
           cargo test --release --locked --target x86_64-pc-windows-msvc
       - run: node desktop/run.mjs smoke
       - run: ./desktop/test-windows.ps1
+      - run: node experiments/desktop-security/check-callback.mjs
       - name: Registrar la huella del ejecutable
         run: Get-FileHash -Algorithm SHA256 desktop/target/x86_64-pc-windows-msvc/release/soloq-lab-desktop.exe
       - name: Revisar una partida y descargar el respaldo en WebView2

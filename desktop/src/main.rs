@@ -7,22 +7,32 @@ use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
 fn restrict_preview_requests(
     webview: tauri::webview::PlatformWebview,
     entry: &Url,
+    application: tauri::AppHandle,
 ) -> windows::core::Result<()> {
     use webview2_com::{
-        Microsoft::Web::WebView2::Win32::COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+        Microsoft::Web::WebView2::Win32::{
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+            COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, ICoreWebView2_22,
+        },
         WebResourceRequestedEventHandler, take_pwstr,
     };
     use windows::{
         Win32::System::Com::IStream,
-        core::{PWSTR, w},
+        core::{Interface, PWSTR, w},
     };
 
     let allowed = entry.origin();
     // Tauri runs this setup and the resource callback on the WebView2 UI thread.
     unsafe {
         let core = webview.controller().CoreWebView2()?;
-        let environment = webview.environment();
-        let handler = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+        let filters = core.cast::<ICoreWebView2_22>()?;
+        let response = webview.environment().CreateWebResourceResponse(
+            None::<&IStream>,
+            403,
+            w!("Forbidden"),
+            w!("Cache-Control: no-store\r\n"),
+        )?;
+        let handler = WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
             let Some(args) = args else { return Ok(()) };
             let authorized = (|| {
                 let mut uri = PWSTR::null();
@@ -32,20 +42,22 @@ fn restrict_preview_requests(
                 )
             })()
             .unwrap_or(false);
-            if !authorized {
-                let response = environment.CreateWebResourceResponse(
-                    None::<&IStream>,
-                    403,
-                    w!("Forbidden"),
-                    w!("Cache-Control: no-store\r\n"),
-                )?;
-                args.SetResponse(&response)?;
+            if !authorized && let Err(error) = args.SetResponse(&response) {
+                if let Some(webview) = sender {
+                    let _ = webview.Stop();
+                }
+                application.exit(1);
+                return Err(error);
             }
             Ok(())
         }));
         let mut token = 0;
         core.add_WebResourceRequested(&handler, &mut token)?;
-        core.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+        filters.AddWebResourceRequestedFilterWithRequestSourceKinds(
+            w!("*"),
+            COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+            COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+        )?;
     }
     Ok(())
 }
@@ -70,29 +82,38 @@ fn main() {
     tauri::Builder::default()
         .setup(move |app| {
             let guarded_preview = cfg!(all(windows, not(debug_assertions)));
-            let window =
-                WebviewWindowBuilder::new(app, "main", WebviewUrl::External(entry.clone()))
-                    .title("SoloQ Lab")
-                    .inner_size(1280.0, 850.0)
-                    .min_inner_size(420.0, 540.0)
-                    .visible(!guarded_preview)
-                    .data_directory(data_directory)
-                    .devtools(false)
-                    .disable_drag_drop_handler()
-                    .on_navigation(move |url| url.origin() == origin)
-                    .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-                    .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
-                    .build()?;
+            let initial = if guarded_preview {
+                Url::parse("about:blank").expect("URL inicial de preview")
+            } else {
+                entry.clone()
+            };
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(initial))
+                .title("SoloQ Lab")
+                .inner_size(1280.0, 850.0)
+                .min_inner_size(420.0, 540.0)
+                .visible(!guarded_preview)
+                .data_directory(data_directory)
+                .devtools(false)
+                .disable_drag_drop_handler()
+                .on_navigation(move |url| {
+                    url.origin() == origin || (guarded_preview && url.as_str() == "about:blank")
+                })
+                .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+                .on_permission_request(|_, _| tauri::webview::PermissionResponse::Deny)
+                .build()?;
             #[cfg(windows)]
             if guarded_preview {
                 let preview = window.clone();
                 let application = app.handle().clone();
                 window.with_webview(move |webview| {
-                    if let Err(error) = restrict_preview_requests(webview, &entry) {
-                        eprintln!("No se pudo aislar la red del WebView: {error}");
-                        application.exit(1);
-                    } else if let Err(error) = preview.show() {
-                        eprintln!("No se pudo mostrar el WebView: {error}");
+                    let startup = (|| -> Result<(), Box<dyn std::error::Error>> {
+                        restrict_preview_requests(webview, &entry, application.clone())?;
+                        preview.navigate(entry)?;
+                        preview.show()?;
+                        Ok(())
+                    })();
+                    if let Err(error) = startup {
+                        eprintln!("No se pudo iniciar el WebView aislado: {error}");
                         application.exit(1);
                     }
                 })?;

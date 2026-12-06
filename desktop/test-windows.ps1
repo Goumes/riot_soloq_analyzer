@@ -96,9 +96,10 @@ try {
   } while ([DateTime]::UtcNow -lt $deadline)
   if ($renderer.Count -eq 0) { throw 'No se observó un proceso WebView2 del perfil temporal.' }
   $owned = @(@($owned) + @($renderer) | Sort-Object -Property ProcessId -Unique)
-  if (-not $hostWindow.CloseMainWindow() -or -not $launcher.WaitForExit(15000) -or $launcher.ExitCode -ne 0) {
-    throw 'El cierre de la ventana no terminó limpiamente.'
-  }
+  if (-not $hostWindow.CloseMainWindow()) { throw 'Windows no aceptó el cierre de la ventana.' }
+  if (-not $hostWindow.WaitForExit(15000)) { throw 'El host Tauri siguió activo tras cerrar su ventana.' }
+  if (-not $launcher.WaitForExit(15000)) { throw 'El lanzador siguió activo después del host Tauri.' }
+  if ($launcher.ExitCode -ne 0) { throw "El lanzador terminó con código $($launcher.ExitCode)." }
   $connection = [Net.Sockets.TcpClient]::new()
   try {
     $connection.Connect($entry.Host, $entry.Port)

@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { access, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
-import { createServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -75,7 +74,7 @@ const cargoEnv = { ...process.env, CARGO_TARGET_DIR: target };
 const previewEnvironment = Object.fromEntries(
   Object.entries(process.env).filter(
     ([key]) =>
-      !/^(?:WEBVIEW2_.*|SOLOQ_DESKTOP_SESSION|RIOT_API_KEY|SOLOQ_COACH_BRIDGE_TOKEN|OPENAI_API_KEY)$/i.test(
+      !/^(?:WEBVIEW2_.*|SOLOQ_DESKTOP_(?:PERSISTENT|SESSION)|RIOT_API_KEY|SOLOQ_COACH_BRIDGE_TOKEN|OPENAI_API_KEY)$/i.test(
         key,
       ),
   ),
@@ -103,7 +102,7 @@ function executable(mode) {
   return join(target, windowsTarget, mode, "soloq-lab-desktop.exe");
 }
 
-async function show(url, dataDirectory, mode, until = stopped, session) {
+async function show(url, dataDirectory, mode, until = stopped) {
   if (stopCode) return;
   console.log(`SoloQ Lab · ${url.href} · PID ${process.pid}`);
   if (browser) {
@@ -126,10 +125,6 @@ async function show(url, dataDirectory, mode, until = stopped, session) {
       cwd: desktop,
       env: {
         ...nativeEnv,
-        ...(session && {
-          SOLOQ_DESKTOP_PERSISTENT: "1",
-          SOLOQ_DESKTOP_SESSION: session,
-        }),
         SOLOQ_DESKTOP_LOCAL_URL: url.href,
         SOLOQ_DESKTOP_WEBVIEW_DATA_DIR: dataDirectory,
       },
@@ -155,9 +150,7 @@ async function showWithWorker(command, dataDirectory, { args = [], env } = {}) {
     const ready = await Promise.race([once(child, "message"), until]);
     if (!stopCode) {
       const mode = command === "dev" ? "debug" : "release";
-      await show(
-        new URL(ready[0]), dataDirectory, mode, until, env?.SOLOQ_DESKTOP_SESSION,
-      );
+      await show(new URL(ready[0]), dataDirectory, mode, until);
     }
   } finally {
     if (child.connected) child.disconnect();
@@ -204,33 +197,24 @@ async function runDev() {
 
 async function runCandidate() {
   const directory = join(localBase, "SoloQ Lab", "candidate");
-  await access(executable("release"));
-  await mkdir(directory, { recursive: true });
-  const fingerprint = createHash("sha256")
-    .update((await realpath(directory)).toLowerCase())
-    .digest("hex").slice(0, 24);
-  // Windows releases the named pipe when the launcher exits, including crashes.
-  const instance = createServer((socket) => socket.destroy());
-  instance.listen(String.raw`\\.\pipe\soloq-lab-${fingerprint}`);
+  const native = executable("release");
+  await access(native);
+  const candidate = childProcess(process.execPath, [join(desktop, "candidate.mjs"), directory, native], {
+    stdio: ["inherit", "inherit", "inherit", "ipc"],
+    env: Object.fromEntries(Object.entries(previewEnvironment).filter(([key]) =>
+      !/^(?:RIOT_.*|OPENAI_.*|SOLOQ_.*|NODE_OPTIONS)$/i.test(key))),
+  });
+  const finished = waitForExit(candidate);
   try {
-    await once(instance, "listening");
-  } catch (error) {
-    if (error.code === "EADDRINUSE")
-      throw new Error("Este candidato ya está abierto para el perfil local.");
-    throw error;
-  }
-  try {
-    const session = randomBytes(32).toString("hex");
-    await showWithWorker("candidate", join(directory, "webview"), {
-      args: [directory],
-      env: {
-        ...Object.fromEntries(Object.entries(previewEnvironment).filter(([key]) =>
-          !/^(?:RIOT_.*|OPENAI_.*|SOLOQ_.*|NODE_OPTIONS)$/i.test(key))),
-        SOLOQ_DESKTOP_SESSION: session,
-      },
-    });
+    let result = await Promise.race([finished, stopped]);
+    if (typeof result === "number") {
+      if (candidate.connected) candidate.disconnect();
+      result = await Promise.race([finished, delay(10_000, undefined, { ref: false })]);
+    }
+    if (result?.code !== 0)
+      throw new Error(`El candidato no confirmó su cierre ordenado: ${result?.code ?? result?.signal ?? "tiempo agotado"}.`);
   } finally {
-    await new Promise((done) => instance.close(done));
+    await terminate(candidate);
   }
 }
 

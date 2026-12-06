@@ -111,7 +111,12 @@ export async function withLocalService(directory, session, visit) {
     await once(server, "listening");
     return await visit(new URL(`http://127.0.0.1:${server.address().port}/`), db);
   } finally {
-    if (server?.listening) await new Promise((done) => server.close(done));
+    if (server?.listening) {
+      await new Promise((done) => {
+        server.close(done);
+        server.closeAllConnections();
+      });
+    }
     delete env.DB;
     delete env.SOLOQ_DESKTOP_SESSION;
     delete env.SOLOQ_DESKTOP_PERSISTENT;

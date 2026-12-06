@@ -52,10 +52,6 @@ if (command === "dev") {
   await runDevServer(envDir, cacheDir);
 } else if (command === "preview") {
   await withOptimizedWorker(serveUntilDisconnected);
-} else if (command === "candidate") {
-  const { withLocalService } = await import("./local-service.mjs");
-  const session = process.env.SOLOQ_DESKTOP_SESSION;
-  await withLocalService(envDir, session, serveUntilDisconnected);
 } else {
   throw new Error(`Modo del Worker de escritorio desconocido: ${command}.`);
 }

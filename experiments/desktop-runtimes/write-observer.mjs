@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
-export async function observeWriter(directory, startWrite, interrupt) {
+export async function observeWriter(directory, startWrite, interrupt, table = "runtime_write_probe") {
   const files = await readdir(directory, { recursive: true, withFileTypes: true });
   const targets = files.filter((file) => file.isFile() && file.name.endsWith(".sqlite"))
     .map((file) => join(file.parentPath, file.name))
@@ -12,8 +12,8 @@ export async function observeWriter(directory, startWrite, interrupt) {
       const probe = new DatabaseSync(name, { readOnly: true });
       try {
         return Boolean(probe.prepare(
-          "SELECT 1 FROM sqlite_schema WHERE name = 'runtime_write_probe'",
-        ).get());
+          "SELECT 1 FROM sqlite_schema WHERE name = ?",
+        ).get(table));
       } finally {
         probe.close();
       }

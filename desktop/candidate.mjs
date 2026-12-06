@@ -1,0 +1,57 @@
+import { createHash, randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { mkdir, realpath } from "node:fs/promises";
+import { createServer } from "node:net";
+import { join } from "node:path";
+import { childProcess, terminate, waitForExit } from "../scripts/processes.mjs";
+import { withLocalService } from "./local-service.mjs";
+
+const [directory, executable] = process.argv.slice(2);
+if (process.platform !== "win32" || process.arch !== "x64" || !process.connected)
+  throw new Error("Abre el candidato con node desktop/run.mjs candidate en Windows x64.");
+const disconnected = once(process, "disconnect");
+const webviewData = join(directory, "webview");
+await mkdir(webviewData, { recursive: true });
+const fingerprint = createHash("sha256")
+  .update((await realpath(directory)).toLowerCase())
+  .digest("hex").slice(0, 24);
+
+// Hold the reservation until the native window and SQLite have both closed.
+const instance = createServer((socket) => socket.destroy());
+instance.listen(String.raw`\\.\pipe\soloq-lab-${fingerprint}`);
+try {
+  await once(instance, "listening");
+} catch (error) {
+  if (error.code === "EADDRINUSE")
+    throw new Error("Este candidato ya está abierto para el perfil local.");
+  throw error;
+}
+
+try {
+  if (process.connected) {
+    const session = randomBytes(32).toString("hex");
+    await withLocalService(directory, session, async (url) => {
+      if (!process.connected) return;
+      console.log(`SoloQ Lab · ${url.href} · PID ${process.pid}`);
+      const native = childProcess(executable, [], {
+        env: {
+          ...process.env,
+          SOLOQ_DESKTOP_LOCAL_URL: url.href,
+          SOLOQ_DESKTOP_PERSISTENT: "1",
+          SOLOQ_DESKTOP_SESSION: session,
+          SOLOQ_DESKTOP_WEBVIEW_DATA_DIR: webviewData,
+        },
+      });
+      try {
+        const result = await Promise.race([waitForExit(native), disconnected.then(() => null)]);
+        if (result && result.code !== 0)
+          throw new Error(`El host del candidato terminó con ${result.code ?? result.signal}.`);
+      } finally {
+        await terminate(native);
+      }
+    });
+  }
+} finally {
+  await new Promise((done) => instance.close(done));
+  if (process.connected) process.disconnect();
+}

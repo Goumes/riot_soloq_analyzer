@@ -35,6 +35,21 @@ async function expectClosed(done) {
   assert.deepEqual(result, { code: 0, signal: null });
 }
 
+async function waitForClose(url) {
+  const deadline = Date.now() + 15_000;
+  do {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
+      await response.body?.cancel();
+    } catch (error) {
+      if (error instanceof TypeError && error.cause?.code === "ECONNREFUSED") return;
+      if (error.name !== "TimeoutError") throw error;
+    }
+    await delay(100);
+  } while (Date.now() < deadline);
+  throw new Error(`El puerto ${url.port} siguió abierto tras cerrar el candidato.`);
+}
+
 async function withCandidate(base, visit, { crash = false } = {}) {
   const child = candidate(base);
   const done = waitForExit(child);
@@ -65,7 +80,10 @@ async function withCandidate(base, visit, { crash = false } = {}) {
     if (!crash) {
       // Close the normal window of this exact launcher tree. The child releases
       // SQLite after the launcher disconnects IPC.
-      const close = `$hostProc = Get-CimInstance Win32_Process -Filter "ParentProcessId=${child.pid}" |
+      const close = `$service = Get-CimInstance Win32_Process -Filter "ParentProcessId=${child.pid}" |
+        Where-Object Name -eq "node.exe";
+        if (-not $service) { exit 1 }
+        $hostProc = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($service.ProcessId)" |
         Where-Object Name -eq "soloq-lab-desktop.exe";
         if (-not $hostProc -or -not (Get-Process -Id $hostProc.ProcessId).CloseMainWindow()) { exit 1 }`;
       execFileSync("pwsh", ["-NoProfile", "-NonInteractive", "-Command", close], { timeout: 15_000 });
@@ -74,9 +92,7 @@ async function withCandidate(base, visit, { crash = false } = {}) {
       await done;
     }
     await browser.close();
-    await assert.rejects(fetch(new URL("api/health", origin), {
-      signal: AbortSignal.timeout(2000),
-    }), TypeError);
+    await Promise.all([waitForClose(new URL("api/health", origin)), waitForClose(debuggerUrl)]);
     return result;
   } finally {
     await terminate(child);
@@ -140,6 +156,11 @@ try {
     assert.deepEqual(await exportBackup(page), backup);
   });
 
+  await withCandidate(original, async (page, launcher) => {
+    assert.deepEqual(await exportBackup(page), backup);
+    assert.equal(launcher.kill("SIGKILL"), true);
+  }, { crash: true });
+
   mutateForTest(original, `CREATE TRIGGER interrupt_import BEFORE INSERT ON matches
     WHEN NEW.id = '${extraId}' BEGIN SELECT sum(n) FROM (
       WITH RECURSIVE seq(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM seq WHERE n < 1000000000)
@@ -155,7 +176,7 @@ try {
     }, async () => {
       assert.equal(settled, false, "La importación terminó antes de interrumpirla.");
       await terminate(child);
-    });
+    }, "matches");
     await pending;
   }, { crash: true });
   mutateForTest(original, "DROP TRIGGER interrupt_import");
@@ -176,6 +197,7 @@ try {
     profileBytes: (await readFile(join(original, "SoloQ Lab", "candidate", "profile.sqlite"))).length,
     restart: true,
     duplicateRejected: true,
+    launcherCrashRecovered: true,
     localClientRejected: true,
     interruptedImportRolledBack: true,
     v3Restore: true,

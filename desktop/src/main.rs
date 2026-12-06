@@ -8,6 +8,7 @@ fn restrict_preview_requests(
     webview: tauri::webview::PlatformWebview,
     entry: &Url,
     application: tauri::AppHandle,
+    session_header: Option<String>,
 ) -> windows::core::Result<()> {
     use webview2_com::{
         Microsoft::Web::WebView2::Win32::{
@@ -22,6 +23,8 @@ fn restrict_preview_requests(
     };
 
     let allowed = entry.origin();
+    let session_header =
+        session_header.map(|value| value.encode_utf16().chain([0]).collect::<Vec<_>>());
     // Tauri runs this setup and the resource callback on the WebView2 UI thread.
     unsafe {
         let core = webview.controller().CoreWebView2()?;
@@ -35,11 +38,19 @@ fn restrict_preview_requests(
         let handler = WebResourceRequestedEventHandler::create(Box::new(move |sender, args| {
             let Some(args) = args else { return Ok(()) };
             let authorized = (|| {
+                let request = args.Request()?;
                 let mut uri = PWSTR::null();
-                args.Request()?.Uri(&mut uri)?;
-                Ok::<_, windows::core::Error>(
-                    Url::parse(&take_pwstr(uri)).is_ok_and(|url| url.origin() == allowed),
-                )
+                request.Uri(&mut uri)?;
+                if !Url::parse(&take_pwstr(uri)).is_ok_and(|url| url.origin() == allowed) {
+                    return Ok::<_, windows::core::Error>(false);
+                }
+                if let Some(value) = &session_header {
+                    request.Headers()?.SetHeader(
+                        w!("X-SoloQ-Desktop-Session"),
+                        windows::core::PCWSTR(value.as_ptr()),
+                    )?;
+                }
+                Ok(true)
             })()
             .unwrap_or(false);
             if !authorized && let Err(error) = args.SetResponse(&response) {
@@ -77,6 +88,21 @@ fn main() {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute() && path.is_dir())
         .expect("El lanzador debe preparar un perfil de WebView exclusivo.");
+    #[cfg(windows)]
+    let session_header = env::var("SOLOQ_DESKTOP_SESSION").ok().map(|value| {
+        assert!(
+            value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()),
+            "Credencial de inicio de escritorio inválida."
+        );
+        value
+    });
+    #[cfg(windows)]
+    if env::var("SOLOQ_DESKTOP_PERSISTENT").as_deref() == Ok("1") {
+        assert!(
+            session_header.is_some() && !cfg!(debug_assertions),
+            "El candidato persistente requiere el filtro de sesión del host optimizado."
+        );
+    }
     let origin = entry.origin();
     let guarded_preview = cfg!(all(windows, not(debug_assertions)));
 
@@ -113,9 +139,15 @@ fn main() {
             if guarded_preview {
                 let preview = window.clone();
                 let application = app.handle().clone();
+                let session_header = session_header.clone();
                 window.with_webview(move |webview| {
                     let startup = (|| -> Result<(), Box<dyn std::error::Error>> {
-                        restrict_preview_requests(webview, &entry, application.clone())?;
+                        restrict_preview_requests(
+                            webview,
+                            &entry,
+                            application.clone(),
+                            session_header.clone(),
+                        )?;
                         preview.navigate(entry)?;
                         preview.show()?;
                         Ok(())

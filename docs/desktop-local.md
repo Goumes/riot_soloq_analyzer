@@ -11,6 +11,12 @@ El host Tauri de verificación ejecuta la interfaz React y la API Worker vigente
 | Compilar y ejecutar en modo optimizado | En Windows, `node desktop/run.mjs build` seguido de `node desktop/run.mjs preview`. En Linux, añade `--browser` a ambos. `node desktop/run.mjs smoke` reutiliza la última build web. |
 | Generar instalador de producto | Pendiente del empaquetado que valide `integrate-tauri-desktop`. El comando `node desktop/run.mjs build` genera el ejecutable de prueba y `npm run build:desktop` compila el piloto de rango. |
 
+## Candidato persistente en Windows x64
+
+Tras `node desktop/run.mjs build`, abre el candidato con `node desktop/run.mjs candidate` usando Node 22.23.5 y WebView2. El lanzador inicia el servicio SQLite y el host Tauri compilado. Windows conserva los datos bajo `%LOCALAPPDATA%\SoloQ Lab\candidate`. `profile.sqlite` es la autoridad para los perfiles de esa instalación. La carpeta `webview` contiene el estado del navegador. Se permite un solo lanzador por directorio de datos.
+
+Este candidato funciona con la interfaz y el almacén locales. Las llamadas salientes del servicio y del WebView están bloqueadas en esta etapa. Para traer un perfil previo, exporta su respaldo v3 en la instalación de origen e impórtalo en el candidato. Los almacenes de desarrollo y del preview sintético conservan sus propios directorios. SQLite aplica las migraciones y sus huellas en la misma transacción. Conserva una copia v3 antes de actualizar a una versión con cambios de esquema.
+
 ## Windows x64
 
 Usa un clon nativo y una terminal PowerShell con Node.js 22, Python 3 con el lanzador `py`, Rustup, WebView2 y Visual Studio Build Tools con la carga de trabajo **Desarrollo para el escritorio con C++** y el SDK de Windows. El proyecto fija Rust 1.100.1 y conserva el lockfile de Cargo. [Requisitos de Tauri para Windows](https://v2.tauri.app/start/prerequisites/#windows).

@@ -15,7 +15,7 @@ const windows = process.platform === "win32";
 const windowsTarget = "x86_64-pc-windows-msvc";
 const [command, ...args] = process.argv.slice(2);
 const browser = args[0] === "--browser";
-const commands = ["setup", "dev", "build", "preview", "check", "smoke"];
+const commands = ["setup", "dev", "build", "preview", "candidate", "check", "smoke"];
 
 function stopOnSignal() {
   let stop;
@@ -74,7 +74,7 @@ const cargoEnv = { ...process.env, CARGO_TARGET_DIR: target };
 const previewEnvironment = Object.fromEntries(
   Object.entries(process.env).filter(
     ([key]) =>
-      !/^(?:WEBVIEW2_.*|RIOT_API_KEY|SOLOQ_COACH_BRIDGE_TOKEN|OPENAI_API_KEY)$/i.test(
+      !/^(?:WEBVIEW2_.*|SOLOQ_DESKTOP_(?:PERSISTENT|SESSION)|RIOT_API_KEY|SOLOQ_COACH_BRIDGE_TOKEN|OPENAI_API_KEY)$/i.test(
         key,
       ),
   ),
@@ -158,7 +158,7 @@ async function showWithWorker(command, dataDirectory, { args = [], env } = {}) {
       finished,
       delay(5000, undefined, { ref: false }),
     ]).catch(() => undefined);
-    if (command === "preview" && shutdown?.code !== 0)
+    if (command !== "dev" && shutdown?.code !== 0)
       console.warn("El servicio local no confirmó el cierre ordenado.");
     await terminate(child);
   }
@@ -193,6 +193,29 @@ async function runDev() {
       env: { ...process.env, SOLOQ_DESKTOP_DEV_STATE: state },
     }),
   );
+}
+
+async function runCandidate() {
+  const directory = join(localBase, "SoloQ Lab", "candidate");
+  const native = executable("release");
+  await access(native);
+  const candidate = childProcess(process.execPath, [join(desktop, "candidate.mjs"), directory, native], {
+    stdio: ["inherit", "inherit", "inherit", "ipc"],
+    env: Object.fromEntries(Object.entries(previewEnvironment).filter(([key]) =>
+      !/^(?:RIOT_.*|OPENAI_.*|SOLOQ_.*|NODE_OPTIONS)$/i.test(key))),
+  });
+  const finished = waitForExit(candidate);
+  try {
+    let result = await Promise.race([finished, stopped]);
+    if (typeof result === "number") {
+      if (candidate.connected) candidate.disconnect();
+      result = await Promise.race([finished, delay(10_000, undefined, { ref: false })]);
+    }
+    if (result?.code !== 0)
+      throw new Error(`El candidato no confirmó su cierre ordenado: ${result?.code ?? result?.signal ?? "tiempo agotado"}.`);
+  } finally {
+    await terminate(candidate);
+  }
 }
 
 async function smoke() {
@@ -241,8 +264,10 @@ try {
         !["dev", "build", "preview"].includes(command)))
   )
     throw new Error(
-      "Uso: node desktop/run.mjs setup|dev|build|preview|check|smoke. dev, build y preview admiten --browser.",
+      "Uso: node desktop/run.mjs setup|dev|build|preview|candidate|check|smoke. dev, build y preview admiten --browser.",
     );
+  if (command === "candidate" && (!windows || process.arch !== "x64"))
+    throw new Error("El candidato requiere Windows x64 nativo.");
   if (!windows && !browser && ["dev", "build", "preview"].includes(command))
     throw new Error(
       "El host de escritorio necesita Windows nativo. Añade --browser para usar la aplicación desde el Dev Container.",
@@ -288,6 +313,9 @@ try {
           env: previewEnvironment,
         }),
       );
+      break;
+    case "candidate":
+      await runCandidate();
       break;
     case "check":
       await npm(["run", "typecheck"]);

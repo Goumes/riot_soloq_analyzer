@@ -76,6 +76,12 @@ jobs:
         if: ${{ !inputs.compare_runtimes }}
         timeout-minutes: 8
         run: ./experiments/desktop-dashboard/test-webview2.ps1 -Candidate
+      - name: Verificar credencial DPAPI y sincronización sintética de Riot
+        if: ${{ !inputs.compare_runtimes }}
+        run: |
+          ./experiments/desktop-riot/test-dpapi.ps1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --experimental-transform-types experiments/desktop-riot/sync.mjs
       - run: npm --prefix web exec playwright install chromium
         if: ${{ !inputs.compare_runtimes }}
       - name: Verificar revisión, exportación y vídeo con el Worker aislado

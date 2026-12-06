@@ -9,6 +9,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { env } from "./local-bindings.mjs";
 import { prepareSchema } from "./persistent-schema.mjs";
+import { isRiotCredential } from "./riot-credential.mjs";
 import { openSQLite } from "./sqlite.mjs";
 
 const bindings = new URL("./local-bindings.mjs", import.meta.url).href;
@@ -57,10 +58,32 @@ function requestBody(incoming) {
   });
 }
 
-export async function withLocalService(directory, session, visit) {
+function riotTransport(riotKey, upstream) {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    const isRiot =
+      riotKey &&
+      request.method === "GET" &&
+      url.protocol === "https:" &&
+      !url.port &&
+      /^[a-z0-9]+\.api\.riotgames\.com$/.test(url.hostname) &&
+      /^\/(?:riot\/account\/v1|lol\/(?:match\/v5|league\/v4))\//.test(url.pathname) &&
+      request.headers.get("X-Riot-Token") === riotKey;
+    if (!isRiot) return new Response(null, { status: 503 });
+    return upstream(request, { redirect: "error" });
+  };
+}
+
+export async function withLocalService(directory, session, visit, {
+  riotKey,
+  upstream = globalThis.fetch,
+} = {}) {
   if (!/^[0-9a-f]{64}$/.test(session ?? "")) {
     throw new Error("Falta la credencial efímera del servicio local.");
   }
+  if (riotKey !== undefined && !isRiotCredential(riotKey))
+    throw new Error("La credencial de Riot no tiene el formato esperado.");
   const db = openSQLite(join(directory, "profile.sqlite"));
   const hooks = registerHooks({
     resolve(specifier, context, next) {
@@ -69,10 +92,11 @@ export async function withLocalService(directory, session, visit) {
     },
   });
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(null, { status: 503 });
+  globalThis.fetch = riotTransport(riotKey, upstream);
   let server;
   try {
     env.DB = db;
+    if (riotKey) env.RIOT_API_KEY = riotKey;
     env.SOLOQ_DESKTOP_SESSION = session;
     env.SOLOQ_DESKTOP_PERSISTENT = "1";
     env.ASSETS = { fetch: asset };
@@ -118,6 +142,7 @@ export async function withLocalService(directory, session, visit) {
       });
     }
     delete env.DB;
+    delete env.RIOT_API_KEY;
     delete env.SOLOQ_DESKTOP_SESSION;
     delete env.SOLOQ_DESKTOP_PERSISTENT;
     delete env.ASSETS;

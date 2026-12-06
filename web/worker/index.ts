@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { handler } from "../lib/server/api.ts";
 import { requireWorkspaceOwner } from "../lib/server/identity.ts";
 import { HttpError, json } from "../lib/server/http.ts";
@@ -6,6 +7,16 @@ type WorkerEnv = Cloudflare.Env & Record<string, string | undefined>;
 
 export default {
   async fetch(request: Request, env: WorkerEnv) {
+    const desktopSession = env.SOLOQ_DESKTOP_SESSION;
+    if (desktopSession !== undefined) {
+      const provided = request.headers.get("X-SoloQ-Desktop-Session") ?? "";
+      const valid =
+        /^[0-9a-f]{64}$/.test(desktopSession) &&
+        /^[0-9a-f]{64}$/.test(provided) &&
+        timingSafeEqual(Buffer.from(provided, "hex"), Buffer.from(desktopSession, "hex"));
+      if (!valid)
+        return json({ error: "El cliente de escritorio no está autorizado." }, 403);
+    }
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
       let path: string[];

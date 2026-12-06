@@ -3,14 +3,16 @@ import { join } from "node:path";
 import { mkdir } from "node:fs/promises";
 import { withOptimizedWorker } from "../../desktop/worker.mjs";
 import { childProcess, terminate } from "../../scripts/processes.mjs";
-import { prepareSchema } from "./schema.mjs";
+import { prepareSchema } from "../../desktop/persistent-schema.mjs";
 
 const [runtime, directory, executable] = process.argv.slice(2);
 const disconnected = once(process, "disconnect");
+const session = process.env.SOLOQ_DESKTOP_SESSION;
 const webviewData = join(directory, "webview");
 await mkdir(executable ? webviewData : directory, { recursive: true });
 
 async function run(url, db) {
+  await db.prepare("CREATE TABLE IF NOT EXISTS runtime_write_probe (id TEXT PRIMARY KEY)").run();
   const host = executable && childProcess(executable, [], {
     env: {
       ...process.env,
@@ -56,10 +58,10 @@ async function run(url, db) {
 }
 
 if (runtime === "d1") {
-  await withOptimizedWorker(run, { state: join(directory, "d1"), prepare: prepareSchema });
+  await withOptimizedWorker(run, { state: join(directory, "d1"), prepare: prepareSchema, session });
 } else if (runtime === "sqlite") {
   const { withLocalService } = await import("./local-service.mjs");
-  await withLocalService(directory, run);
+  await withLocalService(directory, session, run);
 } else {
   throw new Error(`Runtime desconocido: ${runtime}`);
 }

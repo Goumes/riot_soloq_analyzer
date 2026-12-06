@@ -31,6 +31,12 @@ El host SHALL restringir las operaciones a orígenes, procesos y capacidades aut
 - **WHEN** la interfaz intenta una navegación, una apertura de ventana o una operación nativa fuera de sus permisos
 - **THEN** el host rechaza la operación
 
+#### Scenario: Acceder al almacén desde otro cliente local
+
+- **WHEN** otro cliente local alcanza el puerto del candidato sin la credencial de la ejecución, incluso si declara el origen autorizado
+- **THEN** el servicio rechaza la petición antes de consultar o modificar el almacén
+- **AND** el host transmite la credencial exclusivamente al origen local asignado a la aplicación
+
 #### Scenario: Separar perfiles en el equipo
 
 - **WHEN** dos perfiles tienen el mismo identificador de partida o de nota
@@ -50,6 +56,11 @@ La instalación SHALL ser la autoridad de sus perfiles y SHALL poder consultar y
 
 - **WHEN** la persona restaura una copia compatible en el entorno local
 - **THEN** conserva los datos y relaciones del perfil y puede abrir la evidencia restaurada sin conexión
+
+#### Scenario: Interrumpir una escritura local
+
+- **WHEN** se interrumpe el proceso durante una transacción de escritura
+- **THEN** el reinicio recupera los datos confirmados y descarta la escritura incompleta
 
 ### Requirement: Sincronización privada con Riot
 

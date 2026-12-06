@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { env } from "./bindings.mjs";
-import { prepareSchema } from "./schema.mjs";
+import { prepareSchema } from "../../desktop/persistent-schema.mjs";
 import { openSQLite } from "./sqlite.mjs";
 
 const bindings = new URL("./bindings.mjs", import.meta.url).href;
@@ -42,7 +42,22 @@ async function asset(request) {
   });
 }
 
-export async function withLocalService(directory, visit) {
+function requestBody(incoming) {
+  const stream = incoming.iterator({ destroyOnReturn: false });
+  return new ReadableStream({
+    async pull(controller) {
+      const { done, value } = await stream.next();
+      if (done) controller.close();
+      else controller.enqueue(value);
+    },
+    cancel() {
+      // Allow the API to send its 413 before the HTTP connection closes.
+      void stream.return().catch(() => undefined);
+    },
+  });
+}
+
+export async function withLocalService(directory, session, visit) {
   const db = openSQLite(join(directory, "profile.sqlite"));
   const hooks = registerHooks({
     resolve(specifier, context, next) {
@@ -55,8 +70,9 @@ export async function withLocalService(directory, visit) {
   let server;
   try {
     env.DB = db;
+    env.SOLOQ_DESKTOP_SESSION = session;
     env.ASSETS = { fetch: asset };
-    const { default: worker } = await import("../../web/worker/index.ts");
+    const { default: worker } = await import("../../web/dist/server/index.js");
     await prepareSchema(db);
     server = createServer(async (incoming, outgoing) => {
       try {
@@ -75,9 +91,10 @@ export async function withLocalService(directory, visit) {
         const request = new Request(new URL(incoming.url, origin), {
           method,
           headers,
-          ...(!["GET", "HEAD"].includes(method) && { body: Readable.toWeb(incoming), duplex: "half" }),
+          ...(!["GET", "HEAD"].includes(method) && { body: requestBody(incoming), duplex: "half" }),
         });
         const response = await worker.fetch(request, env);
+        if (!incoming.complete) outgoing.setHeader("Connection", "close");
         outgoing.writeHead(response.status, Object.fromEntries(response.headers));
         if (response.body) await pipeline(Readable.fromWeb(response.body), outgoing);
         else outgoing.end();
@@ -92,6 +109,7 @@ export async function withLocalService(directory, visit) {
   } finally {
     if (server?.listening) await new Promise((done) => server.close(done));
     delete env.DB;
+    delete env.SOLOQ_DESKTOP_SESSION;
     delete env.ASSETS;
     hooks.deregister();
     globalThis.fetch = originalFetch;

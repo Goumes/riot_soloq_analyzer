@@ -1,0 +1,75 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Integración por PR con controles nativos
+
+El repositorio SHALL integrar trabajo mediante PR en `develop` y promover hitos estabilizados mediante PR de `release/*` a `master`. GitHub SHALL requerir `soloq-ci` y `specs` para el candidato con la base vigente y gestionar el auto-merge y el borrado de ramas integradas con sus funciones nativas.
+
+#### Scenario: Candidato auditado con checks pendientes
+
+- **WHEN** se activa el auto-merge para el candidato revisado de una PR
+- **THEN** GitHub espera a que se cumplan los requisitos de la rama antes de integrar
+- **AND** la PR registra el SHA revisado y, para cambios funcionales, el alcance y resultado de la revisión independiente
+
+#### Scenario: Integración de una promoción
+
+- **WHEN** se promueve una rama de release con correcciones exclusivas
+- **THEN** el flujo conserva las ramas permanentes y permite reintegrar las correcciones en `develop` mediante PR
+
+### Requirement: Verificación selectiva y reutilizable
+
+CI SHALL emitir los checks requeridos de cada PR y ejecutar las comprobaciones de las superficies afectadas mediante los mismos comandos que la verificación local. SHALL cancelar la validación ordinaria sustituida y ejecutar la cobertura completa cuando la clasificación sea incierta.
+
+#### Scenario: Cambio documental comprobable
+
+- **WHEN** una PR solo modifica documentación Markdown y CI dispone de una base verificable
+- **THEN** `specs` ejecuta la comprobación OpenSpec y `soloq-ci` se emite tras comprobar que las omisiones coinciden con la clasificación
+
+#### Scenario: Cambio funcional o clasificación incierta
+
+- **WHEN** la PR cambia una entrada de producto o CI no puede determinar su alcance con certeza
+- **THEN** CI ejecuta las comprobaciones pertinentes al cambio conocido o toda la batería ordinaria si el alcance es incierto
+
+#### Scenario: Comprobación requerida fallida u omitida
+
+- **WHEN** la clasificación falla o una comprobación aplicable falla, se cancela o queda omitida
+- **THEN** `soloq-ci` impide que la revisión satisfaga la regla de integración
+
+#### Scenario: Reanudar una validación pendiente
+
+- **WHEN** se reanuda el trabajo mientras una comprobación condiciona la integración
+- **THEN** la evidencia identifica el SHA y el run y permite esperar su resultado o consultar el fallo mediante una operación acotada
+
+### Requirement: Preparación y verificación local del escritorio
+
+El repositorio SHALL ofrecer comandos documentados para preparar, ejecutar y verificar la aplicación compartida en Linux con navegador y en Windows con WebView2. El flujo SHALL permitir verificar la compilación optimizada existente con datos sintéticos aislados del perfil de desarrollo y del perfil de producción.
+
+#### Scenario: Verificación optimizada desde un clon preparado
+
+- **WHEN** se solicita comprobar una build local ya preparada en el entorno correspondiente
+- **THEN** se utiliza esa build y la sesión de verificación dispone de sus propios datos y perfil
+
+### Requirement: Publicación verificable de hitos Windows
+
+Un tag de hito autorizado SHALL disparar la entrega privada del instalador Windows x64 del commit etiquetado tras verificar instalación, actualización y recuperación. La entrega SHALL incluir versión, changelog, SHA del commit y SHA-256 de los bytes comprobados.
+
+#### Scenario: Hito verificado
+
+- **WHEN** el candidato etiquetado supera las comprobaciones con el instalador construido para ese tag
+- **THEN** el workflow entrega exactamente el instalador comprobado con su procedencia y huella en un destino de acceso restringido
+
+#### Scenario: Fallo o reintento de publicación
+
+- **WHEN** el tag es inválido, una comprobación falla o se repite la entrega de un tag
+- **THEN** un candidato inválido o fallido queda sin publicación y un release existente no se duplica ni se sustituye por bytes distintos
+
+### Requirement: Retención de evidencia y versiones
+
+El flujo SHALL usar una caducidad de 14 días para informes temporales de escritorio y conservar las versiones estables, hitos protegidos y tags. La revisión de retención SHALL proteger los instaladores y copias necesarios para recuperar un perfil.
+
+#### Scenario: Publicación con versiones antiguas
+
+- **WHEN** se prepara una nueva entrega y se evalúa la retención
+- **THEN** el inventario distingue artefactos temporales, candidatos, versiones estables y referencias de recuperación
+- **AND** la entrega conserva los instaladores estables y la evidencia necesaria para volver a una versión funcional

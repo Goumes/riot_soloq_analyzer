@@ -1,0 +1,15 @@
+{
+  "productName": "SoloQ Lab",
+  "version": "0.1.0",
+  "identifier": "lab.soloq.desktop-local",
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../desktop-preview/icons/icon.ico"]
+  }
+}

@@ -1,0 +1,62 @@
+# SoloQ Lab en escritorio local
+
+El host Tauri de verificación ejecuta la interfaz React y la API Worker vigentes. Los modos de desarrollo y prueba usan D1 local con el mismo esquema que la web. El runtime y el almacén persistente del instalador se deciden con la comparación Windows de [integración](../openspec/changes/integrate-tauri-desktop/tasks.md). El motor y los contratos analíticos siguen compartidos en TypeScript.
+
+| Operación | Comando |
+|---|---|
+| Preparar un clon | `node desktop/run.mjs setup` en cada sistema. |
+| Desarrollar con recarga | `node desktop/run.mjs dev` en Windows. En Linux o Dev Container, `node desktop/run.mjs dev --browser`. |
+| Verificar rápido | `npm run check:core` para TypeScript y repositorio, `npm run spec:check` para los contratos, y `python -m unittest discover -s tests` con el paquete instalado para el puente. |
+| Validar el escritorio actual | `node desktop/run.mjs check`. Para la cobertura completa de CI añade las comprobaciones aplicables de la [matriz](spec-driven-development.md#validación-y-coste), incluido Windows nativo cuando corresponda. |
+| Compilar y ejecutar en modo optimizado | En Windows, `node desktop/run.mjs build` seguido de `node desktop/run.mjs preview`. En Linux, añade `--browser` a ambos. `node desktop/run.mjs smoke` reutiliza la última build web. |
+| Generar instalador de producto | Pendiente del empaquetado que valide `integrate-tauri-desktop`. El comando `node desktop/run.mjs build` genera el ejecutable de prueba y `npm run build:desktop` compila el piloto de rango. |
+
+## Windows x64
+
+Usa un clon nativo y una terminal PowerShell con Node.js 22, Python 3 con el lanzador `py`, Rustup, WebView2 y Visual Studio Build Tools con la carga de trabajo **Desarrollo para el escritorio con C++** y el SDK de Windows. El proyecto fija Rust 1.100.1 y conserva el lockfile de Cargo. [Requisitos de Tauri para Windows](https://v2.tauri.app/start/prerequisites/#windows).
+
+```powershell
+node desktop/run.mjs setup
+node desktop/run.mjs dev
+```
+
+`setup` instala las dependencias de ambos lockfiles npm, configura el escáner de repositorio y prepara la toolchain de Windows. `dev` compila el host en modo depuración, aplica las migraciones a la base dedicada y abre la ventana con recarga de la interfaz tras editar el código. Los cambios en Rust requieren reiniciar el comando. El lanzador supervisa el proceso del Worker y limpia su configuración temporal al cerrar la sesión.
+
+```powershell
+node desktop/run.mjs build
+node desktop/run.mjs preview
+node desktop/run.mjs check
+```
+
+`build` crea los recursos de producción y el ejecutable Windows x64 optimizado. `preview` abre esa compilación mediante WebView2 con una base vacía descartable e imprime el PID del lanzador para medir sus procesos. Prueba la importación de una copia sintética y navega por resumen, historial, revisión y exportación. `check` ejecuta la comprobación de tipos, lint, pruebas del repositorio, OpenSpec, build web, smoke del Worker y formato y pruebas del host en Windows. `node desktop/run.mjs smoke` comprueba la última compilación web con un D1 recién migrado.
+
+Para acreditar la revisión sintética del host, ejecuta `./desktop/test-windows.ps1` sobre esa build y luego abre `node desktop/run.mjs preview` para recorrer la interfaz. Importa el respaldo sintético desde **Datos y conexiones → Importar análisis**. En **Mis partidas**, abre una partida y comprueba que **Cronología** muestra sus eventos. En **Vídeo**, selecciona el WebM local, reproduce y desplázate a otro instante. Vuelve a **Datos y conexiones → Respaldo completo** y compara `schema_version`, el perfil y los identificadores de partida del JSON descargado con los de la entrada. Cierra la ventana y comprueba que terminan el lanzador y el servicio. Anota el SHA, la versión de Windows y de WebView2, las huellas de las entradas sintéticas y el resultado de cada paso junto a la tarea 1.1.
+
+## Dev Container Linux
+
+```bash
+node desktop/run.mjs setup
+node desktop/run.mjs dev --browser
+node desktop/run.mjs build --browser
+node desktop/run.mjs preview --browser
+node desktop/run.mjs check
+```
+
+Los comandos con `--browser` muestran la URL loopback y se cierran con Ctrl+C. Puedes abrirla mediante el reenvío privado de puertos de VS Code. El modo navegador usa el mismo servicio que la aplicación Windows. Ejecuta las comprobaciones del WebView2 y del binario desde Windows. Los dos entornos instalan sus propias dependencias con `setup`. Si ambos ven el mismo checkout, usa un clon separado por sistema para que npm no sustituya módulos nativos del otro.
+
+Con una build optimizada y Chromium de Playwright instalado, reutiliza la prueba de dashboard, historial, revisión, exportación y vídeo contra el Worker de escritorio.
+
+```bash
+npm --prefix web exec playwright install chromium
+node --experimental-transform-types experiments/desktop-dashboard/benchmark.mjs --desktop 3
+```
+
+El informe incluye entorno, runtime y muestras. La prueba siembra cinco partidas sintéticas en un D1 desechable y comprueba el cierre del puerto. En Windows, `desktop/test-windows.ps1` comprueba además la apertura y el cierre de la ventana Tauri y su Worker. El workflow manual **Aplicación integrada en Windows x64** ejecuta ambas comprobaciones y conserva el informe de Chromium.
+
+En el Dev Container observado, un ciclo sintético de creación, lectura y borrado de 600 archivos de 32 KiB dio una mediana de 10.288 ms en el montaje 9p del repositorio y 181 ms en el sistema de archivos local de `/tmp` en tres repeticiones. La cifra caracteriza operaciones de archivos pequeños. Para comparar tiempos de compilación o acelerar cambios intensivos en E/S, trabaja en un clon del sistema de archivos Linux, con dependencias instaladas allí. Vite en desarrollo y las salidas de Cargo usan rutas de caché locales. Define `CARGO_TARGET_DIR` si necesitas otro disco para la caché de Cargo.
+
+## Datos y distribución
+
+- Desarrollo guarda el D1 y el perfil del WebView por separado de la web y de otros clones. Usa una carpeta por clon en `%LOCALAPPDATA%\SoloQ Lab\development` en Windows y en `$XDG_DATA_HOME/SoloQ Lab/development` o `~/.local/share/SoloQ Lab/development` en Linux.
+- La prueba optimizada arranca con una base en memoria y un perfil temporal del WebView. El Worker solo recibe los bindings locales explícitos y las conexiones salientes del Worker quedan bloqueadas. Usa datos sintéticos en estas sesiones. Las credenciales y los perfiles del producto quedan fuera del servicio local.
+- El ejecutable de este incremento se abre mediante el lanzador, que supervisa Node y el Worker local. El host restringe la navegación, las ventanas nuevas, los permisos y las herramientas de desarrollo del WebView. El Worker comprueba el origen de las operaciones privadas de escritorio. Los procesos locales de la cuenta del sistema pueden alcanzar un servicio loopback, por lo que estos modos están destinados a datos sintéticos. Los flujos que necesitan credenciales o una ventana externa precisan su integración explícita antes de distribuir un instalador autónomo. [Arquitectura de SoloQ Lab](architecture.md).

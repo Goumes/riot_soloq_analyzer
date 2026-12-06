@@ -4,7 +4,7 @@ El historial propio orienta el entrenamiento, pero una comparación entre jugado
 
 ## What Changes
 
-- Probar un primer benchmark de una métrica con datos sintéticos o una fuente autorizada y cobertura medible.
+- Probar una métrica con datos sintéticos y cobertura medible. La publicación a jugadores queda diferida hasta disponer de una fuente autorizada y evaluar representatividad e incertidumbre.
 
 ## Capabilities
 

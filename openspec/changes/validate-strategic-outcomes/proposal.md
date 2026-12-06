@@ -11,7 +11,7 @@ La integración continua y el archivo de cambios comprueban entregas individuale
 
 ### Dependencies
 
-`harden-security`, `redesign-frontend`, `redesign-ai-coaching`, `deepen-match-diagnostics`, `track-training-outcomes`, `restore-large-profile-histories`, `extend-ranked-history` y `version-analysis-provenance`.
+La evaluación del canal privado usa el candidato de `integrate-tauri-desktop`, su verificación local de seguridad y la evidencia de entrega de `streamline-desktop-delivery`. El cierre estratégico usa las entregas y observaciones de `redesign-frontend`, `redesign-ai-coaching`, `deepen-match-diagnostics`, `track-training-outcomes`, `restore-large-profile-histories`, `extend-ranked-history` y `version-analysis-provenance` según el criterio evaluado.
 
 La evidencia externa de `implement-player-benchmarking` y la decisión de `evaluate-tauri-desktop` se registran con su estado y alcance. El dictamen admite evaluaciones incrementales y conserva abiertos los criterios bloqueados.
 

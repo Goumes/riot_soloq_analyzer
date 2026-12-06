@@ -9,7 +9,7 @@ La aplicación presenta resultados, notas y lecturas del coach en distintas vist
 
 ### Dependencies
 
-- `define-domain-model` normaliza conceptos, estados de disponibilidad y nombres visibles compartidos.
+- `define-domain-model` normaliza conceptos y disponibilidad. `reconcile-analytic-eligibility` alinea la lectura compartida. `integrate-tauri-desktop` aporta WebView2 para la aceptación del recorrido. La implementación sobre componentes y fixtures compartidos puede prepararse en Chromium.
 
 ## Capabilities
 

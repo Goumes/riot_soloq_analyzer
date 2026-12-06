@@ -11,7 +11,7 @@ El pipeline conserva cobertura y progreso de actualización. Las versiones de co
 
 ### Dependencies
 
-`establish-data-contracts`, `redesign-data-pipeline` e `implement-evidence-traceability`.
+`establish-data-contracts`, `redesign-data-pipeline` e `implement-evidence-traceability`. Preparar fixtures con el dominio compartido. Implementar el almacenamiento sobre el contrato local tras `integrate-tauri-desktop` 1.3. Acordar metadatos portátiles con `restore-large-profile-histories` antes de editar el esquema.
 
 ## Capabilities
 

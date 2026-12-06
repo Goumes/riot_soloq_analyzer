@@ -71,13 +71,28 @@ async function prepareSchema(db) {
   }
 }
 
+export async function withDashboardFixture(entry, visit) {
+  const url = new URL("/", entry);
+  const response = await fetch(new URL("/api/import", url), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: url.origin,
+    },
+    body: JSON.stringify(await syntheticDocument()),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const result = await response.text();
+  assert(response.ok, `Synthetic import failed (${response.status}): ${result}`);
+  return await visit(url.href, matchIds);
+}
+
 export async function withDashboardWorker(visit) {
   const server = new URL("dist/server/", web);
   const config = JSON.parse(
     await readFile(new URL("wrangler.json", server), "utf8"),
   );
   const root = fileURLToPath(server);
-  const fixture = await syntheticDocument();
   // Miniflare owns the workerd subprocess and ephemeral SQLite binding. Its
   // explicit binding list uses only the fixture and skips env-file discovery.
   const worker = new Miniflare({
@@ -108,18 +123,7 @@ export async function withDashboardWorker(visit) {
   try {
     const ready = await worker.ready;
     await prepareSchema(await worker.getD1Database("DB"));
-    const url = new URL("/", ready);
-    const response = await fetch(new URL("/api/import", url), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(fixture),
-      signal: AbortSignal.timeout(15_000),
-    });
-    assert(
-      response.ok,
-      `Synthetic import failed (${response.status}): ${await response.text()}`,
-    );
-    return await visit(url.href, matchIds);
+    return await withDashboardFixture(ready, visit);
   } finally {
     await worker.dispose();
   }

@@ -10,7 +10,7 @@ La entrega se limita a los recorridos y requisitos de esta propuesta. Se conserv
 
 ## Decisions
 
-Fijar tareas y presupuestos antes de comparar la referencia `937e895` con la candidata. Reutilizar pruebas, líneas base y la matriz de visión, y agregar evaluaciones en los ámbitos que aún carezcan de evidencia. Usar revisores que no hayan implementado los recorridos que evalúan.
+Fijar tareas y presupuestos antes de medir. Usar `937e895` como referencia web histórica y `v1.9.0` (`8ef2634`) para los recorridos Windows comparables. Emitir un dictamen por hito con el SHA candidato y mantener abierto el cierre de la visión mientras falten criterios imprescindibles. Reutilizar pruebas, líneas base y la matriz de visión, y agregar evaluaciones en los ámbitos que aún carezcan de evidencia. Usar revisores que no hayan implementado los recorridos que evalúan.
 
 ## Risks / Trade-offs
 

@@ -17,6 +17,18 @@ export function waitForExit(child) {
   });
 }
 
+async function beforeDeadline(operation, duration) {
+  const timer = new AbortController();
+  try {
+    return await Promise.race([
+      operation,
+      delay(duration, undefined, { signal: timer.signal, ref: false }),
+    ]);
+  } finally {
+    timer.abort();
+  }
+}
+
 export async function terminate(child, graceMs = 5000) {
   if (child.exitCode !== null || child.signalCode !== null || !child.pid)
     return;
@@ -28,9 +40,22 @@ export async function terminate(child, graceMs = 5000) {
       stdio: "ignore",
       windowsHide: true,
     });
-    await waitForExit(killer);
-    await stopped;
-    return;
+    const result = await beforeDeadline(
+      waitForExit(killer).catch(() => undefined),
+      graceMs,
+    );
+    if (result?.code === 0 && (await beforeDeadline(stopped, graceMs))) return;
+    if (killer.exitCode === null && killer.signalCode === null) {
+      killer.kill();
+      killer.unref();
+    }
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    child.kill("SIGKILL");
+    await beforeDeadline(stopped, graceMs);
+    if (child.exitCode === null && child.signalCode === null) child.unref();
+    throw new Error(
+      `No se pudo confirmar el cierre del árbol del proceso ${child.pid}.`,
+    );
   }
   const signal = (value) => {
     try {

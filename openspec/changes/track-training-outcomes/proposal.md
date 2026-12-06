@@ -11,7 +11,7 @@ El jugador puede guardar objetivos y revisar métricas. Falta una evaluación re
 
 ### Dependencies
 
-`implement-statistical-validation`, `implement-evidence-traceability`, `reconcile-analytic-eligibility` y `redesign-ai-coaching`.
+`implement-statistical-validation`, `implement-evidence-traceability`, `reconcile-analytic-eligibility` y `redesign-ai-coaching`. Elegir primero una métrica existente y estable. Coordinar versión con `version-analysis-provenance`. Si se selecciona una métrica de `deepen-match-diagnostics`, su aceptación precede a esta comparación.
 
 ## Capabilities
 

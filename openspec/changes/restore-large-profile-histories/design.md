@@ -6,7 +6,7 @@ Un perfil puede crecer con varias importaciones y superar los límites de un doc
 
 ## Goals / Non-Goals
 
-La entrega se limita a los recorridos y requisitos de esta propuesta. Se conservan los contratos vigentes y el núcleo TypeScript acordado en el ADR 0002.
+El primer destino es el almacén local de Windows elegido en `integrate-tauri-desktop`. El Worker con D1 emulado conserva valor como entorno de regresión de su adaptador. Las cuotas alojadas se verifican al retomar ese producto.
 
 ## Decisions
 

@@ -43,6 +43,11 @@ jobs:
           cargo test --release --locked --target x86_64-pc-windows-msvc
       - run: node desktop/run.mjs smoke
       - run: ./desktop/test-windows.ps1
+      - name: Registrar la huella del ejecutable
+        run: Get-FileHash -Algorithm SHA256 desktop/target/x86_64-pc-windows-msvc/release/soloq-lab-desktop.exe
+      - name: Revisar una partida y descargar el respaldo en WebView2
+        timeout-minutes: 3
+        run: ./experiments/desktop-dashboard/test-webview2.ps1
       - run: npm --prefix web exec playwright install chromium
       - name: Verificar revisión, exportación y vídeo con el Worker aislado
         run: |

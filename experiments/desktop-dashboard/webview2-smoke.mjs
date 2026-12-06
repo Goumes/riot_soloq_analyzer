@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { createServer } from "node:net";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -69,19 +68,6 @@ export async function verifyReview(page, entry, matchIds) {
   return { timeline: true, playback, exportedMatches: document.matches.length };
 }
 
-async function loopbackPort() {
-  const listener = createServer();
-  await new Promise((resolve, reject) => {
-    listener.once("error", reject);
-    listener.listen(0, "127.0.0.1", resolve);
-  });
-  const { port } = listener.address();
-  await new Promise((resolve, reject) => {
-    listener.close((error) => (error ? reject(error) : resolve()));
-  });
-  return port;
-}
-
 async function main() {
   assert.equal(process.platform, "win32", "La prueba nativa requiere Windows.");
   const executable = fileURLToPath(
@@ -90,7 +76,11 @@ async function main() {
       import.meta.url,
     ),
   );
-  const port = await loopbackPort();
+  const port = Number(process.argv[2]);
+  assert(
+    Number.isInteger(port) && port > 0 && port <= 65535,
+    "Puerto de prueba inválido.",
+  );
   const debuggerUrl = `http://127.0.0.1:${port}/`;
   const profile = await mkdtemp(join(tmpdir(), "soloq-webview2-smoke-"));
   try {
@@ -107,7 +97,6 @@ async function main() {
             ...environment,
             SOLOQ_DESKTOP_LOCAL_URL: entry,
             SOLOQ_DESKTOP_WEBVIEW_DATA_DIR: profile,
-            WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-address=127.0.0.1 --remote-debugging-port=${port}`,
           },
         });
         const exit = waitForExit(host);

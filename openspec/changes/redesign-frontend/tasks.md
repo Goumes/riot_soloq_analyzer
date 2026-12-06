@@ -5,4 +5,4 @@
 
 ## 2. Verificación
 
-- [ ] 2.1 Probar recuperación de foco, zoom, navegación con teclado, estados vacío/cero y conservación de filtros en escritorio y móvil con fixtures sintéticos.
+- [ ] 2.1 Probar recuperación de foco, zoom, navegación con teclado, estados vacío/cero y conservación de filtros en una ventana Windows con WebView2 y fixtures sintéticos. Comprobar alternativa textual, zoom 200 % y vídeo local en el recorrido. Reutilizar las comprobaciones Chromium en desarrollo; validar móvil, tablet y VOD externos al retomar ese alcance.

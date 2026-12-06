@@ -1,0 +1,61 @@
+name: Aplicación integrada en Windows x64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/desktop/target
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - name: Preparar Rust para Windows x64
+        working-directory: desktop
+        run: rustup target add x86_64-pc-windows-msvc
+      - name: Restaurar caché de Rust
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          workspaces: desktop -> target
+          key: integrated-windows-2025-x64-msvc-release
+      - run: node desktop/run.mjs build
+      - name: Comprobar el host nativo
+        working-directory: desktop
+        run: |
+          cargo fmt --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --release --locked --target x86_64-pc-windows-msvc
+      - run: node desktop/run.mjs smoke
+      - run: ./desktop/test-windows.ps1
+      - name: Registrar la huella del ejecutable
+        run: Get-FileHash -Algorithm SHA256 desktop/target/x86_64-pc-windows-msvc/release/soloq-lab-desktop.exe
+      - name: Revisar una partida y descargar el respaldo en WebView2
+        timeout-minutes: 3
+        run: ./experiments/desktop-dashboard/test-webview2.ps1
+      - run: npm --prefix web exec playwright install chromium
+      - name: Verificar revisión, exportación y vídeo con el Worker aislado
+        run: |
+          node --experimental-transform-types experiments/desktop-dashboard/benchmark.mjs --desktop 3 > desktop-browser-report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: soloq-lab-desktop-browser-report
+          path: desktop-browser-report.json
+          if-no-files-found: error
+          retention-days: 14

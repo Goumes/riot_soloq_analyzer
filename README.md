@@ -1,10 +1,12 @@
 # SoloQ Lab
 
-Espacio privado de coaching de League of Legends para usar desde el navegador del PC o del móvil. Guarda partidas, objetivos, reflexiones, rango y conversaciones en un espacio por persona. Al volver con el mismo acceso, recuperas el perfil y el progreso guardado.
+Espacio privado para revisar partidas de League of Legends, entender el progreso y elegir qué entrenar con evidencia. El primer producto objetivo es una aplicación Windows x64 con perfiles guardados en el PC, consulta de datos sincronizados sin conexión y Coach con la cuenta personal de ChatGPT. Tauri y WebView2 alojan la interfaz React. El motor analítico compartido sigue en TypeScript.
+
+El piloto Windows de rango y LP ya fue verificado. La integración completa tiene un lanzador de desarrollo y una prueba optimizada con perfiles sintéticos. El instalador Tauri, el almacenamiento persistente del producto y el recorrido real con Riot y ChatGPT siguen en validación. La interfaz web local permite probar las funciones compartidas. [Roadmap](docs/rewrite-roadmap.md) · [Arquitectura](docs/architecture.md).
 
 ## Desarrollo
 
-Con Node.js 22.20 o posterior:
+Para ejecutar la interfaz local desde el navegador con Node.js 22.20 o posterior:
 
 ```bash
 npm run setup
@@ -13,37 +15,32 @@ npm run build
 npm start
 ```
 
-Consulta [AGENTS.md](AGENTS.md) para el flujo de cambios y [Desarrollo con OpenSpec](docs/spec-driven-development.md) para el trabajo en paralelo, las verificaciones y la actualización de la CLI.
+Abre <http://127.0.0.1:5173>. Para recarga durante el desarrollo, prepara `web/.dev.vars` a partir del ejemplo y ejecuta `npm run dev`. Puedes importar una copia para revisar partidas y consultar el Plan. El Coach de navegador local usa Python 3.12 y el puente de Codex. Ejecuta `npm run coach:setup` y luego `npm run coach` en otra terminal. El catálogo y la cuota proceden de la sesión conectada.
 
-Abre <http://127.0.0.1:5173>. El servidor se limita a la interfaz local. Para desarrollo con recarga, copia `web/.dev.vars.example` a `web/.dev.vars` si aún no existe y ejecuta `npm run dev`. La importación, el plan y la consulta del progreso funcionan con una copia de datos. Para usar el Coach con tu cuenta personal de ChatGPT desde el navegador local, instala Python 3.12, ejecuta `npm run coach:setup` una vez y deja `npm run coach` activo en otra terminal. El selector y la cuota usan el catálogo de la sesión conectada en ese equipo.
+Para desarrollo con Tauri en Windows y la prueba optimizada aislada, usa los [comandos de escritorio](docs/desktop-local.md). Para trabajar sobre contratos y dependencias, consulta [AGENTS.md](AGENTS.md) y [Desarrollo con OpenSpec](docs/spec-driven-development.md).
 
 ## Traer tu progreso de Windows
 
-1. En la aplicación instalada, abre **Datos y conexiones → Respaldo completo** para cada perfil que quieras trasladar.
-2. Entra en tu espacio web. Para el primero puedes usar **Datos y conexiones → Importar análisis**. Para otro perfil usa **Añadir cuenta** y selecciona el respaldo de ese perfil.
-3. Comprueba la cuenta de Riot, las partidas, el plan y una conversación. Abre después la misma dirección en el móvil e inicia sesión con el mismo acceso.
+1. En una instalación anterior, abre **Datos y conexiones → Respaldo completo** y guarda un archivo por perfil.
+2. En la aplicación local, selecciona **Datos y conexiones → Importar análisis** o **Añadir cuenta** para un perfil adicional.
+3. Comprueba cuenta de Riot, partidas, cronologías, Plan y conversaciones. Conserva la copia original en privado hasta verificar la recuperación.
 
-Los respaldos completos incluyen partidas y cronologías, rango, objetivos, notas, sesiones, conversaciones y preferencias. El formato se importa sin copiar la configuración del PC. Los archivos se suben solo cuando tú los seleccionas. Conserva el respaldo en un lugar privado.
+El formato v3 guarda historial, rango, objetivos, notas, sesiones, conversaciones y preferencias, excluidas las credenciales. La copia completa admite hasta 1.500 partidas y 25 MiB, sujeta al presupuesto de la transacción. Un historial v3 simple admite hasta 1.000 partidas. Al restaurar en un perfil existente, se conservan sus ediciones y se añaden los registros de coaching que falten. La importación en el instalador Tauri forma parte de su aceptación.
 
-La copia completa v3 admite hasta 1.500 partidas y 25 MiB, dentro del presupuesto de la transacción. Los historiales v3 admiten hasta 1.000 partidas por archivo. En un perfil existente, la restauración añade los registros de coaching que faltan y conserva sus ediciones. El alta desde un respaldo recupera el contexto completo de la copia.
-
-La pestaña **Vídeo** conserva los enlaces a VOD, el desfase y la opción de abrir un archivo de vídeo en el navegador. El historial de Riot usa Riot ID y región, y la clave de la aplicación se configura en el servidor.
-
-## Alojamiento y verificación
-
-Consulta [Desplegar la web privada](docs/releases.md) y [Límites de seguridad y privacidad](docs/architecture.md). La base web está preparada para Workers Free y D1. El objetivo es 0 € de alojamiento dentro del plan gratuito. La integración de acceso para las cuentas invitadas sigue pendiente.
+## Verificación y distribución
 
 ```bash
 npm run repo:setup
 npm run typecheck
 npm run lint
 npm test
+npm run spec:check
 npm run build
 npm --prefix web exec playwright install chromium
 npm run test:e2e
 ```
 
-Las pruebas de navegador usan una base local y descartable. Las reglas de protección del repositorio siguen descritas en [Seguridad del repositorio](docs/repository-security.md).
+El primer hito se entregará por un canal privado tras comprobar instalación, actualización y recuperación. El repositorio conserva el prototipo Worker/D1 y su [guía histórica de alojamiento](docs/releases.md). Web alojada, móvil y PWA quedan diferidos en el roadmap.
 
 ## Licencia
 

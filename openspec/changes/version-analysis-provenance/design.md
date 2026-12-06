@@ -14,4 +14,4 @@ Versionar normalizador y catálogo en un primer conjunto de resultados consumido
 
 ## Risks / Trade-offs
 
-Registrar contadores agregados de resolución, cobertura, reintentos e invalidaciones. Probar que una lectura con las mismas fuentes reutiliza el resultado y que una actualización solo invalida dependencias afectadas. Coordinar esquema de intercambio con el responsable de las copias.
+Registrar contadores agregados en el proceso local de resolución, cobertura, reintentos e invalidaciones. Probar que una lectura con las mismas fuentes reutiliza el resultado y que una actualización solo invalida dependencias afectadas. Coordinar esquema de intercambio con el responsable de las copias.

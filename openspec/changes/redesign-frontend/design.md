@@ -10,4 +10,4 @@ React comparte los cálculos del dominio con el servidor y carga secciones por r
 
 ## Risks / Trade-offs
 
-Los gráficos, los enlaces y los perfiles pueden cambiar de estado en paralelo. Las pruebas deben atravesar la entrada normal de la web y conservar la selección de cuenta y filtros durante cambios de vista y recargas.
+Los gráficos, los enlaces y los perfiles pueden cambiar de estado en paralelo. Las pruebas deben atravesar la entrada normal de la aplicación compartida en Chromium y el candidato Windows en WebView2 y conservar la selección de cuenta y filtros durante cambios de vista y recargas.

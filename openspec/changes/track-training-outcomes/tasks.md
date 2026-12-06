@@ -1,6 +1,6 @@
 ## 1. Comparaciones repetidas
 
-- [ ] 1.1 Versionar un protocolo inicial y probar cambio por debajo del umbral, cambio consistente, bloques mezclados, dependencia por sesión y datos insuficientes. Verificar mismos valores, citas, incertidumbre y exclusiones en Plan, Evolución y Coach.
+- [ ] 1.1 Versionar un protocolo inicial con métrica, umbral práctico, línea base y al menos dos ventanas posteriores disjuntas. Probar cambio por debajo del umbral, cambio consistente, bloques mezclados, dependencia por sesión y datos insuficientes. Verificar mismos valores, citas, incertidumbre y exclusiones en Plan, Evolución y Coach.
 
 ## 2. Decisión del jugador
 

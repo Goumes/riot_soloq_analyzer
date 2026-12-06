@@ -12,6 +12,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useTransition,
 } from "react";
 import { useDialogFocus } from "@/lib/client/dialog-focus";
 import {
@@ -88,6 +89,7 @@ export function LabApp() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [section, setSection] = useState<Section>("home");
+  const [sectionPending, startSectionTransition] = useTransition();
   const [matchId, setMatchId] = useState<string | null>(null);
   const [matchOptions, setMatchOptions] = useState<MatchOpenOptions>({});
   const [menu, setMenu] = useState(false);
@@ -177,7 +179,7 @@ export function LabApp() {
     }
   }, []);
   const navigate = useCallback((next: Section) => {
-    setSection(next);
+    startSectionTransition(() => setSection(next));
     setMenu(false);
     setMatchId(null);
     if (window.location.hash !== appHash(next))
@@ -189,10 +191,14 @@ export function LabApp() {
         : "smooth",
     });
     requestAnimationFrame(() => main.current?.focus());
-  }, []);
+  }, [startSectionTransition]);
   useEffect(() => {
     mounted.current = true;
     let current = true;
+    if (readAppLocation(window.location.hash).section === "home") {
+      // Start loading the history module while the dashboard fetches its data.
+      void import("./matches").catch(() => undefined);
+    }
     // Restore the external URL before loading; a late response must not close a menu just opened by the player.
     Promise.resolve()
       .then(restoreLocation)
@@ -495,7 +501,7 @@ export function LabApp() {
               id="main-content"
               className="main-content"
               tabIndex={-1}
-              aria-busy={loading}
+              aria-busy={loading || sectionPending}
             >
               {loading ? (
                 <div className="loading-screen">

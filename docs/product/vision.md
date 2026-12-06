@@ -1,10 +1,12 @@
-# Reescritura integral de riot_soloq_analyzer — Next Generation
+# Visión de producto de SoloQ Lab
 
 ## Orientación desktop-first
 
-SoloQ Lab acompaña las sesiones de League of Legends desde una aplicación rápida y ligera. Windows x64 es el primer destino. La aplicación debe consultar datos ya sincronizados sin conexión y ofrecer revisión pospartida con evidencia. La web sigue como interfaz complementaria cuando el coste lo permita. Ambas comparten dominio TypeScript, contratos y componentes donde el recorrido lo permita.
+SoloQ Lab acompaña las sesiones de League of Legends con revisión pospartida, progreso y un plan de entrenamiento respaldado por evidencia. El primer producto es una aplicación privada Windows x64. Cada instalación guarda sus perfiles en el PC y permite revisar datos ya sincronizados sin conexión. El recorrido conectado usa la API autorizada de Riot y el Coach local con la cuenta personal de ChatGPT.
 
-Se mantienen los objetivos analíticos, de coaching y de evaluación de esta visión. El [roadmap](../rewrite-roadmap.md#etapa-desktop-first) ordena el desarrollo, automatización, distribución y conservación. El primer punto de control es una demostración aislada de rango y LP. Se requiere validación antes de migrar el resto.
+Tauri y WebView2 alojan la interfaz React y el motor de análisis TypeScript compartidos con la web. El runtime y el almacén persistente del instalador se elegirán con pruebas comparables en Windows. El [piloto de rango y LP](../../openspec/changes/archive/2026-12-04-windows-rank-preview/tasks.md) fue verificado. El [instalador de producto](../../openspec/changes/integrate-tauri-desktop/tasks.md) sigue en integración. La entrega a amigos requiere el esquema autorizado de credenciales de Riot, la aceptación del instalador y un canal restringido.
+
+Cloudflare y D1 alojado constituyen una modalidad de prototipo. Web, móvil y PWA se retoman cuando se apruebe esa etapa. R2 se conserva en la historia de recuperación de cargas legadas. El [roadmap](../rewrite-roadmap.md#orden-de-trabajo-vigente) fija la secuencia operativa y la [matriz estratégica](../audit/strategic-vision.md) conserva el estado de cada objetivo.
 
 ## 1. Objetivo principal
 
@@ -47,52 +49,9 @@ Preserva una referencia recuperable de la versión actual y protege los datos ex
 
 ## 4. Rediseño arquitectónico y adopción de Rust
 
-Evalúa seriamente Rust como tecnología central del nuevo motor analítico.
+La evaluación comparó un backend principalmente Rust, una ruta híbrida Rust/Python y el stack TypeScript con núcleo opcional. Se eligió conservar TypeScript para el cálculo que sirve al jugador. Rust se usa para la ventana y las integraciones nativas del host Tauri. La adopción analítica queda condicionada a dos mediciones de una frontera representativa con mejora ≥20 % del p95, incluidos proyección y transferencia, paridad y comprobación de recursos y reversión. [ADR 0002](../adr/0002-evaluar-nucleo-analitico-rust.md) · [ADR 0003](../adr/0003-escritorio-tauri.md).
 
-Considera una arquitectura modular e híbrida que permita utilizar la tecnología más adecuada para cada responsabilidad.
-
-Investiga y evalúa:
-
-- Rust como núcleo de procesamiento y análisis.
-- Polars para procesamiento columnar y análisis estadístico.
-- Rayon para paralelización de cálculos.
-- Tokio para concurrencia asíncrona.
-- Serde para serialización y validación estructural de datos.
-- Axum para el backend HTTP.
-- PyO3 y Maturin para interoperabilidad con Python.
-- Tauri para una posible aplicación de escritorio.
-- Apache Arrow y Parquet para almacenamiento e intercambio de datos.
-- DuckDB, SQLite y PostgreSQL según las necesidades reales del producto.
-- TypeScript para las interfaces de usuario.
-- Python para experimentación estadística, inteligencia artificial y funcionalidades donde siga siendo competitivo.
-
-No es obligatorio utilizar todas estas tecnologías.
-
-Evalúa al menos tres arquitecturas alternativas:
-
-1. Backend predominantemente en Rust.
-2. Arquitectura híbrida Rust/Python.
-3. Arquitectura optimizada sobre el stack actual con componentes nativos en Rust.
-
-Compara rendimiento, mantenibilidad, complejidad, escalabilidad, experiencia de desarrollo, portabilidad, consumo de recursos y coste operativo.
-
-Implementa pruebas de concepto y benchmarks cuando sean necesarios para tomar decisiones fundamentadas.
-
-Prioriza Rust especialmente en aquellas áreas donde pueda proporcionar ventajas reales:
-
-- Procesamiento masivo de partidas.
-- Procesamiento de timelines.
-- Agregaciones estadísticas.
-- Análisis espacial y temporal.
-- Cálculos paralelos.
-- Normalización de datos.
-- Modelado seguro del dominio.
-- Detección de patrones.
-- Procesamiento local de grandes conjuntos de datos.
-
-No introduzcas microservicios, dependencias, abstracciones o complejidad arquitectónica innecesaria.
-
-El motor analítico debe poder funcionar de manera independiente del frontend, del proveedor de inteligencia artificial y, en la medida de lo posible, de la infraestructura de almacenamiento.
+El motor de análisis se mantiene independiente de React, del proveedor de IA y de los servicios de persistencia en sus cálculos de dominio. Cualquier nuevo runtime o formato de datos debe responder a un recorrido medido y preservar unidades, ausencias, identidades y relaciones.
 
 ## 5. Motor de análisis competitivo
 
@@ -285,36 +244,9 @@ Optimiza costes, consumo de tokens, contexto, caché y calidad de las respuestas
 
 ## 9. Evaluación de una aplicación de escritorio
 
-Investiga si Tauri es una plataforma adecuada para transformar el producto en una aplicación de escritorio ligera.
+La evaluación de web, PWA, Electron, Tauri e integración híbrida terminó con Tauri y WebView2 como contenedor inicial. El laboratorio PWA comprobó reapertura y actualización fallida con contenido sintético. Se conserva como referencia para una eventual fase web. [ADR 0003](../adr/0003-escritorio-tauri.md).
 
-Evalúa las ventajas e inconvenientes frente a:
-
-- Aplicación web tradicional.
-- PWA.
-- Electron.
-- Tauri.
-- Arquitectura híbrida web/escritorio.
-
-Explora funcionalidades como:
-
-- Detección automática de partidas terminadas.
-- Sincronización automática del historial.
-- Análisis pospartida.
-- Integración permitida con el cliente de League of Legends.
-- Almacenamiento y procesamiento local.
-- Notificaciones.
-- Funcionamiento parcial sin conexión.
-- Seguimiento automático de objetivos.
-- Sincronización en segundo plano mientras la aplicación esté ejecutándose.
-- Gestión de recursos y actualizaciones.
-
-No utilices lectura de memoria del proceso, inyección de código, manipulación del juego, técnicas de evasión ni mecanismos que puedan comprometer la compatibilidad con Vanguard o las políticas de Riot.
-
-Verifica las políticas y documentación vigentes antes de implementar integraciones.
-
-Siempre que sea viable, mantén la compatibilidad con la versión web mediante un frontend compartido.
-
-No conviertas el producto exclusivamente en una aplicación de escritorio sin justificar claramente esa decisión.
+La primera entrega Windows cubre sincronización autorizada, análisis pospartida, consulta offline de datos guardados, copia recuperable y un turno de Coach con evidencia. La aceptación mide el recorrido completo, incluidos auxiliares, instalación, actualización y recuperación. Detección automática de partidas, notificaciones, trabajo en segundo plano e integración adicional con el cliente se evalúan en incrementos posteriores mediante mecanismos permitidos por Riot. Las integraciones deben respetar Vanguard y las políticas del proveedor. Lectura de memoria del proceso, inyección, manipulación del juego y evasión quedan excluidas.
 
 ## 10. Rediseño completo de frontend y UX/UI
 
@@ -334,8 +266,8 @@ Prioriza:
 - Visualizaciones interactivas.
 - Rapidez percibida.
 - Accesibilidad.
-- Diseño responsive completo.
-- Compatibilidad con móviles, tablets, monitores convencionales y ultrawide.
+- Adaptación a ventanas Windows, zoom y monitores de escritorio.
+- Cobertura móvil y tablet cuando se apruebe la fase web.
 - Personalización.
 - Estados de carga, error y ausencia de datos.
 - Consistencia entre pantallas.
@@ -387,7 +319,7 @@ Incluye:
 - Recuperación ante errores.
 - Observabilidad.
 
-Utiliza el sistema de tipos de Rust cuando sea apropiado para prevenir errores de dominio.
+Usa tipos y validación de dominio en el motor TypeScript y en las fronteras de entrada y persistencia.
 
 Distingue explícitamente:
 
@@ -479,7 +411,7 @@ Mantén o incorpora:
 - Documentación de instalación.
 - Documentación de arquitectura.
 - Documentación de desarrollo.
-- Releases de escritorio si procede.
+- Entrega por hitos de instaladores Windows x64 con procedencia, versión, huella y acceso restringido.
 
 Realiza commits coherentes, pequeños y trazables.
 
@@ -491,7 +423,7 @@ El proyecto debe poder ser mantenido y ampliado posteriormente tanto por desarro
 
 ## 15. Plan de ejecución
 
-Organiza el trabajo en fases iterativas.
+Estas fases describen las áreas de trabajo. El [orden de incrementos y dependencias](../rewrite-roadmap.md#orden-de-trabajo-vigente) establece la secuencia de ejecución.
 
 ### Fase 1 — Descubrimiento
 
@@ -515,7 +447,7 @@ Rediseño de la integración con IA, generación de evidencias, objetivos, evalu
 
 ### Fase 6 — Experiencia de usuario
 
-Rediseño integral del frontend, visualizaciones, dashboards y evaluación de Tauri.
+Recorridos de revisión y visualización en la interfaz compartida, con aceptación Windows y accesibilidad.
 
 ### Fase 7 — Integración
 
@@ -570,11 +502,11 @@ Consideraré que la reescritura ha sido exitosa cuando:
 - El coach proporcione recomendaciones fundamentadas y accionables.
 - La evolución competitiva pueda medirse correctamente.
 - La experiencia de usuario sea significativamente superior.
-- La aplicación sea completamente responsive.
+- La aplicación se adapte a las ventanas y al zoom de Windows, con cobertura móvil y tablet cuando se apruebe la fase web.
 - El rendimiento esté medido y optimizado.
 - El proyecto sea más mantenible.
 - El pipeline de GitHub funcione correctamente.
-- No se hayan perdido funcionalidades valiosas ni datos existentes.
+- Los perfiles se recuperen tras migrar o actualizar y cada función valiosa tenga continuidad o una decisión de alcance registrada.
 - Las limitaciones del producto estén identificadas y documentadas.
 - Las mejoras puedan demostrarse mediante resultados verificables.
 

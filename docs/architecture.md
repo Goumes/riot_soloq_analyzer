@@ -1,23 +1,32 @@
-# Arquitectura de la web privada
+# Arquitectura de SoloQ Lab
 
-React y Vite comparten interfaz y API en un Cloudflare Worker. El navegador carga el espacio autenticado por HTTPS. D1 guarda los perfiles y los datos del entrenamiento. Las partidas completas y las instantáneas del chat se almacenan por bloques para respetar el límite de 2 MB por registro. Las escrituras de una partida y sus bloques se agrupan en la misma operación de D1.
+## Producto Windows y estado actual
 
-## Acceso y datos
+El primer producto es local y privado. Tauri aloja React en WebView2, con TypeScript para el dominio analítico y Rust para los límites nativos. La instalación es autoridad de sus perfiles y conserva la revisión de los datos descargados sin red. Las conexiones del recorrido inicial se limitan a Riot y OpenAI. La elección del contenedor está aceptada. La elección de runtime, persistencia y empaquetado del producto sigue en validación. [ADR 0003](adr/0003-escritorio-tauri.md) · [Cambio de integración](../openspec/changes/integrate-tauri-desktop/design.md).
 
-Las pruebas de acceso alojado emulan Cloudflare Access para comprobar el aislamiento. El servidor verifica la firma, el emisor, la audiencia, la caducidad y el identificador de usuario del token, y deriva el identificador del espacio del usuario verificado. Cada selección de perfil se verifica contra ese espacio y las consultas de partidas, notas, conversaciones y copias usan el perfil autorizado. Las escrituras alojadas exigen el origen de la aplicación. El Worker preparado se queda sin rutas mientras se integra el acceso de producción.
+El [lanzador de desarrollo](desktop-local.md) ejecuta la API Worker en loopback. La compilación optimizada de prueba usa Miniflare, D1 en memoria, perfil de WebView temporal y tráfico saliente del Worker bloqueado. El host restringe navegación, ventanas, permisos y herramientas de desarrollo. Entorno, usuario del sistema, autorización del servicio y pertenencia al perfil son fronteras distintas. Loopback por sí solo permite que otros procesos locales alcancen el puerto. El instalador requiere validar la autorización de clientes, el cierre del árbol de procesos y el aislamiento de datos antes de usar perfiles reales.
 
-Las respuestas con datos personales llevan `Cache-Control: private, no-store`. La página alojada aplica una política de contenido que solo admite scripts del mismo origen y limita las conexiones del navegador. Los archivos de vídeo locales se abren en el navegador. Los VOD enlazados se cargan desde su plataforma.
+## Persistencia y compatibilidad
 
-La API de Riot recibe la clave de la aplicación desde un secreto del Worker. El navegador solo recibe si la conexión está configurada. El flujo de importación acepta la copia JSON del jugador. Las credenciales del cliente de League, la clave de Riot y las sesiones de ChatGPT quedan fuera del formato de intercambio.
+- **Escritorio.** Comparar Miniflare con D1 persistente y una alternativa de servicio local con SQLite en el mismo Windows y con el mismo historial. Elegir con evidencia de aislamiento, reinicio offline, restauración, escritura interrumpida, consumo y operación. Registrar el runtime, el directorio bajo control de la cuenta de Windows y la política de recuperación antes de empaquetar.
+- **Worker web.** El adaptador D1 actual guarda partidas y snapshots en bloques de 512 KiB. La publicación de la partida y los bloques es atómica. Miniflare permite ejecutar ese contrato localmente, sin cuenta remota. [Almacén](../web/lib/server/payload-store.ts) · [Contrato vigente](../openspec/specs/private-data-persistence/spec.md).
+- **Datos legados.** La migración 0004 incorpora `payload_parts` y preserva referencias a los objetos R2 antiguos. El lector actual necesita los detalles en su formato de almacenamiento. Para recuperar un perfil legado, exportar v3 desde un entorno con acceso a los objetos de origen e importar los detalles disponibles en un almacén compatible. R2 se limita a ese papel histórico. [Contrato v3](contracts/analysis-domain-v3.md) · [Prueba de migración](../web/tests/data-migration-contract.test.ts).
+- **Intercambio.** v3 contiene datos y vínculos del perfil y excluye credenciales. La restauración se verifica con la misma cuenta, relaciones completas e interrupciones. El primer hito prueba copias compatibles dentro de los límites vigentes. La segmentación de historiales mayores tiene un [cambio propio](../openspec/changes/restore-large-profile-histories/design.md). La sincronización entre instalaciones queda diferida.
+
+## Proveedores y límites de confianza
+
+La API oficial de Riot se invoca desde el proceso de confianza. Para el candidato Windows queda pendiente acreditar el esquema autorizado para uso individual y para el grupo, y guardar la credencial mediante protección del sistema. Permanecerá fuera de WebView, instalador, copias y registros. Si el régimen autorizado exige custodiar una clave común fuera del PC, esa decisión se revisa antes de compartir el paquete. Los ensayos de ingestión y reanudación vigentes usan transporte simulado.
 
 ## Coach y cuenta personal
 
-La aplicación local sigue usando el puente de Codex en loopback. La sesión de ChatGPT y sus credenciales se gestionan en el equipo de la persona. El chat local mantiene su catálogo, esfuerzo y cuota según lo que informa ese proveedor. Los callbacks están restringidos al modo local y requieren el secreto del puente.
+El puente Python integra Codex app-server localmente. El puente gestiona catálogo, esfuerzo, cuotas y la sesión personal. Los callbacks locales exigen autenticación y se comprueba su correspondencia con perfil, conversación y turno. La integración Windows debe verificar autenticación mediante el navegador del sistema, recuperación de conversación y un turno real con evidencia local. El turno acepta únicamente el contexto autorizado del perfil. Las mutaciones delegadas quedan sujetas a la [confirmación y atomicidad](../openspec/changes/redesign-ai-coaching/specs/coach-workspace/spec.md).
 
-Para usar los planes personales en la web se necesita la integración oficial de Sign in with ChatGPT para aplicaciones alojadas. La identidad que abre el espacio y el permiso de uso del plan de ChatGPT son autorizaciones separadas. Hasta que esa integración esté disponible, la modalidad alojada permite consultar el historial en un entorno de prueba autenticado y comunica el bloqueo al intentar activar el Coach. [OpenAI Docs sobre el acceso alojado](https://developers.openai.com/siwc/token-sharing-open-source) · [Autenticación local de Codex](https://learn.chatgpt.com/docs/app-server#auth-endpoints).
+En la web alojada, identidad del espacio y autorización para usar la cuenta de ChatGPT son permisos independientes. El modo alojado comunica la indisponibilidad del Coach hasta que exista esa integración. [Contrato del puente](../openspec/specs/coach-bridge/spec.md).
 
-## Superficie de despliegue
+## Prototipo web y PWA
 
-Para producción se utiliza un D1 nuevo. Se importa solo el archivo seleccionado por cada persona desde su propio espacio. Los datos locales anteriores y las copias del PC se quedan en su almacenamiento original hasta ese paso. El alojamiento de prueba usa el modo local explícito en HTTP y loopback. La configuración de despliegue aloja solo HTTPS y no incluye ese modo.
+La implementación web React/Vite usa un Worker y D1. La API verifica tokens firmados y pertenencia, exige origen para escrituras alojadas, aplica `private, no-store` y limita recursos mediante CSP. La prueba integral con dos identidades emula Cloudflare Access. Habilitar rutas en producción requiere acreditar identidad, invitación, aislamiento y recuperación con el proveedor autorizado. El laboratorio [PWA](../experiments/desktop-pwa/README.md) acreditó la reapertura offline de contenido sintético y la recuperación tras una actualización incompleta. Web alojada, móvil y PWA quedan diferidos. [Guía histórica](releases.md) · [Seguridad alojada pendiente](../openspec/changes/harden-security/tasks.md).
 
-[Guía de despliegue privado](releases.md)
+## Distribución y operación
+
+El instalador de prueba se verifica en una cuenta estándar Windows x64, con actualización, recuperación del perfil y procedencia por SHA y SHA-256. El flujo de hitos promoverá esos mismos bytes mediante tag autorizado y destino privado. Los checks `soloq-ci` y `specs` se activan en los rulesets tras acreditar su comportamiento en GitHub. La elección del destino y la validación de la política de firma siguen en la puerta de entrega. [Plan de CI y distribución](../openspec/changes/streamline-desktop-delivery/tasks.md).

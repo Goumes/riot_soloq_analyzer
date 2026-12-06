@@ -18,6 +18,7 @@ env:
 
 jobs:
   specs:
+    name: specs
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

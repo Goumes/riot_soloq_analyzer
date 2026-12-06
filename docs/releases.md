@@ -1,5 +1,7 @@
 # Alojamiento privado de SoloQ Lab
 
+Esta guía conserva el procedimiento del prototipo web. Para el producto actual, consulta el [diseño de entrega privada de escritorio](../openspec/changes/streamline-desktop-delivery/design.md) y los [comandos locales de Windows](desktop-local.md).
+
 Cloudflare ofrece Workers Free sin tarjeta e incluye D1 en ese plan. Podemos usar el subdominio `workers.dev` de la cuenta para alojar SoloQ Lab por 0 €. D1 Free permite hasta 500 MB por base. Si se agota la cuota gratuita, se limitan las peticiones o las escrituras según el límite alcanzado. [Workers Free](https://www.cloudflare.com/products/workers/) · [Cuotas de D1](https://developers.cloudflare.com/d1/platform/limits/) · [Subdominio workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/).
 
 ## Preparar Cloudflare

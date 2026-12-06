@@ -4,6 +4,8 @@
 
 Mantener interoperables las fronteras entre clientes, rutas HTTP, almacenamiento, motor analítico y puente del coach cuando cambian por separado.
 
+La actualización 0003→0004 y la restauración hacia D1 describen la compatibilidad del Worker. La ruta de recuperación del futuro almacén local se verifica al integrar el instalador Windows.
+
 ## Requirements
 
 ### Requirement: Contratos verificables entre productores y consumidores

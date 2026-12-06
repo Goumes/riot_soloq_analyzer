@@ -11,6 +11,7 @@ El coach puede guardar un plan a petición del jugador según sus instrucciones.
 
 - `implement-evidence-traceability` identifica el respaldo disponible para cada observación.
 - `implement-statistical-validation` establece los límites para interpretar estimaciones con muestras incompletas.
+- Reutilizar las pruebas locales de `harden-security` y coordinar cambios de callbacks con ese contrato. La habilitación de escrituras del Coach en el instalador depende de este cambio.
 
 ## Capabilities
 

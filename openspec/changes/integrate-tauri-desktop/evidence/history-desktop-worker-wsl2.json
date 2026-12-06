@@ -1,0 +1,410 @@
+{
+  "schema": 1,
+  "baseCommit": "c0f67b3",
+  "command": "node --experimental-transform-types experiments/desktop-dashboard/benchmark.mjs --desktop 10",
+  "warmupRunsDiscarded": 1,
+  "trials": {
+    "before": {
+      "files": {
+        "web/dist/client/assets/index-n82Et86P.js": "dd997918dda67a4e8684d39e3f3529085f2776565f30d9df2944ba9f85acffdd",
+        "web/dist/client/assets/matches-CYyBdBB7.js": "b35cc55075b094d3cd23ad43b27431db1d3e4bafdeea2ce42efd998217342ea4",
+        "web/dist/server/index.js": "602ed473672d12fcc8e792a6a2a13a9e53bb6f30e9075a8454cd89de053409ff",
+        "web/components/soloq/lab-app.tsx": "95cf1f4fb0651f059b3bc0bb0e824e23e28aa45c5368c6c62b372dd5eee7b932",
+        "desktop/worker.mjs": "b71e9382534861e791f28026870829f103fe7581d6fb5f28aa67da13a597697b",
+        "experiments/desktop-dashboard/benchmark.mjs": "061410974c8b639aa24686b0b9df0906578c6ad1618a36c5dbd8d37054086fe7",
+        "experiments/desktop-dashboard/worker.mjs": "57abb90dc032e64aff0466f702888cbdb7d9fe0fecebf763e334e343f97ffae6"
+      },
+      "report": {
+        "schema": 1,
+        "commit": null,
+        "fixtureMatches": 5,
+        "system": {
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "6.18.58.1-microsoft-standard-WSL2",
+          "cpu": "AMD Ryzen 7 5700X3D 8-Core Processor",
+          "logicalCpus": 16,
+          "totalMemory": 16730943488,
+          "node": "v22.23.4"
+        },
+        "candidates": {
+          "chromium": {
+            "samples": [
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 214,
+                  "historyMs": 91.79999999701977,
+                  "filterMs": 25.599999997764826
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 223.90000000223517,
+                  "historyMs": 100,
+                  "filterMs": 24.900000002235174
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 213.69999999925494,
+                  "historyMs": 101.80000000074506,
+                  "filterMs": 24.5
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 205.90000000223517,
+                  "historyMs": 102.69999999925494,
+                  "filterMs": 24.699999999254942
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 224.09999999776483,
+                  "historyMs": 102.09999999776483,
+                  "filterMs": 25.199999999254942
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 216,
+                  "historyMs": 94,
+                  "filterMs": 24.900000002235174
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 224.19999999925494,
+                  "historyMs": 101.5,
+                  "filterMs": 25.5
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 223.39999999850988,
+                  "historyMs": 104.89999999850988,
+                  "filterMs": 25.300000000745058
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 211,
+                  "historyMs": 85.19999999925494,
+                  "filterMs": 24.800000000745058
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 225.30000000074506,
+                  "historyMs": 89.5,
+                  "filterMs": 25.199999999254942
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              }
+            ],
+            "version": "156.0.8078.4",
+            "functional": {
+              "timelineTab": true,
+              "localVideoPicker": true,
+              "exportedMatches": 5,
+              "video": {
+                "bytes": 1928,
+                "sha256": "541c767023f1735c197ab28c9d5b7be1315a738651e3ce332fa7dba2af31f691",
+                "playedOffline": true,
+                "seekSeconds": 0.7,
+                "emptySelectionRetainedVideo": true
+              }
+            },
+            "summary": {
+              "dashboardMs": {
+                "p50": 216,
+                "p95": 225,
+                "p99": 225
+              },
+              "historyMs": {
+                "p50": 100,
+                "p95": 105,
+                "p99": 105
+              },
+              "filterMs": {
+                "p50": 25,
+                "p95": 26,
+                "p99": 26
+              }
+            }
+          }
+        }
+      }
+    },
+    "after": {
+      "files": {
+        "web/dist/client/assets/index-DwjRfPPm.js": "077f3271d832e4fa5f764ae6d7483fdd4ec0c10d1ee403b91eaeb43ddd27f0f8",
+        "web/dist/client/assets/matches-CwgnQmiP.js": "d618548d00a932551851013fa2830eb82581affef626cb9d3e6687fdac29feea",
+        "web/dist/server/index.js": "602ed473672d12fcc8e792a6a2a13a9e53bb6f30e9075a8454cd89de053409ff",
+        "web/components/soloq/lab-app.tsx": "46ec1e41fc173ba1f2b359520fc0f68058f24789ce90b6fefdffb9be43a84496",
+        "desktop/worker.mjs": "b71e9382534861e791f28026870829f103fe7581d6fb5f28aa67da13a597697b",
+        "experiments/desktop-dashboard/benchmark.mjs": "061410974c8b639aa24686b0b9df0906578c6ad1618a36c5dbd8d37054086fe7",
+        "experiments/desktop-dashboard/worker.mjs": "57abb90dc032e64aff0466f702888cbdb7d9fe0fecebf763e334e343f97ffae6"
+      },
+      "report": {
+        "schema": 1,
+        "commit": null,
+        "fixtureMatches": 5,
+        "system": {
+          "platform": "linux",
+          "arch": "x64",
+          "osRelease": "6.18.58.1-microsoft-standard-WSL2",
+          "cpu": "AMD Ryzen 7 5700X3D 8-Core Processor",
+          "logicalCpus": 16,
+          "totalMemory": 16730943488,
+          "node": "v22.23.4"
+        },
+        "candidates": {
+          "chromium": {
+            "samples": [
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 266.9000000022352,
+                  "historyMs": 35.900000002235174,
+                  "filterMs": 25.600000001490116
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 252.69999999925494,
+                  "historyMs": 36.69999999925494,
+                  "filterMs": 25.399999998509884
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 262.9000000022352,
+                  "historyMs": 35.5,
+                  "filterMs": 24.5
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 253.30000000074506,
+                  "historyMs": 36.19999999925494,
+                  "filterMs": 25.800000000745058
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 251.60000000149012,
+                  "historyMs": 50.69999999925494,
+                  "filterMs": 23.100000001490116
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 242.5,
+                  "historyMs": 28.800000000745058,
+                  "filterMs": 25.300000000745058
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 256.6000000014901,
+                  "historyMs": 31.699999999254942,
+                  "filterMs": 26.300000000745058
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 243.40000000223517,
+                  "historyMs": 24.700000002980232,
+                  "filterMs": 26.099999997764826
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 253.40000000223517,
+                  "historyMs": 27.899999998509884,
+                  "filterMs": 25.399999998509884
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              },
+              {
+                "version": "156.0.8078.4",
+                "timings": {
+                  "dashboardMs": 256.3999999985099,
+                  "historyMs": 27.399999998509884,
+                  "filterMs": 25.699999999254942
+                },
+                "viewport": {
+                  "width": 960,
+                  "height": 680,
+                  "scale": 1
+                },
+                "blockedRequests": 3
+              }
+            ],
+            "version": "156.0.8078.4",
+            "functional": {
+              "timelineTab": true,
+              "localVideoPicker": true,
+              "exportedMatches": 5,
+              "video": {
+                "bytes": 1928,
+                "sha256": "15c9865b153020fffd279c1842c8f855339bf4880d33161e5e744ddfd721b3e0",
+                "playedOffline": true,
+                "seekSeconds": 0.7,
+                "emptySelectionRetainedVideo": true
+              }
+            },
+            "summary": {
+              "dashboardMs": {
+                "p50": 253,
+                "p95": 267,
+                "p99": 267
+              },
+              "historyMs": {
+                "p50": 32,
+                "p95": 51,
+                "p99": 51
+              },
+              "filterMs": {
+                "p50": 25,
+                "p95": 26,
+                "p99": 26
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

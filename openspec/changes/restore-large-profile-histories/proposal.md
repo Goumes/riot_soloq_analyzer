@@ -11,7 +11,7 @@ Un perfil puede crecer con varias importaciones y superar los límites de un doc
 
 ### Dependencies
 
-`repair-backup-roundtrip`, `establish-data-contracts`, `redesign-data-pipeline` y las comprobaciones locales de aislamiento de `harden-security`.
+`repair-backup-roundtrip`, `establish-data-contracts`, `redesign-data-pipeline` y las comprobaciones locales de aislamiento de `harden-security`. La aceptación usa el runtime y el almacén que elija `integrate-tauri-desktop` 1.3. Acordar los metadatos portátiles con `version-analysis-provenance`.
 
 ## Capabilities
 

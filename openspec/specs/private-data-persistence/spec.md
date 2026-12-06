@@ -4,6 +4,8 @@
 
 Mantener el progreso de cada perfil entre sesiones, importar y exportar copias de análisis compatibles, y proteger la integridad y privacidad de los datos guardados.
 
+Los escenarios que nombran D1 describen el adaptador vigente del Worker. El almacén del instalador Windows se acredita con los contratos de su cambio de integración.
+
 ## Requirements
 
 ### Requirement: Persistencia por perfil

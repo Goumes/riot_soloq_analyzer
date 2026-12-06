@@ -11,7 +11,7 @@ La trayectoria ya distingue observaciones, fuentes y huecos. El calendario acota
 
 ### Dependencies
 
-`redesign-ranked-progression` y `redesign-data-pipeline`.
+`redesign-ranked-progression` y `redesign-data-pipeline`. Es opcional para el primer canal privado. El piloto Windows acredita el gráfico existente. La ampliación de indicadores usa observaciones fechadas y conserva huecos. Comparar habilidades solo si `track-training-outcomes` aporta ventanas compatibles.
 
 ## Capabilities
 

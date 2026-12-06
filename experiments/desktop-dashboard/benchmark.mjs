@@ -4,7 +4,7 @@ import { arch, cpus, platform, release, totalmem } from "node:os";
 import { pathToFileURL } from "node:url";
 import { percentiles } from "../../web/desktop-preview/benchmark-rank-page.mjs";
 import { checkOfflineVideo, makeSyntheticVideo } from "./video.mjs";
-import { withDashboardWorker } from "./worker.mjs";
+import { withDashboardFixture, withDashboardWorker } from "./worker.mjs";
 
 const require = createRequire(
   new URL("../../web/package.json", import.meta.url),
@@ -191,10 +191,11 @@ export async function runDashboardBenchmark({
   candidates = { chromium: withChromiumDashboard },
   samples = 30,
   verifyVideo = true,
+  withWorker = withDashboardWorker,
 } = {}) {
   const entries = Object.entries(candidates);
   assert(entries.length && Number.isSafeInteger(samples) && samples > 0);
-  return withDashboardWorker(async (url, matchIds) => {
+  return withWorker(async (url, matchIds) => {
     const videoFixture = verifyVideo
       ? await withChromiumDashboard(url, makeSyntheticVideo)
       : undefined;
@@ -263,8 +264,29 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
+  const args = process.argv.slice(2);
+  const desktop = args[0] === "--desktop";
+  if (desktop) args.shift();
+  assert(args.length <= 1, "Usage: benchmark.mjs [--desktop] [samples]");
+  const withWorker = desktop
+    ? async (visit) => {
+        const { withOptimizedWorker } = await import("../../desktop/worker.mjs");
+        let health;
+        const result = await withOptimizedWorker((url) => {
+          health = new URL("/api/health", url);
+          return withDashboardFixture(url, visit);
+        });
+        await assert.rejects(
+          fetch(health, { signal: AbortSignal.timeout(3000) }),
+          (error) => error.cause?.code === "ECONNREFUSED",
+          "The desktop Worker must stop after the benchmark",
+        );
+        return result;
+      }
+    : withDashboardWorker;
   const report = await runDashboardBenchmark({
-    samples: Number(process.argv[2] ?? 30),
+    samples: Number(args[0] ?? 30),
+    withWorker,
   });
   console.log(JSON.stringify(report, null, 2));
 }

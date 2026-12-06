@@ -1,11 +1,12 @@
 ## Why
 
-La verificación local cubre parte del espacio privado. La identidad alojada, el aislamiento de las operaciones y el límite de confianza del puente necesitan verificaciones conjuntas antes de abrir acceso a invitados.
+La verificación local cubre el aislamiento del Worker con identidades emuladas. El escritorio reutiliza esa evidencia y comprueba su frontera nativa por separado. La identidad alojada exige una verificación real al retomar ese modo.
 
 ## What Changes
 
 - Convertir el aislamiento de datos, la ausencia de secretos en respuestas y la confianza del puente local en pruebas integrales de las rutas afectadas.
-- Preparar un ensayo de acceso alojado con identidades independientes que pueda ejecutarse en un entorno expresamente autorizado.
+- Exigir identificación inequívoca del turno en el contrato de herramientas del puente.
+- Mantener la prueba de acceso alojado como puerta diferida para la modalidad servida, con identidades independientes y un entorno autorizado.
 
 ### Dependencies
 
@@ -19,6 +20,7 @@ La verificación local cubre parte del espacio privado. La identidad alojada, el
 
 - [`private-data-persistence`](../../specs/private-data-persistence/spec.md) aplica aislamiento y minimización de datos a rutas, cargas y errores.
 - [`coach-bridge`](../../specs/coach-bridge/spec.md) restringe las operaciones del proveedor a su contexto local autenticado.
+- [`interoperable-data-contracts`](../../specs/interoperable-data-contracts/spec.md) exige `run_id` en la llamada autenticada de herramientas.
 
 ## Impact
 

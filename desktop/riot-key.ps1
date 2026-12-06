@@ -3,7 +3,7 @@ param([switch]$Remove)
 $ErrorActionPreference = 'Stop'
 $local = $env:LOCALAPPDATA
 if (-not $local) { $local = [Environment]::GetFolderPath('LocalApplicationData') }
-if (-not [IO.Path]::IsPathRooted($local) -or $local -notmatch '^(?:[A-Za-z]:\\|\\\\)') {
+if (-not [IO.Path]::IsPathRooted($local) -or $local -notmatch '^[A-Za-z]:\\') {
   throw 'El directorio de datos de Windows debe ser absoluto.'
 }
 $directory = Join-Path $local 'SoloQ Lab\candidate'

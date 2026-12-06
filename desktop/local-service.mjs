@@ -58,6 +58,25 @@ function requestBody(incoming) {
   });
 }
 
+const platformHost = /^(?:euw1|eun1|tr1|ru|na1|br1|la1|la2|kr|jp1|oc1|ph2|sg2|th2|tw2|vn2)\.api\.riotgames\.com$/;
+const regionalHost = /^(?:americas|asia|europe|sea)\.api\.riotgames\.com$/;
+
+function riotRoute(url) {
+  const { hostname, pathname, search, searchParams } = url;
+  if (platformHost.test(hostname))
+    return !search && /^\/lol\/league\/v4\/entries\/by-puuid\/[\w-]+$/.test(pathname);
+  if (!regionalHost.test(hostname)) return false;
+  if (/^\/lol\/match\/v5\/matches\/by-puuid\/[\w-]+\/ids$/.test(pathname)) {
+    return searchParams.size === 3 && searchParams.get("queue") === "420" &&
+      /^\d{1,3}$/.test(searchParams.get("start") ?? "") &&
+      /^(?:[1-9]\d?|100)$/.test(searchParams.get("count") ?? "");
+  }
+  return !search && (
+    /^\/riot\/account\/v1\/accounts\/by-riot-id\/[^/]+\/[^/]+$/.test(pathname) ||
+    /^\/lol\/match\/v5\/matches\/[A-Z0-9]+_\d+(?:\/timeline)?$/.test(pathname)
+  );
+}
+
 function riotTransport(riotKey, upstream) {
   return async (input, init) => {
     const request = new Request(input, init);
@@ -67,11 +86,14 @@ function riotTransport(riotKey, upstream) {
       request.method === "GET" &&
       url.protocol === "https:" &&
       !url.port &&
-      /^[a-z0-9]+\.api\.riotgames\.com$/.test(url.hostname) &&
-      /^\/(?:riot\/account\/v1|lol\/(?:match\/v5|league\/v4))\//.test(url.pathname) &&
+      !url.hash &&
+      riotRoute(url) &&
       request.headers.get("X-Riot-Token") === riotKey;
     if (!isRiot) return new Response(null, { status: 503 });
-    return upstream(request, { redirect: "error" });
+    return upstream(new Request(url, {
+      headers: { "X-Riot-Token": riotKey, Accept: "application/json" },
+      signal: request.signal,
+    }), { redirect: "error" });
   };
 }
 

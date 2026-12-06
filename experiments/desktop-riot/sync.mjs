@@ -21,6 +21,7 @@ async function upstream(request, init) {
   assert(hostname.endsWith(".api.riotgames.com"));
   assert.equal(request.headers.get("X-Riot-Token"), key);
   assert.equal(init.redirect, "error");
+  assert.deepEqual([...request.headers.keys()].sort(), ["accept", "x-riot-token"]);
   upstreamCalls.push(pathname);
   if (mode === "expired") return Response.json({ status: {} }, { status: 403 });
   if (pathname.startsWith("/riot/account/v1/")) {
@@ -63,6 +64,7 @@ async function local(visit, config) {
     });
     const text = await response.text();
     assert(!text.includes(key), "Una respuesta local contiene la credencial.");
+    assert(!JSON.stringify([...response.headers]).includes(key));
     assert.equal(response.status, status, text.slice(0, 1000));
     return JSON.parse(text);
   }), config);
@@ -74,7 +76,10 @@ try {
     await api("import", fixtureBody);
     assert.equal((await api("bootstrap")).settings.riot_key_configured, false);
     await api("settings/riot-check", {}, 503);
-  });
+    assert.equal((await globalThis.fetch("https://euw1.api.riotgames.com/lol/league/v4/entries/by-puuid/test", {
+      headers: { "X-Riot-Token": key },
+    })).status, 503);
+  }, { upstream });
   assert.equal(upstreamCalls.length, 0);
   await local(async (api) => {
     assert.equal((await api("bootstrap")).settings.riot_key_configured, true);
@@ -110,10 +115,30 @@ try {
     assert(exported.rank_history.length > 0);
     assert(upstreamCalls.some((path) => path.endsWith("/timeline")));
     assert.equal((await api(`refresh/${id}/step`, {})).added, 1);
-    assert.equal((await globalThis.fetch("https://example.invalid/", {
-      headers: { "X-Riot-Token": key },
-    })).status, 503);
+    const rank = "https://euw1.api.riotgames.com/lol/league/v4/entries/by-puuid/test";
+    const calls = upstreamCalls.length;
+    for (const [url, method, token] of [
+      ["https://example.invalid/", "GET", key],
+      [rank.replace("https:", "http:"), "GET", key],
+      [rank.replace(".com", ".com:8443"), "GET", key],
+      [rank.replace("euw1", "unknown"), "GET", key],
+      [rank.replace("/by-puuid", "/by-summoner"), "GET", key],
+      [rank + "?extra=true", "GET", key],
+      [rank, "POST", key],
+      [rank, "GET", "forged"],
+    ]) {
+      assert.equal((await globalThis.fetch(url, {
+        method, headers: { "X-Riot-Token": token },
+      })).status, 503);
+    }
+    assert.equal(upstreamCalls.length, calls);
+    const allowed = await globalThis.fetch(rank, {
+      headers: { "X-Riot-Token": key, "X-Unrelated-Secret": "synthetic" },
+    });
+    assert.equal(allowed.status, 200);
+    await allowed.body?.cancel();
   }, { riotKey: key, upstream });
+  assert(!(await readFile(join(directory, "profile.sqlite"))).includes(Buffer.from(key)));
   console.log("Riot sintético: clave rechazada, 429, corte, reapertura, progreso confirmado, rango y exportación sin credenciales.");
 } finally {
   await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

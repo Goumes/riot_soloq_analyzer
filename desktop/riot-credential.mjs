@@ -9,7 +9,8 @@ const run = promisify(execFile);
 // is returned to the local service through its captured pipe.
 const unprotect = `
 $ErrorActionPreference = 'Stop'
-$value = ConvertTo-SecureString (Get-Content -LiteralPath $env:SOLOQ_RIOT_CREDENTIAL_PATH -Raw).Trim()
+$ciphertext = [IO.File]::ReadAllText($env:SOLOQ_RIOT_CREDENTIAL_PATH)
+$value = ConvertTo-SecureString -String ($ciphertext.Trim())
 $address = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($value)
 try {
   [Console]::Write([Runtime.InteropServices.Marshal]::PtrToStringBSTR($address))
@@ -24,6 +25,7 @@ export function isRiotCredential(value) {
 }
 
 export async function readRiotCredential(directory) {
+  if (process.platform !== "win32" || !/^[a-z]:\\/i.test(directory)) return undefined;
   const credentialPath = join(directory, "riot-key.dpapi");
   try {
     const file = await stat(credentialPath);
@@ -39,11 +41,17 @@ export async function readRiotCredential(directory) {
       maxBuffer: 4096,
       windowsHide: true,
     });
-    if (!isRiotCredential(stdout)) throw new Error("Credencial local inválida.");
-    return stdout;
+    const key = stdout.trim();
+    if (!isRiotCredential(key))
+      throw new Error("Formato de credencial inválido.", { cause: "invalid-format" });
+    return key;
   } catch (error) {
-    if (error.code !== "ENOENT")
-      console.warn("La credencial de Riot de esta cuenta no se pudo abrir. El perfil sigue disponible sin sincronización.");
+    if (error.code !== "ENOENT") {
+      const cause = error.cause === "invalid-format"
+        ? "formato inválido"
+        : error.killed ? "tiempo agotado" : "lectura protegida fallida";
+      console.warn(`Credencial local de Riot indisponible (${cause}). El perfil sigue disponible sin sincronización.`);
+    }
     return undefined;
   }
 }

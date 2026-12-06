@@ -34,7 +34,6 @@ jobs:
         with:
           workspaces: desktop -> target
           key: integrated-windows-2025-x64-msvc-release
-          cache-on-failure: ${{ github.ref_name == 'feature/verify-tauri-local-boundary' }}
       - run: node desktop/run.mjs build
         id: build
       - name: Comprobar el host nativo

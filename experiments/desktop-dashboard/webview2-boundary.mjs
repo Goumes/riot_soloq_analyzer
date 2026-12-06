@@ -124,6 +124,8 @@ export async function verifyHostBoundary(page, entry) {
       const probe = document.createElement("a");
       probe.href = url;
       probe.textContent = "Destino de prueba";
+      probe.style.cssText =
+        "position:fixed;right:8px;top:8px;z-index:2147483647;padding:8px;background:white;color:black";
       document.body.append(probe);
     }, new URL("navigation", otherOrigin).href);
     await page.getByRole("link", { name: "Destino de prueba" }).click();

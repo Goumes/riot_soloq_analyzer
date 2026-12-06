@@ -21,6 +21,11 @@ function Get-Descendants($rootId) {
   })
 }
 
+function Test-PreviewWebView($process, $profile) {
+  $process.Name -eq 'msedgewebview2.exe' -and $process.CommandLine -and
+    $process.CommandLine.IndexOf($profile, [StringComparison]::OrdinalIgnoreCase) -ge 0
+}
+
 try {
   $previousTemp = $env:TEMP
   $previousTmp = $env:TMP
@@ -58,7 +63,8 @@ try {
       $child = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($launcher.Id) AND Name = 'soloq-lab-desktop.exe'"
       if ($child) {
         $candidate = Get-Process -Id $child.ProcessId -ErrorAction SilentlyContinue
-        if ($candidate -and $candidate.MainWindowHandle -ne [IntPtr]::Zero) {
+        if ($candidate -and $candidate.MainWindowHandle -ne [IntPtr]::Zero -and
+            $candidate.MainWindowTitle -eq 'SoloQ Lab') {
           $hostWindow = $candidate
         }
       }
@@ -88,9 +94,8 @@ try {
   $webviewProfile = Join-Path $profiles[0].FullName 'webview'
   $deadline = [DateTime]::UtcNow.AddSeconds(10)
   do {
-    $renderer = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object {
-      $_.CommandLine -and $_.CommandLine.IndexOf($webviewProfile, [StringComparison]::OrdinalIgnoreCase) -ge 0
-    })
+    $renderer = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" |
+      Where-Object { Test-PreviewWebView $_ $webviewProfile })
     if ($renderer.Count -gt 0) { break }
     Start-Sleep -Milliseconds 250
   } while ([DateTime]::UtcNow -lt $deadline)
@@ -113,9 +118,10 @@ try {
   do {
     $alive = @(Get-CimInstance Win32_Process | Where-Object {
       $process = $_
-      $owned | Where-Object {
+      $known = $owned | Where-Object {
         $_.ProcessId -eq $process.ProcessId -and $_.CreationDate -eq $process.CreationDate
       }
+      $known -or (Test-PreviewWebView $process $webviewProfile)
     })
     if ($alive.Count -eq 0) { break }
     Start-Sleep -Milliseconds 250

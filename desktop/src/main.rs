@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::{env, path::PathBuf};
-use tauri::{Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 #[cfg(windows)]
 fn restrict_preview_requests(
@@ -78,10 +78,18 @@ fn main() {
         .filter(|path| path.is_absolute() && path.is_dir())
         .expect("El lanzador debe preparar un perfil de WebView exclusivo.");
     let origin = entry.origin();
+    let guarded_preview = cfg!(all(windows, not(debug_assertions)));
 
     tauri::Builder::default()
+        .on_window_event(move |window, event| {
+            if guarded_preview
+                && window.label() == "main"
+                && matches!(event, tauri::WindowEvent::CloseRequested { .. })
+            {
+                window.app_handle().exit(0);
+            }
+        })
         .setup(move |app| {
-            let guarded_preview = cfg!(all(windows, not(debug_assertions)));
             let initial = if guarded_preview {
                 Url::parse("about:blank").expect("URL inicial de preview")
             } else {

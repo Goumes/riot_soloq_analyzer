@@ -478,6 +478,7 @@ function requestedEvolutionComparison(
       source: selected.timeline
         ? "verified_match_timeline"
         : "stored_match_summary",
+      ...(comparison.provenance && { provenance: comparison.provenance }),
       aggregation: selected.numerator
         ? "time_weighted_rate"
         : scope.filters.mode,

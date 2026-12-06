@@ -643,6 +643,7 @@ test("an import prepared before refresh publication retries against the confirme
     implementation: "typescript_python_schema_v3_port",
     schema_version: 3,
     timeline_requested: true,
+    extractor_version: "web-3.0.0",
   });
 });
 

@@ -14,6 +14,13 @@ import {
 } from "../domain/coach-references.ts";
 import { coachingSourceName } from "../domain/coach-sources.ts";
 import { roleLabel } from "../domain/profiles.ts";
+import {
+  metricSourceKey,
+  noteInvalidatedMetricReference,
+  summarizeMetricProvenance,
+  versionedMetric,
+  type VersionedMetric,
+} from "../domain/analysis-provenance.ts";
 import { trainingMetric } from "../domain/training-metrics.ts";
 import type {
   Goal,
@@ -121,6 +128,12 @@ const sourceSchema = z.object({
   context: jsonRecord.optional(),
   unit: z.string().max(80).optional(),
   definition: z.string().max(1500).optional(),
+  provenance: z.object({
+    source: z.enum(["scoreboard", "timeline"]),
+    definition: z.string().min(1).max(64),
+    normalization: z.array(z.string().max(64)).max(100),
+    unknown: z.number().int().nonnegative(),
+  }).optional(),
   samples: z.array(sourceSample).max(10).optional(),
   coverage: z.string().max(2000).optional(),
   record: z
@@ -139,6 +152,10 @@ const sourceSchema = z.object({
     .optional(),
   aliases: z.array(z.string().max(600)).max(4).optional(),
   match_versions: z.record(identifier, z.string().nullable()).optional(),
+  metric_sources: z.object({
+    id: z.enum(["cs_per_min", "deaths_after_14"]),
+    keys: z.record(identifier, z.string().max(1024).nullable()),
+  }).optional(),
   note_revision: z
     .object({ id: identifier, updated_at: z.string() })
     .optional(),
@@ -269,6 +286,18 @@ function measured(
   };
 }
 
+function metricReferenceKey(match: MatchSummary, metric: VersionedMetric) {
+  return JSON.stringify([
+    metricSourceKey(match, metric),
+    match.game_start_timestamp,
+    match.champion,
+    match.role,
+    match.patch,
+    match.queue_id,
+    match.data_quality.eligible_for_coaching,
+  ]);
+}
+
 /** Inventories use server-owned projections. Raw fields excluded from a tool do not get an ID. */
 export function collectCoachSourceDrafts(
   value: unknown,
@@ -298,6 +327,10 @@ export function collectCoachSourceDrafts(
         ...samples.flatMap((sample) => sample.match_ids),
       ]),
     ];
+    const versioned = versionedMetric(definition.id);
+    const measuredIds = new Set(samples.flatMap((sample) => sample.match_ids));
+    const measuredHistory = [...measuredIds].flatMap((matchId) => history.get(matchId) ?? []);
+    const provenance = summarizeMetricProvenance(measuredHistory, definition.id);
     drafts.push({
       type: "metric",
       label: definition.label,
@@ -306,7 +339,16 @@ export function collectCoachSourceDrafts(
       path,
       samples,
       match_ids: matchIds,
-      match_versions: versions ?? matchVersions(matchIds, history),
+      ...(versioned ? {
+        metric_sources: {
+          id: versioned,
+          keys: Object.fromEntries(matchIds.map((matchId) => {
+            const match = history.get(matchId);
+            return [matchId, match ? metricReferenceKey(match, versioned) : null];
+          })),
+        },
+      } : { match_versions: versions ?? matchVersions(matchIds, history) }),
+      ...(provenance && { provenance }),
       context: {
         ...context,
         data_source: definition.timeline
@@ -887,7 +929,7 @@ export async function resolveEvidenceReferences(
   );
   const requested = ids.flatMap((id) => found.get(id) ?? []);
   const [matches, notes] = await Promise.all([
-    requested.some((source) => source.match_versions)
+    requested.some((source) => source.match_versions || source.metric_sources)
       ? repository.listMatches()
       : [],
     requested.some((source) => source.note_revision)
@@ -895,26 +937,25 @@ export async function resolveEvidenceReferences(
       : [],
   ]);
   const history = new Map(
-    matches.map((match) => [match.match_id, match.evidence_version]),
+    matches.map((match) => [match.match_id, match]),
   );
   const revisions = new Map(notes.map((note) => [note.id, note.updated_at]));
   return ids.map((id) => {
     const stored = found.get(id);
     if (!stored) return unverifiedSource(id);
-    const { aliases: _, match_versions, note_revision, ...source } = stored;
-    const versions = Object.entries(match_versions ?? {});
-    const changed = versions.some(
-      ([matchId, previous]) =>
-        previous != null &&
-        history.get(matchId) != null &&
-        previous !== history.get(matchId),
-    );
-    const current =
-      versions.length > 0 &&
-      versions.every(
-        ([matchId, previous]) =>
-          previous != null && previous === history.get(matchId),
-      );
+    const { aliases: _, match_versions, metric_sources, note_revision, ...source } = stored;
+    const versions = Object.entries(metric_sources?.keys ?? match_versions ?? {});
+    const currentVersion = (matchId: string) => {
+      const match = history.get(matchId);
+      if (!match) return null;
+      return metric_sources
+        ? metricReferenceKey(match, metric_sources.id)
+        : match.evidence_version ?? null;
+    };
+    const seen = versions.map(([matchId, previous]) => [previous, currentVersion(matchId)]);
+    const changed = seen.some(([previous, live]) => previous != null && live != null && previous !== live);
+    const current = seen.length > 0 && seen.every(([previous, live]) => previous != null && previous === live);
+    if (changed && metric_sources) noteInvalidatedMetricReference();
     const noteVersion = note_revision && revisions.get(note_revision.id);
     const freshness =
       changed || (noteVersion && noteVersion !== note_revision?.updated_at)

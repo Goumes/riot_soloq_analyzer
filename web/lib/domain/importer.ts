@@ -545,8 +545,13 @@ export function preserveMatchEvidence(
     retained?.data_quality.valid_for_event_metrics !== true
   )
     return incoming;
-  const timelineSource =
-    previous.timeline_provenance ?? previous.normalization_provenance;
+  const normalization = previous.normalization_provenance;
+  const timelineSource = previous.timeline_provenance ?? (
+    normalization && typeof normalization === "object" &&
+    typeof previous.extractor_version === "string"
+      ? { ...normalization, extractor_version: previous.extractor_version }
+      : normalization
+  );
   const { timeline_provenance: _, ...current } = incoming;
   const merged = {
     ...current,

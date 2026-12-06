@@ -238,6 +238,17 @@ export function EvolutionEvidence({
             {comparison.reason}
           </p>
         </div>
+        {comparison.provenance && comparison.previous.n + comparison.current.n > 0 && (
+          <small aria-label="Procedencia de la comparación">
+            {comparison.provenance.source === "timeline" ? "Cronología" : "Marcador"}
+            {" · "}
+            {comparison.provenance.definition}
+            {comparison.provenance.normalization.length > 0 &&
+              ` · Normalización ${comparison.provenance.normalization.join(", ")}`}
+            {comparison.provenance.unknown > 0 &&
+              ` · Normalización desconocida en ${comparison.provenance.unknown} partidas`}
+          </small>
+        )}
         {uncertainty && (
           <div
             className="inline-note"

@@ -14,4 +14,4 @@ Conservar la restauración v3. Probar un manifiesto con versión, tamaños, huel
 
 ## Risks / Trade-offs
 
-Acordar con `version-analysis-provenance` qué metadatos viajan en la copia. Medir crecimiento y retención de bloques vivos y obsoletos; retirar bloques solo tras verificar todas las referencias y el respaldo.
+Conservar los metadatos de procedencia que forman parte de las instantáneas. Regenerar la caché y dejar fuera sus contadores locales. [Límite de intercambio](../version-analysis-provenance/design.md#decisions). Medir crecimiento y retención de bloques vivos y obsoletos; retirar bloques solo tras verificar todas las referencias y el respaldo.

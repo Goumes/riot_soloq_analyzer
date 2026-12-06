@@ -1,3 +1,4 @@
+import { cachedMetricValue, versionedMetric } from "./analysis-provenance.ts";
 import type { Goal, MatchSummary } from "./types.ts";
 
 export const LATE_GAME_START_SECONDS = 20 * 60;
@@ -289,6 +290,16 @@ function checkpointMetricValue(
   return number(value) ? value : null;
 }
 export function metricValue(
+  match: MatchSummary,
+  definition: TrainingMetric,
+): number | null {
+  const versioned = versionedMetric(definition.id);
+  if (versioned && trainingMetric(versioned) === definition)
+    return cachedMetricValue(match, versioned, () => readMetricValue(match, definition));
+  return readMetricValue(match, definition);
+}
+
+function readMetricValue(
   match: MatchSummary,
   definition: TrainingMetric,
 ): number | null {

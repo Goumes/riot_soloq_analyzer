@@ -372,6 +372,18 @@ function EvidenceDetail({
       <dl>
         <dt>Versión usada</dt>
         <dd title={source.version}>{source.version.slice(0, 12)}</dd>
+        {source.type === "metric" && (
+          <>
+            <dt>Versión de la definición</dt>
+            <dd>{source.provenance?.definition ?? "Desconocida"}</dd>
+            <dt>Normalización</dt>
+            <dd>
+              {source.provenance?.normalization.join(", ") || "Desconocida"}
+              {!!source.provenance?.unknown &&
+                ` · Sin versión en ${source.provenance.unknown} partidas`}
+            </dd>
+          </>
+        )}
         {source.unit && (
           <>
             <dt>Unidad</dt>

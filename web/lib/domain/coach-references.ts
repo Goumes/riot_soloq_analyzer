@@ -1,3 +1,4 @@
+import type { MetricProvenanceSummary } from "./analysis-provenance.ts";
 import type {
   Goal,
   MatchSummary,
@@ -36,6 +37,7 @@ export interface CoachEvidenceSource extends ReferenceLabel {
   context?: Record<string, unknown>;
   unit?: string;
   definition?: string;
+  provenance?: MetricProvenanceSummary;
   samples?: CoachEvidenceSample[];
   coverage?: string;
   record?: HistoricalCoachReference | string;

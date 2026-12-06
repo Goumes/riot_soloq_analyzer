@@ -1,3 +1,4 @@
+import { analysisProvenanceCounters } from "../domain/analysis-provenance.ts";
 import { z } from "zod";
 import {
   annotationInputSchema,
@@ -141,6 +142,9 @@ export const handler = route(async (request, path: string[]) => {
     );
   }
   if (desktop) requireWebOrigin(request);
+  if (desktop && resource === "settings" && identifier === "analysis-provenance" &&
+      !action && path.length === 2 && method === "GET")
+    return json(analysisProvenanceCounters());
   const profiles = profilesRepository(owner);
   if (resource === "profiles" && !identifier && method === "GET")
     return json(await profiles.list());

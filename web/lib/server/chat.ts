@@ -8,6 +8,7 @@ import {
   type ChatSelection,
   type ChatStreamEvent,
   type ChatThread,
+  type CoachCompletion,
 } from "../domain/chat.ts";
 import { trainingRole } from "../domain/profiles.ts";
 import { isCoachingMatch } from "../domain/analytics.ts";
@@ -140,12 +141,8 @@ export async function reconcileChat(
   }
   if (run) {
     run = safeRunResult(run);
-    if (typeof run.thread_id === "string")
-      await deps.chats.saveProviderThread(
-        thread.id,
-        thread.active_run_id,
-        run.thread_id,
-      );
+    const providerThread =
+      typeof run.thread_id === "string" ? run.thread_id : undefined;
     const state = String(run.status || run.type || "");
     if (
       [
@@ -169,33 +166,45 @@ export async function reconcileChat(
           : typeof run.content === "string"
             ? run.content
             : message.content;
-      await deps.chats.finish(message, status, {
-        content: text,
-        ...(run.usage && typeof run.usage === "object"
-          ? { usage: run.usage as Record<string, unknown> }
-          : {}),
-        ...(status !== "completed"
-          ? {
-              error_code:
-                typeof run.code === "string" &&
-                /^[a-zA-Z0-9_-]{1,100}$/.test(run.code)
-                  ? run.code
-                  : "provider_turn_ended",
-              error_message:
-                typeof run.error === "string"
-                  ? run.error
-                      .replaceAll(deps.token || "Bearer [oculto]", "[oculto]")
-                      .replace(/Bearer\s+\S+/gi, "Bearer [oculto]")
-                      .slice(0, 1000)
-                  : "La respuesta terminó antes de completarse. Puedes iniciar un nuevo turno.",
-            }
-          : {}),
-      });
-    } else if (
-      typeof run.text === "string" &&
-      run.text.length > message.content.length
-    ) {
-      await deps.chats.progress({ ...message, content: run.text });
+      await deps.chats.finish(
+        message,
+        status,
+        {
+          content: text,
+          ...(run.usage && typeof run.usage === "object"
+            ? { usage: run.usage as Record<string, unknown> }
+            : {}),
+          ...(status !== "completed"
+            ? {
+                error_code:
+                  typeof run.code === "string" &&
+                  /^[a-zA-Z0-9_-]{1,100}$/.test(run.code)
+                    ? run.code
+                    : "provider_turn_ended",
+                error_message:
+                  typeof run.error === "string"
+                    ? run.error
+                        .replaceAll(deps.token || "Bearer [oculto]", "[oculto]")
+                        .replace(/Bearer\s+\S+/gi, "Bearer [oculto]")
+                        .slice(0, 1000)
+                    : "La respuesta terminó antes de completarse. Puedes iniciar un nuevo turno.",
+              }
+            : {}),
+        },
+        providerThread,
+      );
+    } else {
+      if (providerThread !== undefined)
+        await deps.chats.saveProviderThread(
+          thread.id,
+          thread.active_run_id,
+          providerThread,
+        );
+      if (
+        typeof run.text === "string" &&
+        run.text.length > message.content.length
+      )
+        await deps.chats.progress({ ...message, content: run.text });
     }
   }
   thread = (await deps.chats.thread(threadId))!;
@@ -510,12 +519,6 @@ export async function sendChatMessage(
         } else if (event.type === "tool" && typeof event.name === "string")
           emit({ type: "tool", name: event.name });
         else if (event.type === "done") {
-          if (typeof event.thread_id === "string")
-            await deps.chats.saveProviderThread(
-              id,
-              message.run_id!,
-              event.thread_id,
-            );
           if (typeof event.text === "string") message.content = event.text;
           const result = await deps.chats.finish(
             message,
@@ -523,6 +526,7 @@ export async function sendChatMessage(
             event.usage && typeof event.usage === "object"
               ? { usage: event.usage as Record<string, unknown> }
               : {},
+            typeof event.thread_id === "string" ? event.thread_id : undefined,
           );
           terminal = true;
           if (result) emit({ type: "done", ...result });
@@ -950,15 +954,7 @@ async function executeCoachTool(
 export async function completeChatRun(
   deps: ChatDependencies,
   runId: string,
-  input: {
-    thread_id: string;
-    status: "completed" | "failed" | "interrupted";
-    text: string;
-    provider_thread_id?: string;
-    code?: string;
-    error?: string;
-    usage?: Record<string, unknown>;
-  },
+  input: CoachCompletion,
 ) {
   const thread = await deps.chats.thread(input.thread_id);
   if (!thread) throw new HttpError(404, "La conversación no existe.");
@@ -968,22 +964,29 @@ export async function completeChatRun(
     return { ok: true, status: message.status };
   if (thread.active_run_id !== runId)
     throw new HttpError(409, "El turno ya no está activo.");
-  if (input.provider_thread_id)
-    await deps.chats.saveProviderThread(
-      thread.id,
-      runId,
-      input.provider_thread_id,
-    );
-  await deps.chats.finish(message, input.status, {
-    content: input.text,
-    ...(input.usage ? { usage: input.usage } : {}),
-    ...(input.status !== "completed"
-      ? {
-          error_code: input.code || "provider_turn_ended",
-          error_message:
-            input.error || "El turno terminó antes de completar la respuesta.",
-        }
-      : {}),
-  });
-  return { ok: true, status: input.status };
+  const finished = await deps.chats.finish(
+    message,
+    input.status,
+    {
+      content: input.text,
+      ...(input.usage ? { usage: input.usage } : {}),
+      ...(input.status !== "completed"
+        ? {
+            error_code: input.code || "provider_turn_ended",
+            error_message:
+              input.error ||
+              "El turno terminó antes de completar la respuesta.",
+          }
+        : {}),
+    },
+    input.provider_thread_id,
+  );
+  const retained =
+    finished?.message ?? (await deps.chats.activeMessage(thread.id, runId));
+  if (
+    !retained ||
+    !["completed", "failed", "interrupted"].includes(retained.status)
+  )
+    throw new HttpError(409, "El turno ya no está activo.");
+  return { ok: true, status: retained.status };
 }

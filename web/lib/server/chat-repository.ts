@@ -457,6 +457,7 @@ export class ChatRepository {
     message: ChatMessage,
     status: ChatMessage["status"],
     extra: Partial<ChatMessage> = {},
+    providerThreadId?: string,
   ) {
     const thread = await this.thread(message.thread_id);
     if (!thread || thread.active_run_id !== message.run_id) return null;
@@ -488,17 +489,20 @@ export class ChatRepository {
         message.run_id,
       ),
       this.query(
-        `UPDATE chat_threads SET payload=json_set(
+        `UPDATE chat_threads SET payload=json_patch(json_set(
           json_remove(
             CASE WHEN ?='completed' AND json_type(payload,'$.pending_coaching_followup') IS NOT NULL
               THEN json_patch(payload,json_object('coaching_followup',json_extract(payload,'$.pending_coaching_followup')))
               ELSE payload
             END,'$.pending_coaching_followup'
           ),'$.active_run_id',NULL,'$.updated_at',?
-        ),active_run_id=NULL,lease_until=0,updated_at=?
+        ),?),active_run_id=NULL,lease_until=0,updated_at=?
         WHERE chat_threads.profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id=?`,
         status,
         stamp,
+        JSON.stringify(
+          providerThreadId ? { provider_thread_id: providerThreadId } : {},
+        ),
         stamp,
         message.thread_id,
         message.run_id,

@@ -8,7 +8,8 @@ import { normalizeRiotMatch } from "../lib/domain/riot-normalizer.ts";
 import { type ChatThread } from "../lib/domain/chat.ts";
 import type { Annotation, Player } from "../lib/domain/types.ts";
 import { Repository, type StoredJob } from "../lib/server/repository.ts";
-import { ProfilesRepository } from "../lib/server/profiles.ts";
+import { callbackProfile, ProfilesRepository } from "../lib/server/profiles.ts";
+import { localOwner } from "../lib/server/identity.ts";
 import { ChatRepository } from "../lib/server/chat-repository.ts";
 import { coachPacket } from "../lib/server/coach.ts";
 import { createRefreshService } from "../lib/server/refresh.ts";
@@ -171,6 +172,50 @@ test("coach messages, evidence objects and backups remain bound to their account
   ]);
   assert.equal(packet.match_briefs[0].role, "MIDDLE");
   assert.equal(packet.player?.puuid, mid.puuid);
+});
+
+test("callbacks resolve the exact assistant turn across owned profiles and reject an ambiguous pair", async (t) => {
+  const { db, bucket, middle } = await setup(t);
+  const first = new ChatRepository(db.asD1(), bucket.asR2());
+  const second = new ChatRepository(db.asD1(), bucket.asR2(), middle.profileId);
+  const original = thread("Principal"),
+    shared = thread("Mid");
+  await first.createThread(original);
+  await second.createThread(shared);
+  const other = { ...original, id: "another-thread" };
+  await first.createThread(other);
+  const input = {
+    content: "Mi pregunta",
+    client_request_id: "callback-request",
+    match_ids: [],
+    goal_ids: [],
+  };
+  const a = await first.beginTurn(original, input, {});
+  const b = await second.beginTurn(shared, input, {});
+  const resolve = (threadId: string, runId: string, owner = localOwner.id) =>
+    callbackProfile(db.asD1(), owner, threadId, runId);
+
+  assert.equal(await resolve(original.id, a.message.run_id!), "default");
+  assert.equal(await resolve(shared.id, b.message.run_id!), middle.profileId);
+  await assert.rejects(resolve(other.id, a.message.run_id!), { status: 404 });
+  await assert.rejects(resolve(original.id, "absent-run"), { status: 404 });
+  await assert.rejects(resolve(original.id, a.message.run_id!, "other-owner"), {
+    status: 404,
+  });
+  await first.finish(a.message, "completed");
+  assert.equal(await resolve(original.id, a.message.run_id!), "default");
+
+  // Model an imported copy of a completed turn alongside a matching active turn.
+  db.sqlite
+    .prepare(
+      "UPDATE chat_messages SET run_id=?,payload=json_set(payload,'$.run_id',?) WHERE profile_id='default' AND id=?",
+    )
+    .run(b.message.run_id!, b.message.run_id!, a.message.id);
+  await assert.rejects(resolve(shared.id, b.message.run_id!), { status: 409 });
+  assert.equal(
+    (await second.thread(shared.id))?.active_run_id,
+    b.message.run_id,
+  );
 });
 
 test("a duplicate account or a failed new import leaves the profile registry and existing records intact", async (t) => {

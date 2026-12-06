@@ -1,7 +1,6 @@
 import {
   newProfileSchema,
   profileDetailsSchema,
-  DEFAULT_PROFILE_ID,
   profileIdSchema,
   type TrainingProfile,
 } from "../domain/profiles.ts";
@@ -188,28 +187,23 @@ export async function resolveProfilePlayer(
 /** Provider callbacks are bound to their persisted conversation, never a browser's selection. */
 export async function callbackProfile(
   db: D1Database,
+  ownerId: string,
   threadId: string,
-  runId?: string,
+  runId: string,
 ) {
-  if (runId) {
-    const active = await db
-      .prepare(
-        "SELECT profile_id FROM chat_threads WHERE id=? AND active_run_id=?",
-      )
-      .bind(threadId, runId)
-      .all<{ profile_id: string }>();
-    if (active.results.length === 1) return active.results[0].profile_id;
-    if (active.results.length > 1)
-      throw new HttpError(409, "El turno del callback es ambiguo.");
-  }
   const rows = await db
     .prepare(
-      `SELECT DISTINCT profile_id FROM chat_threads WHERE id=?
-    ${runId ? "AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.profile_id=chat_threads.profile_id AND m.thread_id=chat_threads.id AND m.run_id=?)" : ""}`,
+      `SELECT t.profile_id FROM chat_threads t
+      JOIN profiles p ON p.id=t.profile_id
+      JOIN chat_messages m ON m.profile_id=t.profile_id AND m.thread_id=t.id
+      WHERE p.owner_id=? AND t.id=? AND m.run_id=? AND m.role='assistant'
+      LIMIT 2`,
     )
-    .bind(...(runId ? [threadId, runId] : [threadId]))
+    .bind(ownerId, threadId, runId)
     .all<{ profile_id: string }>();
   if (rows.results.length > 1)
-    throw new HttpError(409, "La conversación del callback es ambigua.");
-  return rows.results[0]?.profile_id || DEFAULT_PROFILE_ID;
+    throw new HttpError(409, "El turno del callback es ambiguo.");
+  if (!rows.results.length)
+    throw new HttpError(404, "El turno del callback no existe.");
+  return rows.results[0].profile_id;
 }

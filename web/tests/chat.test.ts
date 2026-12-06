@@ -273,6 +273,57 @@ test("a provider completion callback racing ahead of streamed done still emits d
   assert.equal((await chats.messages(thread.id))[1].status, "completed");
 });
 
+test("concurrent terminal callbacks return and persist one consistent outcome", async (t) => {
+  const { deps, chats } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  const start = await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    { test: "snapshot" },
+  );
+  const runId = start.message.run_id!;
+  const inputs = [
+    {
+      thread_id: thread.id,
+      status: "completed",
+      text: "Primera respuesta",
+      provider_thread_id: "first-provider",
+    },
+    {
+      thread_id: thread.id,
+      status: "failed",
+      text: "Segundo resultado",
+      provider_thread_id: "second-provider",
+    },
+  ] as const;
+  const finish = chats.finish.bind(chats);
+  const both = Promise.withResolvers<void>();
+  let arrivals = 0;
+  chats.finish = async (...args) => {
+    arrivals += 1;
+    if (arrivals === 2) both.resolve();
+    await both.promise;
+    return finish(...args);
+  };
+  const results = await Promise.all(
+    inputs.map((input) => completeChatRun(deps, runId, input)),
+  );
+  const retained = (await chats.activeMessage(thread.id, runId))!;
+  const winner = inputs.find((input) => input.status === retained.status)!;
+  assert.ok(winner);
+  assert.deepEqual(results, [
+    { ok: true, status: winner.status },
+    { ok: true, status: winner.status },
+  ]);
+  assert.equal(retained.content, winner.text);
+  assert.equal(
+    (await chats.thread(thread.id))?.provider_thread_id,
+    winner.provider_thread_id,
+  );
+  assert.equal((await chats.messages(thread.id)).length, 2);
+  assert.equal((await chats.backup()).snapshots.length, 1);
+});
+
 test("new conversations remember previous completed dialogues without resuming growing provider threads", async (t) => {
   const { deps, chats, bridge, work } = await setup(t),
     first = await createChatThread(deps, { title: "Mi primera revisión" });

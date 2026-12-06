@@ -9,6 +9,7 @@
     },
     "run_id": {
       "type": "string",
+      "minLength": 1,
       "maxLength": 150
     },
     "name": {
@@ -26,6 +27,7 @@
   },
   "required": [
     "thread_id",
+    "run_id",
     "name",
     "arguments"
   ],

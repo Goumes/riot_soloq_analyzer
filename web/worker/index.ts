@@ -49,16 +49,24 @@ export default {
     );
     if (headers.get("Content-Type")?.includes("text/html")) {
       headers.set("Cache-Control", "private, no-store");
-      if (url.protocol === "https:")
+      const desktopPreview = env.SOLOQ_DESKTOP_PREVIEW === "1";
+      if (desktopPreview || url.protocol === "https:")
         headers.set(
           "Content-Security-Policy",
           [
             "default-src 'self'",
             "script-src 'self'",
             "style-src 'self' 'unsafe-inline'",
-            "connect-src 'self' https://ddragon.leagueoflegends.com",
-            "img-src 'self' data: https://ddragon.leagueoflegends.com",
-            "media-src 'self' https: blob:",
+            desktopPreview
+              ? "connect-src 'self'"
+              : "connect-src 'self' https://ddragon.leagueoflegends.com",
+            desktopPreview
+              ? "img-src 'self' data:"
+              : "img-src 'self' data: https://ddragon.leagueoflegends.com",
+            desktopPreview
+              ? "media-src 'self' blob:"
+              : "media-src 'self' https: blob:",
+            ...(desktopPreview ? ["frame-src 'none'"] : []),
             "object-src 'none'",
             "base-uri 'none'",
             "form-action 'self'",

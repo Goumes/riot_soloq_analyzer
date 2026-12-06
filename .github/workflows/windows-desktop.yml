@@ -35,6 +35,7 @@ jobs:
           workspaces: desktop -> target
           key: integrated-windows-2025-x64-msvc-release
       - run: node desktop/run.mjs build
+        id: build
       - name: Comprobar el host nativo
         working-directory: desktop
         run: |
@@ -43,9 +44,11 @@ jobs:
           cargo test --release --locked --target x86_64-pc-windows-msvc
       - run: node desktop/run.mjs smoke
       - run: ./desktop/test-windows.ps1
+      - run: node experiments/desktop-security/check-callback.mjs
       - name: Registrar la huella del ejecutable
         run: Get-FileHash -Algorithm SHA256 desktop/target/x86_64-pc-windows-msvc/release/soloq-lab-desktop.exe
       - name: Revisar una partida y descargar el respaldo en WebView2
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 3
         run: ./experiments/desktop-dashboard/test-webview2.ps1
       - run: npm --prefix web exec playwright install chromium

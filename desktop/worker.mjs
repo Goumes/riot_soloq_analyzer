@@ -68,7 +68,11 @@ export async function withOptimizedWorker(visit) {
     },
     d1Databases: { DB: "soloq-lab-desktop-preview" },
     d1Persist: false,
-    bindings: { SOLOQ_LOCAL_DEV: "1", SOLOQ_LOCAL_DESKTOP: "1" },
+    bindings: {
+      SOLOQ_LOCAL_DEV: "1",
+      SOLOQ_LOCAL_DESKTOP: "1",
+      SOLOQ_DESKTOP_PREVIEW: "1",
+    },
     outboundService: () => new Response(null, { status: 503 }),
   });
   try {

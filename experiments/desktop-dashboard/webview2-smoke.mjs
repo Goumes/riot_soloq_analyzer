@@ -13,6 +13,10 @@ import {
 } from "../../scripts/processes.mjs";
 import { checkOfflineVideo, makeSyntheticVideo } from "./video.mjs";
 import { withDashboardFixture } from "./worker.mjs";
+import {
+  verifyHostBoundary,
+  verifyProfileBoundary,
+} from "./webview2-boundary.mjs";
 
 const require = createRequire(
   new URL("../../web/package.json", import.meta.url),
@@ -115,12 +119,19 @@ async function main() {
           const page =
             context.pages()[0] ??
             (await context.waitForEvent("page", { timeout: 15_000 }));
-          const initialUrl = page.url();
-          assert(
-            initialUrl === "about:blank" ||
-              new URL(initialUrl).origin === new URL(entry).origin,
-          );
+          await page.waitForURL(entry, {
+            waitUntil: "domcontentloaded",
+            timeout: 15_000,
+          });
+          await expect(
+            page.getByRole("navigation").getByRole("button", {
+              name: "Mis partidas",
+              exact: true,
+            }),
+          ).toBeVisible();
           const webview2 = browser.version();
+          const hostBoundary = await verifyHostBoundary(page, entry);
+          const profiles = await verifyProfileBoundary(entry, matchIds[0]);
           const review = await verifyReview(page, entry, matchIds);
           const closed = spawnSync(
             "pwsh",
@@ -142,6 +153,8 @@ async function main() {
             JSON.stringify({
               commit: process.env.GITHUB_SHA,
               webview2,
+              hostBoundary,
+              profiles,
               ...review,
             }),
           );

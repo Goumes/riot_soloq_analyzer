@@ -39,7 +39,7 @@ export async function desktopDevConfig(directory) {
   return filename;
 }
 
-export async function withOptimizedWorker(visit) {
+export async function withOptimizedWorker(visit, { state = false, prepare = preparePreviewSchema } = {}) {
   const root = join(web, "dist/server");
   const config = JSON.parse(
     await readFile(join(root, "wrangler.json"), "utf8"),
@@ -67,7 +67,7 @@ export async function withOptimizedWorker(visit) {
       },
     },
     d1Databases: { DB: "soloq-lab-desktop-preview" },
-    d1Persist: false,
+    d1Persist: state,
     bindings: {
       SOLOQ_LOCAL_DEV: "1",
       SOLOQ_LOCAL_DESKTOP: "1",
@@ -78,21 +78,25 @@ export async function withOptimizedWorker(visit) {
   try {
     const url = await worker.ready;
     const db = await worker.getD1Database("DB");
-    const migrations = (await readdir(join(web, "drizzle")))
-      .filter((name) => /^\d+_.+\.sql$/.test(name))
-      .sort();
-    for (const name of migrations) {
-      const sql = await readFile(join(web, "drizzle", name), "utf8");
-      await db.batch(
-        sql
-          .split("--> statement-breakpoint")
-          .map((statement) => statement.trim())
-          .filter(Boolean)
-          .map((statement) => db.prepare(statement)),
-      );
-    }
-    return await visit(url);
+    await prepare(db);
+    return await visit(url, db);
   } finally {
     await worker.dispose();
+  }
+}
+
+async function preparePreviewSchema(db) {
+  const migrations = (await readdir(join(web, "drizzle")))
+    .filter((name) => /^\d+_.+\.sql$/.test(name))
+    .sort();
+  for (const name of migrations) {
+    const sql = await readFile(join(web, "drizzle", name), "utf8");
+    await db.batch(
+      sql
+        .split("--> statement-breakpoint")
+        .map((statement) => statement.trim())
+        .filter(Boolean)
+        .map((statement) => db.prepare(statement)),
+    );
   }
 }

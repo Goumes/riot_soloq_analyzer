@@ -15,7 +15,7 @@ const require = createRequire(new URL("package.json", web));
 const { Miniflare } = require("miniflare");
 const matchIds = Array.from({ length: 5 }, (_, i) => `EUW1_${9000001 + i}`);
 
-async function syntheticDocument() {
+export async function syntheticDocument(ids = matchIds) {
   const fixture = JSON.parse(
     await readFile(new URL("tests/fixtures/riot-parity.json", web), "utf8"),
   );
@@ -26,7 +26,7 @@ async function syntheticDocument() {
     regional_routing: "europe",
   };
   const matches = await Promise.all(
-    matchIds.map(async (id, index) => {
+    ids.map(async (id, index) => {
       const match = structuredClone(fixture.raw_match);
       const timeline = structuredClone(fixture.raw_timeline);
       match.metadata.matchId = timeline.metadata.matchId = id;

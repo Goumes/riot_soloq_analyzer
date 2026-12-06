@@ -1,3 +1,5 @@
+param([switch]$CompareRuntimes)
+
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
   throw 'La automatización requiere un runner hospedado y desechable.'
@@ -21,7 +23,12 @@ if ($created) { $null = New-Item -Path $policy -Force }
 try {
   $arguments = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=$port"
   $null = New-ItemProperty -LiteralPath $policy -Name $application -PropertyType String -Value $arguments
-  node --experimental-transform-types experiments/desktop-dashboard/webview2-smoke.mjs $port
+  if ($CompareRuntimes) {
+    node --experimental-transform-types experiments/desktop-runtimes/compare.mjs $port |
+      Tee-Object -FilePath desktop-runtime-report.json
+  } else {
+    node --experimental-transform-types experiments/desktop-dashboard/webview2-smoke.mjs $port
+  }
   if ($LASTEXITCODE -ne 0) { throw "El recorrido WebView2 terminó con código $LASTEXITCODE." }
 } finally {
   Remove-ItemProperty -LiteralPath $policy -Name $application -ErrorAction SilentlyContinue

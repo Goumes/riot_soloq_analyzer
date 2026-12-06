@@ -2,6 +2,11 @@ name: Aplicación integrada en Windows x64
 
 on:
   workflow_dispatch:
+    inputs:
+      compare_runtimes:
+        description: Comparar persistencia local de D1 y SQLite con datos sintéticos
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,27 +41,46 @@ jobs:
           key: integrated-windows-2025-x64-msvc-release
       - run: node desktop/run.mjs build
         id: build
+      - name: Comparar los runtimes locales con WebView2
+        if: inputs.compare_runtimes
+        timeout-minutes: 12
+        run: ./experiments/desktop-dashboard/test-webview2.ps1 -CompareRuntimes
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.compare_runtimes
+        with:
+          name: soloq-lab-runtime-comparison
+          path: desktop-runtime-report.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Comprobar el host nativo
+        if: ${{ !inputs.compare_runtimes }}
         working-directory: desktop
         run: |
           cargo fmt --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo test --release --locked --target x86_64-pc-windows-msvc
       - run: node desktop/run.mjs smoke
+        if: ${{ !inputs.compare_runtimes }}
       - run: ./desktop/test-windows.ps1
+        if: ${{ !inputs.compare_runtimes }}
       - run: node experiments/desktop-security/check-callback.mjs
+        if: ${{ !inputs.compare_runtimes }}
       - name: Registrar la huella del ejecutable
+        if: ${{ !inputs.compare_runtimes }}
         run: Get-FileHash -Algorithm SHA256 desktop/target/x86_64-pc-windows-msvc/release/soloq-lab-desktop.exe
       - name: Revisar una partida y descargar el respaldo en WebView2
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        if: ${{ !inputs.compare_runtimes && !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 3
         run: ./experiments/desktop-dashboard/test-webview2.ps1
       - run: npm --prefix web exec playwright install chromium
+        if: ${{ !inputs.compare_runtimes }}
       - name: Verificar revisión, exportación y vídeo con el Worker aislado
+        if: ${{ !inputs.compare_runtimes }}
         run: |
           node --experimental-transform-types experiments/desktop-dashboard/benchmark.mjs --desktop 3 > desktop-browser-report.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !inputs.compare_runtimes }}
         with:
           name: soloq-lab-desktop-browser-report
           path: desktop-browser-report.json

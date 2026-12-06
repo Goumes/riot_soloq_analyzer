@@ -19,7 +19,7 @@ El pipeline conserva cobertura y progreso de actualización. Las versiones de co
 
 ### Modified Capabilities
 
-- [`riot-data-ingestion`](../../specs/riot-data-ingestion/spec.md) incorpora procedencia por versión, invalidación y observabilidad de resultados derivados.
+- [`riot-data-ingestion`](../../../specs/riot-data-ingestion/spec.md) incorpora procedencia por versión, invalidación y observabilidad de resultados derivados.
 
 ## Impact
 

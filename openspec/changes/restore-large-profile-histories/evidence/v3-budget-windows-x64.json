@@ -1,0 +1,539 @@
+{
+  "sha": "28bb7787a574976315022e513da679f6bccbc27e",
+  "platform": "win32",
+  "architecture": "x64",
+  "os": "10.0.26100",
+  "node": "v22.23.5",
+  "cpu": "AMD EPYC 7763 64-Core Processor                ",
+  "maxRssScope": "isolated Node service and its loopback client for each phase",
+  "limits": {
+    "matches": 1500,
+    "bytes": 26214400,
+    "statements": 5000
+  },
+  "measurements": {
+    "count": {
+      "seed": {
+        "calls": [
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 373.12100000000004,
+            "inputBytes": 1631251,
+            "outputBytes": 41,
+            "inputSha256": "22220c4e376d32179bd08aca83aadf859f4d55146a43603bc1581ada18f1a00e"
+          },
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 310.3703999999999,
+            "inputBytes": 1631251,
+            "outputBytes": 41,
+            "inputSha256": "62bca052a9267665dae0ac544e98b799a838e65c59bdd667e87d1d390ba6a873"
+          },
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 349.5426,
+            "inputBytes": 1631251,
+            "outputBytes": 41,
+            "inputSha256": "410ae7ee1e2de517a4d506aa277c11a1374605bfdca3f3955b64dbcb12366803"
+          },
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 344.297,
+            "inputBytes": 1631251,
+            "outputBytes": 41,
+            "inputSha256": "1c92ee5cbf3705a006e12771c4c36a4c7d90e29f010b467622f9b058e2b21aa8"
+          },
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 348.9423999999999,
+            "inputBytes": 1631251,
+            "outputBytes": 41,
+            "inputSha256": "0480ddce529a13fb8a73bd2d1c46880e66bf365c18fb8960a0a939d04bf144c5"
+          },
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 386.34490000000005,
+            "inputBytes": 1631251,
+            "outputBytes": 41,
+            "inputSha256": "e96e95a77bbfec47f6a528cd58ece6e5e2165b3c4a2b7f76d25f7cc6b45f0d51"
+          },
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 129.72299999999996,
+            "inputBytes": 907,
+            "outputBytes": 39,
+            "inputSha256": "52ff55656c7bd0b3d5c3c66588a95ce028293346075aa4677132094a585dd225"
+          }
+        ],
+        "operations": {
+          "prepared": 3096,
+          "batches": 7,
+          "batchStatements": 3040,
+          "largestBatch": 506
+        },
+        "before": {
+          "matches": 0,
+          "annotations": 0,
+          "payloads": 0,
+          "livePayloads": 0,
+          "payloadParts": 0,
+          "payloadBytes": 0,
+          "livePayloadBytes": 0
+        },
+        "after": {
+          "matches": 1500,
+          "annotations": 2,
+          "payloads": 1500,
+          "livePayloads": 1500,
+          "payloadParts": 1500,
+          "payloadBytes": 11710500,
+          "livePayloadBytes": 11710500
+        },
+        "maxRssKiB": 217452,
+        "sqliteBytes": 24948736
+      },
+      "export": {
+        "calls": [
+          {
+            "path": "export",
+            "status": 200,
+            "ms": 526.2075,
+            "inputBytes": 0,
+            "outputBytes": 11752466,
+            "portableSha256": "0d087a543c1a8c8b1b69622daecd11ea405793532acfea94972725233b00eb3e"
+          }
+        ],
+        "operations": {
+          "prepared": 1514,
+          "batches": 1,
+          "batchStatements": 1500,
+          "largestBatch": 1500
+        },
+        "before": {
+          "matches": 1500,
+          "annotations": 2,
+          "payloads": 1500,
+          "livePayloads": 1500,
+          "payloadParts": 1500,
+          "payloadBytes": 11710500,
+          "livePayloadBytes": 11710500
+        },
+        "after": {
+          "matches": 1500,
+          "annotations": 2,
+          "payloads": 1500,
+          "livePayloads": 1500,
+          "payloadParts": 1500,
+          "payloadBytes": 11710500,
+          "livePayloadBytes": 11710500
+        },
+        "maxRssKiB": 222068,
+        "sqliteBytes": 24948736
+      },
+      "restore": {
+        "calls": [
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 1490.7064,
+            "inputBytes": 11752424,
+            "outputBytes": 42,
+            "inputSha256": "0d087a543c1a8c8b1b69622daecd11ea405793532acfea94972725233b00eb3e"
+          }
+        ],
+        "operations": {
+          "prepared": 3018,
+          "batches": 1,
+          "batchStatements": 3009,
+          "largestBatch": 3009
+        },
+        "before": {
+          "matches": 0,
+          "annotations": 0,
+          "payloads": 0,
+          "livePayloads": 0,
+          "payloadParts": 0,
+          "payloadBytes": 0,
+          "livePayloadBytes": 0
+        },
+        "after": {
+          "matches": 1500,
+          "annotations": 2,
+          "payloads": 1500,
+          "livePayloads": 1500,
+          "payloadParts": 1500,
+          "payloadBytes": 11710500,
+          "livePayloadBytes": 11710500
+        },
+        "maxRssKiB": 265728,
+        "sqliteBytes": 25092096
+      },
+      "append": {
+        "calls": [
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 162.35419999999993,
+            "inputBytes": 6691,
+            "outputBytes": 39,
+            "inputSha256": "cce6228b26fd48a1cee9571d64f71b4be4bab8373ee6cbfcaa8f1fcb9415d637"
+          }
+        ],
+        "operations": {
+          "prepared": 15,
+          "batches": 1,
+          "batchStatements": 7,
+          "largestBatch": 7
+        },
+        "before": {
+          "matches": 1500,
+          "annotations": 2,
+          "payloads": 1500,
+          "livePayloads": 1500,
+          "payloadParts": 1500,
+          "payloadBytes": 11710500,
+          "livePayloadBytes": 11710500
+        },
+        "after": {
+          "matches": 1501,
+          "annotations": 2,
+          "payloads": 1501,
+          "livePayloads": 1501,
+          "payloadParts": 1501,
+          "payloadBytes": 11718307,
+          "livePayloadBytes": 11718307
+        },
+        "maxRssKiB": 129452,
+        "sqliteBytes": 24965120
+      },
+      "reject-export": {
+        "calls": [
+          {
+            "path": "export",
+            "status": 413,
+            "ms": 42.5831,
+            "inputBytes": 0,
+            "outputBytes": 77
+          }
+        ],
+        "operations": {
+          "prepared": 4,
+          "batches": 0,
+          "batchStatements": 0,
+          "largestBatch": 0
+        },
+        "before": {
+          "matches": 1501,
+          "annotations": 2,
+          "payloads": 1501,
+          "livePayloads": 1501,
+          "payloadParts": 1501,
+          "payloadBytes": 11718307,
+          "livePayloadBytes": 11718307
+        },
+        "after": {
+          "matches": 1501,
+          "annotations": 2,
+          "payloads": 1501,
+          "livePayloads": 1501,
+          "payloadParts": 1501,
+          "payloadBytes": 11718307,
+          "livePayloadBytes": 11718307
+        },
+        "maxRssKiB": 83376,
+        "sqliteBytes": 24965120
+      },
+      "reject-import": {
+        "calls": [
+          {
+            "path": "import",
+            "status": 400,
+            "ms": 159.53610000000003,
+            "inputBytes": 9791191,
+            "outputBytes": 59,
+            "inputSha256": "489503a055da1fa47d3789f1d04f397097b875defedad2d1d6dc965b93008a9d"
+          }
+        ],
+        "operations": {
+          "prepared": 2,
+          "batches": 0,
+          "batchStatements": 0,
+          "largestBatch": 0
+        },
+        "before": {
+          "matches": 1501,
+          "annotations": 2,
+          "payloads": 1501,
+          "livePayloads": 1501,
+          "payloadParts": 1501,
+          "payloadBytes": 11718307,
+          "livePayloadBytes": 11718307
+        },
+        "after": {
+          "matches": 1501,
+          "annotations": 2,
+          "payloads": 1501,
+          "livePayloads": 1501,
+          "payloadParts": 1501,
+          "payloadBytes": 11718307,
+          "livePayloadBytes": 11718307
+        },
+        "maxRssKiB": 145212,
+        "sqliteBytes": 24965120
+      },
+      "correct": {
+        "calls": [
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 158.58250000000004,
+            "inputBytes": 6695,
+            "outputBytes": 39,
+            "inputSha256": "6ac508ff9ee6ced15f2ae6b3304caae97de705e64e311139f29ce9587e4c6a83"
+          }
+        ],
+        "operations": {
+          "prepared": 16,
+          "batches": 1,
+          "batchStatements": 7,
+          "largestBatch": 7
+        },
+        "before": {
+          "matches": 1501,
+          "annotations": 2,
+          "payloads": 1501,
+          "livePayloads": 1501,
+          "payloadParts": 1501,
+          "payloadBytes": 11718307,
+          "livePayloadBytes": 11718307
+        },
+        "after": {
+          "matches": 1501,
+          "annotations": 2,
+          "payloads": 1502,
+          "livePayloads": 1501,
+          "payloadParts": 1502,
+          "payloadBytes": 11726122,
+          "livePayloadBytes": 11718315
+        },
+        "maxRssKiB": 130056,
+        "sqliteBytes": 24977408
+      }
+    },
+    "bytes": {
+      "seed": {
+        "calls": [
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 1578.725,
+            "inputBytes": 26286976,
+            "outputBytes": 39,
+            "inputSha256": "86ed9b3c6ccc9e670b659efab7b23e945d8e5afe8537e4c9cbd12c28479cdc25"
+          }
+        ],
+        "operations": {
+          "prepared": 66,
+          "batches": 1,
+          "batchStatements": 58,
+          "largestBatch": 58
+        },
+        "before": {
+          "matches": 0,
+          "annotations": 0,
+          "payloads": 0,
+          "livePayloads": 0,
+          "payloadParts": 0,
+          "payloadBytes": 0,
+          "livePayloadBytes": 0
+        },
+        "after": {
+          "matches": 1,
+          "annotations": 0,
+          "payloads": 1,
+          "livePayloads": 1,
+          "payloadParts": 51,
+          "payloadBytes": 26287759,
+          "livePayloadBytes": 26287759
+        },
+        "maxRssKiB": 370420,
+        "sqliteBytes": 52772864
+      },
+      "reject-export": {
+        "calls": [
+          {
+            "path": "export",
+            "status": 413,
+            "ms": 242.94889999999998,
+            "inputBytes": 0,
+            "outputBytes": 58
+          }
+        ],
+        "operations": {
+          "prepared": 15,
+          "batches": 1,
+          "batchStatements": 1,
+          "largestBatch": 1
+        },
+        "before": {
+          "matches": 1,
+          "annotations": 0,
+          "payloads": 1,
+          "livePayloads": 1,
+          "payloadParts": 51,
+          "payloadBytes": 26287759,
+          "livePayloadBytes": 26287759
+        },
+        "after": {
+          "matches": 1,
+          "annotations": 0,
+          "payloads": 1,
+          "livePayloads": 1,
+          "payloadParts": 51,
+          "payloadBytes": 26287759,
+          "livePayloadBytes": 26287759
+        },
+        "maxRssKiB": 178272,
+        "sqliteBytes": 52772864
+      }
+    },
+    "statements": {
+      "seed": {
+        "calls": [
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 49.75170000000003,
+            "inputBytes": 7024,
+            "outputBytes": 39,
+            "inputSha256": "5b738e45616dc3063fd1d3e299999a3468a13c382054a81653680aa9f06e9453"
+          },
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 132.70799999999997,
+            "inputBytes": 739079,
+            "outputBytes": 39,
+            "inputSha256": "85faf39490ded767120956a506dd2ac0f8425f30a728b2f91209061865d502c3"
+          },
+          {
+            "path": "import",
+            "status": 200,
+            "ms": 127.45300000000009,
+            "inputBytes": 740485,
+            "outputBytes": 39,
+            "inputSha256": "338477985f416c5792be451c6a12ce738dbc330c6e82564144d8b2339252746b"
+          }
+        ],
+        "operations": {
+          "prepared": 5045,
+          "batches": 3,
+          "batchStatements": 5021,
+          "largestBatch": 2507
+        },
+        "before": {
+          "matches": 0,
+          "annotations": 0,
+          "payloads": 0,
+          "livePayloads": 0,
+          "payloadParts": 0,
+          "payloadBytes": 0,
+          "livePayloadBytes": 0
+        },
+        "after": {
+          "matches": 1,
+          "annotations": 5001,
+          "payloads": 1,
+          "livePayloads": 1,
+          "payloadParts": 1,
+          "payloadBytes": 7807,
+          "livePayloadBytes": 7807
+        },
+        "maxRssKiB": 126628,
+        "sqliteBytes": 2494464
+      },
+      "reject-export": {
+        "calls": [
+          {
+            "path": "export",
+            "status": 413,
+            "ms": 123.93310000000002,
+            "inputBytes": 0,
+            "outputBytes": 74
+          }
+        ],
+        "operations": {
+          "prepared": 15,
+          "batches": 1,
+          "batchStatements": 1,
+          "largestBatch": 1
+        },
+        "before": {
+          "matches": 1,
+          "annotations": 5001,
+          "payloads": 1,
+          "livePayloads": 1,
+          "payloadParts": 1,
+          "payloadBytes": 7807,
+          "livePayloadBytes": 7807
+        },
+        "after": {
+          "matches": 1,
+          "annotations": 5001,
+          "payloads": 1,
+          "livePayloads": 1,
+          "payloadParts": 1,
+          "payloadBytes": 7807,
+          "livePayloadBytes": 7807
+        },
+        "maxRssKiB": 108244,
+        "sqliteBytes": 2494464
+      },
+      "reject-import": {
+        "calls": [
+          {
+            "path": "import",
+            "status": 400,
+            "ms": 142.51940000000002,
+            "inputBytes": 1479375,
+            "outputBytes": 94,
+            "inputSha256": "36de810d191bdddf4ea146355b44a26336bcb3f399b72ba77fe21a2f13d36e5c"
+          }
+        ],
+        "operations": {
+          "prepared": 5015,
+          "batches": 0,
+          "batchStatements": 0,
+          "largestBatch": 0
+        },
+        "before": {
+          "matches": 1,
+          "annotations": 5001,
+          "payloads": 1,
+          "livePayloads": 1,
+          "payloadParts": 1,
+          "payloadBytes": 7807,
+          "livePayloadBytes": 7807
+        },
+        "after": {
+          "matches": 1,
+          "annotations": 5001,
+          "payloads": 1,
+          "livePayloads": 1,
+          "payloadParts": 1,
+          "payloadBytes": 7807,
+          "livePayloadBytes": 7807
+        },
+        "maxRssKiB": 108200,
+        "sqliteBytes": 2494464
+      }
+    }
+  }
+}

@@ -1,6 +1,7 @@
 ## 1. Protocolo y alcance
 
-- [ ] 1.1 Medir crecimiento, referencias vivas, bytes, sentencias, RAM pico de exportación/importación e invocaciones para 1501 partidas y casos por encima de umbrales de bytes y escrituras. Publicar límites con presupuesto del destino y alternativas para retención.
+- [x] 1.1 Medir crecimiento, referencias vivas, bytes, sentencias, RAM pico de exportación/importación e invocaciones para 1501 partidas y casos por encima de umbrales de bytes y escrituras. Publicar límites con presupuesto del destino y alternativas para retención.
+  - [Medición local, presupuesto inicial y retención](evidence/v3-budget.md).
 
 ## 2. Ida y vuelta
 

@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { cpus, release, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { trackDatabase } from "./instrument.mjs";
 import { withLocalService } from "../../desktop/local-service.mjs";
 import { MAX_BACKUP_FILE_BYTES, MAX_BACKUP_MATCHES, MAX_BACKUP_STATEMENTS } from "../../web/lib/domain/backup-limits.ts";
 import { defaultContext } from "../../web/lib/domain/importer.ts";
@@ -39,23 +40,6 @@ function note(index) {
     exercise_applied: null, vod_url: null, vod_offset_seconds: 0,
     created_at: observedAt, updated_at: observedAt,
   };
-}
-
-function trackDatabase(db) {
-  const calls = { prepared: 0, batches: 0, batchStatements: 0, largestBatch: 0 };
-  const prepare = db.prepare.bind(db);
-  const batch = db.batch.bind(db);
-  db.prepare = (sql) => {
-    calls.prepared++;
-    return prepare(sql);
-  };
-  db.batch = (statements) => {
-    calls.batches++;
-    calls.batchStatements += statements.length;
-    calls.largestBatch = Math.max(calls.largestBatch, statements.length);
-    return batch(statements);
-  };
-  return () => ({ ...calls });
 }
 
 async function inventory(db) {

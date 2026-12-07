@@ -96,7 +96,7 @@ export function validateImportReferences(
   doc: ImportDocument,
   availableIds: ReadonlySet<string>,
   goalIds: ReadonlySet<string>,
-  detailFor: (id: string) => MatchDetail | undefined,
+  hasEvent: (matchId: string, eventId: string) => boolean,
 ) {
   for (const note of doc.annotations ?? []) {
     if (
@@ -108,9 +108,7 @@ export function validateImportReferences(
       );
     if (
       note.event_id &&
-      !detailFor(note.match_id)?.timeline?.events.some(
-        (event) => event.event_id === note.event_id,
-      )
+      !hasEvent(note.match_id, note.event_id)
     )
       throw new ValidationError("Una nota referencia un evento inexistente.");
   }
@@ -419,9 +417,32 @@ export class Repository {
         413,
         `El perfil supera las ${MAX_BACKUP_MATCHES} partidas que admite una copia completa.`,
       );
+    return this.loadBackupMatches(rows.results);
+  }
+  async backupMatchPage(limit: number, offset: number, byteLimit: number) {
+    const rows = await this.query(
+      `SELECT payload_key,review_status,
+        (SELECT coalesce(sum(length(bytes)),0) FROM payload_parts WHERE key=payload_key) AS bytes
+        FROM matches WHERE profile_id=(SELECT profile_id FROM current_profile)
+        ORDER BY start_time DESC,id DESC LIMIT ? OFFSET ?`,
+      limit,
+      offset,
+    ).all<{ payload_key: string; review_status: string; bytes: number }>();
+    let bytes = 0;
+    let count = 0;
+    for (const row of rows.results) {
+      bytes += row.bytes;
+      if (bytes > byteLimit) break;
+      count++;
+    }
+    if (!count && rows.results.length)
+      throw new HttpError(413, "Una partida supera el tamaño de un segmento.");
+    return this.loadBackupMatches(rows.results.slice(0, count));
+  }
+  private async loadBackupMatches(rows: { payload_key: string; review_status: string }[]) {
     const objects = await getPayloads(
       this.bucket,
-      rows.results.map((row) => row.payload_key),
+      rows.map((row) => row.payload_key),
     );
     return Promise.all(
       objects.map(async (object, index) => {
@@ -430,7 +451,7 @@ export class Repository {
             "Falta el detalle de una partida. Reimpórtala antes de exportar.",
           );
         const detail: MatchDetail = JSON.parse(await object.text());
-        return { ...detail, review_status: rows.results[index].review_status };
+        return { ...detail, review_status: rows[index].review_status };
       }),
     );
   }
@@ -668,7 +689,10 @@ export class Repository {
       doc,
       availableIds,
       goalIds,
-      (id) => matches.get(id) ?? previousDetails.get(id),
+      (id, eventId) =>
+        (matches.get(id) ?? previousDetails.get(id))?.timeline?.events.some(
+          (event) => event.event_id === eventId,
+        ) ?? false,
     );
     const reviewedIds = new Set(
       notes

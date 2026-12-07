@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_BACKUP_MANIFEST_BYTES } from "../domain/backup-limits.ts";
 import { ValidationError } from "../domain/importer.ts";
 import { HttpError } from "./http.ts";
 
@@ -6,7 +7,6 @@ export const SEGMENTED_BACKUP_VERSION = 4;
 export const MAX_BACKUP_SEGMENT_BYTES = 4 * 1024 * 1024;
 export const MAX_BACKUP_SEGMENT_MATCHES = 250;
 export const MAX_SEGMENTED_BACKUP_BYTES = 256 * 1024 * 1024;
-const MAX_MANIFEST_BYTES = 128 * 1024;
 
 const sections = [
   "profile",
@@ -55,7 +55,7 @@ export function parseBackupJson(bytes: Uint8Array): unknown {
 }
 
 export function parseBackupManifest(bytes: Uint8Array): BackupManifest {
-  if (bytes.byteLength > MAX_MANIFEST_BYTES)
+  if (bytes.byteLength > MAX_BACKUP_MANIFEST_BYTES)
     throw new HttpError(413, "El manifiesto de la copia es demasiado grande.");
   const result = manifestSchema.safeParse(parseBackupJson(bytes));
   if (!result.success)
@@ -79,7 +79,9 @@ export function parseBackupManifest(bytes: Uint8Array): BackupManifest {
   return result.data;
 }
 
-async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+export async function backupDigest(
+  bytes: Uint8Array<ArrayBuffer>,
+): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(
     "",
@@ -97,7 +99,7 @@ export async function encodeBackupSegment(
   const descriptor = {
     section,
     bytes: bytes.byteLength,
-    sha256: await sha256(bytes),
+    sha256: await backupDigest(bytes),
   };
   return { bytes, descriptor };
 }
@@ -119,7 +121,7 @@ export async function verifyBackupSegment(
   if (
     !descriptor ||
     descriptor.bytes !== bytes.byteLength ||
-    descriptor.sha256 !== (await sha256(bytes))
+    descriptor.sha256 !== (await backupDigest(bytes))
   )
     throw new ValidationError(
       "El tamaño o la huella del segmento no coincide.",
@@ -149,13 +151,14 @@ export async function verifyBackupSegment(
 // before allocating its buffer and verify original bytes before parsing.
 export async function* readBackupFrames(
   stream: ReadableStream<Uint8Array>,
+  firstSegment = 0,
 ): AsyncGenerator<Uint8Array<ArrayBuffer>> {
   const reader = stream.getReader();
-  let frame = new Uint8Array(MAX_MANIFEST_BYTES);
+  let frame = new Uint8Array(MAX_BACKUP_MANIFEST_BYTES);
   let length = 0;
   let wireBytes = 0;
   let manifest: BackupManifest | undefined;
-  let index = 0;
+  let index = firstSegment;
   let completed = false;
   try {
     for (;;) {
@@ -176,6 +179,14 @@ export async function* readBackupFrames(
         if (!manifest) {
           const first = frame.slice(0, length);
           manifest = parseBackupManifest(first);
+          if (
+            !Number.isInteger(firstSegment) ||
+            firstSegment < 0 ||
+            firstSegment > manifest.segments.length
+          )
+            throw new ValidationError(
+              "La posición de reanudación no es válida.",
+            );
           yield first;
         } else {
           if (length !== manifest.segments[index]?.bytes)

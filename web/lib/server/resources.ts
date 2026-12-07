@@ -22,3 +22,7 @@ export function runtimeSecret(name: string): string | undefined {
     process.env[name]
   );
 }
+
+export function localBackupRuntime() {
+  return env.SOLOQ_LOCAL_BACKUP;
+}

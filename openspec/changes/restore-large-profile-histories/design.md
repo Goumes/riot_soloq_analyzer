@@ -10,7 +10,13 @@ El primer destino es el almacén local de Windows elegido en `integrate-tauri-de
 
 ## Decisions
 
-Conservar la restauración v3. Probar un manifiesto con versión, tamaños, huellas y orden de segmentos, ligado al perfil autorizado. Preparar la restauración en estado temporal y publicar tras validar referencias. Medir el caso de 1501 partidas y casos que alcancen límites por bytes o sentencias antes de fijar el protocolo.
+La exportación y restauración v3 siguen disponibles con sus límites medidos. SQLite ofrece además una copia `.soloq-backup` de versión 4. La primera línea UTF-8 contiene el manifiesto con plataforma y PUUID, secciones ordenadas, longitud en bytes y SHA-256 de cada segmento. Las líneas siguientes contienen los segmentos en ese orden. Cada sección usa los mismos validadores de dominio que v3. La copia requiere las partidas, objetivos y eventos a los que referencian sus registros. El identificador local del perfil, las sesiones del proveedor de chat y los contadores de caché quedan fuera de la copia.
+
+El prototipo comprueba hasta 256 MiB por archivo, 1024 segmentos y 128 KiB de manifiesto. Cada segmento ocupa hasta 4 MiB y admite hasta 250 partidas y 5000 sentencias estimadas de restauración. Los metadatos de perfil y cada conversación son unidades de un segmento. Si una unidad sobrepasa el límite, se rechaza la exportación con un error. Las partidas se leen con un presupuesto de bytes en SQLite antes de materializar sus detalles. El presupuesto de una conversación incluye instantáneas y fuentes de herramientas. La verificación en 2.2 mide el recorrido y publica el alcance acreditado.
+
+La transferencia guarda segmentos verificados en almacenamiento temporal privado. Tras un corte de conexión, la instalación conserva un punto de reanudación identificado por perfil local y huella del manifiesto. Seleccionar de nuevo el mismo archivo reenvía el manifiesto y solo los segmentos pendientes. Un nuevo inicio desde cero para el mismo archivo reemplaza el punto anterior. El reinicio del servicio limpia el espacio temporal y permite empezar de nuevo. Solo se permite una operación de copia segmentada simultánea por instalación.
+
+Tras comprobar la transferencia, la restauración aplica cada sección en una conexión SQLite dedicada y publica toda la operación con un solo commit. Las lecturas ordinarias conservan la versión anterior hasta el commit. Un rechazo de relaciones o una interrupción del proceso deja la versión anterior disponible. Las conversaciones en curso pasan a interrumpidas al preparar la copia. Las instantáneas existentes se conservan cuando identifican el mismo hilo y turno, y se rechazan las colisiones con otro turno.
 
 ## Risks / Trade-offs
 

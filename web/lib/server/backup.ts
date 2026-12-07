@@ -20,7 +20,7 @@ const utf8 = new TextEncoder();
 const payloadStatements = (value: unknown) =>
   1 + payloadPartCount(utf8.encode(JSON.stringify(value)).byteLength);
 
-function restoreStatementCount(document: ImportDocument) {
+export function restoreStatementCount(document: ImportDocument) {
   const chat = document.chat;
   // A fresh profile writes the profile row and four metadata records.
   return (
@@ -75,7 +75,15 @@ export async function exportProfileBackup(
   );
   const matchIds = new Set(details.keys());
   const goalIds = new Set(parsed.context?.active_goals.map((goal) => goal.id));
-  validateImportReferences(parsed, matchIds, goalIds, (id) => details.get(id));
+  validateImportReferences(
+    parsed,
+    matchIds,
+    goalIds,
+    (id, eventId) =>
+      details
+        .get(id)
+        ?.timeline?.events.some((event) => event.event_id === eventId) ?? false,
+  );
   if (parsed.chat) validateChatBackupReferences(parsed.chat, matchIds, goalIds);
   if (restoreStatementCount(parsed) > MAX_BACKUP_STATEMENTS)
     throw new HttpError(

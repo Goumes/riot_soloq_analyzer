@@ -10,6 +10,7 @@ import { pipeline } from "node:stream/promises";
 import { env } from "./local-bindings.mjs";
 import { prepareSchema } from "./persistent-schema.mjs";
 import { openSQLite } from "./sqlite.mjs";
+import { prepareBackupStaging } from "./backup-staging.mjs";
 
 const bindings = new URL("./local-bindings.mjs", import.meta.url).href;
 const assets = fileURLToPath(new URL("../web/dist/client/", import.meta.url));
@@ -75,6 +76,10 @@ export async function withLocalService(directory, session, visit) {
     env.DB = db;
     env.SOLOQ_DESKTOP_SESSION = session;
     env.SOLOQ_DESKTOP_PERSISTENT = "1";
+    env.SOLOQ_LOCAL_BACKUP = {
+      ...await prepareBackupStaging(directory),
+      transaction: (...args) => db.transaction(...args),
+    };
     env.ASSETS = { fetch: asset };
     const { default: worker } = await import("../web/dist/server/index.js");
     await prepareSchema(db);
@@ -92,7 +97,12 @@ export async function withLocalService(directory, session, visit) {
           for (const item of [value].flat()) if (item !== undefined) headers.append(name, item);
         }
         const method = incoming.method;
+        const controller = new AbortController();
+        outgoing.once("close", () => {
+          if (!outgoing.writableFinished) controller.abort();
+        });
         const request = new Request(new URL(incoming.url, origin), {
+          signal: controller.signal,
           method,
           headers,
           ...(!["GET", "HEAD"].includes(method) && { body: requestBody(incoming), duplex: "half" }),
@@ -120,6 +130,7 @@ export async function withLocalService(directory, session, visit) {
     delete env.DB;
     delete env.SOLOQ_DESKTOP_SESSION;
     delete env.SOLOQ_DESKTOP_PERSISTENT;
+    delete env.SOLOQ_LOCAL_BACKUP;
     delete env.ASSETS;
     hooks.deregister();
     globalThis.fetch = originalFetch;

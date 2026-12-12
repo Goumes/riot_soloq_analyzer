@@ -259,6 +259,8 @@ test("validates the source, commit and version of stable and candidate tags", (t
   assert.match(verify("2.0.0-rc.1", "v2.0.0-rc.1", stable).stderr, /rama release/);
   assert.match(verify("2.0.0-rc.1", "v2.0.0-rc.1", "refs/remotes/origin/release/absent").stderr, /Falta la referencia/);
 
+  writeFileSync(join(cwd, "package.json"), '{"version":"2.0.0"}\n');
+  assert.match(verify("2.0.0", "v2.0.0", stable).stderr, /checkout limpio/);
   writeFileSync(join(cwd, "package.json"), '{"version":"2.1.0"}');
   assert.match(verify("2.0.0", "v2.0.0", stable).stderr, /versión del paquete/);
   git(cwd, "commit", "--quiet", "-am", "An unrelated version");

@@ -24,10 +24,13 @@ function disconnect() {
 process.stdin.once("end", disconnect);
 process.stdin.once("error", disconnect);
 process.stdin.resume();
+// The child IPC keeps this process alive. An open native pipe must not keep it alive after that child exits.
+process.stdin.unref?.();
 try {
   const { code } = await waitForExit(candidate);
   process.exitCode = code ?? 1;
 } finally {
+  process.stdin.pause();
   process.stdin.destroy();
   await terminate(candidate);
 }

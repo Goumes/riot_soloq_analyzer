@@ -57,7 +57,13 @@ function Open-Installed {
 
 function Close-Installed {
   if (-not $window.CloseMainWindow()) { throw 'No se pudo cerrar gráficamente la ventana.' }
-  if (-not $launcher.WaitForExit(20000) -or $launcher.ExitCode -ne 0) { throw 'La instalación no cerró ordenadamente.' }
+  if (-not $launcher.WaitForExit(20000)) {
+    $alive = Get-Process -Name 'soloq-lab-desktop', 'python', 'node' -ErrorAction SilentlyContinue |
+      Where-Object { $_.Path -in @($program, $python, $installedNode) } |
+      ForEach-Object { "$($_.ProcessName):$($_.Id)" }
+    throw "La instalación no cerró en 20 s. Procesos del ensayo abiertos: $($alive -join ', ')."
+  }
+  if ($launcher.ExitCode -ne 0) { throw "El iniciador terminó con código $($launcher.ExitCode) al cerrar." }
   if (-not $bridge.WaitForExit(5000)) { throw 'El Coach instalado quedó abierto.' }
   $null = Wait-Until {
     -not (Get-Process -Name 'node' -ErrorAction SilentlyContinue | Where-Object Path -eq $installedNode)

@@ -33,6 +33,9 @@ try {
   if (head !== tagged) throw new Error("El checkout debe coincidir con el commit que señala el tag.");
   git(["show-ref", "--verify", source], "Falta la referencia remota de procedencia.");
   git(["merge-base", "--is-ancestor", head, source], "El tag queda fuera de la rama de procedencia esperada.");
+  if (git(["status", "--porcelain"], "No se pudo comprobar el estado del checkout.")) {
+    throw new Error("El empaquetado por tag requiere un checkout limpio.");
+  }
   console.log(`Verificada la procedencia de ${tag} (${head}).`);
 } catch (error) {
   console.error(error.message);

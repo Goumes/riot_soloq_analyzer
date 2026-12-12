@@ -22,6 +22,8 @@ Al consultar GitHub, los runs más recientes de `develop` eran los de `470fb3a`.
 
 ## Risks / Trade-offs
 
+- Durante la pausa de 2d, el selector y el evaluador compartido se prueban con revisiones y resultados sintéticos. La obligación de ejecutar Windows y su acreditación en PR se retoman tras 2d. El ensayo del manifiesto comprueba `version` y `commit` contra entradas esperadas independientes y `sha256` contra los bytes del archivo recibido. La procedencia del tag, la generación del manifiesto de distribución, la firma y los ensayos del instalador se acreditan en 4.1.
+
 - Una base superficial o desconocida puede aumentar el trabajo de CI. Usar la cobertura completa como salida segura.
 - La evidencia Chromium y WSL2 cubre los recorridos compartidos. Verificar arranque, cierre e instalación del candidato en WebView2.
 - Las políticas de Windows pueden impedir arrancar un instalador sin firma aceptada. Verificar el candidato en el entorno de destino y mantener la publicación condicionada a esa prueba.

@@ -1,6 +1,11 @@
 name: Aplicación integrada en Windows x64
 
 on:
+  workflow_call:
+    inputs:
+      ci:
+        type: boolean
+        required: true
   workflow_dispatch:
     inputs:
       compare_runtimes:
@@ -16,7 +21,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-desktop-${{ github.ref }}-${{ inputs.compare_runtimes }}-${{ inputs.verify_launchers }}
+  group: windows-desktop-${{ github.event_name }}-${{ github.ref }}-${{ inputs.compare_runtimes }}-${{ inputs.verify_launchers }}
   cancel-in-progress: true
 
 jobs:
@@ -117,19 +122,19 @@ jobs:
         if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
         run: node --experimental-transform-types experiments/desktop-riot/assets.mjs
       - name: Verificar revisión, exportación y vídeo con el Worker aislado
-        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        if: ${{ !inputs.ci && !inputs.compare_runtimes && !inputs.verify_launchers }}
         run: |
           node --experimental-transform-types experiments/desktop-dashboard/benchmark.mjs --desktop 3 > desktop-browser-report.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        if: ${{ !inputs.ci && !inputs.compare_runtimes && !inputs.verify_launchers }}
         with:
           name: soloq-lab-desktop-browser-report
           path: desktop-browser-report.json
           if-no-files-found: error
           retention-days: 14
       - name: Preparar los binarios y el manifiesto del candidato
-        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        if: ${{ !inputs.ci && !inputs.compare_runtimes && !inputs.verify_launchers }}
         run: |
           $native = 'desktop/target/x86_64-pc-windows-msvc/release'
           $bundle = 'windows-candidate'
@@ -150,7 +155,7 @@ jobs:
             })
           } | ConvertTo-Json -Depth 4 | Set-Content "$bundle/manifest.json" -Encoding utf8
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        if: ${{ !inputs.ci && !inputs.compare_runtimes && !inputs.verify_launchers }}
         with:
           name: soloq-lab-windows-candidate-${{ github.sha }}
           path: windows-candidate/

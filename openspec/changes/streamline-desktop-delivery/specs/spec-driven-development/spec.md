@@ -36,6 +36,12 @@ CI SHALL emitir los checks requeridos de cada PR y ejecutar las comprobaciones d
 - **WHEN** la clasificación falla o una comprobación aplicable falla, se cancela o queda omitida
 - **THEN** `soloq-ci` impide que la revisión satisfaga la regla de integración
 
+#### Scenario: Selección de la validación Windows
+
+- **WHEN** la revisión afecta al host, al ciclo de procesos o al empaquetado Windows
+- **THEN** la CI requiere el ensayo nativo con datos sintéticos sobre el candidato y añade el ensayo del instalador si la superficie de empaquetado cambió
+- **AND** una revisión con base verificable y sin cambios en esas superficies puede omitir los ensayos Windows
+
 #### Scenario: Reanudar una validación pendiente
 
 - **WHEN** se reanuda el trabajo mientras una comprobación condiciona la integración

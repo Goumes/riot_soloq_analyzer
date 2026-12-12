@@ -1,18 +1,14 @@
 name: Ensayar instalador Windows x64
 
 on:
-  pull_request:
-    paths:
-      - desktop/**
-      - .github/workflows/windows-installer.yml
-      - scripts/verify-desktop-installer.mjs
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-installer-${{ github.ref }}
+  group: windows-installer-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

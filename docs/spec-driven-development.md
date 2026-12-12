@@ -57,7 +57,10 @@ Los workflows se ejecutan en cada PR. `specs` siempre comprueba OpenSpec. `soloq
 | Dominio analítico, fixtures compartidas o runner de presupuestos | Base Node, build, E2E y las comprobaciones sintéticas de presupuestos de analítica y almacenamiento. Los contratos del Coach siguen la fila de contratos compartidos. |
 | Puente Python, sus pruebas o `pyproject.toml` | Instalar con Python 3.12 y ejecutar `python -m unittest discover -s tests`. |
 | Contratos compartidos, servicio local, migraciones, lockfiles, configuración de CI o ruta desconocida | Batería ordinaria completa. El ensayo de Worker en seco verifica el artefacto compatible con el runtime actual y se ejecuta sin desplegar. |
-| Host nativo, ciclo de procesos, empaquetado o hito Windows | Batería ordinaria y workflow Windows existente dirigido al SHA. El despacho es manual durante la integración. Tras aceptar la arquitectura, vincular al check estable los recorridos Windows que correspondan a cada cambio. |
+| Host nativo o ciclo de procesos Windows | Ensayo nativo reutilizable sobre el SHA candidato, evaluado por `soloq-ci`. |
+| Empaquetado o dependencias declaradas del instalador | Ensayo nativo y ensayo del instalador sintético, ambos evaluados por `soloq-ci`. |
+
+Una base desconocida activa también los dos ensayos Windows. El despacho directo conserva las variantes de comparación, el benchmark del dashboard y los artefactos del candidato. El piloto de rango sigue su workflow de laboratorio.
 
 Para reproducir el selector, coloca `HEAD` en la revisión candidata y ejecuta `bash scripts/ci-product-changed.sh <SHA-base>` con el SHA completo. La base Node usa `npm run check:core` tras instalar dependencias y preparar el escáner. Los E2E y el ensayo de Worker en seco reutilizan una build. La [guía local de escritorio](desktop-local.md) reúne los comandos del lanzador y diferencia el prototipo del instalador de producto.
 

@@ -22,7 +22,7 @@ Al consultar GitHub, los runs más recientes de `develop` eran los de `470fb3a`.
 
 ## Risks / Trade-offs
 
-- El selector y el evaluador compartido tienen evidencia con revisiones y resultados sintéticos. La obligación de ejecutar Windows y su acreditación en PR requieren aceptar 2d. El ensayo del manifiesto comprueba `version` y `commit` contra entradas esperadas independientes y `sha256` contra los bytes del archivo recibido. 2d está reactivado. La procedencia del tag, la generación del manifiesto de distribución, la firma y los ensayos del instalador se acreditan en 4.1.
+- El responsable aceptó 2d con la evidencia personal previa y la validación sintética. Se puede activar la comprobación obligatoria en PR. La procedencia del tag, el manifiesto de distribución, la firma y las pruebas propias de los bytes que se entreguen se acreditan en 4.1.
 - El primer ensayo 2d usa NSIS por usuario e instala Node, Python, el puente, Codex y la UI compilada junto al host. El perfil SQLite y el estado de WebView2 quedan bajo el directorio de datos de la cuenta. El lanzador conserva el cierre por pérdida de su proceso padre. La CI pública ensaya los bytes sintéticos en un runner y conserva el manifiesto, mientras los bytes de entrega se custodian en el canal autorizado.
 
 - Una base superficial o desconocida puede aumentar el trabajo de CI. Usar la cobertura completa como salida segura.

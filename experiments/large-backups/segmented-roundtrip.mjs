@@ -170,7 +170,10 @@ try {
       let saved = 0;
       for (let i = 0; i < 200 && saved < 2; i++) {
         const [session] = await readdir(staging);
-        if (session) saved = (await readdir(join(staging, session))).length;
+        if (session) {
+          const files = await readdir(join(staging, session));
+          saved = files.filter((name) => /^\d+$/.test(name)).length;
+        }
         if (saved < 2) await wait(10);
       }
       assert.equal(saved, 2);

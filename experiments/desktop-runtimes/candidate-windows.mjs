@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -38,13 +39,23 @@ async function expectClosed(done) {
 async function waitForClose(url) {
   const deadline = Date.now() + 15_000;
   do {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
-      await response.body?.cancel();
-    } catch (error) {
-      if (error instanceof TypeError && error.cause?.code === "ECONNREFUSED") return;
-      if (error.name !== "TimeoutError") throw error;
-    }
+    const refused = await new Promise((resolve, reject) => {
+      const probe = createConnection({ host: url.hostname, port: Number(url.port) });
+      probe.once("connect", () => {
+        probe.destroy();
+        resolve(false);
+      });
+      probe.once("error", (error) => {
+        if (error.code === "ECONNREFUSED") resolve(true);
+        else if (error.code === "ECONNRESET") resolve(false);
+        else reject(error);
+      });
+      probe.setTimeout(1000, () => {
+        probe.destroy();
+        resolve(false);
+      });
+    });
+    if (refused) return;
     await delay(100);
   } while (Date.now() < deadline);
   throw new Error(`El puerto ${url.port} siguió abierto tras cerrar el candidato.`);

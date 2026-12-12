@@ -24,6 +24,7 @@ Al consultar GitHub, los runs más recientes de `develop` eran los de `470fb3a`.
 
 - El responsable aceptó 2d con la evidencia personal previa y la validación sintética. Se puede activar la comprobación obligatoria en PR. La procedencia del tag, el manifiesto de distribución, la firma y las pruebas propias de los bytes que se entreguen se acreditan en 4.1.
 - El primer ensayo 2d usa NSIS por usuario e instala Node, Python, el puente, Codex y la UI compilada junto al host. El perfil SQLite y el estado de WebView2 quedan bajo el directorio de datos de la cuenta. El lanzador conserva el cierre por pérdida de su proceso padre. La CI pública ensaya los bytes sintéticos en un runner y conserva el manifiesto, mientras los bytes de entrega se custodian en el canal autorizado.
+- El canal privado usa dos despachos del responsable desde `main`. El primero comprueba el tag fuente contra el plan y conserva los bytes que pasaron el ensayo Windows. El segundo exige un acta integrada que indique esos bytes, el resultado en destino y el esquema autorizado de Riot. Los reintentos comprueban los archivos existentes y preservan el contenido de una entrega publicada.
 
 - Una base superficial o desconocida puede aumentar el trabajo de CI. Usar la cobertura completa como salida segura.
 - La evidencia Chromium y WSL2 cubre los recorridos compartidos. Verificar arranque, cierre e instalación del candidato en WebView2.

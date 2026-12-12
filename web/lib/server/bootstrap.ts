@@ -9,6 +9,7 @@ export async function buildBootstrap(
   profiles: ProfilesRepository,
   hosted: boolean,
   riotApiKey: string | undefined,
+  segmentedBackup = false,
 ): Promise<AppBootstrap> {
   const [
     player,
@@ -55,7 +56,11 @@ export async function buildBootstrap(
     sessions,
     rank_history: ranks,
     static_data: staticData || {},
-    settings: { ...settings, hosted },
+    settings: {
+      ...settings,
+      hosted,
+      ...(segmentedBackup && { segmented_backup: true }),
+    },
     active_refresh: active ? publicJob(active) : null,
     updated_at: updated,
   };

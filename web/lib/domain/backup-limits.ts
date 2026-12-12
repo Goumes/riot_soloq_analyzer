@@ -2,3 +2,4 @@ export const MAX_BACKUP_FILE_BYTES = 25 * 1024 * 1024;
 export const MAX_HISTORY_MATCHES = 1_000;
 export const MAX_BACKUP_MATCHES = 1_500;
 export const MAX_BACKUP_STATEMENTS = 5_000;
+export const MAX_BACKUP_MANIFEST_BYTES = 128 * 1024;

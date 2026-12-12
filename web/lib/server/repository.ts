@@ -96,7 +96,7 @@ export function validateImportReferences(
   doc: ImportDocument,
   availableIds: ReadonlySet<string>,
   goalIds: ReadonlySet<string>,
-  detailFor: (id: string) => MatchDetail | undefined,
+  hasEvent: (matchId: string, eventId: string) => boolean,
 ) {
   for (const note of doc.annotations ?? []) {
     if (
@@ -108,9 +108,7 @@ export function validateImportReferences(
       );
     if (
       note.event_id &&
-      !detailFor(note.match_id)?.timeline?.events.some(
-        (event) => event.event_id === note.event_id,
-      )
+      !hasEvent(note.match_id, note.event_id)
     )
       throw new ValidationError("Una nota referencia un evento inexistente.");
   }
@@ -123,6 +121,19 @@ export function validateImportReferences(
         "Una sesión referencia partidas u objetivos inexistentes.",
       );
   }
+}
+
+function backupPageSize(rows: { bytes: number }[], byteLimit: number) {
+  let total = 0;
+  let count = 0;
+  for (const row of rows) {
+    total += row.bytes;
+    if (total > byteLimit) break;
+    count++;
+  }
+  if (!count && rows.length)
+    throw new HttpError(413, "Un registro supera el tamaño de un segmento.");
+  return count;
 }
 
 export class Repository {
@@ -419,9 +430,55 @@ export class Repository {
         413,
         `El perfil supera las ${MAX_BACKUP_MATCHES} partidas que admite una copia completa.`,
       );
+    return this.loadBackupMatches(rows.results);
+  }
+  async backupMatchPage(limit: number, offset: number, byteLimit: number) {
+    const rows = await this.query(
+      `SELECT payload_key,review_status,
+        (SELECT coalesce(sum(length(bytes)),0) FROM payload_parts WHERE key=payload_key) AS bytes
+        FROM matches WHERE profile_id=(SELECT profile_id FROM current_profile)
+        ORDER BY start_time DESC,id DESC LIMIT ? OFFSET ?`,
+      limit,
+      offset,
+    ).all<{ payload_key: string; review_status: string; bytes: number }>();
+    const count = backupPageSize(rows.results, byteLimit);
+    return this.loadBackupMatches(rows.results.slice(0, count));
+  }
+  async backupRecordPage(
+    section: "annotations" | "sessions",
+    limit: number,
+    offset: number,
+    byteLimit: number,
+  ) {
+    const table = section === "annotations" ? "annotations" : "coach_sessions";
+    const ordered = `FROM ${table} WHERE profile_id=(SELECT profile_id FROM current_profile)
+      ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`;
+    const sizes = await this.query(
+      `SELECT length(CAST(payload AS BLOB)) AS bytes ${ordered}`, limit, offset,
+    ).all<{ bytes: number }>();
+    const count = backupPageSize(sizes.results, byteLimit);
+    if (!count) return [];
+    const rows = await this.query(`SELECT payload ${ordered}`, count, offset)
+      .all<{ payload: string }>();
+    return rows.results.map(({ payload }) => JSON.parse(payload));
+  }
+  async checkBackupMetadataSize(section: "profile" | "rank", byteLimit: number) {
+    const keyFilter = section === "profile"
+      ? "key IN ('player','context','static_data') OR key GLOB 'workspace:*'"
+      : "key='rank_history' OR key GLOB 'rank-snapshot:*'";
+    const bytes = await this.query(
+      `SELECT coalesce(sum(length(CAST(value AS BLOB))),0) AS bytes
+        FROM app_meta WHERE profile_id=(SELECT profile_id FROM current_profile) AND (${keyFilter})`,
+    ).first<number>("bytes");
+    if (bytes !== null && bytes > byteLimit)
+      throw new HttpError(413, section === "rank"
+        ? "El historial de rango supera el presupuesto de lectura."
+        : "Los metadatos de perfil superan el tamaño de un segmento.");
+  }
+  private async loadBackupMatches(rows: { payload_key: string; review_status: string }[]) {
     const objects = await getPayloads(
       this.bucket,
-      rows.results.map((row) => row.payload_key),
+      rows.map((row) => row.payload_key),
     );
     return Promise.all(
       objects.map(async (object, index) => {
@@ -430,7 +487,7 @@ export class Repository {
             "Falta el detalle de una partida. Reimpórtala antes de exportar.",
           );
         const detail: MatchDetail = JSON.parse(await object.text());
-        return { ...detail, review_status: rows.results[index].review_status };
+        return { ...detail, review_status: rows[index].review_status };
       }),
     );
   }
@@ -668,7 +725,10 @@ export class Repository {
       doc,
       availableIds,
       goalIds,
-      (id) => matches.get(id) ?? previousDetails.get(id),
+      (id, eventId) =>
+        (matches.get(id) ?? previousDetails.get(id))?.timeline?.events.some(
+          (event) => event.event_id === eventId,
+        ) ?? false,
     );
     const reviewedIds = new Set(
       notes

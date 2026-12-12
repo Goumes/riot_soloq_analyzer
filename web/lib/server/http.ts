@@ -19,6 +19,7 @@ export function json(value: unknown, status = 200) {
 }
 export function route<Context>(
   fn: (request: Request, context: Context) => Promise<Response>,
+  acceptsContentType?: (type: string, context: Context) => boolean,
 ) {
   return async (request: Request, context: Context) => {
     try {
@@ -29,10 +30,12 @@ export function route<Context>(
             403,
             "El origen de la solicitud no está permitido.",
           );
+        const type = request.headers.get("content-type") || "";
         if (
           (request.body !== null ||
             ["POST", "PUT", "PATCH"].includes(request.method)) &&
-          !request.headers.get("content-type")?.includes("application/json")
+          !type.includes("application/json") &&
+          !acceptsContentType?.(type.split(";", 1)[0].trim(), context)
         )
           throw new HttpError(415, "Envía un documento JSON.");
       }

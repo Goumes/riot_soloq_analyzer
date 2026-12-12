@@ -17,7 +17,13 @@ import {
   RefreshCw,
   ShieldCheck,
 } from "lucide-react";
-import { api, downloadJson, flushPendingWorkspace } from "@/lib/client/api";
+import {
+  api,
+  downloadJson,
+  downloadSegmentedBackup,
+  flushPendingWorkspace,
+  restoreSegmentedBackup,
+} from "@/lib/client/api";
 import type { CoachingContext } from "@/lib/domain/types";
 import {
   Badge,
@@ -32,6 +38,7 @@ import {
 export function DataView({ data, reload, notify, addAccount }: ViewProps) {
   const { draft, capture, clear } = useFormDraft("training-profile");
   const [importing, setImporting] = useState(false);
+  const [exportingSegmented, setExportingSegmented] = useState(false);
   const [report, setReport] = useState<
     { file: string; message: string; ok: boolean }[]
   >([]);
@@ -46,6 +53,22 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
     const messages: typeof report = [];
     for (const file of Array.from(files)) {
       try {
+        if (file.name.toLowerCase().endsWith(".soloq-backup")) {
+          if (!data.settings.segmented_backup)
+            throw new Error(
+              "Abre esta copia desde una instalación local de SoloQ Lab.",
+            );
+          const result = await restoreSegmentedBackup(
+            file,
+            data.active_profile_id,
+          );
+          messages.push({
+            file: file.name,
+            message: `Copia restaurada. ${result.imported} partidas nuevas y ${result.updated} actualizadas.`,
+            ok: true,
+          });
+          continue;
+        }
         if (file.size > MAX_BACKUP_FILE_BYTES)
           throw new Error("El archivo supera el límite de 25 MiB.");
         const content = JSON.parse(await file.text());
@@ -204,7 +227,7 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
             tabIndex={importing ? -1 : 0}
             aria-disabled={importing}
             aria-busy={importing}
-            aria-label="Seleccionar archivos JSON para importar"
+            aria-label="Seleccionar copias o archivos de análisis"
             onKeyDown={(e) => {
               if (e.key === "Enter" || e.key === " ") {
                 e.preventDefault();
@@ -229,16 +252,22 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
             <h3>
               {importing
                 ? "Procesando tus archivos…"
-                : "Arrastra tus JSON aquí"}
+                : "Arrastra tus archivos aquí"}
             </h3>
             <p>O toca para buscar en este dispositivo</p>
             <span>
-              Copia de SoloQ Lab, partidas v3 o contexto · Máx. 25 MB / archivo
+              {data.settings.segmented_backup
+                ? "Copias segmentadas, partidas v3 o contexto"
+                : "Copia de SoloQ Lab, partidas v3 o contexto · Máx. 25 MiB por archivo"}
             </span>
             <input
               ref={input}
               type="file"
-              accept=".json,application/json"
+              accept={
+                data.settings.segmented_backup
+                  ? ".json,.soloq-backup"
+                  : ".json,application/json"
+              }
               multiple
               hidden
               onChange={(e) => void importFiles(e.target.files)}
@@ -455,6 +484,31 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
               <Download size={15} />
               Respaldo completo
             </Button>
+            {data.settings.segmented_backup && (
+              <Button
+                variant="secondary"
+                disabled={!data.player || importing || exportingSegmented}
+                onClick={async () => {
+                  setExportingSegmented(true);
+                  try {
+                    await flushPendingWorkspace();
+                    await downloadSegmentedBackup(data.active_profile_id);
+                    notify(
+                      "Copia segmentada descargada. Puedes restaurarla desde Importar análisis.",
+                    );
+                  } catch (error) {
+                    notify((error as Error).message, true);
+                  } finally {
+                    setExportingSegmented(false);
+                  }
+                }}
+              >
+                <Download size={15} />
+                {exportingSegmented
+                  ? "Preparando copia…"
+                  : "Respaldo segmentado"}
+              </Button>
+            )}
             <Button
               variant="secondary"
               onClick={() =>

@@ -617,21 +617,54 @@ export class ChatRepository {
       );
     return applied;
   }
-  async backup(): Promise<ChatBackup> {
-    const threads = await this.listThreads();
+  async backup(thread?: ChatThread, byteLimit?: number): Promise<ChatBackup> {
+    const threads = thread ? [thread] : await this.listThreads();
+    if (thread && byteLimit !== undefined) {
+      const row = await this.query(
+        `SELECT (
+          SELECT coalesce(sum(length(CAST(payload AS BLOB))),0) FROM chat_messages
+          WHERE profile_id=(SELECT profile_id FROM current_profile) AND thread_id=?
+        ) + (
+          SELECT coalesce(sum(length(CAST(payload AS BLOB))),0) FROM chat_proposals
+          WHERE profile_id=(SELECT profile_id FROM current_profile) AND thread_id=?
+        ) + (
+          WITH resources AS (
+            SELECT payload_key, source_batches FROM chat_snapshots
+            WHERE profile_id=(SELECT profile_id FROM current_profile) AND thread_id=?
+          ), keys AS (
+            SELECT payload_key AS key FROM resources
+            UNION ALL SELECT value FROM resources, json_each(source_batches)
+          )
+          SELECT coalesce(sum(length(bytes)),0) FROM keys JOIN payload_parts USING(key)
+        ) AS bytes`,
+        thread.id,
+        thread.id,
+        thread.id,
+      ).first<{ bytes: number }>();
+      if (row && row.bytes > byteLimit)
+        throw new HttpError(
+          413,
+          "Una conversación supera el tamaño de un segmento.",
+        );
+    }
+    const filter = thread ? " AND thread_id=?" : "";
+    const args = thread ? [thread.id] : [];
     const messages = (
       await this.query(
-        "SELECT payload FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile) ORDER BY created_at,id",
+        `SELECT payload FROM chat_messages WHERE chat_messages.profile_id=(SELECT profile_id FROM current_profile)${filter} ORDER BY created_at,id`,
+        ...args,
       ).all<PayloadRow>()
     ).results.map((r) => JSON.parse(r.payload));
     const proposals = (
       await this.query(
-        "SELECT payload FROM chat_proposals WHERE chat_proposals.profile_id=(SELECT profile_id FROM current_profile) ORDER BY created_at,id",
+        `SELECT payload FROM chat_proposals WHERE chat_proposals.profile_id=(SELECT profile_id FROM current_profile)${filter} ORDER BY created_at,id`,
+        ...args,
       ).all<PayloadRow>()
     ).results.map((r) => JSON.parse(r.payload));
     const rows = (
       await this.query(
-        "SELECT id,thread_id,run_id,payload_key,created_at,source_batches FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile) ORDER BY created_at",
+        `SELECT id,thread_id,run_id,payload_key,created_at,source_batches FROM chat_snapshots WHERE chat_snapshots.profile_id=(SELECT profile_id FROM current_profile)${filter} ORDER BY created_at`,
+        ...args,
       ).all<{
         id: string;
         thread_id: string;
@@ -736,18 +769,30 @@ export class ChatRepository {
           p.created_at,
         ),
       );
-    const existingSnapshots = backup.snapshots.length
-      ? new Set(
-          (
+    const existingSnapshots = new Map(
+      backup.snapshots.length
+        ? (
             await this.query(
-              "SELECT id FROM chat_snapshots WHERE profile_id=(SELECT profile_id FROM current_profile)",
-            ).all<{ id: string }>()
-          ).results.map((row) => row.id),
-        )
-      : new Set<string>();
+              `SELECT id,thread_id,run_id FROM chat_snapshots
+             WHERE profile_id=(SELECT profile_id FROM current_profile)
+             AND id IN (SELECT value FROM json_each(?))`,
+              JSON.stringify(backup.snapshots.map((snapshot) => snapshot.id)),
+            ).all<{ id: string; thread_id: string; run_id: string }>()
+          ).results.map((row) => [row.id, row] as const)
+        : [],
+    );
     for (const s of backup.snapshots) {
       const key = `profiles/${this.profileId}/coach/context/${s.id}.json`;
-      if (!existingSnapshots.has(s.id))
+      const previous = existingSnapshots.get(s.id);
+      if (
+        previous &&
+        (previous.thread_id !== s.thread_id || previous.run_id !== s.run_id)
+      )
+        throw new HttpError(
+          409,
+          "Una instantánea de la copia colisiona con evidencia de otro turno.",
+        );
+      if (!previous)
         statements.push(
           ...(await payloadWrites(this.bucket, key, JSON.stringify(s.data))),
         );

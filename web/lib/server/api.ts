@@ -22,6 +22,7 @@ import {
   profilesRepository,
   storage,
   runtimeSecret,
+  localBackupRuntime,
 } from "./resources.ts";
 import { buildBootstrap } from "./bootstrap.ts";
 import {
@@ -46,6 +47,7 @@ import { workspaceEntrySchema } from "../domain/workspace.ts";
 import { evolutionMoments } from "./evolution-moments.ts";
 import { requireWebOrigin, requireWorkspaceOwner } from "./identity.ts";
 import { exportProfileBackup } from "./backup.ts";
+import { exportSegmentedProfile, restoreSegmentedProfile, segmentedBackupProgress } from "./local-profile-backup.ts";
 const id = z.string().min(1).max(150);
 const noteSchema = annotationInputSchema;
 const sessionSchema = sessionInputSchema;
@@ -178,6 +180,17 @@ export const handler = route(async (request, path: string[]) => {
   if (resource === "profiles" && method === "PATCH" && identifier === profileId)
     return json(await profiles.update(profileId, await body(request)));
   const repo = repository(profileId, owner);
+  const localBackup = desktop && localBackupRuntime();
+  if (resource === "backup" && identifier === "segmented" && path.length === 2) {
+    if (!localBackup) throw new HttpError(404, "La copia segmentada requiere el almacén local.");
+    if (method === "GET") {
+      const resume = new URL(request.url).searchParams.get("resume");
+      if (resume !== null) return segmentedBackupProgress(localBackup, profileId, resume);
+      return exportSegmentedProfile(localBackup, profileId, owner.id);
+    }
+    if (method === "POST")
+      return restoreSegmentedProfile(localBackup, profileId, owner.id, request, await repo.player());
+  }
   if (resource === "workspace" && method === "PATCH") {
     const value = parse(workspaceEntrySchema, await body(request));
     await repo.saveWorkspace(value.key, value.value);
@@ -201,6 +214,7 @@ export const handler = route(async (request, path: string[]) => {
         profiles,
         owner.hosted,
         runtimeSecret("RIOT_API_KEY"),
+        Boolean(localBackup),
       ),
     );
   if (resource === "matches" && identifier && method === "GET") {
@@ -356,4 +370,5 @@ export const handler = route(async (request, path: string[]) => {
     return exportProfileBackup(repo, chatRepository(profileId));
   }
   throw new HttpError(404, "Esta operación no existe.");
-});
+}, (type, path) => type === "application/x-ndjson" &&
+  path.length === 2 && path[0] === "backup" && path[1] === "segmented");

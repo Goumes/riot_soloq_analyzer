@@ -266,6 +266,7 @@ export interface AppBootstrap {
   settings: {
     riot_key_configured: boolean;
     hosted?: boolean;
+    segmented_backup?: boolean;
   };
   active_refresh: RefreshJob | null;
   updated_at: string | null;

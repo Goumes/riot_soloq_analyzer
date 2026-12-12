@@ -3,7 +3,7 @@ name: Medir copias locales en Windows x64
 on:
   pull_request:
     paths:
-      - experiments/large-backups/measure-v3.mjs
+      - experiments/large-backups/**
       - .github/workflows/windows-backup-benchmark.yml
   workflow_dispatch:
 
@@ -34,9 +34,18 @@ jobs:
           node --experimental-transform-types experiments/large-backups/measure-v3.mjs |
             Tee-Object -FilePath sqlite-backup-report.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verificar restauración segmentada y rollback
+        run: |
+          node --test --experimental-test-isolation=none experiments/large-backups/transaction.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --experimental-transform-types experiments/large-backups/segmented-roundtrip.mjs |
+            Tee-Object -FilePath sqlite-segmented-report.json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: soloq-lab-sqlite-backup-report
-          path: sqlite-backup-report.json
+          path: |
+            sqlite-backup-report.json
+            sqlite-segmented-report.json
           if-no-files-found: error
           retention-days: 14

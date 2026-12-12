@@ -1,0 +1,124 @@
+{
+  "sha": "57e67c6e324ef6cc1012af50e839afe4f38d8142",
+  "platform": "win32",
+  "architecture": "x64",
+  "os": "10.0.26100",
+  "node": "v22.23.5",
+  "matches": 1501,
+  "bytes": 11834177,
+  "sha256": "ef8695b60c50aea8d57175bd0d0baff20983ef1225c5e46cbc136c0caf51b526",
+  "maxRssKiB": 363468,
+  "maxRssScope": "isolated Node service and its loopback fixture client across the entire scenario",
+  "measurements": [
+    {
+      "path": "export",
+      "method": "GET",
+      "status": 413,
+      "ms": 18.43399999999974,
+      "inputBytes": 0,
+      "outputBytes": 77,
+      "prepared": 4,
+      "batches": 0,
+      "batchStatements": 0
+    },
+    {
+      "path": "backup/segmented",
+      "method": "GET",
+      "status": 200,
+      "ms": 679.2599,
+      "inputBytes": 0,
+      "outputBytes": 11834177,
+      "prepared": 1530,
+      "batches": 8,
+      "batchStatements": 1502
+    },
+    {
+      "path": "backup/segmented",
+      "method": "POST",
+      "status": 409,
+      "ms": 5.9913000000001375,
+      "inputBytes": 2,
+      "outputBytes": 49,
+      "prepared": 3,
+      "batches": 0,
+      "batchStatements": 0
+    },
+    {
+      "path": "backup/segmented",
+      "method": "POST",
+      "status": 400,
+      "ms": 134.24129999999968,
+      "inputBytes": 11834173,
+      "outputBytes": 49,
+      "prepared": 3,
+      "batches": 0,
+      "batchStatements": 0
+    },
+    {
+      "path": "backup/segmented",
+      "method": "POST",
+      "status": 400,
+      "ms": 46.38410000000022,
+      "inputBytes": 11834177,
+      "outputBytes": 60,
+      "prepared": 3,
+      "batches": 0,
+      "batchStatements": 0
+    },
+    {
+      "path": "backup/segmented",
+      "method": "POST",
+      "status": 400,
+      "ms": 44.60919999999987,
+      "inputBytes": 11834177,
+      "outputBytes": 45,
+      "prepared": 2,
+      "batches": 0,
+      "batchStatements": 0
+    },
+    {
+      "path": "backup/segmented",
+      "method": "POST",
+      "status": 400,
+      "ms": 1501.2181,
+      "inputBytes": 11834189,
+      "outputBytes": 75,
+      "prepared": 3137,
+      "batches": 12,
+      "batchStatements": 3065
+    },
+    {
+      "path": "backup/segmented",
+      "method": "POST",
+      "status": 200,
+      "ms": 2214.1286,
+      "inputBytes": 9839449,
+      "outputBytes": 42,
+      "prepared": 3154,
+      "batches": 13,
+      "batchStatements": 3075
+    },
+    {
+      "path": "backup/segmented",
+      "method": "POST",
+      "status": 200,
+      "ms": 4469.1459,
+      "inputBytes": 11834177,
+      "outputBytes": 42,
+      "prepared": 3162,
+      "batches": 15,
+      "batchStatements": 3074
+    },
+    {
+      "path": "backup/segmented",
+      "method": "GET",
+      "status": 200,
+      "ms": 629.9369999999999,
+      "inputBytes": 0,
+      "outputBytes": 11834177,
+      "prepared": 1530,
+      "batches": 8,
+      "batchStatements": 1502
+    }
+  ]
+}

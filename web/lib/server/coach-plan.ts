@@ -16,7 +16,7 @@ import {
 import type { ChatDependencies } from "./chat.ts";
 import { HttpError } from "./http.ts";
 import { goalReviewBasis } from "../domain/training-review.ts";
-import { updateConversationTitle } from "./coaching-workspace.ts";
+import { prepareConversationTitle } from "./coaching-workspace.ts";
 
 type PlanStore = Pick<ChatDependencies, "repository" | "chats">;
 type GoalInput = ChatProposal["goal"];
@@ -138,7 +138,11 @@ export async function saveCoachTrainingPlan(
   const drafts = await Promise.all(
     parsed.data.goals.map((goal) => proposal(thread, goal)),
   );
-  await updateConversationTitle(deps, thread, parsed.data.conversation_title);
+  const rename = await prepareConversationTitle(
+    deps,
+    thread,
+    parsed.data.conversation_title,
+  );
   const retained = await Promise.all(
     drafts.map((draft) => deps.chats.proposal(draft.id)),
   );
@@ -152,7 +156,14 @@ export async function saveCoachTrainingPlan(
     const goals = retained.map((item) =>
       context.active_goals.find((goal) => goal.id === item!.goal_id),
     );
-    if (goals.every((goal): goal is Goal => !!goal)) return result(goals);
+    if (goals.every((goal): goal is Goal => !!goal)) {
+      if (rename)
+        await deps.chats.applyGoals([], context, context, {
+          rename,
+          sourceRun: thread,
+        });
+      return result(goals);
+    }
   }
   const role = trainingRole(context),
     replace = new Set(parsed.data.replace_goal_ids);
@@ -216,12 +227,20 @@ export async function saveCoachTrainingPlan(
   if (
     entries.every((entry) => entry.proposal.status === "applied") &&
     JSON.stringify(nextGoals) === JSON.stringify(context.active_goals)
-  )
+  ) {
+    if (rename)
+      await deps.chats.applyGoals([], context, context, {
+        rename,
+        sourceRun: thread,
+      });
     return result(entries.map((entry) => entry.goal));
+  }
   const next = { ...context, active_goals: nextGoals };
   validateContext(next, player);
-  for (const entry of entries) await deps.chats.saveProposal(entry.proposal);
-  await deps.chats.applyGoals(entries, context, next);
+  await deps.chats.applyGoals(entries, context, next, {
+    rename,
+    sourceRun: thread,
+  });
   return result(entries.map((entry) => entry.goal));
 }
 export async function applyCoachProposal(deps: PlanStore, id: string) {

@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { registerHooks } from "node:module";
 import { extname, join, relative, resolve, sep } from "node:path";
@@ -9,6 +9,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { env } from "./local-bindings.mjs";
 import { prepareSchema } from "./persistent-schema.mjs";
+import { prepareRiotAssets, riotAssetPrefix } from "./riot-assets.mjs";
 import { isRiotCredential } from "./riot-credential.mjs";
 import { openSQLite } from "./sqlite.mjs";
 import { prepareBackupStaging } from "./backup-staging.mjs";
@@ -36,6 +37,13 @@ async function asset(request) {
     return new Response(null, { status: 404 });
   const metadata = await stat(file).catch(() => undefined);
   if (!metadata?.isFile()) return new Response(null, { status: 404 });
+  if (request.method === "GET" && extname(file) === ".html") {
+    const document = (await readFile(file, "utf8")).replace(
+      "</head>",
+      `<meta name="soloq-riot-assets" content="${riotAssetPrefix}"></head>`,
+    );
+    return new Response(document, { headers: { "Content-Type": types[".html"] } });
+  }
   return new Response(request.method === "HEAD" ? null : Readable.toWeb(createReadStream(file)), {
     headers: {
       "Content-Type": types[extname(file)] ?? "application/octet-stream",
@@ -101,6 +109,7 @@ function riotTransport(riotKey, upstream) {
 export async function withLocalService(directory, session, visit, {
   riotKey,
   startCoach,
+  fetchRiotAsset = globalThis.fetch,
   upstream = globalThis.fetch,
 } = {}) {
   if (!/^[0-9a-f]{64}$/.test(session ?? "")) {
@@ -133,6 +142,7 @@ export async function withLocalService(directory, session, visit, {
     return fetchRiot(request);
   };
   let server;
+  let riotAssets;
   try {
     env.DB = db;
     if (riotKey) env.RIOT_API_KEY = riotKey;
@@ -142,7 +152,12 @@ export async function withLocalService(directory, session, visit, {
       ...await prepareBackupStaging(directory),
       transaction: (...args) => db.transaction(...args),
     };
-    env.ASSETS = { fetch: asset };
+    riotAssets = prepareRiotAssets(directory, fetchRiotAsset);
+    env.ASSETS = {
+      fetch: (request) => new URL(request.url).pathname.startsWith(`${riotAssetPrefix}/`)
+        ? riotAssets.fetch(request)
+        : asset(request),
+    };
     const { default: worker } = await import("../web/dist/server/index.js");
     await prepareSchema(db);
     server = createServer(async (incoming, outgoing) => {
@@ -193,6 +208,7 @@ export async function withLocalService(directory, session, visit, {
     try {
       await coach?.close();
     } finally {
+      riotAssets?.close();
       if (server?.listening) await new Promise((done) => {
         server.close(done);
         server.closeAllConnections();

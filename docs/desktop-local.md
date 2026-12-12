@@ -17,6 +17,8 @@ Tras `node desktop/run.mjs build`, abre el candidato con `node desktop/run.mjs c
 
 Este candidato funciona con la interfaz y el almacén locales. Sin credencial conserva la revisión offline. El WebView sigue restringido al origen local. Para traer un perfil previo, exporta su respaldo v3 en la instalación de origen e impórtalo en el candidato. Los almacenes de desarrollo y del preview sintético conservan sus propios directorios. SQLite aplica las migraciones y sus huellas en la misma transacción. Conserva una copia v3 antes de actualizar a una versión con cambios de esquema.
 
+Los catálogos y los iconos públicos se sirven por el origen local. El servicio los guarda bajo el directorio del candidato en `riot-assets.sqlite`. Al reabrir sin red puedes seguir viendo los recursos descargados que se conservan en esa caché. Los recursos que falten usan las alternativas de texto de la interfaz.
+
 ### Abrir la build comprobada por CI
 
 Descarga el artefacto `soloq-lab-windows-candidate-<sha>` del run de **Aplicación integrada en Windows x64**. Usa un clon en el commit que indica `manifest.json` y extrae el ZIP en la raíz del clon. El manifiesto contiene la huella SHA-256 de cada archivo de la build. En Windows x64 con Node.js 22, Python 3.12 y WebView2, prepara las dependencias y abre el candidato desde PowerShell.
@@ -29,6 +31,8 @@ py -3.12 -m venv .venv-windows
 $env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'desktop\target'
 node desktop/run.mjs candidate
 ```
+
+Si ya probaste un candidato anterior, cierra su ventana, actualiza el clon al commit del nuevo manifiesto y copia los nuevos `desktop/target` y `web/dist`. El perfil y la sesión del Coach se leen del directorio local de Windows, fuera del clon.
 
 Para el ensayo de 2c, configura Riot con el diálogo del apartado siguiente. Sincroniza el perfil y abre el rango, la partida recién descargada y su cronología. Cierra la ventana, desconecta la red y vuelve a abrir el candidato para comprobar que conserva esos datos. Al reconectar, inicia sesión en ChatGPT y pide al Coach que revise esa partida usando la evidencia guardada. Comprueba que su cita abre la partida correcta. Conserva el SHA y los resultados de cada paso sin guardar claves ni datos de sesión.
 

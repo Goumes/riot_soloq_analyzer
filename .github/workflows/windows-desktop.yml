@@ -113,6 +113,9 @@ jobs:
         run: node --experimental-transform-types experiments/desktop-riot/sync.mjs
       - run: npm --prefix web exec playwright install chromium
         if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+      - name: Verificar iconos locales y reapertura sin Data Dragon
+        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        run: node --experimental-transform-types experiments/desktop-riot/assets.mjs
       - name: Verificar revisión, exportación y vídeo con el Worker aislado
         if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
         run: |

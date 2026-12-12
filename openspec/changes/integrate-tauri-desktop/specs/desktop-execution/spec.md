@@ -62,6 +62,12 @@ La instalación SHALL ser la autoridad de sus perfiles y SHALL poder consultar y
 - **WHEN** se interrumpe el proceso durante una transacción de escritura
 - **THEN** el reinicio recupera los datos confirmados y descarta la escritura incompleta
 
+#### Scenario: Mostrar los recursos públicos de una partida guardada
+
+- **WHEN** la persona revisa una partida y los recursos de su parche están disponibles en Data Dragon
+- **THEN** el WebView carga sus catálogos e imágenes desde el servicio local y el servicio consulta solo las rutas públicas autorizadas de Riot sin credenciales
+- **AND** una reapertura sin red muestra los recursos ya guardados y conserva la revisión con alternativas para los recursos ausentes
+
 ### Requirement: Sincronización privada con Riot
 
 El escritorio SHALL sincronizar mediante la API oficial de Riot con una credencial autorizada para su modo de uso. La credencial SHALL permanecer en el proceso de confianza y quedar fuera del instalador. El cierre de la distribución privada SHALL exigir evidencia del esquema autorizado para las instalaciones que la reciben.

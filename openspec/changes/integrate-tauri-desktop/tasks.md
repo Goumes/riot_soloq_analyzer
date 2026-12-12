@@ -10,6 +10,8 @@ El [procedimiento de continuidad](../archive/2026-12-05-define-ai-development-wo
 - [ ] 1.4 Confirmar y registrar el esquema de credenciales de Riot autorizado para las instalaciones privadas. Integrarlo en el proceso local de confianza y verificar una sincronización real de rango, partidas y cronologías. Con pruebas controladas, verificar credencial vencida, límite de peticiones e interrupción sin pérdida ni duplicados. Confirmar que la credencial queda fuera del instalador, la interfaz, las copias y los logs. Si falta autorización para el grupo o el esquema requiere un servicio remoto, registrar el bloqueo antes de compartir el instalador y resolver la decisión de alcance.
 - [ ] 1.5 Integrar el puente del Coach en el candidato Windows. Verificar inicio de sesión con una cuenta personal de ChatGPT y un turno real que cite una partida del perfil. Con proveedor sintético, comprobar cierre de sesión, manejo de una interrupción, recuperación del historial y que solo se envía el contexto autorizado del turno. Para el canal privado, comprobar que el turno de consulta no puede aplicar escrituras de entrenamiento pendientes de `redesign-ai-coaching`.
 
+- [ ] 1.6 Servir los catálogos e iconos públicos desde el origen local y comprobar en el candidato que la caché acotada conserva los recursos descargados al reabrir sin red. Verificar los límites de rutas, tipo, tamaño, redirecciones y ausencia de credenciales, así como la alternativa cuando un recurso falta.
+
 ## 2. Rendimiento y distribución
 
 - [x] 2.1 Diagnosticar y medir la primera apertura del historial en una build de producción y verificar que el dashboard y los filtros conservan sus presupuestos.

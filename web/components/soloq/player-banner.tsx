@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ArrowUpRight, Crosshair, Swords } from "lucide-react";
-import { profileIconUrl, useAssetVersion } from "@/lib/client/assets";
+import { profileIconUrl, riotAssetUrl, useAssetVersion } from "@/lib/client/assets";
 import { useWorkspaceState } from "@/lib/client/workspace";
 import { playerBanner } from "@/lib/domain/player-banner";
 import { roleLabel } from "@/lib/domain/profiles";
@@ -25,6 +25,7 @@ export function PlayerBanner({
   const [failedIcon, setFailedIcon] = useState<string | null>(null);
   const [, setEvolutionGoal] = useWorkspaceState("evolution.goalId", "auto");
   const version = useAssetVersion();
+  const splash = identity.splash ? riotAssetUrl(new URL(identity.splash).pathname) : null;
   const avatar = profileIconUrl(version, identity.profileIconId);
   const observed = rankTrajectory(data.rank_history, data.player?.platform, {
     queue: "RANKED_SOLO_5x5",
@@ -35,15 +36,15 @@ export function PlayerBanner({
   const rankTarget = data.context?.player_profile.target_rank;
   return (
     <section className="player-banner" aria-label="Tu perfil de jugador">
-      {identity.splash && failed !== identity.splash && (
+      {splash && failed !== splash && (
         <img
           className="player-banner-art"
-          src={identity.splash}
+          src={splash}
           alt=""
           aria-hidden="true"
           decoding="async"
           fetchPriority="high"
-          onError={() => setFailed(identity.splash)}
+          onError={() => setFailed(splash)}
         />
       )}
       <div className="player-banner-content">

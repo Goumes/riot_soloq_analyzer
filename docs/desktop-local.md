@@ -17,6 +17,21 @@ Tras `node desktop/run.mjs build`, abre el candidato con `node desktop/run.mjs c
 
 Este candidato funciona con la interfaz y el almacén locales. Sin credencial conserva la revisión offline. El WebView sigue restringido al origen local. Para traer un perfil previo, exporta su respaldo v3 en la instalación de origen e impórtalo en el candidato. Los almacenes de desarrollo y del preview sintético conservan sus propios directorios. SQLite aplica las migraciones y sus huellas en la misma transacción. Conserva una copia v3 antes de actualizar a una versión con cambios de esquema.
 
+### Abrir la build comprobada por CI
+
+Descarga el artefacto `soloq-lab-windows-candidate-<sha>` del run de **Aplicación integrada en Windows x64**. Usa un clon en el commit que indica `manifest.json` y extrae el ZIP en la raíz del clon. El manifiesto contiene la huella SHA-256 de cada archivo de la build. En Windows x64 con Node.js 22, Python 3.12 y WebView2, prepara las dependencias y abre el candidato desde PowerShell.
+
+```powershell
+npm --prefix web ci
+npm ci
+py -3.12 -m venv .venv-windows
+.\.venv-windows\Scripts\python.exe -m pip install .
+$env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'desktop\target'
+node desktop/run.mjs candidate
+```
+
+Para el ensayo de 2c, configura Riot con el diálogo del apartado siguiente. Sincroniza el perfil y abre el rango, la partida recién descargada y su cronología. Cierra la ventana, desconecta la red y vuelve a abrir el candidato para comprobar que conserva esos datos. Al reconectar, inicia sesión en ChatGPT y pide al Coach que revise esa partida usando la evidencia guardada. Comprueba que su cita abre la partida correcta. Conserva el SHA y los resultados de cada paso sin guardar claves ni datos de sesión.
+
 ### Ensayo personal autorizado con Riot
 
 Configura la credencial con `powershell -NoProfile -File desktop/riot-key.ps1`. Introduce la clave en el diálogo enmascarado y vuelve a abrir el candidato. El servicio abre el archivo DPAPI protegido para tu cuenta de Windows y realiza las consultas HTTPS de cuenta, rango, partidas y cronologías. Para renovar la clave, ejecuta el mismo comando. Usa `-Remove` y reinicia el candidato para retirar la credencial. La conservación del perfil y de las copias v3 es independiente de la credencial. [Protección DPAPI de PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/convertfrom-securestring#description).

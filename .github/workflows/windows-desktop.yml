@@ -88,20 +88,13 @@ jobs:
         if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers && !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 3
         run: ./experiments/desktop-dashboard/test-webview2.ps1
-      - name: Reabrir y recuperar el almacén del candidato Windows
-        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
-        timeout-minutes: 8
-        run: ./experiments/desktop-dashboard/test-webview2.ps1 -Candidate
-      - name: Verificar la sincronización sintética de Riot
-        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
-        run: node --experimental-transform-types experiments/desktop-riot/sync.mjs
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - name: Verificar el puente local y la consulta sintética del Coach
+      - name: Verificar el puente local del Coach
         if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
         run: |
           npm ci
@@ -111,8 +104,13 @@ jobs:
           ./.venv-windows/Scripts/python.exe -m pip install .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node experiments/desktop-coach/bridge-health.mjs
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node --experimental-transform-types experiments/desktop-coach/consult.mjs
+      - name: Reabrir y recuperar el almacén del candidato Windows
+        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        timeout-minutes: 8
+        run: ./experiments/desktop-dashboard/test-webview2.ps1 -Candidate
+      - name: Verificar Riot y Coach en el mismo perfil sintético
+        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        run: node --experimental-transform-types experiments/desktop-riot/sync.mjs
       - run: npm --prefix web exec playwright install chromium
         if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
       - name: Verificar revisión, exportación y vídeo con el Worker aislado
@@ -125,5 +123,34 @@ jobs:
         with:
           name: soloq-lab-desktop-browser-report
           path: desktop-browser-report.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Preparar los binarios y el manifiesto del candidato
+        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        run: |
+          $native = 'desktop/target/x86_64-pc-windows-msvc/release'
+          $bundle = 'windows-candidate'
+          $null = New-Item -ItemType Directory -Force "$bundle/$native", "$bundle/web"
+          Copy-Item "$native/soloq-lab-desktop.exe" "$bundle/$native/"
+          Copy-Item 'web/dist' "$bundle/web/dist" -Recurse
+          $files = Get-ChildItem -LiteralPath $bundle -File -Recurse | Sort-Object FullName
+          [ordered]@{
+            commit = $env:GITHUB_SHA
+            windows = [Environment]::OSVersion.Version.ToString()
+            architecture = 'x64'
+            node = (node --version)
+            files = @($files | ForEach-Object {
+              @{
+                path = [IO.Path]::GetRelativePath((Resolve-Path $bundle).Path, $_.FullName).Replace('\', '/')
+                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+              }
+            })
+          } | ConvertTo-Json -Depth 4 | Set-Content "$bundle/manifest.json" -Encoding utf8
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        with:
+          name: soloq-lab-windows-candidate-${{ github.sha }}
+          path: windows-candidate/
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 14

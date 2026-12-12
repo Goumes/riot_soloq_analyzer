@@ -124,7 +124,12 @@ export async function withLocalService(directory, session, visit, {
       coach &&
       new URL(request.url).origin === new URL(coach.url).origin &&
       request.headers.get("Authorization") === `Bearer ${coach.token}`
-    ) return originalFetch(request, { redirect: "error" });
+    ) {
+      const headers = new Headers({ Authorization: `Bearer ${coach.token}` });
+      const contentType = request.headers.get("Content-Type");
+      if (contentType) headers.set("Content-Type", contentType);
+      return originalFetch(new Request(request, { headers }), { redirect: "error" });
+    }
     return fetchRiot(request);
   };
   let server;

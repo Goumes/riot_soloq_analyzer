@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { withLocalService } from "../../desktop/local-service.mjs";
+import { verifyCoachConsultation } from "../desktop-coach/consult.mjs";
 import { syntheticDocument } from "../desktop-dashboard/worker.mjs";
 
 const fixture = JSON.parse(await readFile(new URL("../../web/tests/fixtures/riot-parity.json", import.meta.url), "utf8"));
@@ -138,6 +139,7 @@ try {
     assert.equal(allowed.status, 200);
     await allowed.body?.cancel();
   }, { riotKey: key, upstream });
+  await verifyCoachConsultation(directory, session, additional, { riotKey: key, upstream });
   assert(!(await readFile(join(directory, "profile.sqlite"))).includes(Buffer.from(key)));
   console.log("Riot sintético: clave rechazada, 429, corte, reapertura, progreso confirmado, rango y exportación sin credenciales.");
 } finally {

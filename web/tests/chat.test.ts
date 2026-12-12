@@ -5,6 +5,7 @@ import {
   TEST_MODELS,
 } from "./helpers/coach-models.ts";
 import { applyCoachProposal } from "../lib/server/coach-plan.ts";
+import { D1PayloadStore } from "../lib/server/payload-store.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chatBackupSchema, type CoachStatus } from "../lib/domain/chat.ts";
@@ -886,7 +887,14 @@ test("the coach saves a complete plan during a turn and retries do not duplicate
       (proposal) => proposal.status === "applied",
     ),
   );
-  await runCoachTool(deps, thread.id, "save_training_plan", plan);
+  await runCoachTool(deps, thread.id, "save_training_plan", {
+    ...plan,
+    conversation_title: "Cómo preparar la vuelta a base",
+  });
+  assert.equal(
+    (await chats.thread(thread.id))!.title,
+    "Cómo preparar la vuelta a base",
+  );
   assert.deepEqual(
     (await repository.context())!.active_goals,
     context.active_goals,
@@ -1367,6 +1375,164 @@ test("creating a plan persists its reusable evolution sections and generated tit
     (await chats.thread(thread.id))!.title,
     "Cuándo aceptar una pelea",
   );
+});
+
+test("compound Coach writes leave title, context, proposals and revisions unchanged on rejection", async (t) => {
+  const { deps, chats, repository } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const before = (await repository.context())!;
+  const original = await chats.thread(thread.id);
+  const revisions = await repository.meta("context_revisions");
+  const goal = {
+    focus: "Revisar el mapa",
+    exercise: "Mira dónde están los rivales antes de avanzar.",
+  };
+  const definition = {
+    version: 1,
+    sections: [
+      {
+        kind: "reflections",
+        title: "Revisar información",
+        questions: ["¿Qué rivales veías?"],
+      },
+    ],
+  };
+  for (const [tool, input] of [
+    [
+      "save_training_plan",
+      {
+        goals: [goal],
+        replace_goal_ids: ["foreign"],
+        conversation_title: "Revisión de la partida",
+      },
+    ],
+    [
+      "update_coaching_workspace",
+      {
+        evolution_reviews: [{ goal_id: before.active_goals[0].id, definition }],
+        conversation_title: "Nueva conversación",
+      },
+    ],
+  ] as const) {
+    await assert.rejects(runCoachTool(deps, thread.id, tool, input));
+    assert.deepEqual(await repository.context(), before);
+    assert.deepEqual(await repository.meta("context_revisions"), revisions);
+    assert.deepEqual(await chats.thread(thread.id), original);
+    assert.deepEqual(await chats.proposals(thread.id), []);
+  }
+});
+
+test("a manual title edit racing a compound Coach write rolls back all Coach changes", async (t) => {
+  const { deps, chats, repository } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const before = await repository.context();
+  const revisions = await repository.meta("context_revisions");
+  const apply = chats.applyGoals.bind(chats);
+  chats.applyGoals = async (...args) => {
+    await chats.renameThread(thread.id, "Título manual concurrente");
+    return apply(...args);
+  };
+  await assert.rejects(
+    runCoachTool(deps, thread.id, "save_training_plan", {
+      goals: [
+        {
+          focus: "Revisar el mapa",
+          exercise: "Observa dónde están los rivales.",
+        },
+      ],
+      replace_goal_ids: ["protect"],
+      conversation_title: "Lo que sabemos del mapa",
+    }),
+    /conversación se modificó/,
+  );
+  assert.equal(
+    (await chats.thread(thread.id))!.title,
+    "Título manual concurrente",
+  );
+  assert.deepEqual(await repository.context(), before);
+  assert.deepEqual(await repository.meta("context_revisions"), revisions);
+  assert.deepEqual(await chats.proposals(thread.id), []);
+});
+
+test("a failed compound batch rolls back the D1 payload and every SQL effect", async (t) => {
+  const { db, deps, repository } = await setup(t);
+  const chats = new ChatRepository(db.asD1(), new D1PayloadStore(db.asD1()));
+  const local = { ...deps, chats };
+  const thread = await createChatThread(local, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const before = await repository.context();
+  const original = await chats.thread(thread.id);
+  const revisions = await repository.meta("context_revisions");
+  const parts = () =>
+    db
+      .asD1()
+      .prepare("SELECT count(*) AS total FROM payload_parts")
+      .first<{ total: number }>();
+  const beforeParts = await parts();
+  db.failBatchAt = 5;
+  await assert.rejects(
+    runCoachTool(local, thread.id, "save_training_plan", {
+      goals: [
+        {
+          focus: "Revisar el mapa",
+          exercise: "Observa dónde están los rivales.",
+        },
+      ],
+      replace_goal_ids: ["protect"],
+      conversation_title: "Lo que sabemos del mapa",
+    }),
+    /injected/i,
+  );
+  assert.deepEqual(await parts(), beforeParts);
+  assert.deepEqual(await repository.context(), before);
+  assert.deepEqual(await repository.meta("context_revisions"), revisions);
+  assert.deepEqual(await chats.thread(thread.id), original);
+  assert.deepEqual(await chats.proposals(thread.id), []);
+});
+
+test("a tool from a finished turn cannot publish a plan without a title", async (t) => {
+  const { deps, chats, repository } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  const begun = await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const before = await repository.context();
+  const write = chats.applyGoals.bind(chats);
+  chats.applyGoals = async (...args) => {
+    assert.ok(begun);
+    await chats.finish(begun.message, "completed");
+    return write(...args);
+  };
+  await assert.rejects(
+    runCoachTool(deps, thread.id, "save_training_plan", {
+      goals: [
+        {
+          focus: "Revisar el mapa",
+          exercise: "Observa dónde están los rivales.",
+        },
+      ],
+      replace_goal_ids: ["protect"],
+    }),
+    /perfil cambió/,
+  );
+  assert.deepEqual(await repository.context(), before);
+  assert.deepEqual(await chats.proposals(thread.id), []);
 });
 
 test("a topic can change once later in a conversation, while legacy names need an explicit opt-in", async (t) => {

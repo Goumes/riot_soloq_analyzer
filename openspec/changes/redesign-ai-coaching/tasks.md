@@ -1,7 +1,8 @@
 ## 1. Operaciones de entrenamiento
 
 - [ ] 1.1 Implantar confirmación vinculada al perfil y a la versión de la propuesta, en la aplicación de propuestas y en cada herramienta de escritura, incluidos los guardados directos del plan. Probar rechazo, reintento, cambio de perfil y versión obsoleta.
-- [ ] 1.2 Hacer consistente el guardado de objetivos, revisiones y títulos cuando se soliciten conjuntamente. Agregar pruebas que comprueben el estado exacto después de rechazos y carreras.
+- [x] 1.2 Hacer consistente el guardado de objetivos, revisiones y títulos cuando se soliciten conjuntamente. Agregar pruebas que comprueben el estado exacto después de rechazos y carreras.
+- **Evidencia de 1.2.** En WSL2 x64 y Node 22.23.4 pasaron 257 pruebas web, typecheck y lint. El batch valida contexto, historial de revisiones, turno y revisión del título antes de publicar. Las pruebas conservan estado ante título o reemplazo inválido, edición manual concurrente, fin de turno y un fallo inyectado después de escribir título, propuestas y partes D1 de la revisión. Un plan equivalente puede guardar su título sin crear otra revisión.
 
 ## 2. Evaluación
 

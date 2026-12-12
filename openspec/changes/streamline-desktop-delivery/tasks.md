@@ -1,6 +1,6 @@
 # Tasks
 
-La auditoría y la preparación local de CI pueden avanzar con el runner actual. La activación en GitHub queda pendiente de acreditar los checks en una PR. La validación Windows obligatoria y la entrega privada esperan al candidato aceptado de [`integrate-tauri-desktop`](../integrate-tauri-desktop/tasks.md).
+La auditoría y la preparación local de CI pueden avanzar con el runner actual. La activación en GitHub queda pendiente de acreditar los checks en una PR. La validación Windows obligatoria reutiliza el candidato aceptado de [`integrate-tauri-desktop`](../archive/2026-12-12-integrate-tauri-desktop/tasks.md). La entrega privada requiere la aceptación del instalador según el [roadmap](../../../docs/rewrite-roadmap.md#orden-de-trabajo-vigente).
 
 ## 1. Recuperar la integración
 
@@ -36,4 +36,4 @@ La auditoría y la preparación local de CI pueden avanzar con el runner actual.
 - **Implementación local.** Commit `384c243` en la rama `feature/streamline-desktop-delivery`, basada en `470fb3a` en el clon aislado `/tmp/soloq-streamline-desktop-delivery`. El commit comparte `npm run check:core` entre local y CI, extrae el selector a `scripts/ci-product-changed.sh` y documenta la reanudación. Los disparadores por PR, push y ejecución manual siguen activos. El commit queda local y el checkout compartido también conserva los cambios.
 - **Consolidación recuperable.** El commit local `488b0db` del mismo clon contiene los dos workflows y el selector actualizado. La documentación y los artefactos de planificación reconciliados están en el árbol compartido. Todavía hace falta acreditar ese código en Actions antes de activar los checks en los rulesets.
 - **Verificación.** Pasaron la sintaxis Bash, la estructura YAML del workflow, ocho casos del selector, typecheck, lint, 244 pruebas web y cinco pruebas de repositorio. Estas cinco pasaron al repetirlas con acceso para que Node pudiera iniciar Git. Pasaron `npm run spec:check` y el hook del commit.
-- **Pendiente al retomar.** La preparación y los lanzadores ya se acreditaron desde clones separados. La puerta Windows obligatoria y la entrega del instalador siguen condicionadas por las pruebas auténticas del candidato.
+- **Pendiente al retomar.** La preparación y los lanzadores ya se acreditaron desde clones separados. Quedan la puerta Windows obligatoria y la entrega del instalador tras su aceptación en Windows.

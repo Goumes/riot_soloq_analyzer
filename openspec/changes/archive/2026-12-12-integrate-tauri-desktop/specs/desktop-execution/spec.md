@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Permitir que una instalación privada de SoloQ Lab en Windows sincronice con Riot, consulte el entrenamiento local sin red y conecte el Coach con la cuenta personal de ChatGPT.
+Permitir que el candidato de escritorio de SoloQ Lab para uso personal en Windows sincronice con Riot, consulte el entrenamiento local sin red y conecte el Coach con la cuenta personal de ChatGPT.
 
 ## ADDED Requirements
 
-### Requirement: Aplicación privada en escritorio Windows
+### Requirement: Aplicación de uso personal en Windows
 
-La aplicación instalable SHALL funcionar en Windows x64 para uso privado bajo una cuenta estándar. SHALL ejecutar localmente la interfaz y el servicio de datos. El entorno de verificación SHALL quedar aislado del desarrollo y del uso personal.
+El candidato SHALL funcionar en Windows x64 para uso personal. SHALL ejecutar localmente la interfaz y el servicio de datos. El entorno de verificación SHALL quedar aislado del desarrollo y del uso personal.
 
 #### Scenario: Probar una compilación optimizada
 
@@ -16,10 +16,10 @@ La aplicación instalable SHALL funcionar en Windows x64 para uso privado bajo u
 - **THEN** la ventana abre la aplicación con su servicio aislado y permite revisar y exportar el perfil sintético
 - **AND** la ejecución utiliza exclusivamente credenciales y datos de prueba cuando correspondan
 
-#### Scenario: Arrancar y cerrar una instalación limpia
+#### Scenario: Arrancar y cerrar el candidato
 
-- **WHEN** la persona instala la aplicación bajo una cuenta estándar y la abre desde Windows
-- **THEN** puede entrar al espacio local con los componentes provistos por la instalación, sin herramientas de desarrollo
+- **WHEN** la persona abre el candidato preparado en Windows y después cierra su ventana
+- **THEN** la revisión usa el servicio local del candidato
 - **AND** al cerrar la aplicación se cierran los auxiliares que inició
 
 ### Requirement: Aislamiento del host y de los perfiles
@@ -70,7 +70,7 @@ La instalación SHALL ser la autoridad de sus perfiles y SHALL poder consultar y
 
 ### Requirement: Sincronización privada con Riot
 
-El escritorio SHALL sincronizar mediante la API oficial de Riot con una credencial autorizada para su modo de uso. La credencial SHALL permanecer en el proceso de confianza y quedar fuera del instalador. El cierre de la distribución privada SHALL exigir evidencia del esquema autorizado para las instalaciones que la reciben.
+El escritorio SHALL sincronizar mediante la API oficial de Riot con una credencial autorizada para su modo de uso. La credencial SHALL permanecer en el proceso de confianza y quedar fuera de los binarios distribuidos, la interfaz, los registros y las copias del perfil.
 
 #### Scenario: Sincronizar y retomar con el mismo perfil
 
@@ -93,12 +93,3 @@ El escritorio SHALL permitir el inicio y cierre de sesión de la cuenta personal
 
 - **WHEN** el turno se interrumpe o la persona cierra sesión en ChatGPT
 - **THEN** el estado se muestra como interrumpido o desconectado según corresponda y el historial local sigue disponible
-
-### Requirement: Instalación Windows trazable y recuperable
-
-El proyecto SHALL identificar el instalador Windows de aceptación mediante commit y huella verificable. SHALL comprobar instalación, actualización y recuperación. Los presupuestos de producto SHALL verificarse con el servicio y todos los auxiliares del recorrido.
-
-#### Scenario: Recuperación después de actualizar
-
-- **WHEN** falla una actualización después de preparar una nueva versión
-- **THEN** el procedimiento de recuperación permite volver a una instalación funcional con el mismo perfil

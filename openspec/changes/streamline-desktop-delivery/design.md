@@ -9,7 +9,7 @@ Al consultar GitHub, los runs más recientes de `develop` eran los de `470fb3a`.
 ## Goals / Non-Goals
 
 - Verificar cada integración sobre el candidato y su base vigente. Reutilizar la build y las comprobaciones pertinentes al SHA. Reservar Windows para cambios nativos o de ciclo de instalación y para hitos. Reservar los benchmarks de rendimiento para el recorrido afectado y la aceptación del candidato.
-- `integrate-tauri-desktop` decide el runtime, el almacenamiento y cómo se empaqueta el producto Windows. Este cambio convierte sus comandos y su evidencia en validación y entrega reproducibles para una aplicación privada y local.
+- `integrate-tauri-desktop` decidió el runtime y el almacenamiento y acreditó el candidato personal en Windows. Este cambio reutiliza su evidencia para la validación reproducible. La entrega depende de la aceptación del instalador en Windows.
 
 ## Decisions
 
@@ -30,4 +30,4 @@ Al consultar GitHub, los runs más recientes de `develop` eran los de `470fb3a`.
 
 1. Preparar localmente la clasificación, el check estable y la guía de comandos. Recuperar Actions en `develop` con una validación exitosa, registrar su SHA y conservar el disparo por push.
 2. Acreditar ambos checks en GitHub para una PR representativa. Un administrador configura los dos rulesets existentes y comprueba los casos de éxito, omisión justificada, fallo, cancelación y avance de base. Consultar de nuevo las reglas y verificar que listan los checks correctos antes de retirar duplicidades.
-3. Tras aceptar `integrate-tauri-desktop`, conectar el flujo Windows existente, ensayar retención y entrega con datos sintéticos y habilitar el canal privado del primer hito aprobado.
+3. Conectar el flujo Windows existente y ensayar retención y entrega con datos sintéticos. Habilitar el canal privado del primer hito tras aceptar el instalador en Windows.

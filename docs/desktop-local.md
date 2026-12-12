@@ -1,6 +1,6 @@
 # SoloQ Lab en escritorio local
 
-El host Tauri de verificación ejecuta la interfaz React y la API Worker vigentes. Los modos de desarrollo y prueba usan D1 local con el mismo esquema que la web. El runtime y el almacén persistente del instalador se deciden con la comparación Windows de [integración](../openspec/changes/integrate-tauri-desktop/tasks.md). El motor y los contratos analíticos siguen compartidos en TypeScript.
+El host Tauri de verificación ejecuta la interfaz React y la API Worker vigentes. Los modos de desarrollo y prueba usan D1 local con el mismo esquema que la web. El candidato persistente usa Node y SQLite, elegidos en la comparación Windows de [integración](../openspec/changes/archive/2026-12-12-integrate-tauri-desktop/tasks.md). El motor y los contratos analíticos siguen compartidos en TypeScript.
 
 | Operación | Comando |
 |---|---|
@@ -9,7 +9,7 @@ El host Tauri de verificación ejecuta la interfaz React y la API Worker vigente
 | Verificar rápido | `npm run check:core` para TypeScript y repositorio, `npm run spec:check` para los contratos, y `python -m unittest discover -s tests` con el paquete instalado para el puente. |
 | Validar el escritorio actual | `node desktop/run.mjs check`. Para la cobertura completa de CI añade las comprobaciones aplicables de la [matriz](spec-driven-development.md#validación-y-coste), incluido Windows nativo cuando corresponda. |
 | Compilar y ejecutar en modo optimizado | En Windows, `node desktop/run.mjs build` seguido de `node desktop/run.mjs preview`. En Linux, añade `--browser` a ambos. `node desktop/run.mjs smoke` reutiliza la última build web. |
-| Generar instalador de producto | Pendiente del empaquetado que valide `integrate-tauri-desktop`. El comando `node desktop/run.mjs build` genera el ejecutable de prueba y `npm run build:desktop` compila el piloto de rango. |
+| Generar instalador de producto | Diferido al hito 2d del [roadmap](rewrite-roadmap.md#orden-de-trabajo-vigente). El comando `node desktop/run.mjs build` genera el ejecutable de prueba y `npm run build:desktop` compila el piloto de rango. |
 
 ## Candidato persistente en Windows x64
 

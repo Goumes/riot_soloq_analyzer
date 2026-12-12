@@ -19,7 +19,7 @@ Un perfil puede crecer con varias importaciones y superar los límites de un doc
 
 ### Modified Capabilities
 
-- [`private-data-persistence`](../../specs/private-data-persistence/spec.md) incorpora restauración verificable de historiales de varios lotes.
+- [`private-data-persistence`](../../../specs/private-data-persistence/spec.md) incorpora restauración verificable de historiales de varios lotes.
 
 ## Impact
 

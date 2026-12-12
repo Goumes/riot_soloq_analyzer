@@ -9,7 +9,7 @@ El host Tauri de verificación ejecuta la interfaz React y la API Worker vigente
 | Verificar rápido | `npm run check:core` para TypeScript y repositorio, `npm run spec:check` para los contratos, y `python -m unittest discover -s tests` con el paquete instalado para el puente. |
 | Validar el escritorio actual | `node desktop/run.mjs check`. Para la cobertura completa de CI añade las comprobaciones aplicables de la [matriz](spec-driven-development.md#validación-y-coste), incluido Windows nativo cuando corresponda. |
 | Compilar y ejecutar en modo optimizado | En Windows, `node desktop/run.mjs build` seguido de `node desktop/run.mjs preview`. En Linux, añade `--browser` a ambos. `node desktop/run.mjs smoke` reutiliza la última build web. |
-| Generar instalador de producto | Diferido al hito 2d del [roadmap](rewrite-roadmap.md#orden-de-trabajo-vigente). El comando `node desktop/run.mjs build` genera el ejecutable de prueba y `npm run build:desktop` compila el piloto de rango. |
+| Ensayar el instalador Windows x64 | `pwsh -File desktop/package-windows.ps1 -Version 2.0.0-rc.1` en un entorno de compilación con Node 22.23.5 y Python 3.12.10 x64. La aceptación del instalador corresponde a 2d del [roadmap](rewrite-roadmap.md#orden-de-trabajo-vigente). |
 
 ## Candidato persistente en Windows x64
 

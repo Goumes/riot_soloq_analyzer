@@ -8,7 +8,8 @@ import { startCoachProvider } from "./coach-provider.mjs";
 import { withLocalService } from "./local-service.mjs";
 import { readRiotCredential } from "./riot-credential.mjs";
 
-const [directory, executable] = process.argv.slice(2);
+const [directory, executable, mode] = process.argv.slice(2);
+const installed = mode === "--installed";
 if (process.platform !== "win32" || process.arch !== "x64" || !process.connected)
   throw new Error("Abre el candidato con node desktop/run.mjs candidate en Windows x64.");
 const disconnected = once(process, "disconnect");
@@ -36,7 +37,7 @@ try {
     await withLocalService(directory, session, async (url) => {
       if (!process.connected) return;
       console.log(`SoloQ Lab · ${url.href} · PID ${process.pid}`);
-      const native = childProcess(executable, [], {
+      const native = childProcess(executable, installed ? ["--installed-host"] : [], {
         env: {
           ...process.env,
           SOLOQ_DESKTOP_LOCAL_URL: url.href,
@@ -52,7 +53,7 @@ try {
       } finally {
         await terminate(native);
       }
-    }, { riotKey, startCoach: (app) => startCoachProvider(app, directory) });
+    }, { riotKey, startCoach: (app) => startCoachProvider(app, directory, { installed }) });
   }
 } finally {
   await new Promise((done) => instance.close(done));

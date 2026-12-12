@@ -10,8 +10,8 @@ import { childProcess, terminate, waitForExit } from "../scripts/processes.mjs";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const loopbackFetch = globalThis.fetch;
 
-export async function startCoachProvider(app, directory) {
-  const python = pythonExecutable(root);
+export async function startCoachProvider(app, directory, { installed = false } = {}) {
+  const python = installed ? join(root, "python", "python.exe") : pythonExecutable(root);
   let provider;
   let reader;
   try {
@@ -19,11 +19,13 @@ export async function startCoachProvider(app, directory) {
     const codex = codexExecutable(root);
     const token = randomBytes(32).toString("hex");
     provider = childProcess(python, [
+      ...(installed ? ["-I"] : []),
       "-m", "coach_bridge", "--desktop", "--port", "0",
       "--app-url", app.href, "--runtime", join(directory, "coach"),
       "--codex", codex,
     ], {
       cwd: root,
+      windowsHide: true,
       stdio: ["ignore", "pipe", "ignore"],
       env: { ...process.env, SOLOQ_COACH_BRIDGE_TOKEN: token },
     });

@@ -44,8 +44,12 @@ fi
 while IFS= read -r -d '' path; do
   case "$path" in
     docs/*.md|openspec/*.md|README.md|AGENTS.md) ;;
-    desktop/*|.github/workflows/windows-desktop.yml|scripts/processes.mjs|scripts/node-runtime.mjs|scripts/verify-desktop-installer.mjs)
+    desktop/*|.github/workflows/windows-desktop.yml|.github/workflows/windows-installer.yml|scripts/processes.mjs|scripts/node-runtime.mjs|scripts/verify-desktop-installer.mjs)
       use_full_plan
+      windows=true
+      ;;
+    coach_bridge/protocol.py)
+      coach=true
       windows=true
       ;;
     coach_bridge/*|tests/*|pyproject.toml)

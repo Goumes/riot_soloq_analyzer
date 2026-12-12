@@ -79,7 +79,62 @@ fn loopback_entry(value: &str) -> Option<Url> {
     (value == format!("http://127.0.0.1:{port}/")).then_some(url)
 }
 
+fn is_installed_host() -> bool {
+    env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--installed-host")
+}
+
+#[cfg(windows)]
+fn launch_installed() -> std::io::Result<Option<i32>> {
+    use std::{
+        os::windows::process::CommandExt,
+        process::{Command, Stdio},
+    };
+
+    if is_installed_host() {
+        return Ok(None);
+    }
+
+    let executable = env::current_exe()?;
+    let Some(directory) = executable.parent() else {
+        return Ok(None);
+    };
+    let runtime = directory.join("runtime");
+    if !runtime.is_dir() {
+        return Ok(None);
+    }
+
+    let mut command = Command::new(runtime.join("node.exe"));
+    command
+        .arg(runtime.join("desktop").join("installed.mjs"))
+        .arg(&executable)
+        .current_dir(&runtime)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    for (name, _) in env::vars_os() {
+        let upper = name.to_string_lossy().to_ascii_uppercase();
+        if ["NODE_", "PYTHON", "WEBVIEW2_", "SOLOQ_", "RIOT_", "OPENAI_"]
+            .iter()
+            .any(|prefix| upper.starts_with(*prefix))
+        {
+            command.env_remove(name);
+        }
+    }
+    let mut launcher = command.spawn()?;
+    // Retain the pipe until the launcher exits. Child::wait normally closes stdin.
+    let _lifeline = launcher.stdin.take();
+    Ok(Some(launcher.wait()?.code().unwrap_or(1)))
+}
+
 fn main() {
+    #[cfg(windows)]
+    if let Some(code) = launch_installed().expect("No se pudo abrir la instalación de SoloQ Lab.")
+    {
+        std::process::exit(code);
+    }
     let entry = env::var("SOLOQ_DESKTOP_LOCAL_URL")
         .ok()
         .and_then(|value| loopback_entry(&value))
@@ -105,10 +160,11 @@ fn main() {
     }
     let origin = entry.origin();
     let guarded_preview = cfg!(all(windows, not(debug_assertions)));
+    let force_preview_exit = guarded_preview && !is_installed_host();
 
     tauri::Builder::default()
         .on_window_event(move |window, event| {
-            if guarded_preview
+            if force_preview_exit
                 && window.label() == "main"
                 && matches!(event, tauri::WindowEvent::CloseRequested { .. })
             {

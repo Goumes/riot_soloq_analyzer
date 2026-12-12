@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -71,6 +71,7 @@ test("classifies native and ordinary Git revisions for the Windows result", (t) 
     ["docs/change.md", omit],
     ["web/components/Example.tsx", { ...omit, product: "true", browser: "true" }],
     ["coach_bridge/example.py", { ...omit, coach: "true" }],
+    ["coach_bridge/protocol.py", { ...omit, coach: "true", windows: "true" }],
     ["desktop-preview/src/main.rs", { ...full, windows: "false" }],
     [".github/workflows/windows-dashboard-benchmark.yml", { ...full, windows: "false" }],
     [".github/workflows/windows-desktop.yml", full],
@@ -198,4 +199,74 @@ test("verifies the installer manifest against independent inputs and the actual 
   reject(/no coincide con el manifiesto/);
   writeFileSync(join(cwd, artifact), "");
   reject(/archivo con contenido/);
+});
+
+test("creates verifiable provenance for one file and preserves an existing manifest", (t) => {
+  const cwd = scratch(t);
+  const verifier = join(scripts, "verify-desktop-installer.mjs");
+  const version = "2.0.0-rc.3";
+  const commit = "b".repeat(40);
+  const artifact = "Synthetic installer.exe";
+  const output = "generated.json";
+  const bytes = Buffer.from([0x00, 0x7f, 0xfe, 0xff]);
+  writeFileSync(join(cwd, artifact), bytes);
+  const create = (runId) => run(
+    cwd, process.execPath, verifier, "--create", output,
+    artifact, version, commit, "synthetic", runId,
+  );
+  assert.equal(create("0").status, 1);
+  const generated = create("12345");
+  assert.equal(generated.status, 0, generated.stderr);
+  const manifestPath = join(cwd, output);
+  const original = readFileSync(manifestPath, "utf8");
+  assert.deepEqual(JSON.parse(original), {
+    version,
+    commit,
+    sha256: createHash("sha256").update(bytes).digest("hex"),
+    destination: "synthetic",
+    run: "12345",
+  });
+  const verified = run(cwd, process.execPath, verifier, output, artifact, version, commit);
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.equal(create("67890").status, 1);
+  assert.equal(readFileSync(manifestPath, "utf8"), original);
+});
+
+test("validates the source, commit and version of stable and candidate tags", (t) => {
+  const cwd = scratch(t);
+  const script = fileURLToPath(new URL("../../desktop/verify-release-ref.mjs", import.meta.url));
+  git(cwd, "init", "--quiet", "--initial-branch=develop");
+  git(cwd, "config", "user.name", "Synthetic");
+  git(cwd, "config", "user.email", "synthetic@example.invalid");
+  git(cwd, "config", "commit.gpgsign", "false");
+  git(cwd, "config", "core.hooksPath", ".git/no-hooks");
+  writeFileSync(join(cwd, "package.json"), '{"version":"2.0.0"}');
+  git(cwd, "add", "package.json");
+  git(cwd, "commit", "--quiet", "-m", "Released source");
+  const head = git(cwd, "rev-parse", "HEAD");
+  const stable = "refs/remotes/origin/master";
+  const candidate = "refs/remotes/origin/release/2.0.0";
+  git(cwd, "update-ref", stable, head);
+  git(cwd, "update-ref", candidate, head);
+  git(cwd, "tag", "v2.0.0");
+  git(cwd, "tag", "-a", "v2.0.0-rc.1", "-m", "Candidate");
+  const verify = (version, tag, source) =>
+    run(cwd, process.execPath, script, version, tag, source);
+  assert.equal(verify("2.0.0", "v2.0.0", stable).status, 0);
+  assert.equal(verify("2.0.0-rc.1", "v2.0.0-rc.1", candidate).status, 0);
+  assert.match(verify("2.0.0", "v2.0.0-rc.1", stable).stderr, /tag debe coincidir/);
+  assert.match(verify("2.0.0", "v2.0.0", candidate).stderr, /proceder de master/);
+  assert.match(verify("2.0.0-rc.1", "v2.0.0-rc.1", stable).stderr, /rama release/);
+  assert.match(verify("2.0.0-rc.1", "v2.0.0-rc.1", "refs/remotes/origin/release/absent").stderr, /Falta la referencia/);
+
+  writeFileSync(join(cwd, "package.json"), '{"version":"2.0.0"}\n');
+  assert.match(verify("2.0.0", "v2.0.0", stable).stderr, /checkout limpio/);
+  writeFileSync(join(cwd, "package.json"), '{"version":"2.1.0"}');
+  assert.match(verify("2.0.0", "v2.0.0", stable).stderr, /versión del paquete/);
+  git(cwd, "commit", "--quiet", "-am", "An unrelated version");
+  writeFileSync(join(cwd, "package.json"), '{"version":"2.0.0"}');
+  assert.match(verify("2.0.0", "v2.0.0", stable).stderr, /checkout debe coincidir/);
+  git(cwd, "commit", "--quiet", "-am", "A tag outside the stable branch");
+  git(cwd, "tag", "v2.0.0-rc.2");
+  assert.match(verify("2.0.0-rc.2", "v2.0.0-rc.2", candidate).stderr, /queda fuera/);
 });

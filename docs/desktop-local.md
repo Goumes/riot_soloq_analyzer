@@ -40,6 +40,8 @@ El ensayo de CI instala y reabre un perfil sintético desde fuera del clon. Para
 
 El comando de empaquetado deja el instalador NSIS en `desktop\target\x86_64-pc-windows-msvc\release\bundle\nsis`. Al preparar un hito etiquetado, los parámetros `-ReleaseTag` y `-SourceRef` comprueban que el checkout, la versión y la rama remota coinciden con la procedencia esperada.
 
+Para una aceptación personal sin canal de entrega activo, construye en un clon Windows con el SHA integrado indicado en las [tareas del hito 2d](../openspec/changes/streamline-desktop-delivery/tasks.md#reanudación-vigente). Lleva ese archivo a la cuenta estándar y calcula su huella con `Get-FileHash -Algorithm SHA256 <instalador>` antes del recorrido.
+
 1. Verifica los bytes con `node scripts/verify-desktop-installer.mjs <manifiesto> <instalador> <versión> <SHA del commit>` desde el entorno de verificación. Registra el SHA-256, la versión, el equipo, Windows, WebView2 y el resultado de la comprobación de firma en el equipo de destino.
 2. Instala y abre desde el menú Inicio. Configura Riot con el diálogo enmascarado de `runtime\desktop\riot-key.ps1` dentro de la instalación. Sincroniza, abre una partida y conserva una copia recuperable del perfil para el ensayo de actualización.
 3. Cierra la aplicación y vuelve a abrirla sin red. Comprueba los datos guardados. Reconecta y completa un turno de Coach que cite esa partida con la cuenta de ChatGPT elegida. Registra únicamente el resultado, sin claves, datos de sesión ni identidades.

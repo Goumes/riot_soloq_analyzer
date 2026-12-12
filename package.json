@@ -23,6 +23,7 @@
     "repo:setup": "python3 scripts/setup_repository.py",
     "repo:check": "node scripts/check-repository.mjs --all",
     "test:repository": "node --experimental-test-isolation=none --test scripts/tests/repository.test.mjs",
+    "test:desktop-delivery": "node --test scripts/tests/desktop-delivery.test.mjs",
     "db:migrate": "npm --prefix web run db:migrate",
     "deploy": "npm --prefix web run deploy --",
     "coach:setup": "npm ci && node scripts/coach-local.mjs setup",

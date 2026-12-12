@@ -50,6 +50,7 @@ jobs:
       - run: npm --prefix web ci
       - run: npm run repo:setup
       - run: npm run check:core
+      - run: npm run test:desktop-delivery
       - run: npm run benchmark:analytics -- --check
         if: needs.classify.result != 'success' || needs.classify.outputs.budgets != 'false'
       - run: npm run benchmark:analytics -- --storage --check
@@ -85,6 +86,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Comprobar el resultado de cada superficie
         shell: bash
         env:
@@ -94,23 +98,6 @@ jobs:
           COACH_REQUIRED: ${{ needs.classify.outputs.coach }}
           COACH_RESULT: ${{ needs.coach-bridge.result }}
         run: |
-          if [[ "$CLASSIFY_RESULT" != success ]]; then
-            echo "::error::La clasificación terminó con $CLASSIFY_RESULT."
-            exit 1
-          fi
-
-          verify() {
-            local surface=$1 required=$2 result=$3
-            case "$required:$result" in
-              true:success|false:success|false:skipped)
-                printf '%s: %s (requerido: %s)\n' "$surface" "$result" "$required"
-                ;;
-              *)
-                echo "::error::$surface: $result (requerido: $required)."
-                return 1
-                ;;
-            esac
-          }
-
-          verify producto "$PRODUCT_REQUIRED" "$PRODUCT_RESULT"
-          verify coach "$COACH_REQUIRED" "$COACH_RESULT"
+          bash scripts/ci-check-results.sh "$CLASSIFY_RESULT" \
+            producto "$PRODUCT_REQUIRED" "$PRODUCT_RESULT" \
+            coach "$COACH_REQUIRED" "$COACH_RESULT"

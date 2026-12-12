@@ -25,15 +25,16 @@ La auditoría y la preparación local de CI pueden avanzar con el runner actual.
 - [ ] 3.2 Tras aceptar el runtime de escritorio, conectar el workflow Windows existente a la validación de cambios nativos, ciclo de procesos y empaquetado. Probar una revisión nativa que deba ejecutarlo y una revisión ordinaria que pueda omitirlo. Confirmar que un resultado Windows requerido fallido, cancelado o ausente no permita aprobar el check estable. Mantener el benchmark del dashboard y el piloto como ensayos dirigidos.
 - [x] 3.2a Preparar la clasificación Windows y probar con revisiones Git sintéticas que el evaluador de `soloq-ci` acepta una omisión prevista y bloquea un resultado Windows aplicable fallido, cancelado u omitido/ausente.
 - **Evidencia de 3.2a.** En `b7d7b417b0442afafc945e0307a5003fe5d5e09e`, WSL2 x64 6.18.58.1, Git 2.50.1 y Node 22.23.4, `npm run test:desktop-delivery` pasó las tres pruebas. Usó revisiones Git con cambios nativos, ordinarios y mixtos, renombrado y base desconocida. Ejercitó el evaluador compartido con éxito, omisión justificada, fallo, cancelación y ausencia del resultado, y 121 combinaciones de regresión de producto y Coach. Se leyó el YAML y se ejecutó el paso Bash de `soloq-ci` extraído de `web.yml` con éxito, cancelación y resultado ausente. El workflow Windows sigue siendo manual durante la pausa.
-- **Bloqueo.** La activación y la evidencia en PR de 3.2 dependen de 2d, en pausa.
+- **Bloqueo.** La activación y la evidencia en PR de 3.2 requieren aceptar el instalador de 2d. El hito está reactivado.
 
 ## 4. Publicar por hitos
 
 - [ ] 4.1 Tras la aceptación de `integrate-tauri-desktop`, documentar el comando reproducible de empaquetado y reutilizar el workflow Windows para el instalador de producto. Validar SemVer, versión del paquete, procedencia de la rama y tag autorizado. Construir un instalador por tag y acreditar sobre ese mismo archivo instalación, actualización y recuperación. Registrar la política de firma del destino y comprobar que la cuenta estándar acepta ese archivo. Generar changelog, manifiesto con versión, commit, destino, run y SHA-256 comprobado.
 - [x] 4.1a Preparar y probar con bytes sintéticos el verificador de versión, SHA del commit y SHA-256 del archivo del instalador. Comparar la versión y el SHA con los valores esperados del candidato y la huella con los bytes leídos.
 - **Evidencia de 4.1a.** En el mismo commit y entorno de 3.2a, la prueba del manifiesto validó una versión estable y una RC. Rechazó versión o commit distintos, bytes alterados, metadatos inválidos y archivos vacíos, ausentes o de tipo incorrecto. El comando es `node scripts/verify-desktop-installer.mjs <manifiesto> <instalador> <versión> <SHA del commit>`. El JSON contiene `version`, `commit` y `sha256`. La versión y el SHA esperados proceden del candidato que se verifica.
-- **Bloqueo.** El empaquetado y la aceptación del instalador de 4.1 dependen de 2d.
+- **En curso.** La aceptación de 2d se realiza en 4.1. El primer paso es preparar un instalador Windows x64 por usuario a partir del candidato persistente y probar su entrada instalada fuera del clon.
 - [ ] 4.2 Configurar un destino con acceso restringido para el grupo privado y entregar ahí los bytes verificados. Comprobar que un tag inválido o smoke fallido impide la entrega, que un reintento conserva la entrega existente y que una identidad sin acceso no puede descargarla.
+- **Bloqueo.** La primera entrega requiere aceptar los bytes de 4.1 y acreditar el esquema de credencial de Riot autorizado para el grupo y el destino restringido.
 - [ ] 4.3 Comprobar la caducidad de 14 días de los informes temporales, los límites y claves de las cachés y la persistencia de la evidencia necesaria para recuperación. Ensayar el plan con un inventario sintético y comprobar en el inventario real que se conservan los cuatro estables actuales, todos los tags, hitos y copias recuperables. Registrar la justificación de cualquier retirada antes de ejecutarla.
 - **Inventario inicial.** GitHub mostró cinco artefactos temporales, diez cachés y cuatro releases estables. El [diseño](design.md#decisions) registra cantidades y tamaño. Los bytes descargables de los estables y sus hashes quedan como referencias de recuperación.
 
@@ -41,7 +42,7 @@ La auditoría y la preparación local de CI pueden avanzar con el runner actual.
 
 - **Preparación completada.** Las tareas 3.2a y 4.1a están cerradas. El commit de implementación `b7d7b41` está en la rama local `feature/prepare-desktop-delivery` del clon `.tools/desktop-delivery-work`. El checkout compartido conserva los mismos cambios y su `.git` es de solo lectura.
 - **Comprobaciones.** Pasaron `npm run typecheck`, `npm run lint`, `npm --prefix web test` (253 pruebas), `npm run test:repository` (5 pruebas), `npm run test:desktop-delivery` y `npm run spec:check`. El hook del commit verificó el índice con Gitleaks. La evidencia es local.
-- **Próxima acción.** Cuando se reactive 2d, usar el verificador con el manifiesto y los bytes del instalador de 4.1, y documentar su aceptación según el roadmap. Con esa evidencia, retomar 3.2 y acreditar en GitHub una PR nativa, una ordinaria y los resultados Windows que bloquean la integración.
+- **Próxima acción.** Empaquetar el candidato en 4.1, usar el verificador con el manifiesto y los bytes del instalador, y documentar su aceptación según el roadmap. Con esa evidencia, retomar 3.2 y acreditar en GitHub una PR nativa, una ordinaria y los resultados Windows que bloquean la integración.
 
 ## Checkpoint histórico
 

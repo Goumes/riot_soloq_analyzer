@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export async function prepareBackupStaging(directory) {
@@ -39,8 +39,17 @@ export async function prepareBackupStaging(directory) {
         };
         let cleanup;
         return {
-          write: (index, bytes) =>
-            writeFile(path(index), bytes, { mode: 0o600, flag: "wx" }),
+          async write(index, bytes) {
+            const destination = path(index);
+            const temporary = destination + ".part";
+            try {
+              await writeFile(temporary, bytes, { mode: 0o600, flag: "wx" });
+              await rename(temporary, destination);
+            } catch (error) {
+              await rm(temporary, { force: true });
+              throw error;
+            }
+          },
           read: (index) => readFile(path(index)),
           close: (point) => cleanup ??= (async () => {
             try {

@@ -180,6 +180,7 @@ export async function exportSegmentedProfile(
   try {
     const { header, count } = await runtime.transaction("read", async (db) => {
       const repo = backupRepository(db, profileId, ownerId);
+      await repo.checkBackupMetadataSize("profile", MAX_BACKUP_SEGMENT_BYTES);
       const player = await repo.player();
       if (!player) throw new HttpError(400, "No hay datos para exportar.");
       const chat = new ChatRepository(db, new D1PayloadStore(db), profileId);
@@ -249,9 +250,21 @@ export async function exportSegmentedProfile(
         await writeRows("matches", page);
         offset += page.length;
       }
+      await repo.checkBackupMetadataSize("rank", MAX_BACKUP_SEGMENT_BYTES);
       await writeRows("rank", await repo.rankHistory());
-      await writeRows("annotations", await repo.listAnnotations());
-      await writeRows("sessions", await repo.listSessions());
+      for (const section of ["annotations", "sessions"] as const) {
+        for (let offset = 0; ;) {
+          const page = await repo.backupRecordPage(
+            section,
+            MAX_BACKUP_SEGMENT_MATCHES,
+            offset,
+            MAX_BACKUP_SEGMENT_BYTES,
+          );
+          if (!page.length) break;
+          await writeRows(section, page);
+          offset += page.length;
+        }
+      }
       for (const thread of await chat.listThreads()) {
         const packet = await chat.backup(thread, MAX_BACKUP_SEGMENT_BYTES);
         packet.threads = packet.threads.map(

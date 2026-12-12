@@ -1,6 +1,6 @@
 # SoloQ Lab en escritorio local
 
-El host Tauri de verificación ejecuta la interfaz React y la API Worker vigentes. Los modos de desarrollo y prueba usan D1 local con el mismo esquema que la web. El runtime y el almacén persistente del instalador se deciden con la comparación Windows de [integración](../openspec/changes/integrate-tauri-desktop/tasks.md). El motor y los contratos analíticos siguen compartidos en TypeScript.
+El host Tauri de verificación ejecuta la interfaz React y la API Worker vigentes. Los modos de desarrollo y prueba usan D1 local con el mismo esquema que la web. El candidato persistente usa Node y SQLite, elegidos en la comparación Windows de [integración](../openspec/changes/archive/2026-12-12-integrate-tauri-desktop/tasks.md). El motor y los contratos analíticos siguen compartidos en TypeScript.
 
 | Operación | Comando |
 |---|---|
@@ -9,13 +9,42 @@ El host Tauri de verificación ejecuta la interfaz React y la API Worker vigente
 | Verificar rápido | `npm run check:core` para TypeScript y repositorio, `npm run spec:check` para los contratos, y `python -m unittest discover -s tests` con el paquete instalado para el puente. |
 | Validar el escritorio actual | `node desktop/run.mjs check`. Para la cobertura completa de CI añade las comprobaciones aplicables de la [matriz](spec-driven-development.md#validación-y-coste), incluido Windows nativo cuando corresponda. |
 | Compilar y ejecutar en modo optimizado | En Windows, `node desktop/run.mjs build` seguido de `node desktop/run.mjs preview`. En Linux, añade `--browser` a ambos. `node desktop/run.mjs smoke` reutiliza la última build web. |
-| Generar instalador de producto | Pendiente del empaquetado que valide `integrate-tauri-desktop`. El comando `node desktop/run.mjs build` genera el ejecutable de prueba y `npm run build:desktop` compila el piloto de rango. |
+| Generar instalador de producto | Diferido al hito 2d del [roadmap](rewrite-roadmap.md#orden-de-trabajo-vigente). El comando `node desktop/run.mjs build` genera el ejecutable de prueba y `npm run build:desktop` compila el piloto de rango. |
 
 ## Candidato persistente en Windows x64
 
 Tras `node desktop/run.mjs build`, abre el candidato con `node desktop/run.mjs candidate` usando Node 22.23.5 y WebView2. El lanzador inicia el servicio SQLite y el host Tauri compilado. Windows conserva los datos bajo `%LOCALAPPDATA%\SoloQ Lab\candidate`. `profile.sqlite` es la autoridad para los perfiles de esa instalación. La carpeta `webview` contiene el estado del navegador. Se permite un solo lanzador por directorio de datos.
 
-Este candidato funciona con la interfaz y el almacén locales. Las llamadas salientes del servicio y del WebView están bloqueadas en esta etapa. Para traer un perfil previo, exporta su respaldo v3 en la instalación de origen e impórtalo en el candidato. Los almacenes de desarrollo y del preview sintético conservan sus propios directorios. SQLite aplica las migraciones y sus huellas en la misma transacción. Conserva una copia v3 antes de actualizar a una versión con cambios de esquema.
+Este candidato funciona con la interfaz y el almacén locales. Sin credencial conserva la revisión offline. El WebView sigue restringido al origen local. Para traer un perfil previo, exporta su respaldo v3 en la instalación de origen e impórtalo en el candidato. Los almacenes de desarrollo y del preview sintético conservan sus propios directorios. SQLite aplica las migraciones y sus huellas en la misma transacción. Conserva una copia v3 antes de actualizar a una versión con cambios de esquema.
+
+Los catálogos y los iconos públicos se sirven por el origen local. El servicio los guarda bajo el directorio del candidato en `riot-assets.sqlite`. Al reabrir sin red puedes seguir viendo los recursos descargados que se conservan en esa caché. Los recursos que falten usan las alternativas de texto de la interfaz.
+
+### Abrir la build comprobada por CI
+
+Descarga el artefacto `soloq-lab-windows-candidate-<sha>` del run de **Aplicación integrada en Windows x64**. Usa un clon en el commit que indica `manifest.json` y extrae el ZIP en la raíz del clon. El manifiesto contiene la huella SHA-256 de cada archivo de la build. En Windows x64 con Node.js 22, Python 3.12 y WebView2, prepara las dependencias y abre el candidato desde PowerShell.
+
+```powershell
+npm --prefix web ci
+npm ci
+py -3.12 -m venv .venv-windows
+.\.venv-windows\Scripts\python.exe -m pip install .
+$env:CARGO_TARGET_DIR = Join-Path (Get-Location) 'desktop\target'
+node desktop/run.mjs candidate
+```
+
+Si ya probaste un candidato anterior, cierra su ventana, actualiza el clon al commit del nuevo manifiesto y copia los nuevos `desktop/target` y `web/dist`. El perfil y la sesión del Coach se leen del directorio local de Windows, fuera del clon.
+
+Para el ensayo de 2c, configura Riot con el diálogo del apartado siguiente. Sincroniza el perfil y abre el rango, la partida recién descargada y su cronología. Cierra la ventana, desconecta la red y vuelve a abrir el candidato para comprobar que conserva esos datos. Al reconectar, inicia sesión en ChatGPT y pide al Coach que revise esa partida usando la evidencia guardada. Comprueba que su cita abre la partida correcta. Conserva el SHA y los resultados de cada paso sin guardar claves ni datos de sesión.
+
+### Ensayo personal autorizado con Riot
+
+Configura la credencial con `powershell -NoProfile -File desktop/riot-key.ps1`. Introduce la clave en el diálogo enmascarado y vuelve a abrir el candidato. El servicio abre el archivo DPAPI protegido para tu cuenta de Windows y realiza las consultas HTTPS de cuenta, rango, partidas y cronologías. Para renovar la clave, ejecuta el mismo comando. Usa `-Remove` y reinicia el candidato para retirar la credencial. La conservación del perfil y de las copias v3 es independiente de la credencial. [Protección DPAPI de PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/convertfrom-securestring#description).
+
+El portal de Riot distingue la clave de desarrollo, que vence cada 24 horas, de la clave personal que se solicita mediante el registro del producto. La segunda admite proyectos de alcance personal o de comunidad privada reducida según la autorización del producto. La distribución del instalador al grupo queda pendiente de confirmar el esquema de credencial y custodia con Riot. [Tipos de clave de Riot](https://developer.riotgames.com/docs/portal#api-keys) · [Política de seguridad de League of Legends](https://developer.riotgames.com/docs/lol#developer-api-policy_security).
+
+### Coach de consulta en el candidato
+
+Prepara Python 3.12, el puente y el ejecutable fijado de Codex con `npm run coach:setup`. El candidato inicia el puente en un puerto local exclusivo y guarda su sesión bajo `%LOCALAPPDATA%\SoloQ Lab\candidate\coach`. En el Coach, inicia sesión en ChatGPT mediante el navegador del sistema. Cerrar sesión desde SoloQ Lab gestiona la sesión de esta instalación. El Coach de escritorio puede consultar el historial del perfil, abre una conversación local con evidencia y deja deshabilitadas las operaciones de entrenamiento delegadas.
 
 ## Windows x64
 

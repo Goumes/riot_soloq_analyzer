@@ -4,7 +4,9 @@ import { mkdir, realpath } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { childProcess, terminate, waitForExit } from "../scripts/processes.mjs";
+import { startCoachProvider } from "./coach-provider.mjs";
 import { withLocalService } from "./local-service.mjs";
+import { readRiotCredential } from "./riot-credential.mjs";
 
 const [directory, executable] = process.argv.slice(2);
 if (process.platform !== "win32" || process.arch !== "x64" || !process.connected)
@@ -30,6 +32,7 @@ try {
 try {
   if (process.connected) {
     const session = randomBytes(32).toString("hex");
+    const riotKey = await readRiotCredential(directory);
     await withLocalService(directory, session, async (url) => {
       if (!process.connected) return;
       console.log(`SoloQ Lab · ${url.href} · PID ${process.pid}`);
@@ -49,7 +52,7 @@ try {
       } finally {
         await terminate(native);
       }
-    });
+    }, { riotKey, startCoach: (app) => startCoachProvider(app, directory) });
   }
 } finally {
   await new Promise((done) => instance.close(done));

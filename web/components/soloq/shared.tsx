@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import { useAssetVersion } from "@/lib/client/assets";
+import { riotAssetUrl, useAssetVersion } from "@/lib/client/assets";
 import { useDialogFocus } from "@/lib/client/dialog-focus";
 import { eligibleMatches } from "@/lib/domain/analytics";
 import type { MatchOpenOptions } from "@/lib/domain/navigation";
@@ -74,7 +74,7 @@ export function Champion({
   const version = useAssetVersion(patch);
   const url =
     version && /^[A-Za-z0-9]+$/.test(name)
-      ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/champion/${name}.png`
+      ? riotAssetUrl(`/cdn/${version}/img/champion/${name}.png`)
       : null;
   return (
     <span className="champion-avatar" style={{ width: size, height: size }}>

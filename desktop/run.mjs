@@ -196,6 +196,9 @@ async function runDev() {
 }
 
 async function runCandidate() {
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major < 22 || (major === 22 && minor < 20))
+    throw new Error(`El candidato necesita Node.js 22.20 o posterior. Esta terminal usa ${process.version}.`);
   const directory = join(localBase, "SoloQ Lab", "candidate");
   const native = executable("release");
   await access(native);

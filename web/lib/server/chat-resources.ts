@@ -55,5 +55,6 @@ export function chatDependencies(
       : runtimeSecret("SOLOQ_COACH_APP_URL") || "http://127.0.0.1:5173",
     token,
     keepAlive: waitUntil,
+    consultationOnly: runtimeSecret("SOLOQ_DESKTOP_PERSISTENT") === "1",
   };
 }

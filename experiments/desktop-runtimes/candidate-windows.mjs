@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
+import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -38,19 +39,70 @@ async function expectClosed(done) {
 async function waitForClose(url) {
   const deadline = Date.now() + 15_000;
   do {
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
-      await response.body?.cancel();
-    } catch (error) {
-      if (error instanceof TypeError && error.cause?.code === "ECONNREFUSED") return;
-      if (error.name !== "TimeoutError") throw error;
-    }
+    const refused = await new Promise((resolve, reject) => {
+      const probe = createConnection({ host: url.hostname, port: Number(url.port) });
+      probe.once("connect", () => {
+        probe.destroy();
+        resolve(false);
+      });
+      probe.once("error", (error) => {
+        if (error.code === "ECONNREFUSED") resolve(true);
+        else if (error.code === "ECONNRESET") resolve(false);
+        else reject(error);
+      });
+      probe.setTimeout(1000, () => {
+        probe.destroy();
+        resolve(false);
+      });
+    });
+    if (refused) return;
     await delay(100);
   } while (Date.now() < deadline);
   throw new Error(`El puerto ${url.port} siguió abierto tras cerrar el candidato.`);
 }
 
-async function withCandidate(base, visit, { crash = false } = {}) {
+function windowsProcesses() {
+  const snapshot = execFileSync("pwsh", [
+    "-NoProfile", "-NonInteractive", "-Command",
+    "ConvertTo-Json -Compress -InputObject @(Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CreationDate,Name,CommandLine)",
+  ], { encoding: "utf8", timeout: 15_000 });
+  return JSON.parse(snapshot);
+}
+
+function ownedProcesses(pid, profile) {
+  const snapshot = windowsProcesses();
+  const ids = new Set([pid]);
+  for (const process of snapshot) {
+    if (process.Name.toLowerCase() === "msedgewebview2.exe" &&
+        process.CommandLine?.toLowerCase().includes(profile.toLowerCase())) {
+      ids.add(process.ProcessId);
+    }
+  }
+  for (let size = 0; size !== ids.size;) {
+    size = ids.size;
+    for (const process of snapshot) {
+      if (ids.has(process.ParentProcessId)) ids.add(process.ProcessId);
+    }
+  }
+  return snapshot.filter((process) => ids.has(process.ProcessId));
+}
+
+async function expectProcessesClosed(owned, profile) {
+  const identities = new Set(owned.map(({ ProcessId, CreationDate }) => `${ProcessId}:${CreationDate}`));
+  const deadline = Date.now() + 10_000;
+  do {
+    const alive = windowsProcesses().filter(({ ProcessId, CreationDate, Name, CommandLine }) =>
+      identities.has(`${ProcessId}:${CreationDate}`) ||
+      (Name.toLowerCase() === "msedgewebview2.exe" && CommandLine?.toLowerCase().includes(profile.toLowerCase())));
+    if (!alive.length) return;
+    if (Date.now() >= deadline) {
+      throw new Error(`Procesos auxiliares todavía activos: ${alive.map(({ Name }) => Name).join(", ")}`);
+    }
+    await delay(250);
+  } while (true);
+}
+
+async function withCandidate(base, visit, { crash = false, verifyCoach = false } = {}) {
   const child = candidate(base);
   const done = waitForExit(child);
   void done.catch(() => undefined);
@@ -76,6 +128,19 @@ async function withCandidate(base, visit, { crash = false } = {}) {
     assert.equal(rejected.status, 403);
     await rejected.body?.cancel();
 
+    const profile = join(base, "SoloQ Lab", "candidate", "webview");
+    let owned;
+    if (verifyCoach) {
+      const status = await api(page, { path: "/api/coach/status" });
+      assert.equal(status.connected, true);
+      assert.equal(status.state, "auth_required");
+      assert.equal(status.authenticated, false);
+      owned = ownedProcesses(child.pid, profile);
+      const names = new Set(owned.map(({ Name }) => Name.toLowerCase()));
+      for (const name of ["node.exe", "soloq-lab-desktop.exe", "msedgewebview2.exe", "python.exe", "codex.exe"]) {
+        assert(names.has(name), `Falta ${name} en el árbol del candidato.`);
+      }
+    }
     const result = await visit(page, child);
     if (!crash) {
       // Close the normal window of this exact launcher tree. The child releases
@@ -93,6 +158,7 @@ async function withCandidate(base, visit, { crash = false } = {}) {
     }
     await browser.close();
     await Promise.all([waitForClose(new URL("api/health", origin)), waitForClose(debuggerUrl)]);
+    if (owned) await expectProcessesClosed(owned, profile);
     return result;
   } finally {
     await terminate(child);
@@ -146,7 +212,7 @@ try {
       await terminate(duplicate);
     }
     return await exportBackup(page);
-  });
+  }, { verifyCoach: true });
   await withCandidate(original, async (page) => {
     await page.getByRole("navigation").getByRole("button", { name: "Mis partidas", exact: true }).click();
     await expect(page.locator(".history-panel .match-row")).toHaveCount(1, { timeout: 15_000 });
@@ -196,6 +262,7 @@ try {
     exportSha256: createHash("sha256").update(JSON.stringify(backup)).digest("hex"),
     profileBytes: (await readFile(join(original, "SoloQ Lab", "candidate", "profile.sqlite"))).length,
     restart: true,
+    coachAndNativeProcessesClosed: true,
     duplicateRejected: true,
     launcherCrashRecovered: true,
     localClientRejected: true,

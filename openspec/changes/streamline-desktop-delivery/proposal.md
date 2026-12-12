@@ -15,7 +15,7 @@ SoloQ Lab ya dispone de scripts locales, pruebas sintéticas y cachés de CI. Te
 ## Dependencies
 
 - [`evaluate-tauri-desktop`](../archive/2026-12-05-evaluate-tauri-desktop/tasks.md) aporta el ADR y la evidencia Windows del piloto.
-- El [procedimiento de continuidad](../archive/2026-12-05-define-ai-development-workflow/tasks.md) y [`integrate-tauri-desktop`](../integrate-tauri-desktop/tasks.md) preceden a la puesta en servicio de la entrega privada. La auditoría de Actions, la preparación general de CI y la verificación de sus rulesets pueden avanzar con los comandos actuales, independientemente de la build nativa. La validación Windows obligatoria y la entrega dependen del runtime local elegido y del instalador aceptado por `integrate-tauri-desktop`.
+- El [procedimiento de continuidad](../archive/2026-12-05-define-ai-development-workflow/tasks.md) y [`integrate-tauri-desktop`](../archive/2026-12-12-integrate-tauri-desktop/tasks.md) preceden a la puesta en servicio de la entrega privada. La auditoría de Actions, la preparación general de CI y la verificación de sus rulesets pueden avanzar con los comandos actuales, independientemente de la build nativa. La validación Windows obligatoria reutiliza el runtime del candidato. La entrega espera al instalador aceptado según el [roadmap](../../../docs/rewrite-roadmap.md#orden-de-trabajo-vigente).
 
 ## Capabilities
 
@@ -27,4 +27,4 @@ SoloQ Lab ya dispone de scripts locales, pruebas sintéticas y cachés de CI. Te
 
 ## Impact
 
-Afecta a GitHub Settings y Actions, los scripts existentes, las entradas de desarrollo y verificación y el canal de entrega privada. El contrato de ejecución e instalación del producto se verifica en [`desktop-execution`](../integrate-tauri-desktop/specs/desktop-execution/spec.md).
+Afecta a GitHub Settings y Actions, los scripts existentes, las entradas de desarrollo y verificación y el canal de entrega privada. La ejecución del candidato se describe en [`desktop-execution`](../../specs/desktop-execution/spec.md).

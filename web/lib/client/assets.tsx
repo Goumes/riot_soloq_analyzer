@@ -7,7 +7,10 @@ import {
   type ReactNode,
 } from "react";
 
-const CDN = "https://ddragon.leagueoflegends.com/cdn";
+export function riotAssetUrl(path: string) {
+  const local = typeof document === "undefined" ? null : document.querySelector<HTMLMetaElement>('meta[name="soloq-riot-assets"]');
+  return `${local?.content ?? "https://ddragon.leagueoflegends.com"}${path}`;
+}
 const Context = createContext({
   list: [] as string[],
   patch: undefined as string | undefined,
@@ -24,7 +27,7 @@ export function AssetProvider({
   useEffect(() => {
     let active = true;
     versions ??= fetch(
-      "https://ddragon.leagueoflegends.com/api/versions.json",
+      riotAssetUrl("/api/versions.json"),
       { signal: AbortSignal.timeout(5000) },
     )
       .then((response) => {
@@ -80,7 +83,7 @@ function catalog(version: string, kind: Catalog) {
   const cacheKey = `${version}/${kind}`;
   const cached = catalogs.get(cacheKey);
   if (cached) return cached;
-  const request = fetch(`${CDN}/${version}/data/es_ES/${kind}.json`, {
+  const request = fetch(riotAssetUrl(`/cdn/${version}/data/es_ES/${kind}.json`), {
     signal: AbortSignal.timeout(7000),
   })
     .then((response) => {
@@ -108,8 +111,8 @@ function catalog(version: string, kind: Catalog) {
         const safe = path && /^(?:[\w-]+\/)*[\w-]+\.png$/i.test(path);
         const url = safe
           ? kind === "runesReforged"
-            ? `${CDN}/img/${path}`
-            : `${CDN}/${version}/img/${kind === "summoner" ? "spell" : "item"}/${path}`
+            ? riotAssetUrl(`/cdn/img/${path}`)
+            : riotAssetUrl(`/cdn/${version}/img/${kind === "summoner" ? "spell" : "item"}/${path}`)
           : null;
         data.set(id, { name: row.name, url });
       }
@@ -172,9 +175,9 @@ export function AssetImage({
 }
 
 export function itemUrl(version: string | null, id: number) {
-  return version ? `${CDN}/${version}/img/item/${id}.png` : null;
+  return version ? riotAssetUrl(`/cdn/${version}/img/item/${id}.png`) : null;
 }
 
 export function profileIconUrl(version: string | null, id: number | undefined) {
-  return version && id ? `${CDN}/${version}/img/profileicon/${id}.png` : null;
+  return version && id ? riotAssetUrl(`/cdn/${version}/img/profileicon/${id}.png`) : null;
 }

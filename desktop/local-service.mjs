@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { registerHooks } from "node:module";
 import { extname, join, relative, resolve, sep } from "node:path";
@@ -9,6 +9,8 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { env } from "./local-bindings.mjs";
 import { prepareSchema } from "./persistent-schema.mjs";
+import { prepareRiotAssets, riotAssetPrefix } from "./riot-assets.mjs";
+import { isRiotCredential } from "./riot-credential.mjs";
 import { openSQLite } from "./sqlite.mjs";
 import { prepareBackupStaging } from "./backup-staging.mjs";
 
@@ -35,6 +37,13 @@ async function asset(request) {
     return new Response(null, { status: 404 });
   const metadata = await stat(file).catch(() => undefined);
   if (!metadata?.isFile()) return new Response(null, { status: 404 });
+  if (request.method === "GET" && extname(file) === ".html") {
+    const document = (await readFile(file, "utf8")).replace(
+      "</head>",
+      `<meta name="soloq-riot-assets" content="${riotAssetPrefix}"></head>`,
+    );
+    return new Response(document, { headers: { "Content-Type": types[".html"] } });
+  }
   return new Response(request.method === "HEAD" ? null : Readable.toWeb(createReadStream(file)), {
     headers: {
       "Content-Type": types[extname(file)] ?? "application/octet-stream",
@@ -58,10 +67,56 @@ function requestBody(incoming) {
   });
 }
 
-export async function withLocalService(directory, session, visit) {
+const platformHost = /^(?:euw1|eun1|tr1|ru|na1|br1|la1|la2|kr|jp1|oc1|ph2|sg2|th2|tw2|vn2)\.api\.riotgames\.com$/;
+const regionalHost = /^(?:americas|asia|europe|sea)\.api\.riotgames\.com$/;
+
+function riotRoute(url) {
+  const { hostname, pathname, search, searchParams } = url;
+  if (platformHost.test(hostname))
+    return !search && /^\/lol\/league\/v4\/entries\/by-puuid\/[\w-]+$/.test(pathname);
+  if (!regionalHost.test(hostname)) return false;
+  if (/^\/lol\/match\/v5\/matches\/by-puuid\/[\w-]+\/ids$/.test(pathname)) {
+    return searchParams.size === 3 && searchParams.get("queue") === "420" &&
+      /^\d{1,3}$/.test(searchParams.get("start") ?? "") &&
+      /^(?:[1-9]\d?|100)$/.test(searchParams.get("count") ?? "");
+  }
+  return !search && (
+    /^\/riot\/account\/v1\/accounts\/by-riot-id\/[^/]+\/[^/]+$/.test(pathname) ||
+    /^\/lol\/match\/v5\/matches\/[A-Z0-9]+_\d+(?:\/timeline)?$/.test(pathname)
+  );
+}
+
+function riotTransport(riotKey, upstream) {
+  return async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    const isRiot =
+      riotKey &&
+      request.method === "GET" &&
+      url.protocol === "https:" &&
+      !url.port &&
+      !url.hash &&
+      riotRoute(url) &&
+      request.headers.get("X-Riot-Token") === riotKey;
+    if (!isRiot) return new Response(null, { status: 503 });
+    return upstream(new Request(url, {
+      headers: { "X-Riot-Token": riotKey, Accept: "application/json" },
+      signal: request.signal,
+    }), { redirect: "error" });
+  };
+}
+
+export async function withLocalService(directory, session, visit, {
+  riotKey,
+  startCoach,
+  fetchRiotAsset = globalThis.fetch,
+  upstream = globalThis.fetch,
+} = {}) {
   if (!/^[0-9a-f]{64}$/.test(session ?? "")) {
     throw new Error("Falta la credencial efímera del servicio local.");
   }
+  if (riotKey !== undefined && !isRiotCredential(riotKey))
+    throw new Error("La credencial de Riot no tiene el formato esperado.");
   const db = openSQLite(join(directory, "profile.sqlite"));
   const hooks = registerHooks({
     resolve(specifier, context, next) {
@@ -70,17 +125,39 @@ export async function withLocalService(directory, session, visit) {
     },
   });
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(null, { status: 503 });
+  const fetchRiot = riotTransport(riotKey, upstream);
+  let coach;
+  globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (
+      coach &&
+      new URL(request.url).origin === new URL(coach.url).origin &&
+      request.headers.get("Authorization") === `Bearer ${coach.token}`
+    ) {
+      const headers = new Headers({ Authorization: `Bearer ${coach.token}` });
+      const contentType = request.headers.get("Content-Type");
+      if (contentType) headers.set("Content-Type", contentType);
+      return originalFetch(new Request(request, { headers }), { redirect: "error" });
+    }
+    return fetchRiot(request);
+  };
   let server;
+  let riotAssets;
   try {
     env.DB = db;
+    if (riotKey) env.RIOT_API_KEY = riotKey;
     env.SOLOQ_DESKTOP_SESSION = session;
     env.SOLOQ_DESKTOP_PERSISTENT = "1";
     env.SOLOQ_LOCAL_BACKUP = {
       ...await prepareBackupStaging(directory),
       transaction: (...args) => db.transaction(...args),
     };
-    env.ASSETS = { fetch: asset };
+    riotAssets = prepareRiotAssets(directory, fetchRiotAsset);
+    env.ASSETS = {
+      fetch: (request) => new URL(request.url).pathname.startsWith(`${riotAssetPrefix}/`)
+        ? riotAssets.fetch(request)
+        : asset(request),
+    };
     const { default: worker } = await import("../web/dist/server/index.js");
     await prepareSchema(db);
     server = createServer(async (incoming, outgoing) => {
@@ -119,21 +196,35 @@ export async function withLocalService(directory, session, visit) {
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
-    return await visit(new URL(`http://127.0.0.1:${server.address().port}/`), db);
+    const app = new URL(`http://127.0.0.1:${server.address().port}/`);
+    coach = await startCoach?.(app);
+    if (coach) {
+      env.SOLOQ_COACH_APP_URL = app.href;
+      env.SOLOQ_COACH_BRIDGE_URL = coach.url;
+      env.SOLOQ_COACH_BRIDGE_TOKEN = coach.token;
+    }
+    return await visit(app, db);
   } finally {
-    if (server?.listening) {
-      await new Promise((done) => {
+    try {
+      await coach?.close();
+    } finally {
+      riotAssets?.close();
+      if (server?.listening) await new Promise((done) => {
         server.close(done);
         server.closeAllConnections();
       });
+      delete env.SOLOQ_COACH_APP_URL;
+      delete env.SOLOQ_COACH_BRIDGE_URL;
+      delete env.SOLOQ_COACH_BRIDGE_TOKEN;
+      delete env.DB;
+      delete env.RIOT_API_KEY;
+      delete env.SOLOQ_LOCAL_BACKUP;
+      delete env.SOLOQ_DESKTOP_SESSION;
+      delete env.SOLOQ_DESKTOP_PERSISTENT;
+      delete env.ASSETS;
+      hooks.deregister();
+      globalThis.fetch = originalFetch;
+      db.close();
     }
-    delete env.DB;
-    delete env.SOLOQ_DESKTOP_SESSION;
-    delete env.SOLOQ_DESKTOP_PERSISTENT;
-    delete env.SOLOQ_LOCAL_BACKUP;
-    delete env.ASSETS;
-    hooks.deregister();
-    globalThis.fetch = originalFetch;
-    db.close();
   }
 }

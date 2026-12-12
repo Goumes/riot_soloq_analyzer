@@ -100,6 +100,7 @@ function riotTransport(riotKey, upstream) {
 
 export async function withLocalService(directory, session, visit, {
   riotKey,
+  startCoach,
   upstream = globalThis.fetch,
 } = {}) {
   if (!/^[0-9a-f]{64}$/.test(session ?? "")) {
@@ -115,7 +116,17 @@ export async function withLocalService(directory, session, visit, {
     },
   });
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = riotTransport(riotKey, upstream);
+  const fetchRiot = riotTransport(riotKey, upstream);
+  let coach;
+  globalThis.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    if (
+      coach &&
+      new URL(request.url).origin === new URL(coach.url).origin &&
+      request.headers.get("Authorization") === `Bearer ${coach.token}`
+    ) return originalFetch(request, { redirect: "error" });
+    return fetchRiot(request);
+  };
   let server;
   try {
     env.DB = db;
@@ -165,22 +176,34 @@ export async function withLocalService(directory, session, visit, {
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
-    return await visit(new URL(`http://127.0.0.1:${server.address().port}/`), db);
+    const app = new URL(`http://127.0.0.1:${server.address().port}/`);
+    coach = await startCoach?.(app);
+    if (coach) {
+      env.SOLOQ_COACH_APP_URL = app.href;
+      env.SOLOQ_COACH_BRIDGE_URL = coach.url;
+      env.SOLOQ_COACH_BRIDGE_TOKEN = coach.token;
+    }
+    return await visit(app, db);
   } finally {
-    if (server?.listening) {
-      await new Promise((done) => {
+    try {
+      await coach?.close();
+    } finally {
+      if (server?.listening) await new Promise((done) => {
         server.close(done);
         server.closeAllConnections();
       });
+      delete env.SOLOQ_COACH_APP_URL;
+      delete env.SOLOQ_COACH_BRIDGE_URL;
+      delete env.SOLOQ_COACH_BRIDGE_TOKEN;
+      delete env.DB;
+      delete env.RIOT_API_KEY;
+      delete env.SOLOQ_LOCAL_BACKUP;
+      delete env.SOLOQ_DESKTOP_SESSION;
+      delete env.SOLOQ_DESKTOP_PERSISTENT;
+      delete env.ASSETS;
+      hooks.deregister();
+      globalThis.fetch = originalFetch;
+      db.close();
     }
-    delete env.DB;
-    delete env.RIOT_API_KEY;
-    delete env.SOLOQ_DESKTOP_SESSION;
-    delete env.SOLOQ_DESKTOP_PERSISTENT;
-    delete env.SOLOQ_LOCAL_BACKUP;
-    delete env.ASSETS;
-    hooks.deregister();
-    globalThis.fetch = originalFetch;
-    db.close();
   }
 }

@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { withLocalService } from "../../desktop/local-service.mjs";
+import { syntheticDocument } from "../desktop-dashboard/worker.mjs";
+
+const clientFetch = globalThis.fetch;
+const token = "b".repeat(64);
+const session = "c".repeat(64);
+const match = "EUW1_9000001";
+const copy = await syntheticDocument([match]);
+const directory = await mkdtemp(join(tmpdir(), "soloq-desktop-coach-"));
+const models = [{
+  model: "synthetic-coach",
+  display_name: "Coach sintético",
+  efforts: ["medium"],
+  default_effort: "medium",
+  is_default: true,
+}];
+let authenticated = false;
+let interrupt = false;
+let threadId;
+
+function json(res, value, status = 200) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(value));
+}
+
+async function startCoach(app) {
+  const bridge = createServer(async (req, res) => {
+    try {
+      assert.equal(req.headers.authorization, `Bearer ${token}`);
+      if (req.url === "/status") {
+        return json(res, { authenticated, connected: true, models, can_logout: true,
+          state: authenticated ? "ready" : "auth_required" });
+      }
+      if (req.url === "/auth/login") {
+        authenticated = true;
+        return json(res, { login_id: "synthetic-login" });
+      }
+      if (req.url === "/auth/logout") {
+        authenticated = false;
+        return json(res, { ok: true });
+      }
+      assert.equal(req.url, "/turn");
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const turn = JSON.parse(Buffer.concat(chunks).toString());
+      assert.equal(turn.app_thread_id, threadId);
+      assert.equal(turn.tool_callback_token, token);
+      assert.equal(turn.tool_callback_url, new URL("api/coach/tools", app).href);
+      assert.match(turn.prompt, /EUW1_9000001/);
+      assert(!turn.prompt.includes(session) && !turn.prompt.includes(token));
+
+      const call = (name, args, authorization = token) => clientFetch(turn.tool_callback_url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${authorization}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ thread_id: threadId, run_id: turn.run_id, name, arguments: args }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      const unauthorized = await call("list_matches", { limit: 1 }, "forged");
+      assert.equal(unauthorized.status, 403);
+      await unauthorized.body?.cancel();
+      const rejected = await call("save_training_plan", {});
+      assert.equal(rejected.status, 403);
+      await rejected.body?.cancel();
+      const allowed = await call("get_match", { match_id: match });
+      assert.equal(allowed.status, 200);
+      const { result: evidence } = await allowed.json();
+      assert.match(JSON.stringify(evidence), /EUW1_9000001/);
+      const citation = evidence.source_inventory.sources.find((source) => source.type === "riot");
+      assert(citation?.href.startsWith("soloq://reference/"));
+
+      res.writeHead(200, { "Content-Type": "application/x-ndjson" });
+      const event = interrupt
+        ? { type: "error", code: "provider_disconnected", message: "Proveedor sintético interrumpido." }
+        : { type: "done", text: `Revisa [la evidencia](${citation.href}).`, thread_id: "provider-thread" };
+      res.end(JSON.stringify(event) + "\n");
+    } catch (error) {
+      console.error(error.message);
+      json(res, { error: "synthetic_bridge_failure" }, 500);
+    }
+  });
+  bridge.listen(0, "127.0.0.1");
+  await once(bridge, "listening");
+  return {
+    url: `http://127.0.0.1:${bridge.address().port}/`, token,
+    close: () => new Promise((done) => bridge.close(done)),
+  };
+}
+
+async function local(visit) {
+  return withLocalService(directory, session, (entry) => visit(async (path, body, status = 200) => {
+    const response = await clientFetch(new URL("api/" + path, entry), {
+      headers: {
+        "X-SoloQ-Desktop-Session": session,
+        ...(body && { Origin: entry.origin, "Content-Type": "application/json" }),
+      },
+      ...(body && { method: "POST", body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const text = await response.text();
+    assert(!text.includes(session) && !text.includes(token));
+    assert.equal(response.status, status, text.slice(0, 1000));
+    return path.endsWith("/messages") ? text.trim().split("\n").map((line) => JSON.parse(line)) : JSON.parse(text);
+  }), { startCoach });
+}
+
+try {
+  await local(async (api) => {
+    await api("import", copy);
+    assert.equal((await api("coach/status")).authenticated, false);
+    await api("coach/auth/login", { method: "browser" });
+    assert.equal((await api("coach/status")).authenticated, true);
+    const thread = await api("coach/threads", { match_ids: [match], title: "Ensayo local" }, 201);
+    threadId = thread.id;
+    const turn = (request) => api(`coach/threads/${threadId}/messages`, {
+      content: "Revisa esta partida con la evidencia guardada.",
+      client_request_id: request,
+      match_ids: [match],
+    });
+    const completed = await turn("synthetic-success");
+    assert(completed.some((event) => event.type === "done"));
+    await api("coach/proposals/synthetic-proposal/apply", {}, 403);
+    interrupt = true;
+    const failed = await turn("synthetic-interrupted");
+    assert(failed.some((event) => event.type === "error" && event.code === "provider_disconnected"));
+    await api("coach/auth/logout", {});
+  });
+  await local(async (api) => {
+    assert.equal((await api("coach/status")).authenticated, false);
+    const detail = await api(`coach/threads/${threadId}`);
+    const retained = detail.messages.find((message) => message.role === "assistant" &&
+      message.status === "completed");
+    assert.match(retained.content, /soloq:\/\/reference\/source/);
+    assert(!retained.content.includes("unverified-source"));
+  });
+  console.log("Coach sintético: consulta citada, escritura rechazada, desconexión y conversación recuperada.");
+} finally {
+  await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}

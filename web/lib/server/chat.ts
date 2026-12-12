@@ -58,6 +58,7 @@ export interface ChatDependencies {
   appUrl: string;
   token: string;
   keepAlive?: (promise: Promise<unknown>) => void;
+  consultationOnly?: boolean;
 }
 function parse<S extends z.ZodTypeAny>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input);
@@ -667,6 +668,16 @@ export async function runCoachTool(
   input: unknown,
   expectedRunId?: string,
 ) {
+  if (deps.consultationOnly && ![
+    "compare_recent_matches",
+    "get_coaching_context",
+    "get_conversation_memory",
+    "get_match",
+    "get_match_evidence",
+    "get_pattern_examples",
+    "list_matches",
+  ].includes(name))
+    throw new HttpError(403, "El Coach de escritorio sólo admite consultas.");
   const thread = await deps.chats.thread(threadId);
   if (expectedRunId && thread?.active_run_id !== expectedRunId)
     throw new HttpError(

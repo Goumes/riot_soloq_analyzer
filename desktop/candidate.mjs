@@ -4,6 +4,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { childProcess, terminate, waitForExit } from "../scripts/processes.mjs";
+import { startCoachProvider } from "./coach-provider.mjs";
 import { withLocalService } from "./local-service.mjs";
 import { readRiotCredential } from "./riot-credential.mjs";
 
@@ -51,7 +52,7 @@ try {
       } finally {
         await terminate(native);
       }
-    }, { riotKey });
+    }, { riotKey, startCoach: (app) => startCoachProvider(app, directory) });
   }
 } finally {
   await new Promise((done) => instance.close(done));

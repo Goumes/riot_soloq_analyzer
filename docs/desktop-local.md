@@ -23,6 +23,10 @@ Configura la credencial con `powershell -NoProfile -File desktop/riot-key.ps1`. 
 
 El portal de Riot distingue la clave de desarrollo, que vence cada 24 horas, de la clave personal que se solicita mediante el registro del producto. La segunda admite proyectos de alcance personal o de comunidad privada reducida según la autorización del producto. La distribución del instalador al grupo queda pendiente de confirmar el esquema de credencial y custodia con Riot. [Tipos de clave de Riot](https://developer.riotgames.com/docs/portal#api-keys) · [Política de seguridad de League of Legends](https://developer.riotgames.com/docs/lol#developer-api-policy_security).
 
+### Coach de consulta en el candidato
+
+Prepara Python 3.12, el puente y el ejecutable fijado de Codex con `npm run coach:setup`. El candidato inicia el puente en un puerto local exclusivo y guarda su sesión bajo `%LOCALAPPDATA%\SoloQ Lab\candidate\coach`. En el Coach, inicia sesión en ChatGPT mediante el navegador del sistema. Cerrar sesión desde SoloQ Lab gestiona la sesión de esta instalación. El Coach de escritorio puede consultar el historial del perfil, abre una conversación local con evidencia y deja deshabilitadas las operaciones de entrenamiento delegadas.
+
 ## Windows x64
 
 Usa un clon nativo y una terminal PowerShell con Node.js 22, Python 3 con el lanzador `py`, Rustup, WebView2 y Visual Studio Build Tools con la carga de trabajo **Desarrollo para el escritorio con C++** y el SDK de Windows. El proyecto fija Rust 1.100.1 y conserva el lockfile de Cargo. [Requisitos de Tauri para Windows](https://v2.tauri.app/start/prerequisites/#windows).

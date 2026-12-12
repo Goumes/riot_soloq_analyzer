@@ -304,6 +304,55 @@ class ServiceTests(unittest.TestCase):
         self.assertIs(self.service.rpc, rpc)
         self.assertTrue(rpc.connected)
 
+    def test_desktop_opens_only_official_login_and_uses_a_private_session(self):
+        from dataclasses import replace
+
+        self.service.close()
+        self.service = CoachService(
+            replace(self.config, desktop=True, managed_auth=True, port=0),
+            FakeRpc,
+        )
+        with patch("coach_bridge.service.webbrowser.open", return_value=True) as browser:
+            self.assertEqual(self.service.login("device"), {"login_id": "login1", "user_code": "code1"})
+            browser.assert_called_once_with("https://auth.openai.com/codex/device", new=2)
+            original = self.service.rpc.request
+
+            def request(method, params, timeout=40):
+                if method == "account/login/start":
+                    return {"loginId": "foreign", "authUrl": "https://auth.openai.com.example.net/"}
+                return original(method, params, timeout)
+
+            self.service.rpc.request = request
+            with self.assertRaises(BridgeError):
+                self.service.login("browser")
+            self.assertEqual(browser.call_count, 1)
+        self.assertEqual(self.service.logout(), {"ok": True})
+
+    def test_desktop_exposes_read_tools_and_rejects_training_writes(self):
+        from dataclasses import replace
+
+        self.service.close()
+        self.service = CoachService(
+            replace(self.config, desktop=True, managed_auth=True, port=0),
+            FakeRpc,
+            lambda *args: self.callbacks.append(args) or {"match": "synthetic"},
+        )
+        self.run_started()
+        started = next(params for method, params in self.service.rpc.calls if method == "thread/start")
+        names = {tool["name"] for tool in started["dynamicTools"]}
+        self.assertIn("get_match_evidence", names)
+        self.assertNotIn("research_coaching", names)
+        self.assertNotIn("save_training_plan", names)
+        for tool, expect_success in (("get_coaching_context", True), ("save_training_plan", False)):
+            self.service._server_request({
+                "id": 31,
+                "method": "item/tool/call",
+                "params": {"threadId": "provider_thread", "turnId": "provider_turn",
+                           "tool": tool, "arguments": {}},
+            })
+            self.assertEqual(self.service.rpc.sent[-1]["result"]["success"], expect_success)
+        self.assertEqual(len(self.callbacks), 1)
+
     def test_managed_auth_can_be_disconnected_inside_application(self):
         from dataclasses import replace
 

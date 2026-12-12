@@ -39,6 +39,10 @@ jobs:
       - name: Preparar el clon con el lanzador
         if: inputs.verify_launchers
         run: node desktop/run.mjs setup
+      - name: Verificar la custodia DPAPI de una credencial sintética
+        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        shell: powershell
+        run: ./experiments/desktop-riot/test-dpapi.ps1
       - name: Preparar Rust para Windows x64
         working-directory: desktop
         run: rustup target add x86_64-pc-windows-msvc
@@ -88,6 +92,9 @@ jobs:
         if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
         timeout-minutes: 8
         run: ./experiments/desktop-dashboard/test-webview2.ps1 -Candidate
+      - name: Verificar la sincronización sintética de Riot
+        if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
+        run: node --experimental-transform-types experiments/desktop-riot/sync.mjs
       - run: npm --prefix web exec playwright install chromium
         if: ${{ !inputs.compare_runtimes && !inputs.verify_launchers }}
       - name: Verificar revisión, exportación y vídeo con el Worker aislado

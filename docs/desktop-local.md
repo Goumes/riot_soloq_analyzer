@@ -15,7 +15,13 @@ El host Tauri de verificación ejecuta la interfaz React y la API Worker vigente
 
 Tras `node desktop/run.mjs build`, abre el candidato con `node desktop/run.mjs candidate` usando Node 22.23.5 y WebView2. El lanzador inicia el servicio SQLite y el host Tauri compilado. Windows conserva los datos bajo `%LOCALAPPDATA%\SoloQ Lab\candidate`. `profile.sqlite` es la autoridad para los perfiles de esa instalación. La carpeta `webview` contiene el estado del navegador. Se permite un solo lanzador por directorio de datos.
 
-Este candidato funciona con la interfaz y el almacén locales. Las llamadas salientes del servicio y del WebView están bloqueadas en esta etapa. Para traer un perfil previo, exporta su respaldo v3 en la instalación de origen e impórtalo en el candidato. Los almacenes de desarrollo y del preview sintético conservan sus propios directorios. SQLite aplica las migraciones y sus huellas en la misma transacción. Conserva una copia v3 antes de actualizar a una versión con cambios de esquema.
+Este candidato funciona con la interfaz y el almacén locales. Sin credencial conserva la revisión offline. El WebView sigue restringido al origen local. Para traer un perfil previo, exporta su respaldo v3 en la instalación de origen e impórtalo en el candidato. Los almacenes de desarrollo y del preview sintético conservan sus propios directorios. SQLite aplica las migraciones y sus huellas en la misma transacción. Conserva una copia v3 antes de actualizar a una versión con cambios de esquema.
+
+### Ensayo personal autorizado con Riot
+
+Configura la credencial con `powershell -NoProfile -File desktop/riot-key.ps1`. Introduce la clave en el diálogo enmascarado y vuelve a abrir el candidato. El servicio abre el archivo DPAPI protegido para tu cuenta de Windows y realiza las consultas HTTPS de cuenta, rango, partidas y cronologías. Para renovar la clave, ejecuta el mismo comando. Usa `-Remove` y reinicia el candidato para retirar la credencial. La conservación del perfil y de las copias v3 es independiente de la credencial. [Protección DPAPI de PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/convertfrom-securestring#description).
+
+El portal de Riot distingue la clave de desarrollo, que vence cada 24 horas, de la clave personal que se solicita mediante el registro del producto. La segunda admite proyectos de alcance personal o de comunidad privada reducida según la autorización del producto. La distribución del instalador al grupo queda pendiente de confirmar el esquema de credencial y custodia con Riot. [Tipos de clave de Riot](https://developer.riotgames.com/docs/portal#api-keys) · [Política de seguridad de League of Legends](https://developer.riotgames.com/docs/lol#developer-api-policy_security).
 
 ## Windows x64
 

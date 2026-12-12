@@ -367,28 +367,38 @@ export async function restoreSegmentedProfile(
   let index = segments;
   let savedBytes = 0;
   let point: BackupProgress | undefined;
+  let rejected: ValidationError | undefined;
   try {
     for await (const bytes of readBackupFrames(request.body, segments)) {
       request.signal.throwIfAborted();
-      if (!manifest) {
-        if (backupId && backupId !== (await backupDigest(bytes)))
-          throw new ValidationError("La huella del manifiesto no coincide.");
-        const incoming = parseBackupManifest(bytes);
-        requireBackupAccount(target, incoming.account);
-        manifest = incoming;
-        savedBytes =
-          bytes.length +
-          1 +
-          manifest.segments
-            .slice(0, segments)
-            .reduce((sum, segment) => sum + segment.bytes + 1, 0);
-      } else {
-        await verifyBackupSegment(manifest, index, bytes);
-        await stage.write(index, bytes);
-        index += 1;
-        savedBytes += bytes.length + 1;
+      if (rejected) continue;
+      try {
+        if (!manifest) {
+          if (backupId && backupId !== (await backupDigest(bytes)))
+            throw new ValidationError("La huella del manifiesto no coincide.");
+          const incoming = parseBackupManifest(bytes);
+          requireBackupAccount(target, incoming.account);
+          manifest = incoming;
+          savedBytes =
+            bytes.length +
+            1 +
+            manifest.segments
+              .slice(0, segments)
+              .reduce((sum, segment) => sum + segment.bytes + 1, 0);
+        } else {
+          await verifyBackupSegment(manifest, index, bytes);
+          await stage.write(index, bytes);
+          index += 1;
+          savedBytes += bytes.length + 1;
+        }
+      } catch (error) {
+        if (!(error instanceof ValidationError)) throw error;
+        // On Windows a TCP close with unread upload bytes can reset the
+        // response. Finish reading the bounded frames without staging more.
+        rejected = error;
       }
     }
+    if (rejected) throw rejected;
     if (!manifest)
       throw new ValidationError("Falta el manifiesto de la copia.");
     const verified = manifest;
@@ -434,7 +444,8 @@ export async function restoreSegmentedProfile(
       request.signal.aborted ||
       (error as NodeJS.ErrnoException)?.code === "ECONNRESET"
     ) {
-      if (manifest && index) point = { segments: index, bytes: savedBytes };
+      if (!rejected && manifest && index)
+        point = { segments: index, bytes: savedBytes };
       throw new HttpError(
         400,
         "Se interrumpió la transferencia de la copia segmentada.",

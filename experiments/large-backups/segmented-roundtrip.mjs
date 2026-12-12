@@ -194,7 +194,7 @@ try {
     await request(route, { type, payload: bad, status: 400 });
     assert.equal(await count(), 0);
     const corrupt = Buffer.from(backup);
-    corrupt[corrupt.length - 8] ^= 1;
+    corrupt[firstLine.length + 8] ^= 1;
     const rejected = await request(route, { type, payload: corrupt, status: 400 });
     assert.match(rejected.error, /huella/);
     assert.equal(await count(), 0);

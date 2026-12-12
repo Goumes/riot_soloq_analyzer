@@ -34,6 +34,18 @@ node desktop/run.mjs candidate
 
 Si ya probaste un candidato anterior, cierra su ventana, actualiza el clon al commit del nuevo manifiesto y copia los nuevos `desktop/target` y `web/dist`. El perfil y la sesión del Coach se leen del directorio local de Windows, fuera del clon.
 
+### Aceptar el instalador Windows de 2d
+
+El ensayo de CI instala y reabre un perfil sintético desde fuera del clon. Para la aceptación, usa una cuenta estándar limpia en el equipo Windows x64 de destino. Conserva el instalador recibido, su manifiesto y el instalador previo necesario para recuperación.
+
+El comando de empaquetado deja el instalador NSIS en `desktop\target\x86_64-pc-windows-msvc\release\bundle\nsis`. Al preparar un hito etiquetado, los parámetros `-ReleaseTag` y `-SourceRef` comprueban que el checkout, la versión y la rama remota coinciden con la procedencia esperada.
+
+1. Verifica los bytes con `node scripts/verify-desktop-installer.mjs <manifiesto> <instalador> <versión> <SHA del commit>` desde el entorno de verificación. Registra el SHA-256, la versión, el equipo, Windows, WebView2 y el resultado de la comprobación de firma en el equipo de destino.
+2. Instala y abre desde el menú Inicio. Configura Riot con el diálogo enmascarado de `runtime\desktop\riot-key.ps1` dentro de la instalación. Sincroniza, abre una partida y conserva una copia recuperable del perfil para el ensayo de actualización.
+3. Cierra la aplicación y vuelve a abrirla sin red. Comprueba los datos guardados. Reconecta y completa un turno de Coach que cite esa partida con la cuenta de ChatGPT elegida. Registra únicamente el resultado, sin claves, datos de sesión ni identidades.
+4. Interrumpe una actualización en la cuenta de ensayo. Recupera el arranque con el instalador anterior y comprueba que el mismo perfil conserva sus partidas y su conversación. Registra qué fase se interrumpió y la intervención necesaria para recuperar.
+5. Registra las medidas de arranque, dashboard, navegación, filtros, CPU, RAM y fluidez con los umbrales de 2d. Mide los procesos del instalador en ejecución mediante el PID del iniciador de SoloQ Lab. [Umbrales de aceptación](rewrite-roadmap.md#orden-de-trabajo-vigente).
+
 Para el ensayo de 2c, configura Riot con el diálogo del apartado siguiente. Sincroniza el perfil y abre el rango, la partida recién descargada y su cronología. Cierra la ventana, desconecta la red y vuelve a abrir el candidato para comprobar que conserva esos datos. Al reconectar, inicia sesión en ChatGPT y pide al Coach que revise esa partida usando la evidencia guardada. Comprueba que su cita abre la partida correcta. Conserva el SHA y los resultados de cada paso sin guardar claves ni datos de sesión.
 
 ### Ensayo personal autorizado con Riot

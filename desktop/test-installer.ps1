@@ -10,12 +10,15 @@ $scratch = Join-Path $env:RUNNER_TEMP "soloq-installer-$([Guid]::NewGuid().ToStr
 $install = Join-Path $scratch 'installed'
 $profile = Join-Path $scratch 'profile'
 $program = Join-Path $install 'soloq-lab-desktop.exe'
+$python = Join-Path $install 'runtime\python\python.exe'
+$installedNode = Join-Path $install 'runtime\node.exe'
 $sqlite = Join-Path $profile 'SoloQ Lab\candidate\profile.sqlite'
 $previousLocal = $env:LOCALAPPDATA
 $previousPath = $env:PATH
 $node = (Get-Command node.exe).Source
 $launcher = $null
 $window = $null
+$bridge = $null
 
 function Wait-Until($Condition, $Message) {
   $deadline = [Diagnostics.Stopwatch]::StartNew()
@@ -36,11 +39,29 @@ function Open-Installed {
       Select-Object -First 1
   } 'La instalación no mostró la ventana del WebView.'
   if (-not (Test-Path -LiteralPath $sqlite -PathType Leaf)) { throw 'Falta el perfil fuera del directorio instalado.' }
+  $script:bridge = Wait-Until {
+    Get-Process -Name 'python' -ErrorAction SilentlyContinue |
+      Where-Object { $_.Path -eq $python } |
+      Select-Object -First 1
+  } 'La instalación no inició su puente de Coach.'
+  $listener = Wait-Until {
+    Get-NetTCPConnection -OwningProcess $bridge.Id -State Listen -ErrorAction SilentlyContinue |
+      Where-Object LocalAddress -eq '127.0.0.1' |
+      Select-Object -First 1
+  } 'El puente instalado no abrió un puerto loopback.'
+  $health = Invoke-RestMethod -Uri "http://127.0.0.1:$($listener.LocalPort)/health" -TimeoutSec 5 -NoProxy
+  if ($health.service -ne 'soloq-coach-bridge' -or $health.protocol -ne 1) {
+    throw 'El proceso Python instalado no confirmó la identidad del puente.'
+  }
 }
 
 function Close-Installed {
   if (-not $window.CloseMainWindow()) { throw 'No se pudo cerrar gráficamente la ventana.' }
   if (-not $launcher.WaitForExit(20000) -or $launcher.ExitCode -ne 0) { throw 'La instalación no cerró ordenadamente.' }
+  if (-not $bridge.WaitForExit(5000)) { throw 'El Coach instalado quedó abierto.' }
+  $null = Wait-Until {
+    -not (Get-Process -Name 'node' -ErrorAction SilentlyContinue | Where-Object Path -eq $installedNode)
+  } 'Quedaron procesos Node de la aplicación instalada.'
 }
 
 try {

@@ -231,3 +231,40 @@ test("creates verifiable provenance for one file and preserves an existing manif
   assert.equal(create("67890").status, 1);
   assert.equal(readFileSync(manifestPath, "utf8"), original);
 });
+
+test("validates the source, commit and version of stable and candidate tags", (t) => {
+  const cwd = scratch(t);
+  const script = fileURLToPath(new URL("../../desktop/verify-release-ref.mjs", import.meta.url));
+  git(cwd, "init", "--quiet", "--initial-branch=develop");
+  git(cwd, "config", "user.name", "Synthetic");
+  git(cwd, "config", "user.email", "synthetic@example.invalid");
+  git(cwd, "config", "commit.gpgsign", "false");
+  git(cwd, "config", "core.hooksPath", ".git/no-hooks");
+  writeFileSync(join(cwd, "package.json"), '{"version":"2.0.0"}');
+  git(cwd, "add", "package.json");
+  git(cwd, "commit", "--quiet", "-m", "Released source");
+  const head = git(cwd, "rev-parse", "HEAD");
+  const stable = "refs/remotes/origin/master";
+  const candidate = "refs/remotes/origin/release/2.0.0";
+  git(cwd, "update-ref", stable, head);
+  git(cwd, "update-ref", candidate, head);
+  git(cwd, "tag", "v2.0.0");
+  git(cwd, "tag", "-a", "v2.0.0-rc.1", "-m", "Candidate");
+  const verify = (version, tag, source) =>
+    run(cwd, process.execPath, script, version, tag, source);
+  assert.equal(verify("2.0.0", "v2.0.0", stable).status, 0);
+  assert.equal(verify("2.0.0-rc.1", "v2.0.0-rc.1", candidate).status, 0);
+  assert.match(verify("2.0.0", "v2.0.0-rc.1", stable).stderr, /tag debe coincidir/);
+  assert.match(verify("2.0.0", "v2.0.0", candidate).stderr, /proceder de master/);
+  assert.match(verify("2.0.0-rc.1", "v2.0.0-rc.1", stable).stderr, /rama release/);
+  assert.match(verify("2.0.0-rc.1", "v2.0.0-rc.1", "refs/remotes/origin/release/absent").stderr, /Falta la referencia/);
+
+  writeFileSync(join(cwd, "package.json"), '{"version":"2.1.0"}');
+  assert.match(verify("2.0.0", "v2.0.0", stable).stderr, /versión del paquete/);
+  git(cwd, "commit", "--quiet", "-am", "An unrelated version");
+  writeFileSync(join(cwd, "package.json"), '{"version":"2.0.0"}');
+  assert.match(verify("2.0.0", "v2.0.0", stable).stderr, /checkout debe coincidir/);
+  git(cwd, "commit", "--quiet", "-am", "A tag outside the stable branch");
+  git(cwd, "tag", "v2.0.0-rc.2");
+  assert.match(verify("2.0.0-rc.2", "v2.0.0-rc.2", candidate).stderr, /queda fuera/);
+});

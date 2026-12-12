@@ -1,6 +1,8 @@
 #Requires -Version 7.0
 param(
-  [Parameter(Mandatory)][string]$Version
+  [Parameter(Mandatory)][string]$Version,
+  [string]$ReleaseTag,
+  [string]$SourceRef
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,6 +22,9 @@ function Invoke-Checked($Command) {
 
 Push-Location $root
 try {
+  if ($ReleaseTag -or $SourceRef) {
+    Invoke-Checked 'node' 'desktop/verify-release-ref.mjs' $Version $ReleaseTag $SourceRef
+  }
   $node = Invoke-Checked 'node' '-p' 'process.arch === "x64" && process.version === "v22.23.5" ? process.execPath : ""'
   if (-not $node) { throw 'El empaquetado requiere Node.js 22.23.5 x64.' }
   $python = Invoke-Checked 'python' '-c' 'import struct,sys; print(sys.base_prefix if struct.calcsize("P") == 8 and sys.version_info[:3] == (3,12,10) else "")'

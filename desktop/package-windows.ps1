@@ -81,7 +81,7 @@ try {
       active = $true
       targets = @('nsis')
       resources = @{ $relativeRuntime = 'runtime/' }
-      windows = @{ nsis = @{ installMode = 'currentUser' } }
+      windows = @{ nsis = @{ installMode = 'currentUser'; compression = 'zlib' } }
     }
   } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $configuration -Encoding utf8
 

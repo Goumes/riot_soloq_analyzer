@@ -35,7 +35,10 @@ function Open-Installed {
   $script:window = Wait-Until {
     if ($launcher.HasExited) { throw "El iniciador terminó con código $($launcher.ExitCode)." }
     Get-Process -Name 'soloq-lab-desktop' -ErrorAction SilentlyContinue |
-      Where-Object { $_.Id -ne $launcher.Id -and $_.Path -eq $program -and $_.MainWindowHandle -ne 0 } |
+      Where-Object {
+        $_.Id -ne $launcher.Id -and $_.Path -eq $program -and
+        $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -eq 'SoloQ Lab'
+      } |
       Select-Object -First 1
   } 'La instalación no mostró la ventana del WebView.'
   if (-not (Test-Path -LiteralPath $sqlite -PathType Leaf)) { throw 'Falta el perfil fuera del directorio instalado.' }
@@ -56,7 +59,10 @@ function Open-Installed {
 }
 
 function Close-Installed {
+  $window.Refresh()
+  if ($window.MainWindowTitle -ne 'SoloQ Lab') { throw 'La ventana principal dejó de estar disponible.' }
   if (-not $window.CloseMainWindow()) { throw 'No se pudo cerrar gráficamente la ventana.' }
+  if (-not $window.WaitForExit(15000)) { throw "El host Tauri $($window.Id) siguió activo tras cerrar la ventana." }
   if (-not $launcher.WaitForExit(20000)) {
     $alive = Get-Process -Name 'soloq-lab-desktop', 'python', 'node' -ErrorAction SilentlyContinue |
       Where-Object { $_.Path -in @($program, $python, $installedNode) } |

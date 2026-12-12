@@ -79,6 +79,12 @@ fn loopback_entry(value: &str) -> Option<Url> {
     (value == format!("http://127.0.0.1:{port}/")).then_some(url)
 }
 
+fn is_installed_host() -> bool {
+    env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--installed-host")
+}
+
 #[cfg(windows)]
 fn launch_installed() -> std::io::Result<Option<i32>> {
     use std::{
@@ -86,10 +92,7 @@ fn launch_installed() -> std::io::Result<Option<i32>> {
         process::{Command, Stdio},
     };
 
-    if env::args_os()
-        .nth(1)
-        .is_some_and(|arg| arg == "--installed-host")
-    {
+    if is_installed_host() {
         return Ok(None);
     }
 
@@ -157,10 +160,11 @@ fn main() {
     }
     let origin = entry.origin();
     let guarded_preview = cfg!(all(windows, not(debug_assertions)));
+    let force_preview_exit = guarded_preview && !is_installed_host();
 
     tauri::Builder::default()
         .on_window_event(move |window, event| {
-            if guarded_preview
+            if force_preview_exit
                 && window.label() == "main"
                 && matches!(event, tauri::WindowEvent::CloseRequested { .. })
             {

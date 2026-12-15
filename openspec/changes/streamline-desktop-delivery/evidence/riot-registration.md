@@ -1,8 +1,21 @@
 # Registro de SoloQ Lab y credencial para el grupo privado
 
-El repositorio acredita la integración técnica con Riot. El identificador del producto, su estado en el Developer Portal y la autorización del esquema para el grupo privado requieren el registro del responsable. Una clave de desarrollo usada en el ensayo personal no acredita ese esquema. El portal ofrece claves personales para uso propio y comunidades privadas reducidas dentro del registro del proyecto. [Registro y tipos de claves](https://developer.riotgames.com/docs/portal#api-keys).
+El 15 de diciembre de 2026 el responsable consultó su Developer Portal y comunicó los siguientes datos de SoloQ Lab.
 
-## Información para el registro
+| Campo | Valor comunicado |
+|---|---|
+| App ID | `899818` |
+| Estado | `Approved` |
+| Product Group | `Default Group` |
+| Product Game Focus | League of Legends |
+| Product URL | Campo vacío en la información aportada |
+| Límites de la aplicación | 20 solicitudes por segundo y 100 solicitudes por dos minutos |
+
+La referencia `App ID 899818 · Approved` completa la evidencia de `riotRegistration`. Los datos comunicados no detallan `riotCredentialScheme`. El portal ofrece claves personales para uso propio y comunidades privadas reducidas dentro del registro del proyecto. [Registro y tipos de claves](https://developer.riotgames.com/docs/portal#api-keys).
+
+El responsable debe regenerar la credencial que apareció en el chat y sustituirla donde estuviera configurada. La credencial de reemplazo se introduce directamente en el equipo autorizado y queda fuera de chats, Git, CI y del acta.
+
+## Esquema de credenciales para la entrega privada
 
 - **Producto** · SoloQ Lab, aplicación Windows x64, gratuita, de análisis de partidas de League of Legends después de jugarlas. Su audiencia inicial es un grupo privado pequeño con acceso controlado al instalador.
 - **Datos y API** · La persona elige su cuenta por Riot ID. El proceso local usa HTTPS para consultar Account-V1, League-V4 y Match-V5. El perfil conserva en SQLite el rango, las partidas, sus cronologías y las notas del jugador.
@@ -11,4 +24,4 @@ El repositorio acredita la integración técnica con Riot. El identificador del 
 
 ## Evidencia para el acta de 4.2
 
-Registrar la referencia del producto y el estado que muestra el portal, junto con la confirmación del esquema, su alcance y la fecha. Guardar únicamente la referencia y el dictamen. Si el responsable ya dispone de esa aprobación, basta con esos datos para completar los campos `riotRegistration` y `riotCredentialScheme` del acta privada.
+Conservar la referencia del producto y el estado comunicado. Para `riotCredentialScheme` falta confirmar el tipo de credencial autorizado, quién puede custodiarla y el alcance de su uso con el grupo. La aprobación del producto y las cuotas se registran por separado de esa confirmación.

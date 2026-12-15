@@ -135,7 +135,8 @@ TOOL_SPECS = [
     ),
     spec(
         "save_coaching_followup",
-        "Propone un seguimiento para que el jugador lo confirme al terminar el turno. Para diagnosis, practice o review "
+        "Propone un seguimiento para que el jugador lo confirme al terminar el turno. "
+        "Para diagnosis, practice o review "
         "incluye topic, checkpoint y la pregunta concreta de continuación. Usa sólo "
         "phase=closed si el jugador pide cerrar el seguimiento. Los objetivos se conservan.",
         {

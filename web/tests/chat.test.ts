@@ -969,6 +969,22 @@ test("invalid or foreign-role plans leave the stored training unchanged", async 
     await assert.rejects(
       runCoachTool(deps, thread.id, "save_training_plan", input),
     );
+  const withReview = (title: string, question: string) => ({
+    ...goal,
+    evolution_definition: {
+      version: 1,
+      sections: [{ kind: "reflections", title, questions: [question] }],
+    },
+  });
+  await assert.rejects(
+    runCoachTool(deps, thread.id, "save_training_plan", {
+      goals: [
+        withReview("El mapa", "¿Qué rivales veías?"),
+        withReview("La siguiente jugada", "¿Adónde podías ir?"),
+      ],
+    }),
+    /objetivos distintos/,
+  );
   assert.deepEqual(await repository.context(), before);
   assert.equal((await chats.proposals(thread.id)).length, 0);
 });
@@ -1068,6 +1084,49 @@ test("the browser decision checks origin, proposal version and profile even if I
   assert.deepEqual(await repository.context(), before);
   assert.equal((await chats.thread(thread.id))?.title, thread.title);
   assert.equal(await repository.meta("context_revisions"), null);
+});
+
+test("a profile edit cannot replace the exercise confirmed while the edit was in flight", async (t) => {
+  const { db, bucket, deps, chats, repository } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  const begun = await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const { proposal } = await stage(deps, thread.id, "save_training_plan", {
+    goals: [
+      {
+        focus: "Revisar el mapa",
+        exercise: "Observa dónde están los rivales.",
+      },
+    ],
+  });
+  assert.ok(proposal);
+  await chats.finish(begun.message, "completed");
+  const profileDb = {
+    prepare: db.asD1().prepare.bind(db),
+    async batch<T>(statements: D1PreparedStatement[]) {
+      await decide(deps, proposal.id);
+      return db.asD1().batch<T>(statements);
+    },
+  } as D1Database;
+  const profiles = new ProfilesRepository(profileDb, bucket.asR2());
+  const before = await profiles.list();
+  await assert.rejects(
+    profiles.update(chats.profileId, {
+      label: "Edición concurrente",
+      role: "MIDDLE",
+    }),
+    { status: 409 },
+  );
+  assert.deepEqual(await profiles.list(), before);
+  assert.equal((await chats.proposal(proposal.id))?.status, "applied");
+  const goals = new Set(
+    (await repository.context())?.active_goals.map(({ id }) => id),
+  );
+  assert.equal(goals.size, 2);
+  await chats.prepareImport(await chats.backup(), new Set(), goals);
 });
 
 test("a proposal stays pending when its underlying context or title revision becomes stale", async (t) => {
@@ -1177,7 +1236,7 @@ test("confirming a plan does not apply a different pending review definition", a
   );
 });
 
-test("saving a suggested goal through chat reuses its pending proposal", async (t) => {
+test("confirming a plan does not decide a separate proposal for the same exercise", async (t) => {
   const { deps, chats, repository } = await setup(t),
     thread = await createChatThread(deps, {});
   await chats.beginTurn(
@@ -1190,15 +1249,15 @@ test("saving a suggested goal through chat reuses its pending proposal", async (
     exercise: "Después de tirar una torre, busca a los rivales en el mapa.",
     review_after_games: 3,
   };
-  await runCoachTool(deps, thread.id, "propose_goal", {
+  const { proposal } = await stage(deps, thread.id, "propose_goal", {
     ...goal,
     reason: "Una cosa concreta para probar",
   });
   await confirmTool(deps, thread.id, "save_training_plan", { goals: [goal] });
   await confirmTool(deps, thread.id, "save_training_plan", { goals: [goal] });
   const proposals = await chats.proposals(thread.id);
-  assert.equal(proposals.filter(({ kind }) => kind === "goal").length, 1);
-  assert.ok(proposals.every(({ status }) => status === "applied"));
+  assert.equal(proposals.filter(({ kind }) => kind === "plan").length, 1);
+  assert.equal((await chats.proposal(proposal!.id))?.status, "pending");
   assert.equal(
     (await repository.context())!.active_goals.filter(
       (item) => item.focus === goal.focus,

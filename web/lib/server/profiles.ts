@@ -114,6 +114,7 @@ export class ProfilesRepository {
         },
       },
       value.data.label,
+      context,
     );
     return (await this.list()).find((profile) => profile.id === id)!;
   }

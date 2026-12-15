@@ -589,10 +589,17 @@ export class ChatRepository {
         next: CoachingFollowup | null;
       };
       assessmentSources?: { role: string; goalIds: string[]; manifest: string };
+      profile?: { role: string; label?: string };
     } = {},
   ) {
-    const { rename, sourceRun, confirmation, followup, assessmentSources } =
-      options;
+    const {
+      rename,
+      sourceRun,
+      confirmation,
+      followup,
+      assessmentSources,
+      profile: profileDetails,
+    } = options;
     if (!confirmation && !next)
       throw new Error("Missing context for Coach write");
     const stamp = now(),
@@ -602,7 +609,8 @@ export class ChatRepository {
     const previousJson = JSON.stringify(previous);
     const nextJson = JSON.stringify(next);
     const recordRevision =
-      !!previous && (entries.length > 0 || previousJson !== nextJson);
+      !!previous &&
+      (!!profileDetails || entries.length > 0 || previousJson !== nextJson);
     const revisionsRow = await this.query(
       `SELECT value FROM app_meta WHERE profile_id=${profile} AND key='context_revisions'`,
     ).first<{ value: string }>();
@@ -708,6 +716,15 @@ export class ChatRepository {
     try {
       await this.db.batch([
         guard,
+        ...(profileDetails
+          ? [
+              this.query(
+                `UPDATE profiles SET role=?,label=coalesce(?,label) WHERE id=${profile}`,
+                profileDetails.role,
+                profileDetails.label ?? null,
+              ),
+            ]
+          : []),
         ...(confirmation && recordRevision && next
           ? [
               this.query(

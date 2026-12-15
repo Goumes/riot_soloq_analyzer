@@ -159,7 +159,10 @@ async function prepareCoachTrainingPlan(
     const goals = retained.map((item) =>
       context.active_goals.find((goal) => goal.id === item.goal_id),
     );
-    if (goals.every((goal): goal is Goal => !!goal))
+    if (
+      goals.every((goal): goal is Goal => !!goal) &&
+      new Set(goals.map(({ id }) => id)).size === goals.length
+    )
       return { ...prepared, next: context, entries: [], goals };
   }
   const role = trainingRole(context),
@@ -186,7 +189,6 @@ async function prepareCoachTrainingPlan(
       : goal,
   );
   const history = await deps.chats.proposals(thread.id);
-  const contextVersion = await versionOf(context);
   const entries: { proposal: GoalProposal; goal: Goal }[] = [];
   for (const draft of drafts) {
     let candidate = await readableGoal(
@@ -198,18 +200,10 @@ async function prepareCoachTrainingPlan(
     const recorded = history.find(
       (item): item is GoalProposal =>
         item.kind === "goal" &&
-        ((item.status === "pending" &&
-          item.context_version === contextVersion &&
-          equivalent(
-            { ...item.goal, status: "active", role },
-            { ...draft.goal, status: "active", role },
-          ) &&
-          JSON.stringify(item.goal.evolution_definition) ===
-            JSON.stringify(draft.goal.evolution_definition)) ||
-          (item.status === "applied" &&
-            nextGoals.some(
-              (goal) => goal.id === item.goal_id && equivalent(goal, candidate),
-            ))),
+        item.status === "applied" &&
+        nextGoals.some(
+          (goal) => goal.id === item.goal_id && equivalent(goal, candidate),
+        ),
     );
     const chosen = recorded || draft;
     if (recorded)
@@ -223,11 +217,12 @@ async function prepareCoachTrainingPlan(
         evolution_definition: candidate.evolution_definition,
         evolution_basis: goalReviewBasis(goal),
       };
+    if (entries.some((entry) => entry.goal.id === goal.id))
+      throw new HttpError(400, "El plan necesita objetivos distintos.");
     const existingIndex = nextGoals.findIndex((item) => item.id === goal.id);
     if (existingIndex < 0) nextGoals.push(goal);
     else nextGoals[existingIndex] = goal;
-    if (!entries.some((entry) => entry.goal.id === goal.id))
-      entries.push({ proposal: chosen, goal });
+    entries.push({ proposal: chosen, goal });
   }
   const next = { ...context, active_goals: nextGoals };
   validateContext(next, player);

@@ -892,36 +892,18 @@ export class Repository {
       },
     };
   }
-  async saveContextRecord(context: CoachingContext, label?: string) {
-    const previous = await this.context();
-    const timestamp = now();
-    const revisions =
-      (await this.meta<JsonRecord[]>("context_revisions")) || [];
-    if (previous) {
-      const id = crypto.randomUUID();
-      const payloadKey = `profiles/${this.profileId}/context/${id}.json`;
-      await this.bucket.put(payloadKey, JSON.stringify(previous));
-      revisions.push({ id, changed_at: timestamp, payload_key: payloadKey });
-    }
-    await this.db.batch([
-      this.db
-        .prepare(
-          "UPDATE profiles SET role=?,label=COALESCE(?,label) WHERE id=?",
-        )
-        .bind(trainingRole(context), label ?? null, this.profileId),
-      this.query(
-        "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-        "context",
-        JSON.stringify(context),
-        timestamp,
-      ),
-      this.query(
-        "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-        "context_revisions",
-        JSON.stringify(revisions.slice(-200)),
-        timestamp,
-      ),
-    ]);
+  async saveContextRecord(
+    context: CoachingContext,
+    label?: string,
+    expected?: CoachingContext | null,
+  ) {
+    const previous = expected === undefined ? await this.context() : expected;
+    await new ChatRepository(this.db, this.bucket, this.profileId).applyGoals(
+      [],
+      previous,
+      context,
+      { profile: { role: trainingRole(context), label } },
+    );
   }
   async listAnnotations(): Promise<Annotation[]> {
     return (

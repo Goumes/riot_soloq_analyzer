@@ -1,15 +1,13 @@
-import { z } from "zod";
-import type { ChatThread } from "../domain/chat.ts";
+import { coachingWorkspaceSchema, type ChatThread } from "../domain/chat.ts";
 import { validateContext } from "../domain/importer.ts";
 import { trainingRole } from "../domain/profiles.ts";
 import {
-  coachAssessmentInputSchema,
   evolutionSourceVersion,
   goalReviewBasis,
-  reviewDefinitionSchema,
 } from "../domain/training-review.ts";
 import type { ChatDependencies } from "./chat.ts";
 import { HttpError } from "./http.ts";
+import { stageCoachMutation } from "./coach-proposal-state.ts";
 import {
   readableCoachFields,
   readableReviewDefinition,
@@ -60,34 +58,13 @@ export async function prepareConversationTitle(
     return undefined;
   return { thread: current, title, userTurn: turn };
 }
-const workspaceSchema = z
-  .object({
-    conversation_title: z.string().trim().min(3).max(80).optional(),
-    evolution_reviews: z
-      .array(
-        z
-          .object({
-            goal_id: z.string().min(1).max(150),
-            definition: reviewDefinitionSchema.optional(),
-            assessment: coachAssessmentInputSchema.optional(),
-          })
-          .strict()
-          .refine((item) => !!item.definition || !!item.assessment),
-      )
-      .min(1)
-      .max(2)
-      .optional(),
-  })
-  .strict()
-  .refine((item) => !!item.conversation_title || !!item.evolution_reviews);
-
 /** Only saved presentation and dated interpretations change here; exercise/status never do. */
-export async function updateCoachingWorkspace(
+export async function prepareCoachingWorkspace(
   deps: Store,
   thread: ChatThread,
   input: unknown,
 ) {
-  const parsed = workspaceSchema.safeParse(input);
+  const parsed = coachingWorkspaceSchema.safeParse(input);
   if (!parsed.success)
     throw new HttpError(
       400,
@@ -98,15 +75,19 @@ export async function updateCoachingWorkspace(
   if (updates) {
     if (new Set(updates.map((u) => u.goal_id)).size !== updates.length)
       throw new HttpError(400, "No repitas objetivos.");
-    const [context, player, matches, notes] = await Promise.all([
+    const [context, player] = await Promise.all([
       deps.repository.context(),
       deps.repository.player(),
-      deps.repository.listMatches(),
-      deps.repository.listAnnotations(),
     ]);
     if (!context || !player)
       throw new HttpError(400, "Conecta tu cuenta para guardar la revisión.");
     const role = trainingRole(context);
+    const assessmentGoals = updates
+      .filter(({ assessment }) => !!assessment)
+      .map(({ goal_id }) => goal_id);
+    const { matches, notes, sources } = assessmentGoals.length
+      ? await deps.repository.assessmentEvidence(role, assessmentGoals)
+      : { matches: [], notes: [], sources: undefined };
     const goals = [...context.active_goals];
     for (const update of updates) {
       const index = goals.findIndex(
@@ -187,22 +168,35 @@ export async function updateCoachingWorkspace(
     }
     const next = { ...context, active_goals: goals };
     validateContext(next, player);
-    await deps.chats.applyGoals([], context, next, {
-      rename,
-      sourceRun: thread,
-    });
-  } else if (rename) {
-    await deps.chats.automaticTitle(
-      rename.thread,
-      rename.title,
-      rename.userTurn,
-    );
+    return { previous: context, next, rename, workspace: parsed.data, sources };
   }
-  const saved = (await deps.chats.thread(thread.id))!;
+  const previous = await deps.repository.context();
   return {
-    conversation_title: saved.title,
-    updated_goal_ids: updates?.map((u) => u.goal_id) ?? [],
-    message:
-      "Vista de evolución guardada. Los valores se calculan con los datos disponibles; las lecturas del coach conservan su fecha.",
+    previous,
+    next: previous,
+    rename,
+    workspace: parsed.data,
+    sources: undefined,
   };
+}
+
+export async function updateCoachingWorkspace(
+  deps: Store,
+  thread: ChatThread,
+  input: unknown,
+) {
+  const { previous, rename, workspace } = await prepareCoachingWorkspace(
+    deps,
+    thread,
+    input,
+  );
+  if (!rename && !workspace.evolution_reviews)
+    return { message: "El título actual se conserva." };
+  return stageCoachMutation(deps.chats, thread, previous, {
+    kind: "workspace",
+    workspace: {
+      conversation_title: rename?.title,
+      evolution_reviews: workspace.evolution_reviews,
+    },
+  });
 }

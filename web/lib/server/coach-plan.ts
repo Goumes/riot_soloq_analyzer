@@ -1,7 +1,7 @@
 import {
   proposedGoalSchema,
   trainingPlanSchema,
-  type ChatProposal,
+  type GoalProposal,
   type ChatThread,
 } from "../domain/chat.ts";
 import { validateContext } from "../domain/importer.ts";
@@ -10,20 +10,24 @@ import type { Goal } from "../domain/types.ts";
 import {
   readableCoachFields,
   readableReviewDefinition,
-  citationCatalog,
-  goalReference,
 } from "./coach-references.ts";
 import type { ChatDependencies } from "./chat.ts";
 import { HttpError } from "./http.ts";
 import { goalReviewBasis } from "../domain/training-review.ts";
-import { prepareConversationTitle } from "./coaching-workspace.ts";
+import {
+  prepareCoachingWorkspace,
+  prepareConversationTitle,
+} from "./coaching-workspace.ts";
+import { stageCoachMutation, versionOf } from "./coach-proposal-state.ts";
 
 type PlanStore = Pick<ChatDependencies, "repository" | "chats">;
-type GoalInput = ChatProposal["goal"];
+type GoalInput = GoalProposal["goal"];
 async function proposal(
   thread: ChatThread,
   input: unknown,
-): Promise<ChatProposal> {
+  runId = thread.active_run_id!,
+  contextVersion?: string,
+): Promise<GoalProposal> {
   const parsed = proposedGoalSchema.safeParse(input);
   if (!parsed.success)
     throw new HttpError(
@@ -31,27 +35,22 @@ async function proposal(
       "El objetivo necesita un ejercicio y unos indicadores válidos.",
     );
   const { reason, ...goal } = parsed.data;
-  const hash = Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest(
-        "SHA-256",
-        new TextEncoder().encode(
-          JSON.stringify([thread.active_run_id, parsed.data]),
-        ),
-      ),
-    ),
-    (n) => n.toString(16).padStart(2, "0"),
-  )
-    .join("")
-    .slice(0, 32);
+  const hash = (
+    await versionOf(
+      contextVersion
+        ? [runId, parsed.data, contextVersion]
+        : [runId, parsed.data],
+    )
+  ).slice(0, 32);
   return {
     id: `proposal-${hash}`,
     thread_id: thread.id,
-    run_id: thread.active_run_id!,
+    run_id: runId,
     kind: "goal",
     status: "pending",
     goal: { ...goal, id: `coach-${hash}` },
     ...(reason ? { reason } : {}),
+    ...(contextVersion ? { context_version: contextVersion } : {}),
     created_at: new Date().toISOString(),
   };
 }
@@ -60,11 +59,14 @@ export async function proposeCoachGoal(
   thread: ChatThread,
   input: unknown,
 ) {
-  const saved = await deps.chats.saveProposal(await proposal(thread, input));
+  const version = await versionOf(await deps.repository.context());
+  const saved = await deps.chats.saveProposal(
+    await proposal(thread, input, thread.active_run_id!, version),
+  );
   return {
     proposal: saved,
     message:
-      "La propuesta está preparada. Todavía no está activa; el jugador puede pedir que la guardes en el chat o añadirla desde esta pantalla.",
+      "Objetivo preparado para revisión. El jugador debe confirmarlo desde la conversación.",
   };
 }
 async function readableGoal(
@@ -117,10 +119,11 @@ function equivalent(a: Goal, b: Goal) {
       JSON.stringify([...(b.monitor_metrics || [])].sort())
   );
 }
-export async function saveCoachTrainingPlan(
+async function prepareCoachTrainingPlan(
   deps: PlanStore,
   thread: ChatThread,
   input: unknown,
+  runId = thread.active_run_id!,
 ) {
   const parsed = trainingPlanSchema.safeParse(input);
   if (!parsed.success)
@@ -136,7 +139,7 @@ export async function saveCoachTrainingPlan(
       "Añade tu cuenta antes de guardar el plan de entrenamiento.",
     );
   const drafts = await Promise.all(
-    parsed.data.goals.map((goal) => proposal(thread, goal)),
+    parsed.data.goals.map((goal) => proposal(thread, goal, runId)),
   );
   const rename = await prepareConversationTitle(
     deps,
@@ -146,24 +149,18 @@ export async function saveCoachTrainingPlan(
   const retained = await Promise.all(
     drafts.map((draft) => deps.chats.proposal(draft.id)),
   );
-  const result = (goals: Goal[]) => ({
-    goals,
-    citations: citationCatalog(goals.map(goalReference)),
-    message:
-      "Plan guardado. Consulta el estado de cada objetivo antes de describirlo como activo. No hace falta que el jugador rellene un formulario.",
-  });
-  if (retained.every((item) => item?.status === "applied")) {
+  const prepared = { previous: context, rename, plan: parsed.data };
+  if (
+    retained.every(
+      (item): item is GoalProposal =>
+        item?.kind === "goal" && item.status === "applied",
+    )
+  ) {
     const goals = retained.map((item) =>
-      context.active_goals.find((goal) => goal.id === item!.goal_id),
+      context.active_goals.find((goal) => goal.id === item.goal_id),
     );
-    if (goals.every((goal): goal is Goal => !!goal)) {
-      if (rename)
-        await deps.chats.applyGoals([], context, context, {
-          rename,
-          sourceRun: thread,
-        });
-      return result(goals);
-    }
+    if (goals.every((goal): goal is Goal => !!goal))
+      return { ...prepared, next: context, entries: [], goals };
   }
   const role = trainingRole(context),
     replace = new Set(parsed.data.replace_goal_ids);
@@ -189,7 +186,8 @@ export async function saveCoachTrainingPlan(
       : goal,
   );
   const history = await deps.chats.proposals(thread.id);
-  const entries: { proposal: ChatProposal; goal: Goal }[] = [];
+  const contextVersion = await versionOf(context);
+  const entries: { proposal: GoalProposal; goal: Goal }[] = [];
   for (const draft of drafts) {
     let candidate = await readableGoal(
       deps,
@@ -198,13 +196,20 @@ export async function saveCoachTrainingPlan(
       role,
     );
     const recorded = history.find(
-      (item) =>
-        (item.status === "pending" &&
-          equivalent({ ...item.goal, status: "active", role }, candidate)) ||
-        (item.status === "applied" &&
-          nextGoals.some(
-            (goal) => goal.id === item.goal_id && equivalent(goal, candidate),
-          )),
+      (item): item is GoalProposal =>
+        item.kind === "goal" &&
+        ((item.status === "pending" &&
+          item.context_version === contextVersion &&
+          equivalent(
+            { ...item.goal, status: "active", role },
+            { ...draft.goal, status: "active", role },
+          ) &&
+          JSON.stringify(item.goal.evolution_definition) ===
+            JSON.stringify(draft.goal.evolution_definition)) ||
+          (item.status === "applied" &&
+            nextGoals.some(
+              (goal) => goal.id === item.goal_id && equivalent(goal, candidate),
+            ))),
     );
     const chosen = recorded || draft;
     if (recorded)
@@ -224,37 +229,53 @@ export async function saveCoachTrainingPlan(
     if (!entries.some((entry) => entry.goal.id === goal.id))
       entries.push({ proposal: chosen, goal });
   }
-  if (
-    entries.every((entry) => entry.proposal.status === "applied") &&
-    JSON.stringify(nextGoals) === JSON.stringify(context.active_goals)
-  ) {
-    if (rename)
-      await deps.chats.applyGoals([], context, context, {
-        rename,
-        sourceRun: thread,
-      });
-    return result(entries.map((entry) => entry.goal));
-  }
   const next = { ...context, active_goals: nextGoals };
   validateContext(next, player);
-  await deps.chats.applyGoals(entries, context, next, {
-    rename,
-    sourceRun: thread,
-  });
-  return result(entries.map((entry) => entry.goal));
+  const goals = entries.map(({ goal }) => goal);
+  const unchanged =
+    entries.every(({ proposal }) => proposal.status === "applied") &&
+    JSON.stringify(nextGoals) === JSON.stringify(context.active_goals);
+  return { ...prepared, next, entries: unchanged ? [] : entries, goals };
 }
-export async function applyCoachProposal(deps: PlanStore, id: string) {
-  const saved = await deps.chats.proposal(id);
-  if (!saved) throw new HttpError(404, "La propuesta no existe.");
+
+export async function saveCoachTrainingPlan(
+  deps: PlanStore,
+  thread: ChatThread,
+  input: unknown,
+) {
+  const { previous, next, plan, rename, entries } =
+    await prepareCoachTrainingPlan(deps, thread, input);
+  if (!rename && !entries.length)
+    return { message: "El plan actual ya contiene estos objetivos." };
+  const retired = new Set(
+    next.active_goals
+      .filter(({ status }) => status === "retired")
+      .map(({ id }) => id),
+  );
+  const replaces = previous.active_goals
+    .filter(({ id, status }) => status === "active" && retired.has(id))
+    .map(({ id, focus }) => ({ id, focus }));
+  return stageCoachMutation(deps.chats, thread, previous, {
+    kind: "plan",
+    plan: { ...plan, conversation_title: rename?.title },
+    replaces,
+  });
+}
+
+async function applyGoal(
+  deps: PlanStore,
+  thread: ChatThread,
+  saved: GoalProposal,
+) {
   const context = await deps.repository.context(),
     player = await deps.repository.player();
   if (!context || !player)
     throw new HttpError(400, "Añade tu cuenta antes de guardar el objetivo.");
+  if (saved.context_version !== (await versionOf(context)))
+    throw new HttpError(409, "El plan cambió. Pide una nueva propuesta.");
   const existing = context.active_goals.find(
     (goal) => goal.id === (saved.goal_id || saved.goal.id),
   );
-  if (saved.status === "applied" && existing)
-    return { proposal: saved, goal: existing };
   const candidate = await readableGoal(
     deps,
     saved.goal,
@@ -269,7 +290,121 @@ export async function applyCoachProposal(deps: PlanStore, id: string) {
       : [...context.active_goals, goal],
   };
   validateContext(next, player);
-  return (
-    await deps.chats.applyGoals([{ proposal: saved, goal }], context, next)
-  )[0];
+  const applied: GoalProposal = {
+    ...saved,
+    status: "applied",
+    goal_id: goal.id,
+    applied_at: new Date().toISOString(),
+  };
+  await deps.chats.applyGoals([{ proposal: saved, goal }], context, next, {
+    sourceRun: thread,
+    confirmation: { pending: saved, applied },
+  });
+  return { proposal: applied };
+}
+
+export async function decideCoachProposal(
+  deps: PlanStore,
+  id: string,
+  decision: { profile_id: string; version: string },
+  reject = false,
+) {
+  if (
+    decision.profile_id !== deps.repository.profileId ||
+    decision.profile_id !== deps.chats.profileId
+  )
+    throw new HttpError(409, "El perfil activo no coincide con la propuesta.");
+  const saved = await deps.chats.proposal(id);
+  if (!saved) throw new HttpError(404, "La propuesta no existe.");
+  if (decision.version !== saved.id)
+    throw new HttpError(409, "La versión de la propuesta cambió.");
+  const terminal = reject ? "rejected" : "applied";
+  if (saved.status === terminal) return { proposal: saved };
+  if (saved.status !== "pending")
+    throw new HttpError(409, "La propuesta ya tiene una decisión distinta.");
+  try {
+    if (reject) {
+      const rejected = await deps.chats.rejectProposal(saved);
+      if (rejected) return { proposal: rejected };
+      throw new HttpError(409, "La propuesta cambió mientras la revisabas.");
+    }
+    const thread = await deps.chats.thread(saved.thread_id);
+    if (!thread) throw new HttpError(404, "La conversación no existe.");
+    if (saved.kind === "goal") return await applyGoal(deps, thread, saved);
+    const context = await deps.repository.context();
+    if (
+      saved.context_version !== (await versionOf(context)) ||
+      saved.title_revision !== (thread.title_revision ?? 0)
+    )
+      throw new HttpError(
+        409,
+        "El plan o el título cambió. Pide una nueva propuesta.",
+      );
+    if (saved.kind === "followup") {
+      const origin = await deps.chats.activeMessage(thread.id, saved.run_id);
+      if (origin?.status !== "completed")
+        throw new HttpError(
+          409,
+          "El turno de esta propuesta aún no se completó.",
+        );
+      const applied = {
+        ...saved,
+        status: "applied" as const,
+        applied_at: new Date().toISOString(),
+      };
+      await deps.chats.applyGoals([], context, context, {
+        sourceRun: thread,
+        confirmation: { pending: saved, applied },
+        followup: {
+          threadId: thread.id,
+          previous: saved.previous_followup,
+          next: saved.followup,
+        },
+      });
+      return { proposal: applied };
+    }
+    const prepared =
+      saved.kind === "plan"
+        ? await prepareCoachTrainingPlan(deps, thread, saved.plan, saved.run_id)
+        : await prepareCoachingWorkspace(deps, thread, saved.workspace);
+    if (
+      saved.context_version !== (await versionOf(prepared.previous)) ||
+      saved.title_revision !== (thread.title_revision ?? 0)
+    ) {
+      throw new HttpError(
+        409,
+        "El plan o el título cambió. Pide una nueva propuesta.",
+      );
+    }
+    const stamp = new Date().toISOString();
+    const [entries, applied] =
+      saved.kind === "plan" && "goals" in prepared
+        ? ([
+            prepared.entries,
+            {
+              ...saved,
+              status: "applied",
+              applied_at: stamp,
+              goal_ids: prepared.goals.map((goal) => goal.id),
+            },
+          ] as const)
+        : ([[], { ...saved, status: "applied", applied_at: stamp }] as const);
+    await deps.chats.applyGoals(
+      [...entries],
+      prepared.previous,
+      prepared.next,
+      {
+        rename: prepared.rename,
+        sourceRun: thread,
+        confirmation: { pending: saved, applied },
+        assessmentSources: "sources" in prepared ? prepared.sources : undefined,
+      },
+    );
+    return { proposal: applied };
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status !== 409) throw error;
+    const concurrent = await deps.chats.proposal(id);
+    if (concurrent?.status === terminal) return { proposal: concurrent };
+    throw error;
+  }
 }

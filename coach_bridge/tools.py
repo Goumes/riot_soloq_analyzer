@@ -135,9 +135,9 @@ TOOL_SPECS = [
     ),
     spec(
         "save_coaching_followup",
-        "Prepara el seguimiento para cuando termine este turno. Para diagnosis, practice o review "
+        "Propone un seguimiento para que el jugador lo confirme al terminar el turno. Para diagnosis, practice o review "
         "incluye topic, checkpoint y la pregunta concreta de continuación. Usa sólo "
-        "phase=closed si el jugador pide cerrar el seguimiento. No modifica el plan.",
+        "phase=closed si el jugador pide cerrar el seguimiento. Los objetivos se conservan.",
         {
             "followup": {
                 "type": "object",
@@ -248,12 +248,12 @@ TOOL_SPECS = [
     ),
     spec(
         "save_training_plan",
-        "Guarda y activa uno o dos objetivos cuando el jugador pide preparar, crear, "
+        "Prepara una propuesta de uno o dos objetivos cuando el jugador pide preparar, crear, "
         "guardar o ajustar su plan, o acepta guardarlo en la conversación. "
         "Consulta primero su contexto. Usa lenguaje claro, un ejercicio concreto, "
         "cómo revisarlo y los indicadores disponibles en training_options. "
         "replace_goal_ids archiva sólo objetivos que el jugador ha pedido sustituir. "
-        "No hace falta rellenar formularios ni pulsar Aplicar. Confirma sólo el resultado real.",
+        "El jugador debe confirmar la propuesta en la conversación antes de que tenga efecto.",
         {
             "goals": {
                 "type": "array",
@@ -273,12 +273,12 @@ TOOL_SPECS = [
     ),
     spec(
         "update_coaching_workspace",
-        "Guarda un título representativo de esta conversación y/o la vista de Evolución de "
+        "Propone un título representativo de esta conversación y/o la vista de Evolución de "
         "uno o dos objetivos activos. No cambia el ejercicio. Sólo componentes existentes: "
         "metrics usa metric_ids del catálogo; reflections usa questions; moments usa sources "
         "de eventos registrados, nunca errores demostrados. Cada sección usa sólo los campos "
         "de su tipo. Una assessment requiere source_version actual de evolution_reviews, "
-        "y distingue hechos, notas del jugador e interpretación. No consulta ni llama al LLM.",
+        "y distingue hechos, notas del jugador e interpretación. El jugador confirma la propuesta.",
         {
             "conversation_title": {"type": "string", "minLength": 3, "maxLength": 80},
             "evolution_reviews": {

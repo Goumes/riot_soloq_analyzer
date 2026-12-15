@@ -720,7 +720,7 @@ test("el respaldo del turno abre las muestras y conserva un evento histórico de
   await expect(detail).toContainText("5:21");
 });
 
-test("el plan guardado durante el chat aparece en el plan y en evolución sin rellenar formularios", async ({
+test("el plan del coach queda pendiente hasta confirmarlo y luego aparece en Plan y Evolución", async ({
   page,
   request,
 }) => {
@@ -779,19 +779,13 @@ test("el plan guardado durante el chat aparece en el plan y en evolución sin re
       return route.fulfill({ json: thread });
     }
     if (path.endsWith("/messages")) {
-      const response = await request.post("/api/goals", {
-        headers: { "X-SoloQ-Profile": "default" },
-        data: goal,
-      });
-      expect(response.ok()).toBeTruthy();
       const input = route.request().postDataJSON();
-      thread!.goal_ids = [goal.id];
       const answer: ChatMessage = {
         id: "saved-plan-answer",
         thread_id: thread!.id,
         role: "assistant",
         content:
-          "Tu plan ya está guardado.&#x20; Mira qué rivales aparecen en el mapa antes de seguir hacia la torre.",
+          "Tu plan está preparado para confirmar.&#x20; Mira qué rivales aparecen en el mapa antes de seguir hacia la torre.",
         status: "completed",
         run_id: "saved-plan-run",
         created_at: now,
@@ -811,12 +805,12 @@ test("el plan guardado durante el chat aparece en el plan y en evolución sin re
           id: "saved-plan-proposal",
           thread_id: thread!.id,
           run_id: "saved-plan-run",
-          kind: "goal",
-          status: "applied",
-          goal_id: goal.id,
-          goal,
+          kind: "plan",
+          status: "pending",
+          context_version: "0".repeat(64),
+          plan: { goals: [goal], replace_goal_ids: [] },
+          replaces: [],
           created_at: now,
-          applied_at: now,
         },
       ];
       return route.fulfill({
@@ -832,6 +826,25 @@ test("el plan guardado durante el chat aparece en el plan y en evolución sin re
             .join("\n") + "\n",
       });
     }
+    if (path === "/api/coach/proposals/saved-plan-proposal/apply") {
+      expect(route.request().postDataJSON()).toEqual({
+        profile_id: "default",
+        version: "saved-plan-proposal",
+      });
+      expect(route.request().headers()["x-soloq-profile"]).toBe("default");
+      const response = await request.post("/api/goals", {
+        headers: { "X-SoloQ-Profile": "default" },
+        data: goal,
+      });
+      expect(response.ok()).toBeTruthy();
+      thread!.goal_ids = [goal.id];
+      proposals = proposals.map((proposal) => ({
+        ...proposal,
+        status: "applied",
+        applied_at: now,
+      }));
+      return route.fulfill({ json: { proposal: proposals[0] } });
+    }
     if (thread && path.endsWith(`/threads/${thread.id}`))
       return route.fulfill({ json: { thread, messages, proposals } });
     return route.continue();
@@ -845,17 +858,21 @@ test("el plan guardado durante el chat aparece en el plan y en evolución sin re
     .fill("Crea y guarda un plan para mis próximas partidas.");
   await page.getByRole("button", { name: "Enviar mensaje al coach" }).click();
   await expect(page.getByLabel("Respuesta del coach")).toContainText(
-    "Tu plan ya está guardado.",
+    "Tu plan está preparado para confirmar.",
   );
   await expect(page.getByLabel("Respuesta del coach")).not.toContainText(
     "&#x20;",
   );
-  await expect(
-    page.getByText("Objetivo guardado", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Añadir objetivo", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByText("Plan propuesto", { exact: true })).toBeVisible();
+  const confirm = page.getByRole("button", {
+    name: "Confirmar plan",
+    exact: true,
+  });
+  await expect(confirm).toBeEnabled();
+  expect(thread!.goal_ids).toEqual([]);
+  await confirm.click();
+  await expect(page.getByText("Guardado", { exact: true })).toBeVisible();
+  await expect(confirm).toHaveCount(0);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({

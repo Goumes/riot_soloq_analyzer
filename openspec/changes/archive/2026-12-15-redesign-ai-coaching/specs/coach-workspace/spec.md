@@ -2,7 +2,7 @@
 
 ### Requirement: Propuestas y cambios de objetivos del coach
 
-El Coach SHALL permitir conservar sugerencias pendientes y presentar propuestas de cambio con un alcance visible para el jugador. El servidor SHALL exigir una confirmación registrada del jugador para modificar objetivos, validar su rol y aplicar una sola vez el cambio confirmado. Si el jugador confirma una operación compuesta, todos los efectos que forman parte de esa operación SHALL guardarse de forma consistente.
+El Coach SHALL presentar propuestas pendientes con el alcance visible. Toda herramienta de escritura SHALL preparar una propuesta. El servidor SHALL exigir confirmación explícita de su versión desde el perfil activo, validar el rol cuando corresponda y aplicar cada propuesta una sola vez. Los efectos de una misma propuesta SHALL guardarse juntos.
 
 #### Scenario: Aplicar una sugerencia desde el chat
 
@@ -16,13 +16,18 @@ El Coach SHALL permitir conservar sugerencias pendientes y presentar propuestas 
 
 #### Scenario: Llamada de escritura sin confirmación
 
-- **WHEN** se recibe una petición de aplicar un plan ajeno a la confirmación registrada en el perfil activo
+- **WHEN** una herramienta prepara un objetivo, plan, revisión, título o seguimiento, o se recibe una petición con el perfil o versión incorrectos
 - **THEN** el servidor rechaza la mutación y muestra la propuesta para revisión cuando corresponda.
 
 #### Scenario: Conflicto con una edición concurrente
 
 - **WHEN** otra operación modifica el contexto después de leerlo y antes de guardar el plan
 - **THEN** se preserva el contexto más reciente y la operación de plan comunica el conflicto.
+
+#### Scenario: Rechazar una propuesta
+
+- **WHEN** el jugador rechaza la versión visible de una propuesta desde el perfil activo
+- **THEN** la propuesta queda rechazada y el objetivo, el plan, el título, la revisión y el seguimiento conservan sus estados anteriores.
 
 #### Scenario: Componente de la operación inválido
 

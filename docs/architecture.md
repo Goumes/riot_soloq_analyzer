@@ -19,7 +19,7 @@ La API oficial de Riot se invoca desde el proceso de confianza. Para el candidat
 
 ## Coach y cuenta personal
 
-El puente Python integra Codex app-server localmente. El puente gestiona catálogo, esfuerzo, cuotas y la sesión personal. Los callbacks locales exigen autenticación y se comprueba su correspondencia con perfil, conversación y turno. La integración Windows debe verificar autenticación mediante el navegador del sistema, recuperación de conversación y un turno real con evidencia local. El turno acepta únicamente el contexto autorizado del perfil. Las mutaciones delegadas quedan sujetas a la [confirmación y atomicidad](../openspec/changes/redesign-ai-coaching/specs/coach-workspace/spec.md).
+El puente Python integra Codex app-server localmente. El puente gestiona catálogo, esfuerzo, cuotas y la sesión personal. Los callbacks locales exigen autenticación y se comprueba su correspondencia con perfil, conversación y turno. La integración Windows debe verificar autenticación mediante el navegador del sistema, recuperación de conversación y un turno real con evidencia local. El turno acepta únicamente el contexto autorizado del perfil. Las mutaciones delegadas quedan sujetas a la [confirmación y atomicidad](../openspec/specs/coach-workspace/spec.md#propuestas-y-cambios-de-objetivos-del-coach).
 
 En la web alojada, identidad del espacio y autorización para usar la cuenta de ChatGPT son permisos independientes. El modo alojado comunica la indisponibilidad del Coach hasta que exista esa integración. [Contrato del puente](../openspec/specs/coach-bridge/spec.md).
 

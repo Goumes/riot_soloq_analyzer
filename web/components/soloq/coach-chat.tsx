@@ -4,6 +4,8 @@ import { trainingRole } from "@/lib/domain/profiles";
 import { activeTrainingGoals } from "@/lib/domain/evolution";
 import { evolutionSelectionMatches } from "@/lib/domain/evolution-scope";
 import { availableSelection } from "@/lib/domain/selection";
+import { trainingMetric, TRAINING_SKILLS } from "@/lib/domain/training-metrics";
+import type { TrainingReviewDefinition } from "@/lib/domain/training-review";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -67,10 +69,69 @@ function savedPlanSelection(detail: ThreadDetail) {
     .at(-1);
   return detail.proposals?.some(
     (proposal) =>
-      proposal.status === "applied" && proposal.run_id === last?.run_id,
+      (proposal.kind === "plan" || proposal.kind === "goal") &&
+      proposal.status === "applied" &&
+      proposal.run_id === last?.run_id,
   )
     ? detail.thread.goal_ids
     : null;
+}
+function proposalGoals(proposal: ChatProposal) {
+  if (proposal.kind === "plan") return proposal.plan.goals;
+  return proposal.kind === "goal" ? [proposal.goal] : [];
+}
+
+function proposalTitle(proposal: ChatProposal) {
+  if (proposal.kind === "plan") return proposal.plan.conversation_title;
+  if (proposal.kind === "workspace")
+    return proposal.workspace.conversation_title;
+}
+
+function proposalReviews(proposal: ChatProposal) {
+  return proposal.kind === "workspace"
+    ? (proposal.workspace.evolution_reviews ?? [])
+    : [];
+}
+const reviewSourceLabels = {
+  advantage_followups: "Acciones tras una ventaja",
+  player_deaths: "Muertes registradas",
+  late_player_deaths: "Muertes desde el minuto 20",
+  objective_events: "Eventos de objetivos",
+};
+
+function ProposalReviewDefinition({
+  definition,
+}: {
+  definition: TrainingReviewDefinition;
+}) {
+  return (
+    <ul>
+      {definition.sections.map((section) => (
+        <li key={section.kind}>
+          <strong>{section.title}</strong>
+          {section.explanation && (
+            <CoachMessageBody text={section.explanation} />
+          )}
+          <ul>
+            {(section.kind === "reflections"
+              ? section.questions
+              : section.kind === "metrics"
+                ? section.metric_ids.map(metricLabel)
+                : section.sources.map((source) => reviewSourceLabels[source])
+            ).map((item) => (
+              <li key={item}>
+                <CoachMessageBody text={item} />
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function metricLabel(id: string) {
+  return trainingMetric(id)?.label ?? id;
 }
 const QUICK_QUESTIONS = [
   {
@@ -903,25 +964,32 @@ export function CoachChat({
     }
   }
 
-  async function applyProposal(proposal: ChatProposal) {
+  async function decideProposal(proposal: ChatProposal, reject = false) {
     const generation = loadGeneration.current;
     setApplying(proposal.id);
     try {
       await coachApi(
-        `/api/coach/proposals/${encodeURIComponent(proposal.id)}/apply`,
-        { method: "POST", body: "{}" },
+        `/api/coach/proposals/${encodeURIComponent(proposal.id)}/${reject ? "reject" : "apply"}`,
+        {
+          method: "POST",
+          body: JSON.stringify({ profile_id: profileId, version: proposal.id }),
+        },
       );
       if (thread) {
         const detail = await coachApi<ThreadDetail>(
           `/api/coach/threads/${encodeURIComponent(thread.id)}`,
         );
-        if (generation === loadGeneration.current)
-          setProposals(detail.proposals ?? []);
+        if (generation !== loadGeneration.current) return;
+        updateThread(detail.thread);
+        setProposals(detail.proposals ?? []);
+        if (!reject && (proposal.kind === "plan" || proposal.kind === "goal"))
+          setSelectedGoals(detail.thread.goal_ids);
       }
       await reload();
-      notify("Objetivo añadido a tu plan de entrenamiento.");
+      if (generation === loadGeneration.current)
+        notify(reject ? "Propuesta rechazada." : "Cambios guardados.");
     } catch (cause) {
-      notify(errorText(cause), true);
+      if (generation === loadGeneration.current) notify(errorText(cause), true);
     } finally {
       setApplying((current) => (current === proposal.id ? null : current));
     }
@@ -950,10 +1018,21 @@ export function CoachChat({
           })),
         ...proposals.flatMap((proposal) =>
           [
-            proposal.goal.focus,
-            proposal.goal.exercise,
-            proposal.goal.success_criterion || "",
-            proposal.reason || "",
+            ...proposalGoals(proposal).flatMap((goal) => [
+              goal.focus,
+              goal.exercise,
+              goal.success_criterion ?? "",
+            ]),
+            ...proposalReviews(proposal).flatMap(({ assessment }) =>
+              assessment
+                ? [
+                    assessment.summary,
+                    assessment.recommendation,
+                    ...assessment.match_ids,
+                  ]
+                : [],
+            ),
+            proposal.kind === "goal" ? (proposal.reason ?? "") : "",
           ].map((text) => ({ text })),
         ),
       ]}
@@ -1533,7 +1612,7 @@ export function CoachChat({
                   <div className="coach-chat-tool" role="status">
                     <LoaderCircle size={13} className="spin" />
                     {tool === "save_training_plan"
-                      ? "Guardando tu plan…"
+                      ? "Preparando tu propuesta…"
                       : tool === "research_coaching"
                         ? "Consultando guías y fuentes públicas…"
                         : tool === "save_coaching_followup"
@@ -1550,27 +1629,118 @@ export function CoachChat({
                     <div>
                       <Badge tone="gold">
                         <Target size={11} />
-                        {proposal.status === "applied"
-                          ? "Objetivo guardado"
-                          : "Una idea para tu plan"}
+                        {proposal.kind === "goal"
+                          ? "Objetivo propuesto"
+                          : proposal.kind === "plan"
+                            ? "Plan propuesto"
+                            : "Cambios propuestos"}
                       </Badge>
-                      <div className="coach-chat-proposal-focus">
-                        <CoachMessageBody text={proposal.goal.focus} />
-                      </div>
-                      <CoachMessageBody text={proposal.goal.exercise} />
-                      {proposal.goal.success_criterion && (
-                        <div>
-                          <strong>Qué revisar: </strong>
-                          <CoachMessageBody
-                            text={proposal.goal.success_criterion}
-                          />
+                      {proposalGoals(proposal).map((goal, index) => (
+                        <div key={index}>
+                          <div className="coach-chat-proposal-focus">
+                            <CoachMessageBody text={goal.focus} />
+                          </div>
+                          <CoachMessageBody text={goal.exercise} />
+                          {goal.success_criterion && (
+                            <div>
+                              <strong>Qué revisar </strong>
+                              <CoachMessageBody text={goal.success_criterion} />
+                            </div>
+                          )}
+                          {(goal.champion || goal.skill) && (
+                            <p>
+                              {[
+                                goal.champion,
+                                TRAINING_SKILLS.find(
+                                  ({ id }) => id === goal.skill,
+                                )?.label,
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          )}
+                          {goal.monitor_metrics !== undefined && (
+                            <p>
+                              {goal.monitor_metrics.length
+                                ? goal.monitor_metrics
+                                    .map(metricLabel)
+                                    .join(" · ")
+                                : "Sin indicadores seleccionados"}
+                            </p>
+                          )}
+                          <p>
+                            Lo revisamos después de {goal.review_after_games}{" "}
+                            partidas.
+                          </p>
+                          {goal.evolution_definition && (
+                            <ProposalReviewDefinition
+                              definition={goal.evolution_definition}
+                            />
+                          )}
                         </div>
+                      ))}
+                      {proposal.kind === "plan" &&
+                        proposal.replaces.length > 0 && (
+                          <div>
+                            <strong>Objetivos que se retiran</strong>
+                            <ul>
+                              {proposal.replaces.map(({ id, focus }) => (
+                                <li key={id}>{focus}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      {proposalReviews(proposal).map(
+                        ({ goal_id, definition, assessment }) => (
+                          <div key={goal_id}>
+                            <strong>
+                              {data.context?.active_goals.find(
+                                ({ id }) => id === goal_id,
+                              )?.focus ?? goal_id}
+                            </strong>
+                            {definition && (
+                              <ProposalReviewDefinition
+                                definition={definition}
+                              />
+                            )}
+                            {assessment && (
+                              <>
+                                <CoachMessageBody text={assessment.summary} />
+                                <CoachMessageBody
+                                  text={assessment.recommendation}
+                                />
+                                {assessment.match_ids.length > 0 && (
+                                  <CoachMessageBody
+                                    text={assessment.match_ids.join(", ")}
+                                  />
+                                )}
+                              </>
+                            )}
+                          </div>
+                        ),
                       )}
-                      <p>
-                        Lo revisamos después de{" "}
-                        {proposal.goal.review_after_games} partidas.
-                      </p>
-                      {proposal.reason && (
+                      {proposalTitle(proposal) && (
+                        <p>Nuevo título · {proposalTitle(proposal)}</p>
+                      )}
+                      {proposal.kind === "followup" &&
+                        (proposal.followup ? (
+                          <>
+                            <strong>{proposal.followup.topic}</strong>
+                            <p>{followupPhases[proposal.followup.phase]}</p>
+                            <CoachMessageBody
+                              text={proposal.followup.checkpoint}
+                            />
+                            <CoachMessageBody
+                              text={proposal.followup.question}
+                            />
+                          </>
+                        ) : (
+                          <p>
+                            Cerrar seguimiento ·{" "}
+                            {proposal.previous_followup?.topic}
+                          </p>
+                        ))}
+                      {proposal.kind === "goal" && proposal.reason && (
                         <div className="coach-chat-proposal-reason">
                           <CoachMessageBody text={proposal.reason} />
                         </div>
@@ -1579,18 +1749,39 @@ export function CoachChat({
                     {proposal.status === "applied" ? (
                       <Badge tone="mint">
                         <Check size={12} />
-                        Añadido al plan
+                        Guardado
                       </Badge>
+                    ) : proposal.status === "rejected" ? (
+                      <span>Rechazada</span>
                     ) : (
-                      <Button
-                        variant="secondary"
-                        loading={applying === proposal.id}
-                        disabled={busy}
-                        onClick={() => void applyProposal(proposal)}
-                      >
-                        <Plus size={13} />
-                        Añadir objetivo
-                      </Button>
+                      <div>
+                        {proposal.context_version ? (
+                          <Button
+                            variant="secondary"
+                            loading={applying === proposal.id}
+                            disabled={busy || applying !== null}
+                            onClick={() => void decideProposal(proposal)}
+                          >
+                            <Plus size={13} />
+                            {proposal.kind === "goal"
+                              ? "Añadir objetivo"
+                              : proposal.kind === "plan"
+                                ? "Confirmar plan"
+                                : "Confirmar cambios"}
+                          </Button>
+                        ) : (
+                          <p>
+                            Pide al coach una propuesta nueva para aplicarla.
+                          </p>
+                        )}
+                        <Button
+                          variant="secondary"
+                          disabled={busy || applying !== null}
+                          onClick={() => void decideProposal(proposal, true)}
+                        >
+                          Rechazar
+                        </Button>
+                      </div>
                     )}
                   </div>
                 ))}

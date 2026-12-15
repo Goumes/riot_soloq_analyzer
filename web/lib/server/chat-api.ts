@@ -1,4 +1,4 @@
-import { applyCoachProposal } from "./coach-plan.ts";
+import { decideCoachProposal } from "./coach-plan.ts";
 import { z } from "zod";
 import {
   chatMessageInputSchema,
@@ -7,6 +7,7 @@ import {
   coachToolRequestSchema,
 } from "../domain/chat.ts";
 import { body, HttpError, json } from "./http.ts";
+import { requireWebOrigin } from "./identity.ts";
 import { resolveCoachReferences } from "./coach-references.ts";
 import { resolveEvidenceReferences } from "./coach-evidence.ts";
 import { unverifiedSourceId } from "../domain/coach-references.ts";
@@ -221,13 +222,26 @@ export async function handleChatApi(
   if (
     resource === "proposals" &&
     id &&
-    action === "apply" &&
+    (action === "apply" || action === "reject") &&
     method === "POST"
   ) {
-    parse(z.object({}).strict(), await body(request));
     if (deps.consultationOnly)
       throw new HttpError(403, "El Coach de escritorio sólo admite consultas.");
-    return json(await applyCoachProposal(deps, id));
+    requireWebOrigin(request);
+    if (await validCoachToken(request, deps.token))
+      throw new HttpError(403, "Confirma la propuesta desde tu conversación.");
+    const decision = parse(
+      z
+        .object({
+          profile_id: z.string().min(1).max(150),
+          version: z.string().min(1).max(150),
+        })
+        .strict(),
+      await body(request),
+    );
+    return json(
+      await decideCoachProposal(deps, id, decision, action === "reject"),
+    );
   }
   throw new HttpError(404, "Esta operación de coaching no existe.");
 }

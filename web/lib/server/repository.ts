@@ -27,7 +27,7 @@ import {
   ValidationError,
   type ImportDocument,
 } from "../domain/importer.ts";
-import { ChatRepository } from "./chat-repository.ts";
+import { assessmentSourceManifest, ChatRepository } from "./chat-repository.ts";
 import { mergeRankHistory } from "../domain/rank.ts";
 import {
   MAX_BACKUP_MATCHES,
@@ -49,6 +49,20 @@ export type StoredJob = RefreshJob & {
 export const INGESTION_ATTEMPTS = 3;
 const LEASE_DURATION_MS = 120_000;
 const now = () => new Date().toISOString();
+type SummaryRow = {
+  summary: string;
+  review_status: string;
+  payload_key: string;
+};
+
+function storedMatchSummary(row: SummaryRow): MatchSummary {
+  return {
+    ...JSON.parse(row.summary),
+    review_status: row.review_status,
+    evidence_version:
+      row.payload_key.match(/\/([a-f0-9]{24})\.json$/)?.[1] ?? null,
+  };
+}
 export function storedMatchDetail(detail: MatchDetail): MatchDetail {
   const { review_status: _, evidence_version: _version, ...evidence } = detail;
   return {
@@ -336,13 +350,34 @@ export class Repository {
   async listMatches(): Promise<MatchSummary[]> {
     const rows = await this.query(
       "SELECT summary,review_status,payload_key FROM matches WHERE matches.profile_id=(SELECT profile_id FROM current_profile) ORDER BY start_time DESC,id DESC",
-    ).all<{ summary: string; review_status: string; payload_key: string }>();
-    return rows.results.map((row) => ({
-      ...JSON.parse(row.summary),
-      review_status: row.review_status,
-      evidence_version:
-        row.payload_key.match(/\/([a-f0-9]{24})\.json$/)?.[1] ?? null,
-    }));
+    ).all<SummaryRow>();
+    return rows.results.map(storedMatchSummary);
+  }
+  async assessmentEvidence(role: string, goalIds: string[]) {
+    const [matches, annotations, version] = await this.db.batch([
+      this.query(
+        `SELECT summary,review_status,payload_key FROM matches
+        WHERE profile_id=(SELECT profile_id FROM current_profile) AND role=?`,
+        role,
+      ),
+      this.query(
+        `SELECT payload FROM annotations WHERE profile_id=(SELECT profile_id FROM current_profile)
+        AND json_extract(payload,'$.goal_id') IN (SELECT value FROM json_each(?))`,
+        JSON.stringify(goalIds),
+      ),
+      this.query(assessmentSourceManifest, role, JSON.stringify(goalIds)),
+    ]);
+    return {
+      matches: (matches.results as SummaryRow[]).map(storedMatchSummary),
+      notes: (annotations.results as { payload: string }[]).map(
+        ({ payload }): Annotation => JSON.parse(payload),
+      ),
+      sources: {
+        role,
+        goalIds,
+        manifest: (version.results[0] as { manifest: string }).manifest,
+      },
+    };
   }
   async match(
     id: string,
@@ -857,36 +892,18 @@ export class Repository {
       },
     };
   }
-  async saveContextRecord(context: CoachingContext, label?: string) {
-    const previous = await this.context();
-    const timestamp = now();
-    const revisions =
-      (await this.meta<JsonRecord[]>("context_revisions")) || [];
-    if (previous) {
-      const id = crypto.randomUUID();
-      const payloadKey = `profiles/${this.profileId}/context/${id}.json`;
-      await this.bucket.put(payloadKey, JSON.stringify(previous));
-      revisions.push({ id, changed_at: timestamp, payload_key: payloadKey });
-    }
-    await this.db.batch([
-      this.db
-        .prepare(
-          "UPDATE profiles SET role=?,label=COALESCE(?,label) WHERE id=?",
-        )
-        .bind(trainingRole(context), label ?? null, this.profileId),
-      this.query(
-        "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-        "context",
-        JSON.stringify(context),
-        timestamp,
-      ),
-      this.query(
-        "INSERT INTO app_meta(profile_id,key,value,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?) ON CONFLICT(profile_id,key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at",
-        "context_revisions",
-        JSON.stringify(revisions.slice(-200)),
-        timestamp,
-      ),
-    ]);
+  async saveContextRecord(
+    context: CoachingContext,
+    label?: string,
+    expected?: CoachingContext | null,
+  ) {
+    const previous = expected === undefined ? await this.context() : expected;
+    await new ChatRepository(this.db, this.bucket, this.profileId).applyGoals(
+      [],
+      previous,
+      context,
+      { profile: { role: trainingRole(context), label } },
+    );
   }
   async listAnnotations(): Promise<Annotation[]> {
     return (

@@ -42,6 +42,7 @@ import {
 } from "../domain/coach-language.ts";
 import { coachResearchSchema, researchCoaching } from "./coach-research.ts";
 import { proposeCoachGoal, saveCoachTrainingPlan } from "./coach-plan.ts";
+import { stageCoachMutation } from "./coach-proposal-state.ts";
 import { updateCoachingWorkspace } from "./coaching-workspace.ts";
 import { citationCatalog, matchReferences } from "./coach-references.ts";
 import { HttpError } from "./http.ts";
@@ -300,7 +301,7 @@ async function contextSnapshot(
     COACH_PLAN_INSTRUCTIONS,
     COACH_GUIDANCE,
     "Para respaldar una afirmación concreta, usa el href de source_inventory como enlace Markdown junto a la observación. Cada entrada indica con path el campo exacto que recibiste. Las herramientas de consulta pueden añadir fuentes. Cita sólo enlaces entregados en este turno; no reutilices enlaces de conversaciones anteriores ni inventes identificadores.",
-    "Dentro de este mismo turno, cuando el tema esté claro, guarda un título natural de 3 a 8 palabras con update_coaching_workspace o conversation_title de save_training_plan. Nunca copies la pregunta ni cambies títulos manuales. Como máximo hay dos cambios automáticos; reserva el segundo para un cambio importante de tema tras al menos dos mensajes nuevos. No hagas un turno aparte para titular. Al crear un entrenamiento, incluye evolution_definition. Para un objetivo ya activo usa update_coaching_workspace si falta definición, cambió el ejercicio o la revisión necesita otro enfoque. Sólo hay secciones metrics (metric_ids del catálogo), reflections (questions ligadas al ejercicio) y moments (sources: player_deaths, late_player_deaths desde el minuto 20, advantage_followups, objective_events). Ordénalas por utilidad, máximo tres. Elige sólo métricas pertinentes; monitor_metrics puede ser vacío y no necesitas incluir metrics. Las muertes y eventos son candidatos para revisar, no errores demostrados: no se mide automáticamente visión disponible, estado de recursos, oleadas ni calidad de una pelea. Explica este límite sin sustituirlo por indicadores inventados. Al revisar progreso, guarda una assessment breve con source_version actual de evolution_reviews, partidas de apoyo y recomendación. Es una interpretación fechada; nunca certifiques progreso sin evidencia. No consultes de nuevo contexto ya presente. Esta herramienta configura la presentación y registra lecturas, no cambia objetivos ni ejercicios.",
+    "Dentro de este mismo turno, cuando el tema esté claro, propón un título natural de 3 a 8 palabras con update_coaching_workspace o conversation_title de save_training_plan. Nunca copies la pregunta ni cambies títulos manuales. Como máximo hay dos cambios automáticos; reserva el segundo para un cambio importante de tema tras al menos dos mensajes nuevos. No hagas un turno aparte para titular. Al crear un entrenamiento, incluye evolution_definition. Para un objetivo ya activo usa update_coaching_workspace si falta definición, cambió el ejercicio o la revisión necesita otro enfoque. Sólo hay secciones metrics (metric_ids del catálogo), reflections (questions ligadas al ejercicio) y moments (sources: player_deaths, late_player_deaths desde el minuto 20, advantage_followups, objective_events). Ordénalas por utilidad, máximo tres. Elige sólo métricas pertinentes; monitor_metrics puede ser vacío y no necesitas incluir metrics. Las muertes y eventos son candidatos para revisar, no errores demostrados: no se mide automáticamente visión disponible, estado de recursos, oleadas ni calidad de una pelea. Explica este límite sin sustituirlo por indicadores inventados. Al revisar progreso, propón una assessment breve con source_version actual de evolution_reviews, partidas de apoyo y recomendación. Es una interpretación fechada; nunca certifiques progreso sin evidencia. No consultes de nuevo contexto ya presente. Esta herramienta prepara cambios de presentación y lecturas para la confirmación del jugador. Los ejercicios se mantienen.",
     "Consulta herramientas sólo para datos que falten o hayan cambiado. Los bloques ya presentes son actuales: no repitas una consulta completa por rutina. get_coaching_context recupera entrenamiento; get_match_evidence amplía jugadas y get_conversation_memory recupera mensajes antiguos. No deduzcas progreso si no hay partidas nuevas. Las comparaciones se calculan en código con selección y muestra explícitas.",
     ...(input.evolution_scope
       ? [
@@ -767,12 +768,16 @@ async function executeCoachTool(
         .strict(),
       input,
     );
-    await deps.chats.stageCoachingFollowup(
-      thread.id,
-      thread.active_run_id!,
-      args.followup.phase === "closed" ? null : args.followup,
+    return stageCoachMutation(
+      deps.chats,
+      thread,
+      await deps.repository.context(),
+      {
+        kind: "followup",
+        followup: args.followup.phase === "closed" ? null : args.followup,
+        previous_followup: thread.coaching_followup ?? null,
+      },
     );
-    return { prepared: true };
   }
   if (name === "get_coaching_context") {
     const args = parse(

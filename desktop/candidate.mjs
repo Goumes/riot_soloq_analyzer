@@ -53,7 +53,7 @@ try {
       } finally {
         await terminate(native);
       }
-    }, { riotKey, startCoach: (app) => startCoachProvider(app, directory, { installed }) });
+    }, { riotKey, startCoach: (app, { signal }) => startCoachProvider(app, directory, { installed, signal }) });
   }
 } finally {
   await new Promise((done) => instance.close(done));

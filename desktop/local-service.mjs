@@ -126,6 +126,7 @@ export async function withLocalService(directory, session, visit, {
   });
   const originalFetch = globalThis.fetch;
   const fetchRiot = riotTransport(riotKey, upstream);
+  const coachStartup = new AbortController();
   let coach;
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -197,15 +198,25 @@ export async function withLocalService(directory, session, visit, {
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
     const app = new URL(`http://127.0.0.1:${server.address().port}/`);
-    coach = await startCoach?.(app);
-    if (coach) {
-      env.SOLOQ_COACH_APP_URL = app.href;
-      env.SOLOQ_COACH_BRIDGE_URL = coach.url;
-      env.SOLOQ_COACH_BRIDGE_TOKEN = coach.token;
+    if (startCoach) {
+      env.SOLOQ_COACH_READY = Promise.resolve()
+        .then(() => startCoach(app, { signal: coachStartup.signal }))
+        .then((provider) => {
+          coach = provider;
+          if (!coach || coachStartup.signal.aborted) return;
+          env.SOLOQ_COACH_APP_URL = app.href;
+          env.SOLOQ_COACH_BRIDGE_URL = coach.url;
+          env.SOLOQ_COACH_BRIDGE_TOKEN = coach.token;
+        })
+        .catch(() => {
+          if (!coachStartup.signal.aborted) console.warn("El Coach local todavía no está disponible.");
+        });
     }
     return await visit(app, db);
   } finally {
     try {
+      coachStartup.abort();
+      await env.SOLOQ_COACH_READY;
       await coach?.close();
     } finally {
       riotAssets?.close();
@@ -216,6 +227,7 @@ export async function withLocalService(directory, session, visit, {
       delete env.SOLOQ_COACH_APP_URL;
       delete env.SOLOQ_COACH_BRIDGE_URL;
       delete env.SOLOQ_COACH_BRIDGE_TOKEN;
+      delete env.SOLOQ_COACH_READY;
       delete env.DB;
       delete env.RIOT_API_KEY;
       delete env.SOLOQ_LOCAL_BACKUP;

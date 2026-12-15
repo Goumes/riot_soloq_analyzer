@@ -18,6 +18,7 @@ export async function verifyCoachConsultation(directory, session, match, riotCon
   let interrupt = false;
   let threadId;
   let bridgeUrl;
+  const providerGate = Promise.withResolvers();
 
   function json(res, value, status = 200) {
     res.writeHead(status, { "Content-Type": "application/json" });
@@ -25,6 +26,7 @@ export async function verifyCoachConsultation(directory, session, match, riotCon
   }
 
   async function startCoach(app) {
+    await providerGate.promise;
     const bridge = createServer(async (req, res) => {
       try {
         assert.equal(req.headers.authorization, `Bearer ${token}`);
@@ -103,17 +105,32 @@ export async function verifyCoachConsultation(directory, session, match, riotCon
       assert(!text.includes(session) && !text.includes(token));
       assert.equal(response.status, status, text.slice(0, 1000));
       return path.endsWith("/messages") ? text.trim().split("\n").map((line) => JSON.parse(line)) : JSON.parse(text);
-    }), config);
+    }, entry), config);
   }
 
-  await local(async (api) => {
+  await local(async (api, entry) => {
+    const coachStatus = api("coach/status");
+    void coachStatus.catch(() => undefined);
+    try {
+      const bootstrap = await api("bootstrap");
+      assert(bootstrap.matches.some(({ match_id }) => match_id === match));
+      assert.equal(bridgeUrl, undefined, "El perfil debe cargar aunque el puente siga iniciándose.");
+      const unauthorized = await clientFetch(new URL("api/coach/status", entry), {
+        signal: AbortSignal.timeout(1000),
+      });
+      assert.equal(unauthorized.status, 403);
+      await unauthorized.body?.cancel();
+    } finally {
+      providerGate.resolve();
+    }
+    assert.equal((await coachStatus).connected, true);
     await api("settings/riot-check", {});
+    assert.equal((await api("coach/status")).authenticated, false);
     const status = await globalThis.fetch(new URL("status", bridgeUrl), {
       headers: { Authorization: `Bearer ${token}`, "X-Riot-Token": riotConfig.riotKey },
     });
     assert.equal(status.status, 200);
     await status.body?.cancel();
-    assert.equal((await api("coach/status")).authenticated, false);
     await api("coach/auth/login", { method: "browser" });
     assert.equal((await api("coach/status")).authenticated, true);
     const thread = await api("coach/threads", { match_ids: [match], title: "Ensayo local" }, 201);
@@ -144,5 +161,13 @@ export async function verifyCoachConsultation(directory, session, match, riotCon
     assert.match(retained.content, /soloq:\/\/reference\/source/);
     assert(!retained.content.includes("unverified-source"));
   });
+  let startupAborted = false;
+  await local((api) => api("bootstrap"), {
+    startCoach: async (_app, { signal }) => {
+      await once(signal, "abort");
+      startupAborted = true;
+    },
+  });
+  assert(startupAborted, "Cerrar la aplicación debe cancelar el arranque pendiente del puente.");
   console.log("Coach sintético: cita de la partida recién sincronizada, escritura rechazada, desconexión y reapertura del perfil sin proveedores.");
 }

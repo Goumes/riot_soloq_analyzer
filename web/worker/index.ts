@@ -34,6 +34,7 @@ export default {
           400,
         );
       }
+      if (path[0] === "coach" && path[1] !== "packet") await env.SOLOQ_COACH_READY;
       return handler(request, path);
     }
 

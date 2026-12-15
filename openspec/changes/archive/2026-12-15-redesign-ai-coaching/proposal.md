@@ -23,4 +23,4 @@ El coach puede guardar un plan a petición del jugador según sus instrucciones.
 
 ## Impact
 
-Afecta a herramientas del coach, servicio de planes, chat, backups y pruebas de contrato y calidad. [Auditoría del coach](../../../docs/audit/experience-coaching.md).
+Afecta a herramientas del coach, servicio de planes, chat, backups y pruebas de contrato y calidad. [Auditoría del coach](../../../../docs/audit/experience-coaching.md).

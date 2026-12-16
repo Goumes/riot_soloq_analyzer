@@ -25,7 +25,7 @@ El host SHALL restringir las operaciones a orígenes, procesos y capacidades aut
 
 ### Requirement: Sincronización privada con Riot
 
-El escritorio SHALL sincronizar mediante la API oficial de Riot con una credencial autorizada para su modo de uso. El canal de grupo SHALL utilizar el servicio de sincronización con una sesión de SoloQ Lab. El instalador del grupo SHALL permitir una alta y una sincronización completas sin introducir, transportar ni almacenar la clave de Riot. Los tokens de sesión SHALL quedar en el entorno de confianza que los utiliza y fuera de la interfaz, registros y copias.
+El escritorio SHALL sincronizar mediante la API oficial de Riot con una credencial autorizada para su modo de uso. El canal de grupo SHALL utilizar el servicio de sincronización con una sesión de SoloQ Lab. El instalador del grupo SHALL permitir una alta y una sincronización completas sin introducir, transportar ni almacenar la clave de Riot. La clave de Riot para el modo personal SHALL permanecer en el proceso de confianza y quedar fuera de los binarios, la interfaz, los registros y las copias del perfil. Los tokens de sesión SHALL quedar en el entorno de confianza que los utiliza y fuera de la interfaz, registros y copias.
 
 #### Scenario: Sincronizar y retomar con el mismo perfil
 

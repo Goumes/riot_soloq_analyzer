@@ -54,3 +54,44 @@ El [artefacto privado 16913202681](https://github.com/Goumes/soloq-lab-private-r
 | --- | --- |
 | ZIP descargado | `607317168ac348732dba61afb81e48705f6440b87ca12a19c8f33cc8e74a34e3` |
 | `standard-install.json` | `fbb6f7d8558e3c42dd788ba8cc30a429ab48793cd9ef5501c48ef9483992e028` |
+
+## Instalador etiquetado RC.3
+
+El [run 49758994392](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49758994392) conservó los instaladores de ensayo del commit `9aa36953013266379da58dbcdc1cc17632468531`. El [reintento 49761658569](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49761658569) comprobó los manifiestos y reutilizó los dos artefactos originales sin generar otros.
+
+| Instalador | Artefacto | SHA-256 del instalador |
+| --- | --- | --- |
+| RC.3 | [16980829257](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49758994392/artifacts/16980829257) | `35b0d5dc11d2372c65a90a76007883056cc07e2b10401a3088a666e417d531a1` |
+| RC.4 de actualización | [16981227503](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49758994392/artifacts/16981227503) | `00cebcde536cd5fb5d82be5b3b96dbb448e00592168ae580f1495d3b95d7435b` |
+
+Los tres jobs del [run 49761631249](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49761631249) pasaron sobre esos archivos. Windows Server 2025 x64 `10.0.26100.0` permitió la instalación silenciosa de RC.3 con una cuenta estándar sintética y registró `NotSigned`. El ensayo de recuperación interrumpió RC.4 cuando ya había escrito el ejecutable de reemplazo, reinstaló RC.3 y abrió el mismo perfil. Después instaló RC.4 normalmente y confirmó la versión registrada y el marcador SQLite del perfil en cada reapertura.
+
+El runner de rendimiento usó AMD EPYC 7763, 8.584.425.472 bytes de RAM, WebView2 `158.0.4370.61` y el mismo guion de las RC previas. Cerró las cuatro sesiones. La primera apertura y las tres reaperturas superaron sus presupuestos. Todas las muestras de dashboard, historial y filtros cumplieron.
+
+| Medición | Presupuesto | Muestras en ms |
+| --- | ---: | --- |
+| Primera apertura tras instalar | <3.000 ms | 6.725,7 |
+| Reapertura | <1.500 ms | 1.698,1 · 1.685,9 · 1.734,3 |
+| Dashboard | <500 ms | 226,1 · 244,5 · 234,7 |
+| Historial | <100 ms | 47,3 · 41,2 · 66,8 |
+| Filtro | <100 ms | 25,4 · 17,0 · 21,7 |
+
+Los ZIP de informes descargados coincidieron con las huellas publicadas por GitHub. Los manifiestos de RC.3 coincidieron entre los tres informes y el de RC.4 coincidió con la preparación.
+
+| Informe | Artefacto | SHA-256 del JSON principal |
+| --- | --- | --- |
+| Cuenta estándar | [16981238332](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49761631249/artifacts/16981238332) | `8c61aaac75f051094bf7a13f5ca715c203ed9c3e7ce4e9101b933ff752eada00` |
+| Actualización y recuperación | [16981386363](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49761631249/artifacts/16981386363) | `e5325a16246bcccdf7b7960bbd5a2d94148acd6f59ec0ce119497f4bf74c9f91` |
+| Rendimiento | [16979479769](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49761631249/artifacts/16979479769) | `d7c0cecd9512f569564d72a063d80c5419f6d853a2aaa496b300f9ebe5da657f` |
+
+La [repetición 49762114497](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49762114497) verificó el mismo manifiesto y SHA-256. Los tres jobs volvieron a pasar. El banco de rendimiento usó un AMD EPYC 9V45, la misma compilación de Windows Server 2025 x64 y WebView2 `158.0.4370.61`. Cerró las cuatro sesiones. La primera apertura superó el presupuesto por 301,4 ms. Las tres reaperturas y todas las muestras de interfaz quedaron dentro de sus presupuestos.
+
+| Medición | Presupuesto | Muestras en ms |
+| --- | ---: | --- |
+| Primera apertura tras instalar | <3.000 ms | 3.301,4 |
+| Reapertura | <1.500 ms | 1.110,3 · 1.022,8 · 1.057,7 |
+| Dashboard | <500 ms | 290,7 · 225,6 · 168,7 |
+| Historial | <100 ms | 52,3 · 41,4 · 32,1 |
+| Filtro | <100 ms | 43,2 · 16,1 · 29,0 |
+
+El [informe de la repetición](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49762114497/artifacts/16981268319) tiene SHA-256 `2c01afe9c05abd9d274b11a75790f3c8dcbc1c7e773888ef4fbd982e23b0d221` para el JSON y `5493c011ff6429479c4a03c255f7191ad01e36176c83c57d6534ff3ee1082ee0` para el ZIP comprobado.

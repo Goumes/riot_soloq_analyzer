@@ -12,9 +12,9 @@ El servicio de sincronización SHALL obtener la clave de Riot desde un gestor de
 - **THEN** las siguientes consultas autorizadas se autentican con el nuevo valor y las instalaciones existentes mantienen su capacidad de sincronizar
 - **AND** ninguna respuesta ni registro contiene el valor nuevo o el anterior
 
-### Requirement: Autorización y cuota del servicio de sincronización
+### Requirement: Autorización del servicio de sincronización
 
-El servicio SHALL comprobar identidad, membresía vigente y autorización de la cuenta del perfil antes de consultar Riot. SHALL exigir una relación acreditada entre cada partida solicitada y el historial de una cuenta autorizada para ese miembro antes de consultar su detalle o cronología. SHALL aceptar únicamente las operaciones de ingesta autorizadas y encaminar las plataformas y regiones con su propio catálogo. SHALL limitar el consumo por miembro y coordinar las cuotas y las pausas de la clave entre los miembros que la usan.
+El servicio SHALL comprobar identidad, membresía vigente y autorización de la cuenta del perfil antes de consultar Riot. SHALL exigir una relación acreditada entre cada partida solicitada y el historial de una cuenta autorizada para ese miembro antes de consultar su detalle o cronología. SHALL aceptar únicamente las operaciones de ingesta autorizadas y encaminar las plataformas y regiones con su propio catálogo.
 
 #### Scenario: Solicitud sin permiso o fuera del contrato
 
@@ -25,6 +25,10 @@ El servicio SHALL comprobar identidad, membresía vigente y autorización de la 
 
 - **WHEN** un miembro con sesión válida solicita rango o historial de una cuenta que el responsable autorizó únicamente para otro miembro, o pide el detalle o la cronología de una partida sin relación acreditada con una de sus cuentas autorizadas
 - **THEN** el servicio rechaza la consulta sin enviar tráfico a Riot ni revelar información del otro perfil
+
+### Requirement: Cuotas del servicio de sincronización
+
+El servicio SHALL limitar el consumo por miembro y coordinar las cuotas y las pausas de la clave entre los miembros que la usan.
 
 #### Scenario: Agotar la cuota durante sincronizaciones concurrentes
 

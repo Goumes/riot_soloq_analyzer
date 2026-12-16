@@ -10,6 +10,7 @@ SoloQ Lab ya dispone de scripts locales, pruebas sintéticas y cachés de CI. Te
 - Mantener ramas de funcionalidad, `develop`, `release/*` y `master`, con promoción por PR, auto-merge nativo y revisión proporcional al riesgo.
 - Compartir comandos entre el Dev Container, Windows nativo y CI. Aplicar pruebas según la superficie afectada y acotar la espera, las cachés y los artefactos.
 - Automatizar la entrega privada de hitos Windows x64 por tag autorizado. Entregar el instalador verificado, su huella y su procedencia en un destino con acceso restringido. Conservar las versiones estables y las referencias recuperables. Evaluar la caducidad de resultados temporales y candidatos experimentales por separado.
+- Fijar presupuestos de apertura del producto instalado según la evidencia Windows y verificarlos sobre los bytes del hito.
 - Usar runners estándar alojados por GitHub y herramientas gratuitas. La limpieza de ramas queda a cargo de GitHub.
 
 ## Dependencies

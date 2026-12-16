@@ -36,6 +36,12 @@ CI SHALL emitir los checks requeridos de cada PR y ejecutar las comprobaciones d
 - **WHEN** la clasificación falla o una comprobación aplicable falla, se cancela o queda omitida
 - **THEN** `soloq-ci` impide que la revisión satisfaga la regla de integración
 
+#### Scenario: Selección de la validación Windows
+
+- **WHEN** la revisión afecta al host, al ciclo de procesos o al empaquetado Windows
+- **THEN** la CI requiere el ensayo nativo con datos sintéticos sobre el candidato y añade el ensayo del instalador si la superficie de empaquetado cambió
+- **AND** una revisión con base verificable y sin cambios en esas superficies puede omitir los ensayos Windows
+
 #### Scenario: Reanudar una validación pendiente
 
 - **WHEN** se reanuda el trabajo mientras una comprobación condiciona la integración
@@ -52,17 +58,28 @@ El repositorio SHALL ofrecer comandos documentados para preparar, ejecutar y ver
 
 ### Requirement: Publicación verificable de hitos Windows
 
-Un tag de hito autorizado SHALL disparar la entrega privada del instalador Windows x64 del commit etiquetado tras verificar instalación, actualización y recuperación. La entrega SHALL incluir versión, changelog, SHA del commit y SHA-256 de los bytes comprobados.
+Un tag de hito autorizado SHALL disparar la entrega privada del instalador Windows x64 del commit etiquetado tras verificar instalación, actualización y recuperación. Una omisión de la prueba de interrupción SHALL requerir una decisión del responsable vinculada al tag, run y SHA-256. La entrega SHALL incluir versión, changelog, SHA del commit y SHA-256 de los bytes comprobados.
 
 #### Scenario: Hito verificado
 
 - **WHEN** el candidato etiquetado supera las comprobaciones con el instalador construido para ese tag
 - **THEN** el workflow entrega exactamente el instalador comprobado con su procedencia y huella en un destino de acceso restringido
 
+#### Scenario: Interrupción omitida con autorización
+
+- **WHEN** la actualización se completó en destino y el plan del tag documenta la decisión del responsable de omitir la interrupción para los mismos bytes y run del acta
+- **THEN** el flujo acepta la omisión explícita en el acta, exige la evidencia restante y rechaza reutilizar la omisión para otro instalador
+
 #### Scenario: Fallo o reintento de publicación
 
 - **WHEN** el tag es inválido, una comprobación falla o se repite la entrega de un tag
 - **THEN** un candidato inválido o fallido queda sin publicación y un release existente no se duplica ni se sustituye por bytes distintos
+
+#### Scenario: Presupuesto de apertura del producto instalado
+
+- **WHEN** se acepta un instalador Windows x64 para entregar un hito
+- **THEN** la evidencia del instalador identifica su SHA-256, el equipo y las muestras desde el lanzamiento hasta que el perfil está listo
+- **AND** acredita una primera apertura inferior a 3 s y reaperturas inferiores a 1,5 s
 
 ### Requirement: Retención de evidencia y versiones
 

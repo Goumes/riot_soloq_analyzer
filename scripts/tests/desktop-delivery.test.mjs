@@ -44,8 +44,11 @@ const omit = {
   budgets: "false",
   worker: "false",
   windows: "false",
+  installer: "false",
 };
 const full = Object.fromEntries(Object.keys(omit).map((key) => [key, "true"]));
+const fullWithoutInstaller = { ...full, installer: "false" };
+const fullWithoutWindows = { ...fullWithoutInstaller, windows: "false" };
 
 test("classifies native and ordinary Git revisions for the Windows result", (t) => {
   const cwd = scratch(t);
@@ -71,12 +74,20 @@ test("classifies native and ordinary Git revisions for the Windows result", (t) 
     ["docs/change.md", omit],
     ["web/components/Example.tsx", { ...omit, product: "true", browser: "true" }],
     ["coach_bridge/example.py", { ...omit, coach: "true" }],
-    ["coach_bridge/protocol.py", { ...omit, coach: "true", windows: "true" }],
-    ["desktop-preview/src/main.rs", { ...full, windows: "false" }],
-    [".github/workflows/windows-dashboard-benchmark.yml", { ...full, windows: "false" }],
-    [".github/workflows/windows-desktop.yml", full],
+    ["coach_bridge/protocol.py", { ...omit, coach: "true", windows: "true", installer: "true" }],
+    ["pyproject.toml", { ...omit, coach: "true", windows: "true", installer: "true" }],
+    ["desktop-preview/src/main.rs", fullWithoutWindows],
+    [".github/workflows/windows-dashboard-benchmark.yml", fullWithoutWindows],
+    [".github/workflows/windows-desktop.yml", fullWithoutInstaller],
+    ["desktop/run.mjs", fullWithoutInstaller],
+    ["experiments/desktop-dashboard/test-webview2.ps1", fullWithoutInstaller],
+    ["desktop/src/main.rs", full],
+    ["desktop/installed.mjs", full],
     ["scripts/node-runtime.mjs", full],
     ["scripts/processes.mjs", full],
+    [".github/workflows/web.yml", full],
+    [".github/workflows/windows-installer.yml", full],
+    ["desktop/package-windows.ps1", full],
     ["scripts/verify-desktop-installer.mjs", full],
   ]) {
     write(path);
@@ -99,21 +110,26 @@ test("classifies native and ordinary Git revisions for the Windows result", (t) 
   assert.deepEqual(plan(cwd, ""), full);
   assert.deepEqual(plan(cwd, "a".repeat(40)), full);
 
-  function evaluate(classification, selection, windowsResult) {
+  function evaluate(classification, selection, windowsResult, installerResult = "skipped") {
     return bash(
       cwd, "ci-check-results.sh", classification,
       "producto", selection.product, selection.product === "true" ? "success" : "skipped",
       "coach", selection.coach, selection.coach === "true" ? "success" : "skipped",
       "Windows", selection.windows, windowsResult,
+      "instalador", selection.installer, installerResult,
     );
   }
 
   assert.equal(evaluate("success", ordinaryPlan, "skipped").status, 0);
-  assert.equal(evaluate("success", nativePlan, "success").status, 0);
+  assert.equal(evaluate("success", fullWithoutInstaller, "success").status, 0);
+  assert.equal(evaluate("success", nativePlan, "success", "success").status, 0);
   for (const result of ["failure", "cancelled", "skipped", ""]) {
     const rejected = evaluate("success", nativePlan, result);
     assert.equal(rejected.status, 1, result);
     assert.match(rejected.stdout, /::error::Windows/);
+    const installerRejected = evaluate("success", nativePlan, "success", result);
+    assert.equal(installerRejected.status, 1, result);
+    assert.match(installerRejected.stdout, /::error::instalador/);
   }
   assert.equal(evaluate("success", ordinaryPlan, "failure").status, 1);
   assert.equal(evaluate("success", ordinaryPlan, "").status, 1);

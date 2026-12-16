@@ -22,6 +22,8 @@ jobs:
       browser: ${{ steps.paths.outputs.browser }}
       budgets: ${{ steps.paths.outputs.budgets }}
       worker: ${{ steps.paths.outputs.worker }}
+      windows: ${{ steps.paths.outputs.windows }}
+      installer: ${{ steps.paths.outputs.installer }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -79,9 +81,19 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install .
       - run: python -m unittest discover -s tests
+  windows:
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.result == 'success' && needs.classify.outputs.windows == 'true' }}
+    uses: ./.github/workflows/windows-desktop.yml
+    with:
+      ci: true
+  installer:
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.result == 'success' && needs.classify.outputs.installer == 'true' }}
+    uses: ./.github/workflows/windows-installer.yml
   gate:
     name: soloq-ci
-    needs: [classify, check, coach-bridge]
+    needs: [classify, check, coach-bridge, windows, installer]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -97,7 +109,13 @@ jobs:
           PRODUCT_RESULT: ${{ needs.check.result }}
           COACH_REQUIRED: ${{ needs.classify.outputs.coach }}
           COACH_RESULT: ${{ needs.coach-bridge.result }}
+          WINDOWS_REQUIRED: ${{ needs.classify.outputs.windows }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
+          INSTALLER_REQUIRED: ${{ needs.classify.outputs.installer }}
+          INSTALLER_RESULT: ${{ needs.installer.result }}
         run: |
           bash scripts/ci-check-results.sh "$CLASSIFY_RESULT" \
             producto "$PRODUCT_REQUIRED" "$PRODUCT_RESULT" \
-            coach "$COACH_REQUIRED" "$COACH_RESULT"
+            coach "$COACH_REQUIRED" "$COACH_RESULT" \
+            Windows "$WINDOWS_REQUIRED" "$WINDOWS_RESULT" \
+            instalador "$INSTALLER_REQUIRED" "$INSTALLER_RESULT"

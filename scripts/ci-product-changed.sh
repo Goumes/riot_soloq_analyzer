@@ -7,10 +7,11 @@ browser=false
 budgets=false
 worker=false
 windows=false
+installer=false
 
 emit_plan() {
-  printf 'product=%s\ncoach=%s\nbrowser=%s\nbudgets=%s\nworker=%s\nwindows=%s\n' \
-    "$product" "$coach" "$browser" "$budgets" "$worker" "$windows"
+  printf 'product=%s\ncoach=%s\nbrowser=%s\nbudgets=%s\nworker=%s\nwindows=%s\ninstaller=%s\n' \
+    "$product" "$coach" "$browser" "$budgets" "$worker" "$windows" "$installer"
 }
 
 use_full_plan() {
@@ -26,6 +27,7 @@ if [[ ! "$base" =~ ^[[:xdigit:]]{40}$ ]] ||
    ! git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
   use_full_plan
   windows=true
+  installer=true
   emit_plan
   exit 0
 fi
@@ -37,6 +39,7 @@ trap 'rm -f -- "$paths"' EXIT
 if ! git diff --name-only --no-renames -z "$base" HEAD > "$paths"; then
   use_full_plan
   windows=true
+  installer=true
   emit_plan
   exit 0
 fi
@@ -44,15 +47,25 @@ fi
 while IFS= read -r -d '' path; do
   case "$path" in
     docs/*.md|openspec/*.md|README.md|AGENTS.md) ;;
-    desktop/*|.github/workflows/windows-desktop.yml|.github/workflows/windows-installer.yml|scripts/processes.mjs|scripts/node-runtime.mjs|scripts/verify-desktop-installer.mjs)
+    desktop/run.mjs|desktop/worker.mjs|desktop/server.mjs|desktop/test-windows.ps1)
       use_full_plan
       windows=true
       ;;
-    coach_bridge/protocol.py)
-      coach=true
+    desktop/*.mjs|desktop/src/*|desktop/build.rs|desktop/Cargo.toml|desktop/Cargo.lock|desktop/rust-toolchain.toml|desktop/package-windows.ps1|desktop/test-installer.ps1|desktop/riot-key.ps1|desktop/tauri.conf.json|desktop-preview/icons/icon.ico|.github/workflows/windows-installer.yml|.github/workflows/web.yml|scripts/processes.mjs|scripts/node-runtime.mjs|scripts/ci-product-changed.sh|scripts/ci-check-results.sh|scripts/verify-desktop-installer.mjs|package.json|package-lock.json)
+      use_full_plan
+      windows=true
+      installer=true
+      ;;
+    desktop/*|.github/workflows/windows-desktop.yml|experiments/desktop-riot/*|experiments/desktop-coach/*|experiments/desktop-security/*|experiments/desktop-dashboard/test-webview2.ps1)
+      use_full_plan
       windows=true
       ;;
-    coach_bridge/*|tests/*|pyproject.toml)
+    coach_bridge/protocol.py|coach_bridge/__main__.py|pyproject.toml)
+      coach=true
+      windows=true
+      installer=true
+      ;;
+    coach_bridge/*|tests/*)
       coach=true
       ;;
     web/lib/domain/chat.ts|web/lib/domain/coach-*)

@@ -1,0 +1,38 @@
+name: Verificar acceso externo al canal privado
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: ID del artefacto sintético del canal privado
+        type: string
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  external-identity:
+    if: github.ref == 'refs/heads/develop' && github.actor == 'Goumes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Confirmar que el token del repositorio de código no permite la descarga
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$ARTIFACT_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo 'El ID del artefacto debe ser decimal.'
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/workflows" --jq '.total_count' >/dev/null
+          status=$(curl --silent --show-error --max-time 15 --output /dev/null --write-out '%{http_code}' \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            "$GITHUB_API_URL/repos/Goumes/soloq-lab-private-releases/actions/artifacts/$ARTIFACT_ID/zip")
+          case "$status" in
+            403|404) printf 'Acceso de otra identidad autenticada rechazado: HTTP %s.\n' "$status" ;;
+            *) printf 'Respuesta inesperada al intento de descarga: HTTP %s.\n' "$status" >&2; exit 1 ;;
+          esac

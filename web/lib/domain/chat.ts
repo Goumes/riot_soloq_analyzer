@@ -1,4 +1,7 @@
-import { reviewDefinitionSchema } from "./training-review.ts";
+import {
+  coachAssessmentInputSchema,
+  reviewDefinitionSchema,
+} from "./training-review.ts";
 import { z } from "zod";
 import { TRAINING_SKILLS, trainingMetric } from "./training-metrics.ts";
 import { evolutionScopeSchema } from "./evolution-scope.ts";
@@ -166,18 +169,68 @@ export const trainingPlanSchema = z
     conversation_title: z.string().trim().min(3).max(80).optional(),
   })
   .strict();
-export const chatProposalSchema = z.object({
+export const coachingWorkspaceSchema = z
+  .object({
+    conversation_title: z.string().trim().min(3).max(80).optional(),
+    evolution_reviews: z
+      .array(
+        z
+          .object({
+            goal_id: identifier,
+            definition: reviewDefinitionSchema.optional(),
+            assessment: coachAssessmentInputSchema.optional(),
+          })
+          .strict()
+          .refine((item) => !!item.definition || !!item.assessment),
+      )
+      .min(1)
+      .max(2)
+      .optional(),
+  })
+  .strict()
+  .refine((item) => !!item.conversation_title || !!item.evolution_reviews);
+const proposalState = {
   id: identifier,
   thread_id: identifier,
   run_id: identifier,
-  kind: z.literal("goal"),
-  status: z.enum(["pending", "applied"]),
-  goal: proposedGoalSchema.omit({ reason: true }).extend({ id: identifier }),
-  reason: z.string().max(2000).optional(),
+  status: z.enum(["pending", "applied", "rejected"]),
   created_at: timestamp,
   applied_at: timestamp.optional(),
+  rejected_at: timestamp.optional(),
+  context_version: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+  title_revision: z.number().int().nonnegative().optional(),
+};
+const goalProposalSchema = z.object({
+  ...proposalState,
+  kind: z.literal("goal"),
+  goal: proposedGoalSchema.omit({ reason: true }).extend({ id: identifier }),
+  reason: z.string().max(2000).optional(),
   goal_id: identifier.optional(),
 });
+export const chatProposalSchema = z.discriminatedUnion("kind", [
+  goalProposalSchema,
+  z.object({
+    ...proposalState,
+    kind: z.literal("plan"),
+    plan: trainingPlanSchema,
+    replaces: z.array(z.object({ id: identifier, focus: z.string() })).max(2),
+    goal_ids: z.array(identifier).max(2).optional(),
+  }),
+  z.object({
+    ...proposalState,
+    kind: z.literal("workspace"),
+    workspace: coachingWorkspaceSchema,
+  }),
+  z.object({
+    ...proposalState,
+    kind: z.literal("followup"),
+    followup: coachingFollowupSchema.nullable(),
+    previous_followup: coachingFollowupSchema.nullable(),
+  }),
+]);
 export const chatBackupSchema = z
   .object({
     version: z.literal(1),
@@ -201,6 +254,7 @@ export const chatBackupSchema = z
 export type ChatThread = z.infer<typeof chatThreadSchema>;
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 export type ChatProposal = z.infer<typeof chatProposalSchema>;
+export type GoalProposal = z.infer<typeof goalProposalSchema>;
 export type ChatBackup = z.infer<typeof chatBackupSchema>;
 export type ChatSelection = z.infer<typeof chatSelectionSchema>;
 export type ChatMessageInput = z.infer<typeof chatMessageInputSchema>;

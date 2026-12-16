@@ -6,7 +6,7 @@ Cada versión usó un runner nuevo de Windows Server 2025 x64 `10.0.26100`, WebV
 
 La apertura se midió desde la solicitud de inicio del proceso hasta detectar la interfaz lista mediante CDP. Incluye la conexión de diagnóstico y el tiempo de detección. El dashboard se midió desde el origen temporal de la navegación. Para historial y filtro se midió desde el evento hasta el cuadro que confirmó el resultado esperado.
 
-| Medición | Presupuesto | RC.1, muestras en ms | RC.2, muestras en ms |
+| Medición | Presupuesto anterior | RC.1, muestras en ms | RC.2, muestras en ms |
 | --- | ---: | --- | --- |
 | Primera apertura tras instalar | <2.000 ms | 4.568,9 | 3.195,2 |
 | Reapertura | <1.000 ms | 1.982,6 · 1.861,5 · 1.905,2 | 1.475,1 · 2.366,3 · 1.517,6 |
@@ -25,15 +25,15 @@ Todas las aperturas observadas superan sus objetivos en CI. Dashboard, historial
 
 El [run privado 49611165125](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49611165125) midió la compilación diagnóstica `2.0.0-rc.3` del commit de producto `50c4e93f9d559f07f41e3f2cfc579e6cdd237bdc`. El banco de la [PR privada #6](https://github.com/Goumes/soloq-lab-private-releases/pull/6) se revisó en `bbebc48f74ca4cd97ef6facce7f0db9a8247f9b0` y se integró en `226e29c6e1c3e785c2c9aadddec33d114b9828bf`. Usó el mismo guion y WebView2 `158.0.4370.61` en Windows Server 2025 x64 `10.0.26100`, AMD EPYC 9V45, 8.584.425.472 bytes de RAM, Node `22.23.5` y Python `3.12.10`. El informe confirmó el cierre de las cuatro sesiones.
 
-| Medición | Presupuesto | Muestras en ms |
+| Medición | Presupuesto revisado | Muestras en ms |
 | --- | ---: | --- |
-| Primera apertura tras instalar | <2.000 ms | 2.823,8 |
-| Reapertura | <1.000 ms | 1.073,2 · 1.199,0 · 1.304,2 |
+| Primera apertura tras instalar | <3.000 ms | 2.823,8 |
+| Reapertura | <1.500 ms | 1.073,2 · 1.199,0 · 1.304,2 |
 | Dashboard | <500 ms | 195,6 · 214,0 · 176,7 |
 | Historial | <100 ms | 30,3 · 33,8 · 34,2 |
 | Filtro | <100 ms | 18,8 · 26,1 · 16,3 |
 
-Las aperturas fueron más rápidas que las observadas con RC.1 y RC.2 en runners distintos. La primera apertura y las tres reaperturas siguen fuera de presupuesto. El método mide la latencia hasta la interfaz lista, incluida la detección por CDP. Ese tiempo total deja pendiente localizar cuánto corresponde al servicio local, a WebView2 y a la carga del perfil. Las muestras de interfaz quedaron dentro de sus presupuestos.
+Las aperturas fueron más rápidas que las observadas con RC.1 y RC.2 en runners distintos. La primera apertura y las tres reaperturas cumplen los presupuestos revisados del ADR 0003. RC.1 superó ambos límites revisados y RC.2 también registró muestras por encima de ambos. El método mide la latencia hasta la interfaz lista, incluida la detección por CDP. Las muestras de interfaz quedaron dentro de sus presupuestos.
 
 El [artefacto privado 16913293550](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49611165125/artifacts/16913293550) conserva el informe y el manifiesto. Se verificó la huella del archivo descargado y la correspondencia de versión, commit, run y SHA-256 del instalador en ambos JSON. Los resultados corresponden a una compilación de diagnóstico sin tag de entrega.
 

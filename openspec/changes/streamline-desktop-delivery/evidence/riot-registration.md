@@ -15,7 +15,11 @@ La referencia `App ID 899818 · Approved` completa la evidencia de `riotRegistra
 
 El responsable debe regenerar la credencial que apareció en el chat y sustituirla donde estuviera configurada. La credencial de reemplazo se introduce directamente en el equipo autorizado y queda fuera de chats, Git, CI y del acta.
 
-## Esquema de credenciales para la entrega privada
+## Custodia decidida para el grupo
+
+El responsable decidió que el servicio de SoloQ Lab custodie la clave de Riot en el backend y que la persona usuaria se autentique con una sesión propia. La clave queda fuera del repositorio y de la instalación. [Propuesta de implementación](../../centralize-riot-credentials/proposal.md). Queda pendiente acreditar el tipo de credencial, titularidad y uso autorizado de este esquema con el grupo.
+
+## Esquema local evaluado para el candidato personal
 
 - **Producto** · SoloQ Lab, aplicación Windows x64, gratuita, de análisis de partidas de League of Legends después de jugarlas. Su audiencia inicial es un grupo privado pequeño con acceso controlado al instalador.
 - **Datos y API** · La persona elige su cuenta por Riot ID. El proceso local usa HTTPS para consultar Account-V1, League-V4 y Match-V5. El perfil conserva en SQLite el rango, las partidas, sus cronologías y las notas del jugador.

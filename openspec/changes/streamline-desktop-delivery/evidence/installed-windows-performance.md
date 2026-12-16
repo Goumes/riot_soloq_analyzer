@@ -95,3 +95,5 @@ La [repetición 49762114497](https://github.com/Goumes/soloq-lab-private-release
 | Filtro | <100 ms | 43,2 · 16,1 · 29,0 |
 
 El [informe de la repetición](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49762114497/artifacts/16981268319) tiene SHA-256 `2c01afe9c05abd9d274b11a75790f3c8dcbc1c7e773888ef4fbd982e23b0d221` para el JSON y `5493c011ff6429479c4a03c255f7191ad01e36176c83c57d6534ff3ee1082ee0` para el ZIP comprobado.
+
+En el Windows personal de destino, el responsable informó que RC.3 se instaló sin avisos y que pudo consultar toda la aplicación con normalidad. Comunicó reaperturas de aproximadamente 1,5 s cada una, una estimación en torno al límite del ADR. Falta la medición de primera apertura en el equipo de destino.

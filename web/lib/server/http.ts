@@ -62,7 +62,7 @@ export function route<Context>(
     }
   };
 }
-export async function body(request: Request, maxBytes = 1024 * 1024) {
+export async function body(request: Pick<Request, "body" | "headers">, maxBytes = 1024 * 1024) {
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > maxBytes)
     throw new HttpError(413, "El archivo es demasiado grande.");

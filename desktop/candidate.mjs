@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { childProcess, terminate, waitForExit } from "../scripts/processes.mjs";
 import { startCoachProvider } from "./coach-provider.mjs";
 import { withLocalService } from "./local-service.mjs";
+import { createRiotSyncSession, readRiotSyncConfiguration } from "./riot-sync-session.mjs";
 import { readRiotCredential } from "./riot-credential.mjs";
 
 const [directory, executable, mode] = process.argv.slice(2);
@@ -33,7 +34,9 @@ try {
 try {
   if (process.connected) {
     const session = randomBytes(32).toString("hex");
-    const riotKey = await readRiotCredential(directory);
+    const syncConfig = installed ? await readRiotSyncConfiguration() : undefined;
+    const riotSync = syncConfig && createRiotSyncSession(syncConfig);
+    const riotKey = riotSync ? undefined : await readRiotCredential(directory);
     await withLocalService(directory, session, async (url) => {
       if (!process.connected) return;
       console.log(`SoloQ Lab · ${url.href} · PID ${process.pid}`);
@@ -53,7 +56,7 @@ try {
       } finally {
         await terminate(native);
       }
-    }, { riotKey, startCoach: (app, { signal }) => startCoachProvider(app, directory, { installed, signal }) });
+    }, { riotKey, riotSync, startCoach: (app, { signal }) => startCoachProvider(app, directory, { installed, signal }) });
   }
 } finally {
   await new Promise((done) => instance.close(done));

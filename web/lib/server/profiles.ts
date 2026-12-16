@@ -13,7 +13,6 @@ import {
 import type { Player } from "../domain/types.ts";
 import { HttpError } from "./http.ts";
 import { Repository } from "./repository.ts";
-import { RiotGateway } from "./riot.ts";
 import { localOwner, type WorkspaceOwner } from "./identity.ts";
 import type { PayloadStore } from "./payload-store.ts";
 
@@ -168,9 +167,8 @@ export async function resolveProfilePlayer(
   riotId: string,
   platform: string,
 ) {
-  const { riotKey } = await import("./riot-credentials.ts");
-  const { runtimeSecret } = await import("./resources.ts");
-  const client = new RiotGateway(riotKey(runtimeSecret("RIOT_API_KEY")), {
+  const { riotRuntimeGateway, riotRuntimeIdentity } = await import("./riot-sync-runtime.ts");
+  const client = riotRuntimeGateway(riotRuntimeIdentity(), {
     beforeRequest: async () => {
       const until = await repo.meta<number>("riot_not_before");
       if (until && until > Date.now())

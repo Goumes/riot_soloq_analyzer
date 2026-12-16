@@ -1,7 +1,7 @@
 import type { Player } from "../domain/types.ts";
-import { COACHING_QUEUE_ID } from "../domain/analytics.ts";
 import { PLATFORMS } from "../domain/importer.ts";
 import { isPlatformMatchId } from "../domain/riot-match-id.ts";
+import { riotSyncRoute, type RiotSyncOperation } from "../domain/riot-sync.ts";
 import { HttpError } from "./http.ts";
 
 export class RiotUnavailableError extends HttpError {
@@ -12,6 +12,7 @@ export class RiotUnavailableError extends HttpError {
 
 export interface RiotGatewayOptions {
   fetcher?: typeof fetch;
+  requestOperation?: (operation: RiotSyncOperation, signal: AbortSignal) => Promise<Response>;
   now?: () => number;
   beforeRequest?: () => Promise<void>;
   rateLimited?: (notBefore: number) => Promise<void>;
@@ -33,27 +34,33 @@ export function retryAfterSeconds(
 }
 
 export class RiotGateway {
-  private readonly key: string;
+  private readonly key: string | undefined;
   private readonly options: RiotGatewayOptions;
-  constructor(key: string, options: RiotGatewayOptions = {}) {
+  constructor(key: string | undefined, options: RiotGatewayOptions = {}) {
     this.key = key;
     this.options = options;
   }
 
-  private async get(host: string, path: string): Promise<unknown> {
+  private async get(operation: RiotSyncOperation): Promise<unknown> {
     // The durable cooldown is checked for every request, including rank/timeline
     // calls and requests originating from another browser tab.
     await this.options.beforeRequest?.();
     let response: Response;
     try {
-      response = await (this.options.fetcher ?? fetch)(
-        `https://${host}.api.riotgames.com${path}`,
-        {
-          headers: { "X-Riot-Token": this.key, Accept: "application/json" },
-          redirect: "manual",
-          signal: AbortSignal.timeout(15000),
-        },
-      );
+      const signal = AbortSignal.timeout(15_000);
+      if (this.options.requestOperation) {
+        response = await this.options.requestOperation(operation, signal);
+      } else {
+        const { host, path } = riotSyncRoute(operation);
+        response = await (this.options.fetcher ?? fetch)(
+          `https://${host}.api.riotgames.com${path}`,
+          {
+            headers: { "X-Riot-Token": this.key ?? "", Accept: "application/json" },
+            redirect: "manual",
+            signal,
+          },
+        );
+      }
     } catch {
       throw new RiotUnavailableError(
         "Riot no responde en este momento. Inténtalo de nuevo.",
@@ -71,6 +78,8 @@ export class RiotGateway {
       );
     }
     if (response.status === 401 || response.status === 403) {
+      if (this.options.requestOperation)
+        throw new HttpError(response.status, "La sesión o la cuenta no está autorizada para sincronizar.");
       if (response.status === 403) {
         const error = (await response.json().catch(() => null)) as {
           detail?: unknown;
@@ -90,6 +99,8 @@ export class RiotGateway {
     }
     if (response.status === 404)
       throw new HttpError(404, "Riot no dispone de esta partida o cuenta.");
+    if (this.options.requestOperation && response.status === 428)
+      throw new HttpError(428, "La partida requiere acreditar que figura en el historial autorizado.");
     if (!response.ok)
       throw new RiotUnavailableError(
         "Riot no ha podido completar la consulta.",
@@ -112,10 +123,7 @@ export class RiotGateway {
         400,
         "Introduce un Riot ID con formato Nombre#TAG y una región válida.",
       );
-    const value = await this.get(
-      routing === "sea" ? "asia" : routing,
-      `/riot/account/v1/accounts/by-riot-id/${encodeURIComponent(name)}/${encodeURIComponent(tag)}`,
-    );
+    const value = await this.get({ kind: "account", platform, name, tag });
     const row = value as Record<string, unknown> | null;
     if (
       !row ||
@@ -153,11 +161,7 @@ export class RiotGateway {
         "La página del historial solicitada no es válida.",
       );
     }
-    const region = PLATFORMS[player.platform];
-    const data = await this.get(
-      region,
-      `/lol/match/v5/matches/by-puuid/${encodeURIComponent(player.puuid)}/ids?queue=${COACHING_QUEUE_ID}&start=${start}&count=${count}`,
-    );
+    const data = await this.get({ kind: "history", platform: player.platform, puuid: player.puuid, start, count });
     if (
       !Array.isArray(data) ||
       data.length > count ||
@@ -173,10 +177,27 @@ export class RiotGateway {
     id: string,
     timeline: boolean,
   ): Promise<unknown> {
-    const data = await this.get(
-      PLATFORMS[player.platform],
-      `/lol/match/v5/matches/${encodeURIComponent(id)}${timeline ? "/timeline" : ""}`,
-    );
+    const operation = {
+      kind: timeline ? "timeline" : "match", platform: player.platform, puuid: player.puuid, matchId: id,
+    } as const;
+    let data: unknown;
+    try {
+      data = await this.get(operation);
+    } catch (error) {
+      if (!(error instanceof HttpError) || error.status !== 428) throw error;
+      // Jobs and backups may predate the hosted service's match grants.
+      const pageSize = 100;
+      for (let start = 0; start < 1000; start += pageSize) {
+        const ids = await this.recent(player, pageSize, start);
+        if (ids.includes(id)) {
+          data = await this.get(operation);
+          break;
+        }
+        if (ids.length < pageSize) break;
+      }
+      if (data === undefined)
+        throw new HttpError(409, "La partida no figura en el historial autorizado disponible para comprobarla.");
+    }
     const metadata =
       data && typeof data === "object" && !Array.isArray(data)
         ? (data as { metadata?: { matchId?: unknown } }).metadata
@@ -197,10 +218,7 @@ export class RiotGateway {
     return this.matchResource(player, id, true);
   }
   async rank(player: Player) {
-    const data = await this.get(
-      player.platform,
-      `/lol/league/v4/entries/by-puuid/${encodeURIComponent(player.puuid)}`,
-    );
+    const data = await this.get({ kind: "rank", platform: player.platform, puuid: player.puuid });
     if (
       !Array.isArray(data) ||
       data.some(

@@ -18,7 +18,7 @@ import {
   type StoredJob,
 } from "./repository.ts";
 import {
-  RiotGateway,
+  type RiotGateway,
   RiotUnavailableError,
   type RiotGatewayOptions,
 } from "./riot.ts";
@@ -41,7 +41,7 @@ type MatchGateway = Pick<
 >;
 export interface RefreshDependencies {
   readKey: (repo: Repository) => Promise<string>;
-  gateway: (key: string, options: RiotGatewayOptions) => MatchGateway;
+  gateway: (key: string, options: RiotGatewayOptions) => MatchGateway | Promise<MatchGateway>;
   synchronizeIdentity: (
     repo: Repository,
     client: MatchGateway,
@@ -72,7 +72,7 @@ function coverageMessage(coverage?: RefreshCoverage) {
 
 function isRiotPause(error: unknown) {
   return (
-    error instanceof HttpError && (error.status === 429 || error.status === 403)
+    error instanceof HttpError && [401, 403, 429].includes(error.status)
   );
 }
 
@@ -225,12 +225,13 @@ export function createRefreshService(
 ) {
   const dependencies: RefreshDependencies = {
     readKey: async () => {
-      const { runtimeSecret } = await import("./resources.ts");
-      const { riotKey } = await import("./riot-credentials.ts");
-      return riotKey(runtimeSecret("RIOT_API_KEY"));
+      return (await import("./riot-sync-runtime.ts")).riotRuntimeIdentity();
     },
-    gateway: (key, options) => new RiotGateway(key, options),
-    synchronizeIdentity: synchronizeRiotIdentity,
+    gateway: async (key, options) => (await import("./riot-sync-runtime.ts")).riotRuntimeGateway(key, options),
+    synchronizeIdentity: async (repo, client, key) => {
+      const { desktopRiotSync } = await import("./riot-sync-runtime.ts");
+      await synchronizeRiotIdentity(repo, client, key, Boolean(desktopRiotSync()));
+    },
     now: Date.now,
     uuid: () => crypto.randomUUID(),
     ...overrides,
@@ -259,7 +260,7 @@ export function createRefreshService(
   }
   async function gateway(repo: Repository) {
     const key = await dependencies.readKey(repo);
-    const client = dependencies.gateway(key, requestOptions(repo));
+    const client = await dependencies.gateway(key, requestOptions(repo));
     await dependencies.synchronizeIdentity(repo, client, key);
     return client;
   }
@@ -446,6 +447,9 @@ export function createRefreshService(
       if (error instanceof HttpError && error.status === 429) {
         next.status = "pending";
         next.retry_after_seconds = error.retryAfter ?? RIOT_RETRY_SECONDS;
+      } else if (error instanceof HttpError && error.status === 401) {
+        next.status = "pending";
+        next.retry_after_seconds = 30;
       } else if (
         error instanceof RiotUnavailableError &&
         current.cursor < current.ids.length

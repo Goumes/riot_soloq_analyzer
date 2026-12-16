@@ -108,6 +108,7 @@ function riotTransport(riotKey, upstream) {
 
 export async function withLocalService(directory, session, visit, {
   riotKey,
+  riotSync,
   startCoach,
   fetchRiotAsset = globalThis.fetch,
   upstream = globalThis.fetch,
@@ -147,6 +148,7 @@ export async function withLocalService(directory, session, visit, {
   try {
     env.DB = db;
     if (riotKey) env.RIOT_API_KEY = riotKey;
+    if (riotSync) env.SOLOQ_RIOT_SYNC = riotSync;
     env.SOLOQ_DESKTOP_SESSION = session;
     env.SOLOQ_DESKTOP_PERSISTENT = "1";
     env.SOLOQ_LOCAL_BACKUP = {
@@ -219,6 +221,7 @@ export async function withLocalService(directory, session, visit, {
       await env.SOLOQ_COACH_READY;
       await coach?.close();
     } finally {
+      riotSync?.logout();
       riotAssets?.close();
       if (server?.listening) await new Promise((done) => {
         server.close(done);
@@ -230,6 +233,7 @@ export async function withLocalService(directory, session, visit, {
       delete env.SOLOQ_COACH_READY;
       delete env.DB;
       delete env.RIOT_API_KEY;
+      delete env.SOLOQ_RIOT_SYNC;
       delete env.SOLOQ_LOCAL_BACKUP;
       delete env.SOLOQ_DESKTOP_SESSION;
       delete env.SOLOQ_DESKTOP_PERSISTENT;

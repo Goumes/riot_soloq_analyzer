@@ -2,10 +2,14 @@
 param(
   [Parameter(Mandatory)][string]$Version,
   [string]$ReleaseTag,
-  [string]$SourceRef
+  [string]$SourceRef,
+  [string]$RiotSyncConfig,
+  [switch]$RequireRiotSync
 )
 
 $ErrorActionPreference = 'Stop'
+if ($RequireRiotSync -and -not $RiotSyncConfig) { throw 'El instalador del grupo requiere su configuración pública de sincronización.' }
+if ($RiotSyncConfig) { $RiotSyncConfig = (Resolve-Path -LiteralPath $RiotSyncConfig).Path }
 if ($Version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.(0|[1-9][0-9]*))?$') {
   throw 'Indica una versión estable X.Y.Z o una candidata X.Y.Z-rc.N.'
 }
@@ -51,10 +55,15 @@ try {
     'riot-assets.mjs'
     'riot-credential.mjs'
     'sqlite.mjs'
-    'riot-key.ps1'
+    'riot-sync-session.mjs'
   )
   foreach ($file in $modules) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination (Join-Path $runtime 'desktop')
+  }
+  if ($RiotSyncConfig) {
+    Invoke-Checked 'node' '--input-type=module' '-e' 'import { readFileSync, writeFileSync } from "node:fs"; import { riotSyncConfiguration } from "./desktop/riot-sync-session.mjs"; const [source, target] = process.argv.slice(1); const config = riotSyncConfiguration(JSON.parse(readFileSync(source, "utf8").replace(/^\uFEFF/, ""))); writeFileSync(target, JSON.stringify(config));' $RiotSyncConfig (Join-Path $runtime 'desktop\riot-sync-config.json')
+  } else {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'riot-key.ps1') -Destination (Join-Path $runtime 'desktop')
   }
   foreach ($file in @('scripts\node-runtime.mjs', 'scripts\processes.mjs', 'web\scripts\migration-plan.mjs', 'package.json')) {
     Copy-Item -LiteralPath (Join-Path $root $file) -Destination (Join-Path $runtime $file)

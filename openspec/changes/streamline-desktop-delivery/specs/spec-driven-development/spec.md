@@ -75,6 +75,12 @@ Un tag de hito autorizado SHALL disparar la entrega privada del instalador Windo
 - **WHEN** el tag es inválido, una comprobación falla o se repite la entrega de un tag
 - **THEN** un candidato inválido o fallido queda sin publicación y un release existente no se duplica ni se sustituye por bytes distintos
 
+#### Scenario: Presupuesto de apertura del producto instalado
+
+- **WHEN** se acepta un instalador Windows x64 para entregar un hito
+- **THEN** la evidencia del instalador identifica su SHA-256, el equipo y las muestras desde el lanzamiento hasta que el perfil está listo
+- **AND** acredita una primera apertura inferior a 3 s y reaperturas inferiores a 1,5 s
+
 ### Requirement: Retención de evidencia y versiones
 
 El flujo SHALL usar una caducidad de 14 días para informes temporales de escritorio y conservar las versiones estables, hitos protegidos y tags. La revisión de retención SHALL proteger los instaladores y copias necesarios para recuperar un perfil.

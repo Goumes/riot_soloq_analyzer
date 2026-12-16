@@ -1,6 +1,7 @@
 #Requires -Version 7.0
 param(
-  [Parameter(Mandatory)][string]$Installer
+  [Parameter(Mandatory)][string]$Installer,
+  [switch]$ExpectRiotSync
 )
 
 $ErrorActionPreference = 'Stop'
@@ -81,6 +82,13 @@ try {
   $setup = Start-Process -FilePath $Installer -ArgumentList @('/S', "/D=$install") -PassThru -Wait
   if ($setup.ExitCode -ne 0) { throw "El instalador falló con código $($setup.ExitCode)." }
   if (-not (Test-Path -LiteralPath $program -PathType Leaf)) { throw 'El instalador no creó la entrada esperada.' }
+  if ($ExpectRiotSync) {
+    $desktopRuntime = Join-Path $install 'runtime\desktop'
+    if (-not (Test-Path -LiteralPath (Join-Path $desktopRuntime 'riot-sync-config.json') -PathType Leaf) -or
+        (Test-Path -LiteralPath (Join-Path $desktopRuntime 'riot-key.ps1'))) {
+      throw 'El instalador de grupo debe incluir la configuración pública y excluir el asistente de clave personal.'
+    }
+  }
 
   $env:LOCALAPPDATA = $profile
   $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"

@@ -572,6 +572,36 @@ test("429 after one saved match resumes the interrupted match without double-cou
   assert.equal((await repository.listMatches()).length, 2);
 });
 
+test("an expired group session keeps the refresh cursor until the member signs in again", async (t) => {
+  const { repository } = storage(t);
+  await repository.createJob(refreshJob(["EUW1_10", "EUW1_11"]));
+  let expired = true;
+  const core = service(fetcher(() => json([])), {
+    gateway: (_, options) => new RiotGateway(undefined, {
+      ...options,
+      requestOperation: async (operation) => {
+        if (!("matchId" in operation)) return json([]);
+        if (operation.matchId === "EUW1_11" && expired)
+          return new Response(null, { status: 401 });
+        const data = raw(operation.matchId);
+        return json(operation.kind === "timeline" ? data.timeline : data.match);
+      },
+    }),
+  });
+  const interrupted = await core.stepRefresh(repository, "job-1");
+  assert.equal(interrupted.status, "pending");
+  assert.equal(interrupted.cursor, 1);
+  assert.equal(interrupted.added, 1);
+  assert.equal(interrupted.errors.length, 0);
+  expired = false;
+
+  const resumed = await core.stepRefresh(repository, "job-1");
+  assert.equal(resumed.status, "completed");
+  assert.equal(resumed.cursor, 2);
+  assert.equal(resumed.added, 2);
+  assert.equal((await repository.listMatches()).length, 2);
+});
+
 test("wrong metadata match_id never persists data under a different identity", async (t) => {
   const { repository } = storage(t);
   await repository.createJob(refreshJob(["EUW1_10"]));

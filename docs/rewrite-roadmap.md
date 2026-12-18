@@ -21,7 +21,8 @@ La referencia de producto es [RC.6 para Windows x64](../openspec/changes/archive
 1. Consultar la tabla por prioridad. Dentro del cambio, retomar primero la tarea autorizada en curso o pendiente de verificación. Consultar su propuesta, diseño, escenarios y evidencia antes de reutilizar resultados. Las fechas del listado de OpenSpec indican actividad.
 2. Con 0 completado, iniciar el inventario de escrituras de 1. Fijar en ese cambio el protocolo de comparación antes de medir. Aplicarlo en cada hito. Los resultados se anotan junto al cambio que los produce. El dictamen los enlaza.
 3. Ante una dependencia externa, registrar en la tarea qué la desbloquea. Tras agotar lo independiente, pasar solo a filas con entradas satisfechas. El seguimiento personal precede al diagnóstico porque puede usar el catálogo actual. El diagnóstico puede avanzar si falta acordar el umbral de entrenamiento.
-4. Al integrar y archivar, trasladar la evidencia al inventario, retirar la fila resuelta, actualizar las dependencias y verificar el siguiente punto de entrada en `develop`. Una PR parcial mantiene el cambio abierto.
+4. Dar por terminada una tarea solo después de comprobar el merge de su PR en `develop`, actualizar la rama local por avance rápido y verificar el resultado en el SHA integrado. Aplicar este criterio también a tareas de documentación y planificación.
+5. Al archivar un cambio completo, trasladar la evidencia al inventario, retirar la fila resuelta, actualizar las dependencias y verificar el siguiente punto de entrada en `develop`. Una PR parcial mantiene el cambio abierto.
 
 ## Referencia para la estabilización
 

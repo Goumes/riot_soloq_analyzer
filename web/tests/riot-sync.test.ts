@@ -40,6 +40,7 @@ function fixture() {
     fetchRiot: async (input, init) => {
       const request = new Request(input, init);
       calls.push(request);
+      assert.equal(request.redirect, "manual");
       if (upstreamStatus !== 200)
         return new Response(null, { status: upstreamStatus, headers: { "Retry-After": "8" } });
       const { pathname, searchParams } = new URL(request.url);
@@ -101,6 +102,10 @@ test("resolves and synchronizes through the shared gateway with account-scoped m
 test("shares Riot's cooldown across members and rotates the key without changing the client", async () => {
   const app = fixture();
   const rank = { kind: "rank", platform: "euw1", puuid: "alice-id" };
+  app.setStatus(302);
+  assert.equal((await app.request("alice", rank)).status, 502);
+  assert.equal(app.calls.length, 1);
+  app.calls.length = 0;
   app.setStatus(429);
   assert.equal((await app.request("alice", rank)).headers.get("Retry-After"), "8");
   app.setStatus(200);

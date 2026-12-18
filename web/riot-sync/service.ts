@@ -95,7 +95,7 @@ export function createRiotSyncService(deps: Dependencies) {
       const upstream = await (deps.fetchRiot ?? fetch)(
         `https://${route.host}.api.riotgames.com${route.path}`,
         {
-          redirect: "error", signal: AbortSignal.timeout(15_000),
+          redirect: "manual", signal: AbortSignal.timeout(15_000),
           headers: { "X-Riot-Token": key, Accept: "application/json" },
         },
       );

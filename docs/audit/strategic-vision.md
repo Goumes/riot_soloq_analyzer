@@ -13,6 +13,8 @@ La revisión de planes parte de `b766d85`. El inventario conserva la evidencia h
 | A | Aplazado justificadamente |
 | D | Descartado mediante decisión fundamentada |
 
+La [matriz de evidencia por hito](strategic-evidence.md) delimita qué resultados se pueden reutilizar hasta `3704f15` y qué mediciones requiere el siguiente paquete Windows.
+
 ## Auditoría, fundamentos y arquitectura
 
 | Visión | Estado | Contraste con la aplicación y destino |

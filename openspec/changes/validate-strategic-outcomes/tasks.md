@@ -1,6 +1,8 @@
 ## 1. Protocolo
 
-- [ ] 1.1 Revisar la matriz fijada en `stabilize-profile-core` 1.2 y comprobar por hito la equivalencia de SHA, instalador, huellas, muestras y entorno. Identificar las comparaciones que requieren nueva medición. Registrar revisores por arquitectura, datos/estadística, seguridad/QA y UX, y reutilizar las pruebas históricas en su entorno original.
+- [x] 1.1 Revisar la matriz fijada en `stabilize-profile-core` 1.2 y comprobar por hito la equivalencia de SHA, instalador, huellas, muestras y entorno. Identificar las comparaciones que requieren nueva medición. Registrar revisores por arquitectura, datos/estadística, seguridad/QA y UX, y reutilizar las pruebas históricas en su entorno original.
+
+[Matriz, revisión independiente y reproducción](../../../docs/audit/strategic-evidence.md). Corte `3704f15` frente a `0021fbc`, WSL2 x64 y Node 22.23.4. Las cuatro ejecuciones con el guion de `d5a7e56` conservaron cinco huellas y 29 solicitudes por ejecución. Se contrastaron los cuatro activos de RC.6 con el acta. La matriz identifica las mediciones pendientes por disciplina.
 
 ## 2. Validación de recorridos
 
@@ -8,6 +10,9 @@
 - [ ] 2.2 Comparar rendimiento, integridad de copias y migraciones, CI, dependencias/licencias y Coach con fixtures comunes. Enlazar los informes de CI y licencias producidos por `streamline-development-loop` y comprobar su aplicabilidad al paquete.
 - [ ] 2.3 Verificar dos compilaciones limpias, su procedencia y diferencias. Probar instalación, actualización y recuperación en Windows sobre el paquete identificado por SHA-256. Documentar resultados y excepciones específicas del hito.
 - [ ] 2.4 Tras `track-training-outcomes`, evaluar sesiones y objetivos de participantes voluntarios. Informar cobertura, selección, abandono e incertidumbre con datos agregados y conservar abierto el criterio cuando falte evidencia.
+
+- **Bloqueo.** 2.1 Requiere acceso interactivo a RC.6 y al candidato Windows con WebView2 y lector de pantalla para comparar las tres tareas. La ejecución de Chromium en WSL2 solo cubre la regresión funcional.
+- **Bloqueo.** 2.4 Requiere completar `track-training-outcomes` y disponer de observaciones longitudinales voluntarias. Las partidas sintéticas no acreditan el resultado del jugador.
 
 ## 3. Dictamen
 

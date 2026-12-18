@@ -147,3 +147,50 @@ export function mergeImportContext(
       : existingContext || backupContext;
   return contextForNotes;
 }
+
+export function resolveImportReferences(
+  doc: ImportDocument,
+  incoming: ReadonlyMap<string, MatchDetail>,
+  previousDetails: ReadonlyMap<string, MatchDetail>,
+  references: ReadonlyMap<string, Set<string>>,
+  availableIds: ReadonlySet<string>,
+  goalIds: ReadonlySet<string>,
+) {
+  const matches = new Map(
+    [...incoming].map(([id, match]) => [
+      id,
+      retainPublishedEvidence(
+        previousDetails.get(id),
+        match,
+        references.get(id),
+      ),
+    ]),
+  );
+  for (const [id, events] of references) {
+    const eventIds = new Set(
+      matches.get(id)?.timeline?.events.map((event) => event.event_id),
+    );
+    if (
+      !previousDetails.has(id) &&
+      [...events].some((event) => !eventIds.has(event))
+    )
+      throw new ValidationError(
+        "La copia no incluye los eventos referenciados de la partida guardada.",
+      );
+  }
+  validateImportReferences(
+    doc,
+    availableIds,
+    goalIds,
+    (id, eventId) =>
+      (matches.get(id) ?? previousDetails.get(id))?.timeline?.events.some(
+        (event) => event.event_id === eventId,
+      ) ?? false,
+  );
+  const reviewedIds = new Set(
+    (doc.annotations ?? [])
+      .filter((note) => note.kind === "review")
+      .map((note) => note.match_id),
+  );
+  return { matches, reviewedIds };
+}

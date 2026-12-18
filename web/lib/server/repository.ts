@@ -8,7 +8,7 @@ import {
   resolveImportIdentity,
   mergeImportContext,
   retainPublishedEvidence,
-  validateImportReferences,
+  resolveImportReferences,
 } from "./profile-import.ts";
 import { profileStatement } from "./profile-sql.ts";
 import {
@@ -555,36 +555,13 @@ export class Repository {
       "El perfil cambió durante la importación. Vuelve a intentarlo.",
     );
   }
-  private async prepareImport(
-    doc: ImportDocument,
-    registration?: { label: string; role: TrainingRole },
-  ) {
-    const existing = await this.player();
-    doc = resolveImportIdentity(doc, existing);
-    const duplicate = await this.db
-      .prepare(
-        "SELECT p.id FROM profiles p WHERE p.owner_id=? AND p.platform=? AND p.id<>? AND (p.puuid=? OR EXISTS (SELECT 1 FROM app_meta m,json_each(m.value,'$.previous_puuids') a WHERE m.profile_id=p.id AND m.key='player' AND a.value=?))",
-      )
-      .bind(
-        this.ownerId,
-        doc.player.platform,
-        this.profileId,
-        doc.player.puuid,
-        doc.player.puuid,
-      )
-      .first();
-    if (duplicate)
-      throw new ValidationError(
-        "Esta cuenta ya tiene un perfil. Selecciónalo en el selector de cuentas.",
-      );
+  private async importReferences(doc: ImportDocument) {
     const currentMatches = await this.listMatches();
     const known = new Map(currentMatches.map((m) => [m.match_id, m]));
     const incoming = new Map(doc.matches.map((m) => [m.match_id, m]));
     const notes = doc.annotations || [];
-    const sessions = doc.sessions || [];
     const availableIds = new Set([...known.keys(), ...incoming.keys()]);
     const existingContext = await this.context();
-    const fullBackup = doc.source === "full_analysis";
     const contextForNotes = mergeImportContext(existingContext, doc);
     const goalIds = new Set(
       contextForNotes?.active_goals.map((g) => g.id) || [],
@@ -615,42 +592,40 @@ export class Repository {
       this.existingMatchDetails(previousIds, recoverable),
       this.referencedEvents([...incoming.keys()].filter((id) => known.has(id))),
     ]);
-    const matches = new Map(
-      [...incoming].map(([id, match]) => [
-        id,
-        retainPublishedEvidence(
-          previousDetails.get(id),
-          match,
-          references.get(id),
-        ),
-      ]),
-    );
-    for (const [id, events] of references) {
-      const eventIds = new Set(
-        matches.get(id)?.timeline?.events.map((event) => event.event_id),
-      );
-      if (
-        !previousDetails.has(id) &&
-        [...events].some((event) => !eventIds.has(event))
-      )
-        throw new ValidationError(
-          "La copia no incluye los eventos referenciados de la partida guardada.",
-        );
-    }
-    validateImportReferences(
+    const { matches, reviewedIds } = resolveImportReferences(
       doc,
+      incoming,
+      previousDetails,
+      references,
       availableIds,
       goalIds,
-      (id, eventId) =>
-        (matches.get(id) ?? previousDetails.get(id))?.timeline?.events.some(
-          (event) => event.event_id === eventId,
-        ) ?? false,
     );
-    const reviewedIds = new Set(
-      notes
-        .filter((note) => note.kind === "review")
-        .map((note) => note.match_id),
-    );
+    return {
+      matches,
+      reviewedIds,
+      existingContext,
+      contextForNotes,
+      availableIds,
+      goalIds,
+      counts: {
+        imported: doc.matches.filter((m) => !known.has(m.match_id)).length,
+        updated: doc.matches.filter((m) => known.has(m.match_id)).length,
+        excluded: [...matches.values()].filter(
+          (m) => !m.data_quality.eligible_for_coaching,
+        ).length,
+      },
+    };
+  }
+  private async prepareProfileWrites(
+    doc: ImportDocument,
+    references: Awaited<ReturnType<Repository["importReferences"]>>,
+    registration?: { label: string; role: TrainingRole },
+  ) {
+    const { matches, reviewedIds, existingContext, contextForNotes } =
+      references;
+    const notes = doc.annotations || [];
+    const sessions = doc.sessions || [];
+    const fullBackup = doc.source === "full_analysis";
     const statements: D1PreparedStatement[] = [];
     if (registration)
       statements.push(
@@ -749,6 +724,37 @@ export class Repository {
           session.created_at,
         ),
       );
+    return statements;
+  }
+  private async prepareImport(
+    doc: ImportDocument,
+    registration?: { label: string; role: TrainingRole },
+  ) {
+    const existing = await this.player();
+    doc = resolveImportIdentity(doc, existing);
+    const duplicate = await this.db
+      .prepare(
+        "SELECT p.id FROM profiles p WHERE p.owner_id=? AND p.platform=? AND p.id<>? AND (p.puuid=? OR EXISTS (SELECT 1 FROM app_meta m,json_each(m.value,'$.previous_puuids') a WHERE m.profile_id=p.id AND m.key='player' AND a.value=?))",
+      )
+      .bind(
+        this.ownerId,
+        doc.player.platform,
+        this.profileId,
+        doc.player.puuid,
+        doc.player.puuid,
+      )
+      .first();
+    if (duplicate)
+      throw new ValidationError(
+        "Esta cuenta ya tiene un perfil. Selecciónalo en el selector de cuentas.",
+      );
+    const references = await this.importReferences(doc);
+    const { availableIds, goalIds, counts } = references;
+    const statements = await this.prepareProfileWrites(
+      doc,
+      references,
+      registration,
+    );
     if (doc.chat)
       statements.push(
         ...(await new ChatRepository(
@@ -764,13 +770,7 @@ export class Repository {
       );
     return {
       statements,
-      counts: {
-        imported: doc.matches.filter((m) => !known.has(m.match_id)).length,
-        updated: doc.matches.filter((m) => known.has(m.match_id)).length,
-        excluded: [...matches.values()].filter(
-          (m) => !m.data_quality.eligible_for_coaching,
-        ).length,
-      },
+      counts,
     };
   }
   async saveContextRecord(

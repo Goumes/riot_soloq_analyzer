@@ -12,7 +12,7 @@ En `b766d85`, el resumen muestra tres cambios por fecha de modificación, el con
 
 ### Dependencies
 
-`define-ai-development-workflow` y `streamline-desktop-delivery` ya aportan continuidad, selección de trabajos, checks obligatorios y auto-merge. Este cambio precede a `stabilize-profile-core` y a los incrementos de producto. [Orden vigente](../../../docs/rewrite-roadmap.md#orden-de-trabajo-vigente).
+`define-ai-development-workflow` y `streamline-desktop-delivery` ya aportan continuidad, selección de trabajos, checks obligatorios y auto-merge. Este cambio precede a `stabilize-profile-core` y a los incrementos de producto. [Orden vigente](../../../../docs/rewrite-roadmap.md#orden-de-trabajo-vigente).
 
 ## Capabilities
 
@@ -20,7 +20,7 @@ En `b766d85`, el resumen muestra tres cambios por fecha de modificación, el con
 
 ### Modified Capabilities
 
-- [`spec-driven-development`](../../specs/spec-driven-development/spec.md) concreta el diagnóstico de preparación, la selección reproducible de trabajo y la correspondencia entre validación local y remota.
+- [`spec-driven-development`](../../../specs/spec-driven-development/spec.md) concreta el diagnóstico de preparación, la selección reproducible de trabajo y la correspondencia entre validación local y remota.
 
 ## Impact
 

@@ -4,12 +4,11 @@ La referencia de producto es [RC.6 para Windows x64](../openspec/changes/archive
 
 ## Orden de trabajo vigente
 
-La primera prioridad activa tiene precedencia durante la integración. Mientras haya una espera externa en la prioridad 0, se avanza en las demás tareas viables del mismo cambio.
+La primera prioridad activa tiene precedencia durante la integración. El resumen local lee la tabla y los bloqueos registrados en cada cambio.
 
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
-| 0 | [streamline-development-loop](../openspec/changes/streamline-development-loop/tasks.md) | Base actualizada y evidencia de CI existente | Dos copias eligen la misma tarea. Preparación repetible, selección local y remota contrastada, controles de calidad y coste medido hasta la integración. | — |
-| 1 | [stabilize-profile-core](../openspec/changes/stabilize-profile-core/tasks.md) | Predecesor integrado y archivado | Separar combinación de datos y publicación. Demostrar equivalencia de lecturas, aislamiento, rollback y reanudación en v3 y v4, incluso con escrituras concurrentes. | 0 |
+| 1 | [stabilize-profile-core](../openspec/changes/stabilize-profile-core/tasks.md) | Flujo de desarrollo integrado y archivado | Separar combinación de datos y publicación. Demostrar equivalencia de lecturas, aislamiento, rollback y reanudación en v3 y v4, incluso con escrituras concurrentes. | — |
 | 2 | [redesign-frontend](../openspec/changes/redesign-frontend/tasks.md) | Predecesor integrado y verificado | Recorrer Evolución → partida → Plan y volver al indicador con sus filtros y foco. Probar teclado, lector, zoom 200 %, vídeo local y distinción entre cero y ausencia en WebView2. | 1 |
 | 3 | [track-training-outcomes](../openspec/changes/track-training-outcomes/tasks.md) | Una métrica vigente con umbral acordado | Verificar dos ventanas posteriores disjuntas, cobertura, citas y una decisión confirmada coherente entre Plan, Evolución y Coach. | 2 |
 | 4 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | Una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. | 2 |
@@ -19,14 +18,14 @@ La primera prioridad activa tiene precedencia durante la integración. Mientras 
 ### Cómo seleccionar trabajo
 
 1. Consultar la tabla por prioridad. Dentro del cambio, retomar primero la tarea autorizada en curso o pendiente de verificación. Consultar su propuesta, diseño, escenarios y evidencia antes de reutilizar resultados. Las fechas del listado de OpenSpec indican actividad.
-2. Con 0 completado, iniciar el inventario de escrituras de 1. Fijar en ese cambio el protocolo de comparación antes de medir. Aplicarlo en cada hito. Los resultados se anotan junto al cambio que los produce. El dictamen los enlaza.
+2. Iniciar el inventario de escrituras de 1. Fijar en ese cambio el protocolo de comparación antes de medir. Aplicarlo en cada hito. Los resultados se anotan junto al cambio que los produce. El dictamen los enlaza.
 3. Ante una dependencia externa, registrar en la tarea qué la desbloquea. Tras agotar lo independiente, pasar solo a filas con entradas satisfechas. El seguimiento personal precede al diagnóstico porque puede usar el catálogo actual. El diagnóstico puede avanzar si falta acordar el umbral de entrenamiento.
 4. Dar por terminada una tarea solo después de comprobar el merge de su PR en `develop`, actualizar la rama local por avance rápido y verificar el resultado en el SHA integrado. Aplicar este criterio también a tareas de documentación y planificación.
 5. Al archivar un cambio completo, trasladar la evidencia al inventario, retirar la fila resuelta, actualizar las dependencias y verificar el siguiente punto de entrada en `develop`. Una PR parcial mantiene el cambio abierto.
 
 ## Referencia para la estabilización
 
-- **Flujo.** Reutilizar [continuidad](../openspec/changes/archive/2026-12-05-define-ai-development-workflow/tasks.md), [validación selectiva](spec-driven-development.md#validación-y-coste) y los checks obligatorios `specs` y `soloq-ci`. El primer cambio mide y corrige el trabajo repetido sobre esa base.
+- **Flujo.** Reutilizar [continuidad](../openspec/changes/archive/2026-12-05-define-ai-development-workflow/tasks.md), [validación selectiva](spec-driven-development.md#validación-y-coste) y los checks obligatorios `specs` y `soloq-ci`. Consultar la [medición del ciclo](../openspec/changes/archive/2026-12-18-streamline-development-loop/evidence.md).
 - **Datos.** La instalación es autoridad de sus perfiles. [Tauri, WebView2, Node y SQLite](../openspec/changes/archive/2026-12-12-integrate-tauri-desktop/tasks.md) sostienen la consulta sin red. Conservar [procedencia](../openspec/changes/archive/2026-12-06-version-analysis-provenance/tasks.md), [restauración](../openspec/changes/archive/2026-12-12-restore-large-profile-histories/tasks.md), [autorización de Riot por equipo](../openspec/changes/archive/2026-12-18-centralize-riot-credentials/tasks.md) y [confirmación de cambios del Coach](../openspec/changes/archive/2026-12-15-redesign-ai-coaching/tasks.md).
 - **Entrega.** La aceptación del instalador de prueba (antiguo 2d) y la publicación de RC.6 corresponden a ese hito. Cada nuevo paquete requiere revisión de instalación, actualización, recuperación, huella y presupuestos del [ADR 0003](adr/0003-escritorio-tauri.md). La excepción de interrupción de RC.6 se limita a ese paquete.
 

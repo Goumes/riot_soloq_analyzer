@@ -71,6 +71,16 @@ Usa `npm run plan -- <SHA-base> [SHA-candidato]` con Bash y SHA completos. Sin c
 
 Ejecuta `npm run quality -- <SHA-base>` sobre el commit en una copia limpia. En CI, `check` aplica Prettier a las entradas modificadas de la matriz web y `specs` contrasta manifiestos, lockfiles npm y licencias declaradas. Ante errores formatea solo los archivos indicados con Prettier de web. Para licencias sin identificar o cambios de Cargo o Python, revisa las dependencias, procedencia, licencias y obligaciones con un revisor independiente. Documenta el resultado, ruta exacta, responsable y excepciones en `docs/dependency-reviews/<sha256-del-archivo>.md`. El control automático confirma la ruta y la huella. La revisión de contenido y el dictamen del paquete corresponden al revisor y al hito. Sin base fiable, `scripts/quality-baseline.json` reconoce únicamente las huellas heredadas de formato y de entradas Cargo y Python. Retira cada excepción al normalizarla.
 
+En una revisión ya confirmada, si necesitas a la vez el resumen y la primera validación, aprovecha el resumen incluido en `spec:check`. Puedes ejecutar en paralelo el selector de CI en el mismo checkout estable. Conserva los dos resultados.
+
+```bash
+bash scripts/ci-product-changed.sh "$(git rev-parse origin/develop)" &
+selector=$!
+spec_result=0
+npm run spec:check || spec_result=$?
+wait "$selector" && test "$spec_result" -eq 0
+```
+
 Para reproducir el selector, coloca `HEAD` en la revisión candidata y ejecuta `bash scripts/ci-product-changed.sh <SHA-base>` con el SHA completo. La base Node usa `npm run check:core` tras instalar dependencias y preparar el escáner. Los E2E y el ensayo de Worker en seco reutilizan una build. La [guía local de escritorio](desktop-local.md) reúne los comandos del lanzador y diferencia el prototipo del instalador de producto.
 
 Despacha benchmarks de rendimiento cuando cambie el recorrido medido, se investigue una regresión o se acepte un hito. Reutiliza evidencia del mismo SHA y método. Los informes y pilotos temporales caducan a los 14 días. Conserva de forma duradera la evidencia referenciada por decisiones, todos los instaladores estables, los hitos protegidos y los tags. Las cachés existentes npm, pip y Rust se delimitan por herramienta, dependencias y plataforma cuando corresponda.

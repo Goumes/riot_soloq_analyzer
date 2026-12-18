@@ -85,7 +85,7 @@ function fetcher(
 }
 function service(
   fetchRequest: typeof fetch,
-  extra: { now?: () => number; readKey?: () => Promise<string> } = {},
+  extra: Parameters<typeof createRefreshService>[0] = {},
 ) {
   return createRefreshService({
     synchronizeIdentity: async () => {},
@@ -572,7 +572,7 @@ test("429 after one saved match resumes the interrupted match without double-cou
   assert.equal((await repository.listMatches()).length, 2);
 });
 
-test("an expired group session keeps the refresh cursor until the member signs in again", async (t) => {
+test("revocation pauses the cursor until manual retry", async (t) => {
   const { repository } = storage(t);
   await repository.createJob(refreshJob(["EUW1_10", "EUW1_11"]));
   let expired = true;
@@ -588,11 +588,12 @@ test("an expired group session keeps the refresh cursor until the member signs i
       },
     }),
   });
-  const interrupted = await core.stepRefresh(repository, "job-1");
-  assert.equal(interrupted.status, "pending");
-  assert.equal(interrupted.cursor, 1);
-  assert.equal(interrupted.added, 1);
-  assert.equal(interrupted.errors.length, 0);
+  await assert.rejects(core.stepRefresh(repository, "job-1"), { status: 401 });
+  const interrupted = await repository.activeJob();
+  assert.equal(interrupted?.status, "pending");
+  assert.equal(interrupted?.cursor, 1);
+  assert.equal(interrupted?.added, 1);
+  assert.equal(interrupted?.errors.length, 0);
   expired = false;
 
   const resumed = await core.stepRefresh(repository, "job-1");

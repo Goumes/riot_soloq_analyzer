@@ -54,7 +54,7 @@ function fixture() {
     },
   });
   const request = (token: string, operation?: unknown) =>
-    handle(new Request(`https://sync.example/${operation ? "v1/riot" : "v1/session"}`, {
+    handle(new Request(`https://sync.example/${operation ? "v1/riot" : "v1/device"}`, {
       method: operation ? "POST" : "GET",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: operation ? JSON.stringify(operation) : undefined,

@@ -45,9 +45,6 @@ jobs:
           $config = Join-Path $env:RUNNER_TEMP 'riot-sync-smoke.json'
           @{
             gateway = 'https://riot-sync.example.invalid'
-            issuer = 'https://issuer.example.invalid'
-            audience = 'https://riot-sync.example.invalid'
-            clientId = 'synthetic-desktop'
           } | ConvertTo-Json | Set-Content -LiteralPath $config -Encoding utf8
           ./desktop/package-windows.ps1 -Version $env:INSTALLER_VERSION -RequireRiotSync -RiotSyncConfig $config
       - name: Verificar los bytes e iniciar la aplicación instalada

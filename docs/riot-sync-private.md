@@ -1,10 +1,14 @@
 # Sincronización de Riot para el grupo privado
 
-SoloQ Lab inicia la sesión del grupo en el navegador del sistema. El proceso de escritorio conserva el token en memoria mientras se ejecuta. Windows sigue conservando los perfiles y el historial de partidas en SQLite. El servicio remoto autoriza peticiones de ingesta y guarda las relaciones mínimas para limitar las consultas a las cuentas y partidas autorizadas.
+SoloQ Lab se abre sin registro ni inicio de sesión. El historial y los perfiles se conservan en SQLite local. Solo se necesita autorización del equipo para sincronizar. El instalador es común y no incluye secretos.
+
+## Autorizar un equipo
+
+En **Datos y conexiones**, pulsa **Ver identificador del equipo**. Comparte con el responsable únicamente ese identificador público. También se genera al intentar sincronizar. Windows protege la credencial aleatoria de 32 bytes mediante [DPAPI](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/convertfrom-securestring?view=powershell-5.1) en `sync-device.dpapi`. Cada usuario de Windows tiene la suya. Un proceso que actúe como ese usuario podría utilizarla. Si el equipo se pierde, elimina su huella de la lista de acceso. Para reemplazar una credencial comprometida, revoca primero la huella y con la aplicación cerrada retira el archivo protegido. Autoriza después la nueva huella.
 
 ## Destino de pruebas
 
-El servicio independiente usa Cloudflare Workers Free con Durable Objects SQLite. El [archivo de configuración](../web/wrangler.riot-sync.jsonc) deja desactivados el subdominio público y las vistas previas durante la preparación. El proveedor de sesión es una aplicación nativa y una API de Auth0. Usa Authorization Code con PKCE y registra la URL exacta `http://127.0.0.1:53682/riot-sign-in` en la aplicación nativa. Autoriza **User-Delegated Access** para esa aplicación en la API de SoloQ Lab. El Worker comprueba emisor, audiencia, firma RS256 y vigencia del token. [Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) · [Políticas de acceso a APIs de Auth0](https://auth0.com/blog/developers-guide-api-access-policies-auth0/).
+El Worker usa Durable Objects SQLite para cuotas y permisos de partidas. Las rutas públicas y las vistas previas están desactivadas durante la preparación.
 
 Para empaquetar el servicio sin desplegarlo, usa el Wrangler fijado en el lockfile de web.
 
@@ -13,12 +17,12 @@ cd web
 npx wrangler deploy --dry-run --config wrangler.riot-sync.jsonc
 ```
 
-El operador configura en el Worker `RIOT_SYNC_ISSUER` con el origen HTTPS del tenant y `RIOT_SYNC_AUDIENCE` con el identificador de la API. Configura `RIOT_SYNC_MEMBERS` y `RIOT_API_KEY` mediante el gestor de secretos. La lista se actualiza al invitar o retirar a un miembro. El siguiente ejemplo usa valores sintéticos y muestra el formato de la lista.
+El responsable configura `RIOT_SYNC_MEMBERS` y `RIOT_API_KEY` mediante el gestor de secretos de Cloudflare. Ejemplo sintético de la lista de equipos autorizados.
 
 ```json
 [
   {
-    "subject": "auth0|synthetic-subject",
+    "subject": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "accounts": [
       { "platform": "euw1", "puuid": "synthetic-puuid", "name": "Jugador", "tag": "LAB" }
     ]
@@ -26,14 +30,14 @@ El operador configura en el Worker `RIOT_SYNC_ISSUER` con el origen HTTPS del te
 ]
 ```
 
-Cada entrada vincula el `user_id` de Auth0 con los Riot ID y PUUID que el responsable autoriza. Obtén el PUUID con la credencial del producto desde un entorno autorizado. Mantén identificadores reales y claves fuera de Git y CI. Antes de habilitar la ruta, acredita el alcance autorizado por Riot. Sustituye la clave directamente en el gestor de secretos. Si el proveedor cambia el PUUID autorizado, actualiza la lista. El cliente pedirá abrir una sesión y verificará la correspondencia con el historial local antes de sustituir la identidad del perfil. [Secretos de Workers](https://developers.cloudflare.com/workers/configuration/secrets/).
+Cada entrada vincula la huella SHA-256 del equipo (`subject`) con los Riot ID y PUUID que el responsable autoriza. Obtén el PUUID con la credencial del producto desde un entorno autorizado. Mantén identificadores reales y claves fuera de Git y CI. Antes de habilitar la ruta, acredita el alcance autorizado por Riot. Sustituye la clave directamente en el gestor de secretos. Si el proveedor cambia el PUUID autorizado, actualiza la lista. El cliente verificará la correspondencia con el historial local antes de sustituir la identidad del perfil. [Secretos de Workers](https://developers.cloudflare.com/workers/configuration/secrets/).
 
 ## Instalador del grupo
 
-Prepara un JSON local de configuración pública con `gateway` (origen HTTPS del Worker), `issuer` (origen HTTPS de Auth0), `audience` (identificador de la API) y `clientId` (identificador público de la aplicación nativa). La credencial de Riot sólo se configura en el Worker. En PowerShell de Windows ejecuta el empaquetado con estos argumentos además de los ya documentados para verificar el tag.
+La configuración pública del instalador es un JSON con un único campo, por ejemplo `{"gateway":"https://sync.example.invalid"}`. En el canal privado se almacena en la variable `SOLOQ_RIOT_SYNC_CONFIG`. Para empaquetar desde PowerShell utiliza el archivo público con los argumentos de verificación del tag.
 
 ```powershell
 ./desktop/package-windows.ps1 -Version $version -ReleaseTag $tag -SourceRef $sourceRef -RequireRiotSync -RiotSyncConfig $publicConfig
 ```
 
-En **Datos y conexiones**, abre la sesión de SoloQ Lab y sincroniza una cuenta invitada. Comprueba con un segundo miembro que la sesión no habilita recursos ajenos. Cierra la sesión o retira al miembro y comprueba que la sincronización se detiene y el historial guardado sigue disponible. El [cambio de entrega](../openspec/changes/streamline-desktop-delivery/tasks.md#4-publicar-por-hitos) conserva el ensayo de instalación, recuperación y rendimiento de los bytes definitivos.
+Vincula el Riot ID y sincroniza. Comprueba con un segundo equipo que los permisos están aislados. Revoca la primera huella y comprueba que la sincronización se detiene y el historial sigue disponible. Tras la autorización, pulsa **Refrescar partidas** para reanudar. El [cambio de entrega](../openspec/changes/streamline-desktop-delivery/tasks.md#4-publicar-por-hitos) conserva el ensayo de instalación, recuperación y rendimiento de los bytes definitivos.

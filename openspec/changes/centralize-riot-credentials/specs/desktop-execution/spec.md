@@ -4,7 +4,7 @@
 
 ### Requirement: Aislamiento del host y de los perfiles
 
-El host SHALL restringir las operaciones a orígenes, procesos y capacidades autorizados. Los datos y las credenciales de un perfil SHALL quedar fuera de las operaciones de otro. El recorrido de escritorio SHALL limitar sus conexiones de producto al servicio autorizado de sincronización, a su proveedor de identidad y a las rutas autorizadas de Riot y OpenAI.
+El host SHALL restringir las operaciones a orígenes, procesos y capacidades autorizados. Los datos y las credenciales de un perfil SHALL quedar fuera de las operaciones de otro. El recorrido de escritorio SHALL limitar sus conexiones de producto al servicio autorizado de sincronización, y a las rutas autorizadas de Riot y OpenAI.
 
 #### Scenario: Restringir origen y capacidades
 
@@ -35,17 +35,17 @@ El escritorio SHALL sincronizar mediante la API oficial de Riot con una credenci
 
 ## ADDED Requirements
 
-### Requirement: Sesión de sincronización del canal de grupo
+### Requirement: Sincronización por instalación del canal de grupo
 
-El instalador del grupo SHALL permitir alta y sincronización con una sesión de SoloQ Lab. Los tokens de sesión SHALL quedar en el entorno de confianza que los utiliza y fuera de la interfaz, registros y copias. La sincronización del grupo SHALL utilizar el servicio autorizado mediante esa sesión.
+El instalador del grupo SHALL permitir vincular y sincronizar sin registro ni inicio de sesión. Las credenciales de instalación SHALL quedar en el entorno de confianza que los utiliza y fuera de la interfaz, registros y copias. La sincronización del grupo SHALL utilizar el servicio autorizado con autorización individual y revocable por instalación.
 
 #### Scenario: Sincronizar en una instalación limpia
 
-- **WHEN** una persona invitada inicia sesión desde una instalación limpia y vincula su Riot ID
+- **WHEN** una persona usa una instalación limpia autorizada y vincula su Riot ID
 - **THEN** puede descargar su rango, partidas y cronologías sin configurar una clave de Riot
 
 #### Scenario: Actualizar una instalación con historial
 
 - **WHEN** una instalación del grupo reemplaza a una versión anterior con un perfil existente
-- **THEN** preserva la consulta local y la restauración de los datos existentes y usa la sesión de SoloQ Lab para sincronizaciones posteriores
-- **AND** una sesión caducada o revocada impide sincronizar y permite abrir el histórico guardado
+- **THEN** preserva la consulta local y la restauración de los datos existentes y usa la autorización del equipo para sincronizaciones posteriores
+- **AND** una autorización ausente o revocada impide sincronizar y permite abrir el histórico guardado

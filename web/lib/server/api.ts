@@ -147,17 +147,9 @@ export const handler = route(async (request, path: string[]) => {
   const riotSync = desktop
     ? (await import("./riot-sync-runtime.ts")).desktopRiotSync()
     : undefined;
-  if (resource === "settings" && identifier === "riot-session" && path.length === 2) {
-    if (!riotSync || !["POST", "DELETE"].includes(method)) throw new HttpError(404, "Sesión no disponible.");
-    if (method === "POST") {
-      parse(z.object({}).strict(), await body(request));
-      try {
-        await riotSync.login(request.signal);
-      } catch {
-        throw new HttpError(502, "No se pudo completar el inicio de sesión de SoloQ Lab.");
-      }
-    } else riotSync.logout();
-    return json({ connected: riotSync.connected() });
+  if (riotSync && resource === "settings" && identifier === "riot-device" && path.length === 2 && method === "POST") {
+    parse(z.object({}).strict(), await body(request));
+    return json({ id: await riotSync.deviceId() });
   }
   if (desktop && resource === "settings" && identifier === "analysis-provenance" &&
       !action && path.length === 2 && method === "GET")
@@ -230,7 +222,7 @@ export const handler = route(async (request, path: string[]) => {
         owner.hosted,
         runtimeSecret("RIOT_API_KEY"),
         Boolean(localBackup),
-        riotSync && { connected: riotSync.connected() },
+        Boolean(riotSync),
       ),
     );
   if (resource === "matches" && identifier && method === "GET") {

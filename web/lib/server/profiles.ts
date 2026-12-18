@@ -168,7 +168,7 @@ export async function resolveProfilePlayer(
   platform: string,
 ) {
   const { riotRuntimeGateway, riotRuntimeIdentity } = await import("./riot-sync-runtime.ts");
-  const client = riotRuntimeGateway(riotRuntimeIdentity(), {
+  const client = riotRuntimeGateway(await riotRuntimeIdentity(), {
     beforeRequest: async () => {
       const until = await repo.meta<number>("riot_not_before");
       if (until && until > Date.now())

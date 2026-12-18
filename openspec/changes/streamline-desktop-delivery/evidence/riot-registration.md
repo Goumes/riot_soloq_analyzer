@@ -17,7 +17,7 @@ El responsable debe regenerar la credencial que apareció en el chat y sustituir
 
 ## Custodia decidida para el grupo
 
-El responsable decidió que el servicio de SoloQ Lab custodie la clave de Riot en el backend y que la persona usuaria se autentique con una sesión propia. La clave queda fuera del repositorio y de la instalación. [Propuesta de implementación](../../centralize-riot-credentials/proposal.md). Queda pendiente acreditar el tipo de credencial, titularidad y uso autorizado de este esquema con el grupo.
+El responsable decidió que el servicio de SoloQ Lab custodie la clave de Riot en el backend y autorizar cada instalación sin registro ni inicio de sesión. La clave queda fuera del repositorio y de la instalación. [Propuesta de implementación](../../centralize-riot-credentials/proposal.md). Queda pendiente acreditar el tipo de credencial, titularidad y uso autorizado de este esquema con el grupo.
 
 ## Esquema local evaluado para el candidato personal
 

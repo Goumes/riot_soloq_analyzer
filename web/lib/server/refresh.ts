@@ -449,7 +449,8 @@ export function createRefreshService(
         next.retry_after_seconds = error.retryAfter ?? RIOT_RETRY_SECONDS;
       } else if (error instanceof HttpError && error.status === 401) {
         next.status = "pending";
-        next.retry_after_seconds = 30;
+        await settle(next);
+        throw error;
       } else if (
         error instanceof RiotUnavailableError &&
         current.cursor < current.ids.length

@@ -1,61 +1,60 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
-import { createRiotSyncSession } from "../../desktop/riot-sync-session.mjs";
+import { createRiotSyncSession, riotSyncConfiguration } from "../../desktop/riot-sync-session.mjs";
+import { authorizedDevice } from "../riot-sync/devices.ts";
+import { createRiotSyncService } from "../riot-sync/service.ts";
 
-test("uses a loopback PKCE session and keeps its token at the configured backend", async () => {
-  const credential = "synthetic.session.token";
-  const config = {
-    gateway: "https://sync.example", issuer: "https://issuer.example",
-    audience: "https://sync.example", clientId: "desktop-test",
-  };
-  let challenge = "";
-  let time = 1;
-  const calls: string[] = [];
-  const session = createRiotSyncSession(config, {
-    now: () => time,
-    browser: async (url: URL) => {
-      assert.equal(url.origin, config.issuer);
-      assert.equal(url.searchParams.get("code_challenge_method"), "S256");
-      assert.equal(url.searchParams.get("audience"), config.audience);
-      challenge = url.searchParams.get("code_challenge")!;
-      const callback = new URL(url.searchParams.get("redirect_uri")!);
-      assert.equal(callback.hostname, "127.0.0.1");
-      callback.searchParams.set("code", "fixture-code");
-      callback.searchParams.set("state", "unrelated");
-      assert.equal((await fetch(callback)).status, 400);
-      callback.searchParams.set("state", url.searchParams.get("state")!);
-      assert.equal((await fetch(callback)).status, 200);
-    },
-    fetcher: async (input: URL | RequestInfo, init?: RequestInit) => {
-      const request = new Request(input, init);
-      calls.push(request.url);
-      if (request.url === config.issuer + "/oauth/token") {
-        assert.equal(request.headers.get("Authorization"), null);
-        const form = await request.formData();
-        assert.equal(form.get("code"), "fixture-code");
-        assert.equal(createHash("sha256").update(String(form.get("code_verifier"))).digest("base64url"), challenge);
-        return Response.json({ access_token: credential, expires_in: 60 });
-      }
-      assert.equal(new URL(request.url).origin, config.gateway);
-      assert.equal(request.headers.get("Authorization"), `Bearer ${credential}`);
-      return Response.json({ revision: "a".repeat(64) }, {
-        headers: { "X-SoloQ-Riot-Identity": "a".repeat(64) },
-      });
+test("authorizes devices without login, fails closed and never accepts a public fingerprint as a token", async () => {
+  const tokens = ["a", "b", "c"].map(c => c.repeat(64));
+  const members = tokens.slice(0, 2).map((token, i) => ({
+    subject: createHash("sha256").update(token).digest("hex"),
+    accounts: [{ platform: "euw1", name: "Player", tag: "LAB", puuid: "player-" + i }],
+  }));
+  let config = JSON.stringify(members);
+  let calls = 0;
+  const handler = createRiotSyncService({
+    authenticate: token => authorizedDevice(token, config),
+    key: () => "RGAPI-" + "s".repeat(24),
+    stateFor: () => ({
+      async reserve() { return 0; }, async pause() {}, async remember() {}, async hasMatch() { return false; },
+    }),
+    fetchRiot: async () => { calls++; return Response.json([]); },
+  });
+  const gateway = "https://sync.example";
+  let reads = 0;
+  const device = (token: string) => createRiotSyncSession({ gateway }, "fixture", {
+    readToken: async () => { reads++; return token; },
+    fetcher: async (url: URL | RequestInfo, init?: RequestInit) => {
+      assert.ok(url instanceof URL);
+      assert.equal(url.origin, gateway);
+      assert.equal(init?.redirect, "error");
+      return handler(new Request(url, init));
     },
   });
-  const signal = new AbortController().signal;
-  assert.equal(session.connected(), false);
-  assert.equal((await session.requestOperation({}, signal)).status, 401);
-  await session.login(signal);
-  assert.equal(session.connected(), true);
-  assert.equal((await session.requestOperation({}, signal)).status, 200);
-  assert.deepEqual(calls, [
-    config.issuer + "/oauth/token", config.gateway + "/v1/session", config.gateway + "/v1/riot",
-  ]);
-  time += 60_000;
-  assert.equal(session.connected(), false);
-  assert.equal((await session.requestOperation({}, signal)).status, 401);
-  session.logout();
-  assert.equal(calls.length, 3);
+  const client = device(tokens[0]);
+  assert.equal(reads, 0);
+  const grant = await client.authorization();
+  assert.equal(grant.status, 200);
+  const identity = gateway + "/" + grant.headers.get("X-SoloQ-Riot-Identity");
+  const rank = { kind: "rank", platform: "euw1", puuid: "player-0" };
+  const sync = () => client.requestOperation(identity, rank, new AbortController().signal);
+  assert.equal((await sync()).status, 200);
+  assert.equal(reads, 1);
+  assert.equal((await device(tokens[1]).authorization()).status, 200);
+  assert.equal((await device(tokens[2]).authorization()).status, 401);
+  assert.equal((await device(members[0].subject).authorization()).status, 401);
+  config = JSON.stringify(members.slice(1));
+  const revoked = await sync();
+  assert.equal(revoked.status, 401);
+  assert.equal(revoked.headers.get("X-SoloQ-Device"), members[0].subject);
+  assert.equal(calls, 1);
+  config = "malformed";
+  assert.equal((await client.authorization()).status, 401);
+});
+
+test("installer accepts only the public HTTPS origin", () => {
+  for (const gateway of ["http://sync.example", "https://user@sync.example", "https://sync.example/path", "https://sync.example?token=secret"])
+    assert.throws(() => riotSyncConfiguration({ gateway }));
+  assert.throws(() => riotSyncConfiguration({ gateway: "https://sync.example", token: "secret" }));
 });

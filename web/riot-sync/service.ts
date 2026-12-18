@@ -52,7 +52,7 @@ export function createRiotSyncService(deps: Dependencies) {
   const now = deps.now ?? Date.now;
   return async function handle(request: Request) {
     const url = new URL(request.url);
-    const status = url.pathname === "/v1/session";
+    const status = url.pathname === "/v1/device";
     if ((!status && url.pathname !== "/v1/riot") || url.search) return json({}, 404);
     if (request.method !== (status ? "GET" : "POST")) return json({}, 405);
     const token = request.headers.get("Authorization");
@@ -66,7 +66,7 @@ export function createRiotSyncService(deps: Dependencies) {
         response.headers.set("X-SoloQ-Riot-Identity", revision);
         return response;
       };
-      if (status) return json({ revision });
+      if (status) return authenticated(json({ revision }));
       if (request.headers.get("Content-Type")?.split(";", 1)[0].trim() !== "application/json")
         return json({}, 415);
       const parsed = riotSyncOperation.safeParse(await body(request, 4096));

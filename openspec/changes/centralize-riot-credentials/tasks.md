@@ -2,13 +2,13 @@
 
 ## 1. Definir el acceso y la operación
 
-- [ ] 1.1 Elegir destino, gestor de secretos y proveedor de identidad para un servicio HTTPS independiente. Probar alta por invitación, inicio de sesión nativo y revocación en un entorno aislado con dos miembros y una identidad ajena.
+- [ ] 1.1 Elegir destino, gestor de secretos y autorización por instalación para un servicio HTTPS independiente. Probar alta automática local, autorización del operador y revocación en un entorno aislado con dos miembros y una identidad ajena.
 - [ ] 1.2 Acreditar el esquema de credencial para el grupo. Registrar el tipo de credencial permitido, el responsable de custodiarla y el alcance autorizado para el producto. Rotar la clave antes de abrir el acceso al grupo.
 
 ## 2. Implementar el servicio y el cliente
 
-- [x] 2.1 Implementar operaciones tipadas de Account-V1, League-V4 y Match-V5 con validación de entradas, ruteo cerrado y cuotas compartidas. Verificar con transporte de Riot sintético que identidades ajenas, sesiones revocadas, solicitudes fuera del contrato y un miembro válido que solicita recursos autorizados sólo a otro miembro producen cero consultas a Riot. Probar límite compartido y reanudación tras un 429 con sincronizaciones concurrentes.
-- [ ] 2.2 Integrar la sesión en Windows. Verificar instalación limpia sin una clave local, actualización de un perfil previo, revocación y apertura del histórico sin red. Confirmar que rango, partidas y cronologías mantienen su equivalencia con el contrato de ingesta.
+- [x] 2.1 Implementar operaciones tipadas de Account-V1, League-V4 y Match-V5 con validación de entradas, ruteo cerrado y cuotas compartidas. Verificar con transporte de Riot sintético que identidades ajenas, instalaciones revocadas, solicitudes fuera del contrato y un miembro válido que solicita recursos autorizados sólo a otro miembro producen cero consultas a Riot. Probar límite compartido y reanudación tras un 429 con sincronizaciones concurrentes.
+- [ ] 2.2 Integrar el acceso automático sin registro ni inicio de sesión en Windows. Verificar instalación limpia sin una clave local, actualización de un perfil previo, revocación y apertura del histórico sin red. Confirmar que rango, partidas y cronologías mantienen su equivalencia con el contrato de ingesta.
 - [ ] 2.3 Usar canarios sintéticos para comprobar exclusión de secretos en Git, CI, respuestas, errores, copias, bloqueos de diagnóstico e instalador. Probar la rotación en el backend sin recompilar el cliente y registrar sólo el resultado y la referencia de la versión desplegada.
 
 ## 3. Acreditar la entrega
@@ -18,5 +18,5 @@
 
 - **Continuidad.** El responsable autorizó preparar el candidato definitivo y luego eligió custodiar la clave en el backend del grupo. La preparación del tag se retoma con el transporte integrado. Las pruebas locales pueden avanzar con claves sintéticas mientras se configura el destino autorizado.
 
-- **Destino y acceso.** Se eligió un Worker independiente en Cloudflare Workers Free con Durable Objects SQLite y Auth0 para inicio de sesión por invitación. La configuración pública de la aplicación nativa y la API del responsable pasó la prueba de descubrimiento OIDC y de autorización sin sesión. Auth0 redirigió a la URL loopback registrada con `login_required`. El Worker de prueba se creó sin rutas, miembros ni clave de Riot con la revisión de producto `a7f3aca` y versión Cloudflare `bee3fe35-6653-4f02-b664-f477e14728cd`. La prueba real con dos miembros y una identidad ajena sigue abierta. [Configuración y despliegue](../../../docs/riot-sync-private.md).
-- **Evidencia local de 2.1.** Con Node 22.23.4 y Wrangler 4.92.0, las pruebas sintéticas comprobaron autorización previa a Riot, pruebas de partida por miembro y cuenta, continuidad del acceso tras rotar el secreto y pausa compartida. El bundle sin desplegar ejecutado en Miniflare admitió 20 de 25 intentos simultáneos, aplazó los cinco restantes y conservó la pausa más larga y el alcance de las partidas. Los paquetes Windows, la rotación real y la exclusión de secretos del instalador de grupo siguen por acreditar.
+- **Destino y acceso.** Cloudflare Workers con Durable Objects SQLite. El ensayo previo de Auth0 queda descartado por decisión del responsable. El Worker inicial sin rutas ni secretos requiere actualización. Probar dos instalaciones, revocación y una tercera instalación ajena. [Operación](../../../docs/riot-sync-private.md).
+- **Evidencia local de 2.1.** Con Node 22.23.4 y Wrangler 4.92.0, las pruebas sintéticas comprobaron autorización previa a Riot, pruebas de partida por instalación y cuenta, continuidad del acceso tras rotar el secreto y pausa compartida. El bundle sin desplegar ejecutado en Miniflare admitió 20 de 25 intentos simultáneos, aplazó los cinco restantes y conservó la pausa más larga y el alcance de las partidas. Los paquetes Windows, la rotación real y la exclusión de secretos del instalador de grupo siguen por acreditar.

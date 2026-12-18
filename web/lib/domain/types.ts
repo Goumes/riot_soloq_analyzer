@@ -265,7 +265,7 @@ export interface AppBootstrap {
   static_data: Record<string, JsonRecord>;
   settings: {
     riot_key_configured: boolean;
-    riot_group_session?: boolean;
+    riot_group_sync?: boolean;
     hosted?: boolean;
     segmented_backup?: boolean;
   };

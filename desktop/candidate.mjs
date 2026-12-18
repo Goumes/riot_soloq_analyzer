@@ -35,8 +35,8 @@ try {
   if (process.connected) {
     const session = randomBytes(32).toString("hex");
     const syncConfig = installed ? await readRiotSyncConfiguration() : undefined;
-    const riotSync = syncConfig && createRiotSyncSession(syncConfig);
-    const riotKey = riotSync ? undefined : await readRiotCredential(directory);
+    const riotSync = syncConfig && createRiotSyncSession(syncConfig, directory);
+    const riotKey = syncConfig !== undefined ? undefined : await readRiotCredential(directory);
     await withLocalService(directory, session, async (url) => {
       if (!process.connected) return;
       console.log(`SoloQ Lab · ${url.href} · PID ${process.pid}`);

@@ -79,7 +79,7 @@ export class RiotGateway {
     }
     if (response.status === 401 || response.status === 403) {
       if (this.options.requestOperation)
-        throw new HttpError(response.status, "La sesión o la cuenta no está autorizada para sincronizar.");
+        throw new HttpError(response.status, "La instalación o la cuenta no está autorizada para sincronizar.");
       if (response.status === 403) {
         const error = (await response.json().catch(() => null)) as {
           detail?: unknown;

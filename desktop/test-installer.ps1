@@ -88,6 +88,26 @@ try {
         (Test-Path -LiteralPath (Join-Path $desktopRuntime 'riot-key.ps1'))) {
       throw 'El instalador de grupo debe incluir la configuración pública y excluir el asistente de clave personal.'
     }
+    $probe = @'
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const [runtime, directory] = process.argv.slice(1);
+const sync = await import(pathToFileURL(join(runtime, "riot-sync-session.mjs")));
+const config = await sync.readRiotSyncConfiguration();
+assert.deepEqual(Object.keys(config), ["gateway"]);
+const open = () => sync.createRiotSyncSession(config, directory, {
+  fetcher: async () => { throw new Error("Unexpected network access"); },
+});
+const first = await open().deviceId();
+assert.match(first, /^[a-f0-9]{64}$/);
+assert.ok(first === await open().deviceId());
+const encrypted = await readFile(join(directory, "sync-device.dpapi"), "utf8");
+assert.ok(encrypted.length > 64 && !encrypted.includes(first));
+'@
+    & $installedNode --input-type=module -e $probe $desktopRuntime $scratch
+    if ($LASTEXITCODE -ne 0) { throw 'Falló la persistencia protegida de la identidad del equipo.' }
   }
 
   $env:LOCALAPPDATA = $profile

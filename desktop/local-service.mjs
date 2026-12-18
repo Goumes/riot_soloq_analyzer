@@ -221,7 +221,6 @@ export async function withLocalService(directory, session, visit, {
       await env.SOLOQ_COACH_READY;
       await coach?.close();
     } finally {
-      riotSync?.logout();
       riotAssets?.close();
       if (server?.listening) await new Promise((done) => {
         server.close(done);

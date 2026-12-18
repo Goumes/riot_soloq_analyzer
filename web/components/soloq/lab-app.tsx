@@ -84,6 +84,31 @@ const sectionViews = {
   coach: CoachView,
   data: DataView,
 };
+// Mount alongside the resolved section so lazy loading cannot swallow focus.
+function ReviewFocus({ profileId }: { profileId: string }) {
+  useEffect(() => {
+    const state = window.history.state;
+    if (state?.profileId !== profileId || !state.reviewOrigin) return;
+    const origin = document.getElementById(state.reviewOrigin);
+    origin?.closest("details")?.setAttribute("open", "");
+    const main = document.getElementById("main-content");
+    (origin ?? main)?.focus();
+    if (origin || !main || !state.reviewOrigin.startsWith("review-moment-"))
+      return;
+    // Moments are fetched separately. Stop waiting if the player moves focus.
+    const observer = new MutationObserver(() => {
+      const moment = document.getElementById(state.reviewOrigin);
+      if (document.activeElement !== main || moment) {
+        observer.disconnect();
+        if (document.activeElement === main) moment?.focus();
+      }
+    });
+    observer.observe(main, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [profileId]);
+  return null;
+}
+
 export function LabApp() {
   const [data, setData] = useState<AppBootstrap | null>(null);
   const [loading, setLoading] = useState(true);
@@ -97,8 +122,19 @@ export function LabApp() {
   const main = useRef<HTMLElement>(null);
   const accountActions = useRef<ProfileSwitcherHandle>(null);
   useDialogFocus(sidebar, () => setMenu(false), menu);
-  const restoreLocation = useCallback(() => {
+  const restoreLocation = useCallback((profileId = currentProfileId()) => {
+    const owner = window.history.state?.profileId;
+    if (owner && profileId && owner !== profileId) {
+      window.history.replaceState(
+        null,
+        "",
+        appHash(readAppLocation(window.location.hash).section),
+      );
+    }
     const location = readAppLocation(window.location.hash);
+    if (!owner && profileId && location.matchId) {
+      window.history.replaceState({ ...window.history.state, profileId }, "");
+    }
     setSection(location.section);
     setMatchId(location.matchId);
     setMatchOptions(location.options);
@@ -107,8 +143,19 @@ export function LabApp() {
   const openMatch = useCallback(
     (id: string, options: MatchOpenOptions = {}) => {
       const location = readAppLocation(window.location.hash);
+      const profileId = currentProfileId();
+      const origin = document.activeElement?.id;
+      if (!location.matchId) {
+        window.history.replaceState(
+          {
+            profileId,
+            reviewOrigin: origin?.startsWith("review-") ? origin : undefined,
+          },
+          "",
+        );
+      }
       window.history.pushState(
-        { soloqMatch: true },
+        { soloqMatch: true, profileId },
         "",
         appHash(location.section, id, options),
       );
@@ -126,6 +173,7 @@ export function LabApp() {
         appHash(readAppLocation(window.location.hash).section),
       );
       setMatchId(null);
+      main.current?.focus();
     }
   }, []);
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(
@@ -171,27 +219,35 @@ export function LabApp() {
         next = await api<AppBootstrap>("/api/bootstrap", options, null);
       }
       if (!isCurrent()) return;
+      if (
+        readAppLocation(window.location.hash).matchId &&
+        window.history.state?.profileId !== next.active_profile_id
+      )
+        restoreLocation(next.active_profile_id);
       adoptTrainingProfile(next.active_profile_id);
       setData(next);
       setError("");
     } catch (cause) {
       if (isCurrent()) throw cause;
     }
-  }, []);
-  const navigate = useCallback((next: Section) => {
-    startSectionTransition(() => setSection(next));
-    setMenu(false);
-    setMatchId(null);
-    if (window.location.hash !== appHash(next))
-      window.history.pushState(null, "", appHash(next));
-    window.scrollTo({
-      top: 0,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "instant"
-        : "smooth",
-    });
-    requestAnimationFrame(() => main.current?.focus());
-  }, [startSectionTransition]);
+  }, [restoreLocation]);
+  const navigate = useCallback(
+    (next: Section) => {
+      startSectionTransition(() => setSection(next));
+      setMenu(false);
+      setMatchId(null);
+      if (window.location.hash !== appHash(next))
+        window.history.pushState(null, "", appHash(next));
+      window.scrollTo({
+        top: 0,
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
+      requestAnimationFrame(() => main.current?.focus());
+    },
+    [startSectionTransition],
+  );
   useEffect(() => {
     mounted.current = true;
     let current = true;
@@ -201,7 +257,7 @@ export function LabApp() {
     }
     // Restore the external URL before loading; a late response must not close a menu just opened by the player.
     Promise.resolve()
-      .then(restoreLocation)
+      .then(() => restoreLocation())
       .then(reload)
       .catch((e) => {
         if (current) setError(e.message);
@@ -216,11 +272,12 @@ export function LabApp() {
     };
   }, [reload, restoreLocation]);
   useEffect(() => {
-    window.addEventListener("hashchange", restoreLocation);
-    window.addEventListener("popstate", restoreLocation);
+    const restore = () => restoreLocation();
+    window.addEventListener("hashchange", restore);
+    window.addEventListener("popstate", restore);
     return () => {
-      window.removeEventListener("hashchange", restoreLocation);
-      window.removeEventListener("popstate", restoreLocation);
+      window.removeEventListener("hashchange", restore);
+      window.removeEventListener("popstate", restore);
     };
   }, [restoreLocation]);
   useEffect(() => {
@@ -537,6 +594,12 @@ export function LabApp() {
                       </div>
                     }
                   >
+                    {!matchId && (
+                      <ReviewFocus
+                        key={section}
+                        profileId={data.active_profile_id}
+                      />
+                    )}
                     <SectionView
                       data={data}
                       reload={reload}
@@ -593,6 +656,18 @@ export function LabApp() {
                 matchId={matchId}
                 initial={matchOptions}
                 onClose={closeMatch}
+                onOpenGoal={(id) => {
+                  window.history.replaceState(
+                    {
+                      profileId: data.active_profile_id,
+                      reviewOrigin: `review-goal-${id}`,
+                    },
+                    "",
+                    appHash("plan"),
+                  );
+                  setSection("plan");
+                  setMatchId(null);
+                }}
               />
             </Suspense>
           )}

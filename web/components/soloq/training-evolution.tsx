@@ -255,6 +255,7 @@ export function TrainingEvolution({
                         <p>Otra opción que consideraste: {note.alternative}</p>
                       )}
                       <button
+                        id={`review-reflection-${goal.id}-${note.id}`}
                         className="text-link"
                         onClick={() =>
                           openMatch(note.match_id, {
@@ -344,6 +345,7 @@ export function TrainingEvolution({
                 <div className="training-moments">
                   {moments.map((moment) => (
                     <button
+                      id={`review-moment-${goal.id}-${moment.reference_id}`}
                       className="training-moment"
                       key={moment.reference_id}
                       onClick={() =>
@@ -422,6 +424,7 @@ export function TrainingEvolution({
                   <button
                     className="text-link"
                     key={id}
+                    id={`review-reading-${goal.id}-${id}`}
                     onClick={() =>
                       openMatch(id, { tab: "review", goalId: goal.id })
                     }

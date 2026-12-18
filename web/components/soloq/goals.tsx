@@ -232,6 +232,7 @@ export function GoalsView({
           const reviewIds = progress.review_batch_match_ids.length
             ? progress.review_batch_match_ids
             : progress.match_ids.slice(-5);
+          const reviewMatch = reviewIds.at(-1);
           const savedReflection = notes.find((note) =>
             knownMatches.has(note.match_id),
           );
@@ -269,7 +270,9 @@ export function GoalsView({
                   <Edit3 size={17} />
                 </button>
               </div>
-              <h2>{goal.focus}</h2>
+              <h2 id={`review-goal-${goal.id}`} tabIndex={-1}>
+                {goal.focus}
+              </h2>
               <div className="goal-label">EL EJERCICIO</div>
               <p className="goal-exercise">
                 {goal.exercise ||
@@ -308,6 +311,18 @@ export function GoalsView({
                   : " · Añade una fecha de inicio para revisar el bloque"}
               </p>
               <div className="goal-actions">
+                {activeForRole && reviewMatch && (
+                  <button
+                    id={`review-plan-${goal.id}-${reviewMatch}`}
+                    className="text-link"
+                    aria-label={`Abrir partida de práctica de ${goal.focus}`}
+                    onClick={() =>
+                      openMatch(reviewMatch, { goalId: goal.id, tab: "review" })
+                    }
+                  >
+                    Abrir partida de práctica
+                  </button>
+                )}
                 {activeForRole && reviewIds.length > 0 && (
                   <CoachReviewAction
                     goal={goal}
@@ -330,6 +345,7 @@ export function GoalsView({
                 )}
                 {!activeForRole && savedReflection && (
                   <button
+                    id={`review-note-${goal.id}-${savedReflection.match_id}`}
                     className="text-link"
                     onClick={() =>
                       openMatch(savedReflection.match_id, {

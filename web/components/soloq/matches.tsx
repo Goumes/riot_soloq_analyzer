@@ -365,6 +365,7 @@ export function MatchDetailView(
     matchId: string;
     onClose: () => void;
     initial?: MatchOpenOptions;
+    onOpenGoal: (id: string) => void;
   },
 ) {
   const { matchId, onClose, data } = props;
@@ -395,6 +396,12 @@ export function MatchDetailView(
       }),
     );
   };
+  const planGoal = data.context?.active_goals?.find(
+    (goal) =>
+      goal.id === props.initial?.goalId &&
+      goal.status === "active" &&
+      (!goal.role || goal.role === trainingRole(data.context)),
+  );
   const closeRef = useRef<HTMLButtonElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
   useDialogFocus(dialog, onClose);
@@ -465,6 +472,16 @@ export function MatchDetailView(
         </div>
       ) : (
         <div className="detail-content">
+          {planGoal &&
+            readAppLocation(window.location.hash).section === "evolution" && (
+              <button
+                className="text-link"
+                onClick={() => props.onOpenGoal(planGoal.id)}
+              >
+                Ver objetivo en el Plan · {planGoal.focus}
+              </button>
+            )}
+
           <div
             className={`match-detail-hero ${match.win ? "victory" : "defeat"}`}
           >

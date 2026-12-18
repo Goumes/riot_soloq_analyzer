@@ -412,6 +412,7 @@ export function EvolutionView({
         <div className="evolution-next-actions">
           {model.reviewMatch && (
             <Button
+              id={`review-decision-${goal?.id ?? "general"}-${model.reviewMatch.match_id}`}
               onClick={() =>
                 openMatch(model.reviewMatch!.match_id, {
                   tab: "review",

@@ -194,10 +194,18 @@ export function EvolutionEvidence({
             </div>
           )}
         </div>
-        <div className="evolution-values">
+        <div
+          className="evolution-values"
+          role="group"
+          aria-label={selected.label}
+        >
           <div>
             <span>{previousLabel}</span>
-            <strong>{number(comparison.previous.value, 2)}</strong>
+            <strong>
+              {comparison.previous.value === null
+                ? "Sin datos"
+                : formatValue(comparison.previous.value)}
+            </strong>
             <small>
               {comparison.previous.n} de {comparison.previousMatches.length}{" "}
               partidas con datos
@@ -207,7 +215,11 @@ export function EvolutionEvidence({
           <ArrowRight aria-hidden="true" size={20} />
           <div>
             <span>{currentLabel}</span>
-            <strong>{number(comparison.current.value, 2)}</strong>
+            <strong>
+              {comparison.current.value === null
+                ? "Sin datos"
+                : formatValue(comparison.current.value)}
+            </strong>
             <small>
               {comparison.current.n} de {comparison.currentMatches.length}{" "}
               partidas con datos
@@ -238,17 +250,20 @@ export function EvolutionEvidence({
             {comparison.reason}
           </p>
         </div>
-        {comparison.provenance && comparison.previous.n + comparison.current.n > 0 && (
-          <small aria-label="Procedencia de la comparación">
-            {comparison.provenance.source === "timeline" ? "Cronología" : "Marcador"}
-            {" · "}
-            {comparison.provenance.definition}
-            {comparison.provenance.normalization.length > 0 &&
-              ` · Normalización ${comparison.provenance.normalization.join(", ")}`}
-            {comparison.provenance.unknown > 0 &&
-              ` · Normalización desconocida en ${comparison.provenance.unknown} partidas`}
-          </small>
-        )}
+        {comparison.provenance &&
+          comparison.previous.n + comparison.current.n > 0 && (
+            <small aria-label="Procedencia de la comparación">
+              {comparison.provenance.source === "timeline"
+                ? "Cronología"
+                : "Marcador"}
+              {" · "}
+              {comparison.provenance.definition}
+              {comparison.provenance.normalization.length > 0 &&
+                ` · Normalización ${comparison.provenance.normalization.join(", ")}`}
+              {comparison.provenance.unknown > 0 &&
+                ` · Normalización desconocida en ${comparison.provenance.unknown} partidas`}
+            </small>
+          )}
         {uncertainty && (
           <div
             className="inline-note"
@@ -326,6 +341,7 @@ export function EvolutionEvidence({
                 <span className="evolution-case-block">{label}</span>
                 {example ? (
                   <button
+                    id={`review-case-${goal?.id ?? "general"}-${selected.id}-${example.match.match_id}`}
                     className="evolution-case-button"
                     onClick={() => openEvidence(example.match.match_id)}
                   >
@@ -485,7 +501,10 @@ export function EvolutionEvidence({
             <ul className="evolution-evidence-list">
               {[...chart].reverse().map((point) => (
                 <li key={point.match.match_id}>
-                  <button onClick={() => openEvidence(point.match.match_id)}>
+                  <button
+                    id={`review-point-${goal?.id ?? "general"}-${selected.id}-${point.match.match_id}`}
+                    onClick={() => openEvidence(point.match.match_id)}
+                  >
                     <span>{matchReferenceLabel(point.match)}</span>
                     <strong>
                       {point.value === null

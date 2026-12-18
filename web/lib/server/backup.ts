@@ -11,10 +11,7 @@ import {
 } from "./chat-repository.ts";
 import { HttpError } from "./http.ts";
 import { payloadPartCount } from "./payload-store.ts";
-import {
-  storedMatchDetail,
-  type Repository,
-} from "./repository.ts";
+import { storedMatchDetail, type Repository } from "./repository.ts";
 
 const utf8 = new TextEncoder();
 const payloadStatements = (value: unknown) =>

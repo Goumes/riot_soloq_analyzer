@@ -429,28 +429,42 @@ export class Repository {
     const ordered = `FROM ${table} WHERE profile_id=(SELECT profile_id FROM current_profile)
       ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`;
     const sizes = await this.query(
-      `SELECT length(CAST(payload AS BLOB)) AS bytes ${ordered}`, limit, offset,
+      `SELECT length(CAST(payload AS BLOB)) AS bytes ${ordered}`,
+      limit,
+      offset,
     ).all<{ bytes: number }>();
     const count = backupPageSize(sizes.results, byteLimit);
     if (!count) return [];
-    const rows = await this.query(`SELECT payload ${ordered}`, count, offset)
-      .all<{ payload: string }>();
+    const rows = await this.query(
+      `SELECT payload ${ordered}`,
+      count,
+      offset,
+    ).all<{ payload: string }>();
     return rows.results.map(({ payload }) => JSON.parse(payload));
   }
-  async checkBackupMetadataSize(section: "profile" | "rank", byteLimit: number) {
-    const keyFilter = section === "profile"
-      ? "key IN ('player','context','static_data') OR key GLOB 'workspace:*'"
-      : "key='rank_history' OR key GLOB 'rank-snapshot:*'";
+  async checkBackupMetadataSize(
+    section: "profile" | "rank",
+    byteLimit: number,
+  ) {
+    const keyFilter =
+      section === "profile"
+        ? "key IN ('player','context','static_data') OR key GLOB 'workspace:*'"
+        : "key='rank_history' OR key GLOB 'rank-snapshot:*'";
     const bytes = await this.query(
       `SELECT coalesce(sum(length(CAST(value AS BLOB))),0) AS bytes
         FROM app_meta WHERE profile_id=(SELECT profile_id FROM current_profile) AND (${keyFilter})`,
     ).first<number>("bytes");
     if (bytes !== null && bytes > byteLimit)
-      throw new HttpError(413, section === "rank"
-        ? "El historial de rango supera el presupuesto de lectura."
-        : "Los metadatos de perfil superan el tamaño de un segmento.");
+      throw new HttpError(
+        413,
+        section === "rank"
+          ? "El historial de rango supera el presupuesto de lectura."
+          : "Los metadatos de perfil superan el tamaño de un segmento.",
+      );
   }
-  private async loadBackupMatches(rows: { payload_key: string; review_status: string }[]) {
+  private async loadBackupMatches(
+    rows: { payload_key: string; review_status: string }[],
+  ) {
     const objects = await getPayloads(
       this.bucket,
       rows.map((row) => row.payload_key),

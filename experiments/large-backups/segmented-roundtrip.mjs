@@ -13,11 +13,17 @@ import fixture from "../../web/tests/fixtures/riot-parity.json" with { type: "js
 
 const client = globalThis.fetch;
 const measurements = [];
+const fingerprints = {};
+let outbound = 0;
+const offline = () => {
+  outbound++;
+  throw new Error("Offline");
+};
 const route = "backup/segmented";
 const token = randomBytes(32).toString("hex");
 const player = {
   riot_id: "BackupRoundtrip#TEST",
-  puuid: fixture.puuid,
+  puuid: fixture.puuid, previous_puuids: ["old-player"],
   platform: "euw1",
   regional_routing: "europe",
 };
@@ -28,7 +34,7 @@ const matchId = (index) => `EUW1_${7000000 + index}`;
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 async function visit(directory, check) {
-  await mkdir(directory);
+  await mkdir(directory, { recursive: true });
   return withLocalService(directory, token, async (entry, db) => {
     const sql = trackDatabase(db);
     async function request(path, { payload, type = "application/json", status = 200, profile, headers } = {}) {
@@ -48,7 +54,7 @@ async function visit(directory, check) {
       });
       const bytes = Buffer.from(await response.arrayBuffer());
       const after = sql();
-      if (path === route || path === "export") measurements.push({
+      if ([route, "export", "profiles", "import", "bootstrap"].includes(path)) measurements.push({
         path, method: body ? "POST" : "GET",
         status: response.status, ms: performance.now() - start,
         inputBytes: body ? Buffer.byteLength(body) : 0,
@@ -64,7 +70,7 @@ async function visit(directory, check) {
     }
     await check(request, db, entry, directory);
     assert.deepEqual(await readdir(join(directory, "backup-staging")), []);
-  });
+  }, { upstream: offline, fetchRiotAsset: offline });
 }
 
 const root = await mkdtemp(join(tmpdir(), "soloq-segmented-"));
@@ -81,7 +87,44 @@ try {
   });
   const expectedMatches = 1501;
   const lastTimeline = await timelineFor(expectedMatches - 1);
-  let backup;
+  const compact = Array.from({ length: 1001 }, (_, index) => ({
+    ...marker, match_id: matchId(index),
+  }));
+  await visit(join(root, "v3"), async (request) => {
+    const profile = await request("profiles", {
+      payload: { label: "Historial", role: "BOTTOM", document: doc(compact) }, status: 201,
+    });
+    const read = async () => {
+      const file = await request("export", { profile: profile.id });
+      delete file.generated_at;
+      assert.equal(file.matches.length, 1001);
+      return sha256(JSON.stringify(file));
+    };
+    fingerprints.v3 = await read();
+    const update = await request("import", {
+      profile: profile.id, payload: doc(compact, { player: { ...player, puuid: "old-player" } }),
+    });
+    assert.equal(update.updated, 1001);
+    assert.equal(await read(), fingerprints.v3);
+  });
+  let backup, otherId;
+  async function readings(request) {
+    const { profiles, updated_at, ...state } = await request("bootstrap");
+    assert.equal(state.matches.length, expectedMatches);
+    assert.equal(state.rank_history[0].leaguePoints, 0);
+    assert.equal(state.annotations[0].goal_id, "lane");
+    assert.equal(state.player.previous_puuids[0], "old-player");
+    const detail = await request("matches/" + matchId(0));
+    const other = await request("export", { profile: otherId });
+    delete other.generated_at;
+    assert.equal(other.matches.length, 1);
+    assert.equal(other.matches[0].match_id, detail.match_id);
+    assert.equal(other.web_annotations.length, 0);
+    return {
+      bootstrap: sha256(JSON.stringify(state)), detail: sha256(JSON.stringify(detail)),
+      other: sha256(JSON.stringify(other)),
+    };
+  }
   await visit(join(root, "origin"), async (request, db) => {
     for (let offset = 0; offset < expectedMatches; offset += 250) {
       const matches = Array.from({ length: Math.min(250, expectedMatches - offset) }, (_, index) => {
@@ -202,7 +245,7 @@ try {
     const unrelated = await request("profiles", { payload: {
       label: "Perfil ajeno",
       role: "BOTTOM",
-      document: { ...doc([]), player: { ...player, riot_id: "Other#TEST", puuid: "different-player" } },
+      document: { ...doc([]), player: { ...player, previous_puuids: [], riot_id: "Other#TEST", puuid: "different-player" } },
     }, status: 201 });
     assert.deepEqual(await request(progressPath, { profile: unrelated.id }), { segments: 0, bytes: 0 });
     const foreign = await request(route, { type, payload: backup, profile: unrelated.id, status: 400 });
@@ -220,6 +263,10 @@ try {
     assert.equal(await count(), 0);
     assert.equal(await db.prepare("SELECT count(*) FROM annotations").first("count(*)"), 0);
 
+    otherId = unrelated.id;
+    await request("import", { profile: otherId, payload: doc([compact[0]], {
+      player: { ...player, previous_puuids: [], riot_id: "Other#TEST", puuid: "different-player" },
+    }) });
     const result = await request(route, {
       type,
       payload: Buffer.concat([firstLine, backup.subarray(checkpoint.bytes)]),
@@ -229,11 +276,26 @@ try {
     assert.deepEqual(await request(progressPath), { segments: 0, bytes: 0 });
     const repeat = await request(route, { type, payload: backup });
     assert.equal(repeat.imported, 0);
-    assert.equal(await count(), expectedMatches);
+    assert.equal(await count(), expectedMatches + 1);
     const restored = await request(route);
     assert.equal(sha256(restored), sha256(backup));
+    Object.assign(fingerprints, await readings(request));
+  });
+  await visit(join(root, "target"), async (request) => {
+    assert.equal(sha256(await request(route)), sha256(backup));
+    assert.deepEqual({ v3: fingerprints.v3, ...await readings(request) }, fingerprints);
+  });
+  assert.equal(outbound, 0);
+  // RC.6 / 0021fbc. Review any change in serialized data before updating these.
+  assert.equal(sha256(backup), "d4cee8f18cdd6bf12735714e7e2511e3f63c3cc7e462905cf7999c8b29de2059");
+  assert.deepEqual(fingerprints, {
+    "v3": "fa34b4cb2436080c80d06655cd67b4999b4919f60f158053f999591bda2398c8",
+    "bootstrap": "4a7b8c158015bd1585a24e9f8226e81c919c6ab0d96f511ae5a32f0e0d04e64f",
+    "detail": "fb12b8e72dd535f95bae6f55d8b18068995e3a939ddb32265c4b5869460057c9",
+    "other": "04d642e5030d23c753aeba6452858083ea55130a27a05f6c6a185d93cc3cc05f"
   });
   console.log(JSON.stringify({
+    fingerprints, outbound,
     sha: process.env.GITHUB_SHA ?? null,
     platform: platform(), architecture: arch(), os: release(), node: process.version,
     matches: expectedMatches, bytes: backup.length, sha256: sha256(backup),

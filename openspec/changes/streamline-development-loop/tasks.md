@@ -23,4 +23,6 @@
 
 ## Workflow follow-up
 
+En curso en `dev/streamline-loop`. [Mediciones y entorno](evidence.md). Verificar los checks y el SHA integrado antes de cerrar las tareas.
+
 - Integrar deltas y archivo por PR, verificar el SHA de `develop` y comprobar que el resumen ya selecciona `stabilize-profile-core`.

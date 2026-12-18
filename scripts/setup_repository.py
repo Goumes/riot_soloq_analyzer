@@ -81,8 +81,17 @@ def main() -> None:
         raise RuntimeError("Ejecuta la preparación en el repositorio de SoloQ Lab.")
     current = subprocess.run(
         ["git", "config", "--get", "core.hooksPath"], cwd=ROOT, capture_output=True, text=True
-    ).stdout.strip()
-    if current and (ROOT / current).resolve() != (ROOT / ".githooks").resolve():
+    )
+    if current.returncode not in (0, 1):
+        raise RuntimeError("No se pudo determinar core.hooksPath.")
+    hooks = ROOT / git("rev-parse", "--git-path", "hooks")
+    custom = current.returncode == 0 and current.stdout.strip() != ".githooks"
+    if current.returncode == 1 and hooks.is_dir():
+        custom = any(
+            not path.name.endswith(".sample") and path.is_file() and os.access(path, os.X_OK)
+            for path in hooks.iterdir()
+        )
+    if custom:
         raise RuntimeError(
             "Ya hay hooks personalizados. Intégralos antes de activar los de SoloQ Lab."
         )

@@ -10,7 +10,6 @@ Para ejecutar la interfaz local desde el navegador con Node.js 22.20 o posterior
 
 ```bash
 npm run setup
-npm run spec:setup
 npm run build
 npm start
 ```

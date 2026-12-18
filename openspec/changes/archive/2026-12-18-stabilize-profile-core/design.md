@@ -6,7 +6,7 @@ En `b766d85`, `api.ts` dirige la importación a `Repository.importDocument`. El 
 
 ## Goals / Non-Goals
 
-Aislar reglas que puedan comprobarse con entradas sintéticas y mantener las garantías de cada operación. La referencia es Node y SQLite en Windows, con compatibilidad del Worker. Se conservan el núcleo TypeScript, la API pública y las decisiones de los ADR [0002](../../../docs/adr/0002-evaluar-nucleo-analitico-rust.md) y [0003](../../../docs/adr/0003-escritorio-tauri.md).
+Aislar reglas que puedan comprobarse con entradas sintéticas y mantener las garantías de cada operación. La referencia es Node y SQLite en Windows, con compatibilidad del Worker. Se conservan el núcleo TypeScript, la API pública y las decisiones de los ADR [0002](../../../../docs/adr/0002-evaluar-nucleo-analitico-rust.md) y [0003](../../../../docs/adr/0003-escritorio-tauri.md).
 
 ## Decisions
 

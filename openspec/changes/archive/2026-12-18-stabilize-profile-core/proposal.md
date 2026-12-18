@@ -22,4 +22,4 @@ Tras `streamline-development-loop`. Reutiliza `redesign-data-pipeline`, `version
 
 ## Impact
 
-Refactor interno de `web/lib/server/` bajo los contratos de [persistencia](../../specs/private-data-persistence/spec.md), [ingesta](../../specs/riot-data-ingestion/spec.md) y [Coach](../../specs/coach-workspace/spec.md). Se exige paridad de formatos, límites, API, migraciones y resultados. Por eso se declara `skip_specs: true`. Cualquier diferencia observable requiere una decisión y un delta propios antes de adoptarla.
+Refactor interno de `web/lib/server/` bajo los contratos de [persistencia](../../../specs/private-data-persistence/spec.md), [ingesta](../../../specs/riot-data-ingestion/spec.md) y [Coach](../../../specs/coach-workspace/spec.md). Se exige paridad de formatos, límites, API, migraciones y resultados. Por eso se declara `skip_specs: true`. Cualquier diferencia observable requiere una decisión y un delta propios antes de adoptarla.

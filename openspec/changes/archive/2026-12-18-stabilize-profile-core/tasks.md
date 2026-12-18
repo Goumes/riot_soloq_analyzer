@@ -14,7 +14,7 @@
 ## 3. Verificar el conjunto
 
 - [x] 3.1 Repetir el recorrido por la API y las vistas de perfil, Evolución y Coach. Ejecutar `npm run check:core`, build, E2E y `npm run benchmark:analytics -- --check` y `npm run benchmark:analytics -- --storage --check`. Comparar huellas, bytes, sentencias y latencia con la base y justificar cualquier diferencia.
-- [ ] 3.2 Revisar de forma independiente aislamiento y transacciones. Repetir la restauración y reapertura sin red en el candidato Windows con el mismo escenario v4. Registrar SHA, entorno, huellas y presupuesto observado antes de habilitar el cambio de interfaz.
+- [x] 3.2 Revisar de forma independiente aislamiento y transacciones. Repetir la restauración y reapertura sin red en el candidato Windows con el mismo escenario v4. Registrar SHA, entorno, huellas y presupuesto observado antes de habilitar el cambio de interfaz.
 
 ## Referencia y protocolo
 
@@ -53,3 +53,11 @@ Dos ejecuciones adicionales de `29b0064` tras finalizar check:core conservaron l
 En ese SHA pasaron check:core (269 web y 5 de repositorio), build, benchmark:analytics -- --check y --storage --check (3 calentamientos y 21 repeticiones) y spec:check (22 elementos vigentes y 25 archivados). El resultado de Windows se comprobará en la PR de implementación antes de abrir el cambio de interfaz.
 
 Las 30 pruebas E2E de Chromium pasaron sobre el build de `29b0064`, incluidas selección de cuenta, Plan en Evolución, eventos históricos y recuperación de foco.
+
+## Candidato Windows
+
+[PR #49](https://github.com/Goumes/riot_soloq_analyzer/pull/49), cabeza `98156ef`. [Windows x64 10.0.26100, Node 22.24.0, merge de prueba a835c64](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50373635061/job/155406739117). Las cinco huellas y los campos de volumen y SQL de las 29 solicitudes coinciden con la base. Restauración reanudada en 2428 ms y repetición en 4269 ms. Tras cerrar y abrir el servicio, bootstrap en 189 ms, exportación v4 idéntica (SHA-256 `d4cee8f18cdd6bf12735714e7e2511e3f63c3cc7e462905cf7999c8b29de2059`) y cero llamadas a transportes externos. El máximo conjunto de servicio y cliente sintético fue 415960 KiB. Una muestra de API y el pico combinado no acreditan el presupuesto de arranque, memoria atribuible ni fluidez de la aplicación instalada. Mantener la medición del ADR 0003 antes de publicar.
+
+La primera ejecución de CI señaló formato en backup.ts y repository.ts. Se comprobó que `98156ef` coincide con aplicar Prettier a `29b0064`. En el primer intento de web sobre ese candidato, ux.spec.ts:432 agotó 5 s esperando «Cambios guardados». La prueba había pasado localmente.
+
+Pasó al repetir el job web sin modificaciones en [CI](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50373635071). Integración `43f5aee` verificada por avance rápido y árbol idéntico al candidato `98156ef`.

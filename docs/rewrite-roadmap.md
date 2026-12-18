@@ -4,17 +4,17 @@ La referencia de producto es [RC.6 para Windows x64](../openspec/changes/archive
 
 ## Orden de trabajo vigente
 
-**Empezar por [la tarea 1.1 del flujo de desarrollo](../openspec/changes/streamline-development-loop/tasks.md#1-medir-y-preparar)** para medir la preparación y la reanudación del desarrollo en un clon limpio y un worktree preparado. La prioridad 0 tiene precedencia sobre todo trabajo de producto, incluso si hay una espera externa. Durante esa espera se avanza en las demás tareas viables del mismo cambio.
+La primera prioridad activa tiene precedencia durante la integración. Mientras haya una espera externa en la prioridad 0, se avanza en las demás tareas viables del mismo cambio.
 
-| Prioridad | Cambio | Requisito de entrada | Resultado exigido |
-|---|---|---|---|
-| 0 | [streamline-development-loop](../openspec/changes/streamline-development-loop/tasks.md) | Base actualizada y evidencia de CI existente | Dos copias eligen la misma tarea. Preparación repetible, selección local y remota contrastada, controles de calidad y coste medido hasta la integración. |
-| 1 | [stabilize-profile-core](../openspec/changes/stabilize-profile-core/tasks.md) | 0 integrado y archivado | Separar combinación de datos y publicación. Demostrar equivalencia de lecturas, aislamiento, rollback y reanudación en v3 y v4, incluso con escrituras concurrentes. |
-| 2 | [redesign-frontend](../openspec/changes/redesign-frontend/tasks.md) | 1 integrado y verificado | Recorrer Evolución → partida → Plan y volver al indicador con sus filtros y foco. Probar teclado, lector, zoom 200 %, vídeo local y distinción entre cero y ausencia en WebView2. |
-| 3 | [track-training-outcomes](../openspec/changes/track-training-outcomes/tasks.md) | 2 y una métrica vigente con umbral acordado | Verificar dos ventanas posteriores disjuntas, cobertura, citas y una decisión confirmada coherente entre Plan, Evolución y Coach. |
-| 4 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | 2 y una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. |
-| 5 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de 1–4 para el dictamen global | Registrar evidencia y regresiones por hito. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. |
-| Diferido | [harden-security](../openspec/changes/harden-security/tasks.md) | Autorización de la modalidad alojada y entorno aislado | Acreditar con dos identidades del proveedor el acceso, la separación y la recuperación. El backend privado de Riot tiene su propia evidencia. |
+| Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
+|---|---|---|---| --- |
+| 0 | [streamline-development-loop](../openspec/changes/streamline-development-loop/tasks.md) | Base actualizada y evidencia de CI existente | Dos copias eligen la misma tarea. Preparación repetible, selección local y remota contrastada, controles de calidad y coste medido hasta la integración. | — |
+| 1 | [stabilize-profile-core](../openspec/changes/stabilize-profile-core/tasks.md) | Predecesor integrado y archivado | Separar combinación de datos y publicación. Demostrar equivalencia de lecturas, aislamiento, rollback y reanudación en v3 y v4, incluso con escrituras concurrentes. | 0 |
+| 2 | [redesign-frontend](../openspec/changes/redesign-frontend/tasks.md) | Predecesor integrado y verificado | Recorrer Evolución → partida → Plan y volver al indicador con sus filtros y foco. Probar teclado, lector, zoom 200 %, vídeo local y distinción entre cero y ausencia en WebView2. | 1 |
+| 3 | [track-training-outcomes](../openspec/changes/track-training-outcomes/tasks.md) | Una métrica vigente con umbral acordado | Verificar dos ventanas posteriores disjuntas, cobertura, citas y una decisión confirmada coherente entre Plan, Evolución y Coach. | 2 |
+| 4 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | Una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. | 2 |
+| 5 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de los hitos para el dictamen global | Registrar evidencia y regresiones por hito. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. | 1.1←1:1.2, 3.1←1, 3.1←2, 3.1←3, 3.1←4 |
+| Diferido | [harden-security](../openspec/changes/harden-security/tasks.md) | Autorización de la modalidad alojada y entorno aislado | Acreditar con dos identidades del proveedor el acceso, la separación y la recuperación. El backend privado de Riot tiene su propia evidencia. | — |
 
 ### Cómo seleccionar trabajo
 

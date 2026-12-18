@@ -10,7 +10,7 @@
       "version": "22"
     }
   },
-  "postCreateCommand": "npm run setup && npm run spec:setup",
+  "postCreateCommand": "npm run setup",
   "remoteEnv": {
     "PATH": "${containerWorkspaceFolder}/node_modules/.bin:${containerEnv:PATH}",
     "OPENSPEC_TELEMETRY": "0"

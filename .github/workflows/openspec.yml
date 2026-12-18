@@ -24,6 +24,7 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -31,3 +32,6 @@ jobs:
           cache: npm
       - run: npm ci --include=dev
       - run: npm run spec:check
+      - run: node scripts/revision.mjs deps "$BASE"
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}

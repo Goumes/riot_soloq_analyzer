@@ -5,12 +5,17 @@
 La CLI oficial `@fission-ai/openspec` 2.2.0 está fijada por npm y su lockfile. Usa Node 22.20 o posterior. El esquema estándar `spec-driven` cubre propuesta, deltas, diseño y tareas. Las dependencias se expresan en las propuestas y se consultan desde el índice de reescritura. Esta combinación cubre el flujo sin mantener un esquema propio. [OpenSpec 2.2.0](https://github.com/Fission-AI/OpenSpec/releases/tag/v2.2.0) · [Referencia de la CLI](https://github.com/Fission-AI/OpenSpec/blob/v2.2.0/docs-lab/reference/cli.md).
 
 ```bash
-npm ci
-npm run spec:setup
+npm run prepare:local -- plan
+npm run prepare:local -- plan --apply
 npm run spec -- --version
 npm run spec -- list
 npm run spec:check
 ```
+
+El diagnóstico devuelve 1 si falta algo. Añade `--apply` para preparar la superficie. `plan` comprueba la instalación contra los lockfiles, las skills generadas y la publicación. `web` añade dependencias web y aplica migraciones locales. `npm run setup` y el contenedor usan este último modo. `bridge` añade el entorno Python 3.12 del Coach y `windows` añade a web el diagnóstico de Windows x64 y Rust MSVC. Verifica WebView2 y las herramientas nativas según la [guía de escritorio](desktop-local.md). GitHub CLI es opcional.
+
+- Ante discrepancias del manifiesto revisa el lockfile antes de reinstalar con `npm ci` en la carpeta correspondiente. Conserva las personalizaciones fuera de las copias generadas en `.agents/skills`. Para regenerar usa `npm run spec:setup`. Si falta Python instala 3.12 antes de preparar el puente o el escáner.
+- Si falta Gitleaks restablece acceso a la publicación oficial y repite `npm run repo:setup`. Si falla la huella detén la instalación y revisa la versión fijada. Integra los hooks personalizados con los comandos de `.githooks` antes de cambiar la configuración compartida. Comprueba `npm run repo:check` antes de publicar. Puedes consultar el plan sin instalarlos.
 
 `spec:setup` ejecuta el `init` oficial para Codex con alcance de proyecto y perfil Core y después instala las skills locales versionadas desde `skills/`. Las copias de ejecución viven en `.agents/skills/`, que se excluye de Git igual que las demás configuraciones del agente. El devcontainer prepara ambos conjuntos automáticamente. En otra terminal, añade `node_modules/.bin` al PATH antes de arrancar Codex si quieres que las skills invoquen `openspec` directamente. También puedes usar la CLI fijada con `npm run spec -- <comando>`. [Agent Skills en Codex](https://learn.chatgpt.com/docs/build-skills).
 
@@ -51,7 +56,7 @@ Los workflows se ejecutan en cada PR. `specs` siempre comprueba OpenSpec. `soloq
 
 | Superficie | Comprobaciones además de `specs` |
 |---|---|
-| Markdown de documentación y OpenSpec | `soloq-ci` comprueba la omisión de las baterías especializadas. |
+| Markdown de documentación y OpenSpec con metadatos declarativos válidos | `soloq-ci` comprueba la omisión de las baterías especializadas. |
 | Pruebas unitarias TypeScript sin cambios de fixtures compartidas | `npm run check:core`. |
 | Interfaz, recursos o E2E | Base Node, una build y Playwright en Chromium. |
 | Dominio analítico, fixtures compartidas o runner de presupuestos | Base Node, build, E2E y las comprobaciones sintéticas de presupuestos de analítica y almacenamiento. Los contratos del Coach siguen la fila de contratos compartidos. |
@@ -61,6 +66,10 @@ Los workflows se ejecutan en cada PR. `specs` siempre comprueba OpenSpec. `soloq
 | Empaquetado o dependencias declaradas del instalador | Ensayo nativo y ensayo del instalador sintético, ambos evaluados por `soloq-ci`. |
 
 Una base desconocida activa también los dos ensayos Windows. El despacho directo conserva las variantes de comparación, el benchmark del dashboard y los artefactos del candidato. El piloto de rango sigue su workflow de laboratorio.
+
+Usa `npm run plan -- <SHA-base> [SHA-candidato]` con Bash y SHA completos. Sin candidato suma índice, árbol y archivos nuevos. Con candidato compara solo commits. Los renombres aportan ambos lados. Solo se eximen metadatos `.openspec.yaml` directamente bajo un cambio o su archivo con esquema spec-driven, fecha ISO y skip_specs booleano opcional en el orden generado. Las demás formas siguen la vía conservadora.
+
+Ejecuta `npm run quality -- <SHA-base>` sobre el commit en una copia limpia. En CI, `check` aplica Prettier a las entradas modificadas de la matriz web y `specs` contrasta manifiestos, lockfiles npm y licencias declaradas. Ante errores formatea solo los archivos indicados con Prettier de web. Para licencias sin identificar o cambios de Cargo o Python, revisa las dependencias, procedencia, licencias y obligaciones con un revisor independiente. Documenta el resultado, ruta exacta, responsable y excepciones en `docs/dependency-reviews/<sha256-del-archivo>.md`. El control automático confirma la ruta y la huella. La revisión de contenido y el dictamen del paquete corresponden al revisor y al hito. Sin base fiable, `scripts/quality-baseline.json` reconoce únicamente las huellas heredadas de formato y de entradas Cargo y Python. Retira cada excepción al normalizarla.
 
 Para reproducir el selector, coloca `HEAD` en la revisión candidata y ejecuta `bash scripts/ci-product-changed.sh <SHA-base>` con el SHA completo. La base Node usa `npm run check:core` tras instalar dependencias y preparar el escáner. Los E2E y el ensayo de Worker en seco reutilizan una build. La [guía local de escritorio](desktop-local.md) reúne los comandos del lanzador y diferencia el prototipo del instalador de producto.
 
@@ -83,6 +92,8 @@ Antes de empezar o reanudar el trabajo y después de cada integración en `devel
 3. Comprueba que `git rev-parse develop` y `git rev-parse origin/develop` coinciden. Al retomar una rama existente, revisa las diferencias con la base actualizada y comprueba si la PR ya se integró antes de continuar. Si falla la red o las ramas divergen, informa de la situación, protege los commits locales y evita cualquier avance forzado.
 
 Con la base actualizada, ejecuta `node scripts/project-status.mjs` para resumir Git, las tareas locales de OpenSpec, PR abiertas y bloqueos registrados. El comando usa una consulta acotada a GitHub si `gh` está instalado y autenticado. Con `--offline` consulta solo el estado local. Si el usuario pide continuar, selecciona el cambio conforme al [orden de trabajo vigente](rewrite-roadmap.md#orden-de-trabajo-vigente). Amplía el cambio elegido con `npm run spec -- status --change <id>` y lee la próxima tarea viable y los ADR vinculados. [Instalar GitHub CLI](https://cli.github.com/) · [Autenticación de GitHub CLI](https://cli.github.com/manual/gh_auth_login).
+
+Edita el orden solo en la tabla del roadmap. Cada cambio activo ocupa una fila con prioridad numérica única o Diferido. En Tras, `—` indica ausencia de predecesor activo y un número exige el archivo de esa prioridad. `1.1←1:1.2` exige para la tarea 1.1 la tarea 1.2 de prioridad 1. Separa aristas con coma y espacio. Usa tareas `- [ ] 1.1 texto` y `- **Bloqueo.** 1.1 motivo` para bloquear una sola. Al archivar, retira la fila y sus referencias satisfechas, conserva números estables y ejecuta `npm run spec:check`. Confirma las condiciones cualitativas de entrada antes de implementar. Compara los SHA de base y candidato de la PR con los auditados. Si cambia alguno, vuelve a calcular el plan y exige los checks vigentes.
 
 Al cerrar una sesión, deja junto a la tarea su ID, rama o SHA, resultado, entorno y comando o enlace a la evidencia, y la próxima acción concreta. Marca las tareas que tengan evidencia y deja commits pequeños de tu alcance cuando Git lo permita. Si verificaste un árbol con cambios locales, identifica la base y los archivos comprobados y conserva un commit, parche o snapshot recuperable que respete las ediciones ajenas. Usa una huella para comprobar que la copia coincide con el contenido verificado.
 

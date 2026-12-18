@@ -15,7 +15,7 @@ El [lanzador de desarrollo](desktop-local.md) ejecuta la API Worker en loopback.
 
 ## Proveedores y límites de confianza
 
-La API oficial de Riot se invoca desde el proceso de confianza. Para el candidato Windows queda pendiente acreditar el esquema autorizado para uso individual y para el grupo, y guardar la credencial mediante protección del sistema. Permanecerá fuera de WebView, instalador, copias y registros. Si el régimen autorizado exige custodiar una clave común fuera del PC, esa decisión se revisa antes de compartir el paquete. Los ensayos de ingestión y reanudación vigentes usan transporte simulado.
+El instalador de grupo consulta [el servicio privado de sincronización](riot-sync-private.md). El Worker valida el permiso de la instalación y la cuenta y limita las operaciones y la cuota antes de consultar Riot. La clave personal del responsable reside en los secretos de Cloudflare. Windows protege la credencial de cada instalación con DPAPI. El historial y las copias se conservan en el equipo.
 
 ## Coach y cuenta personal
 
@@ -29,4 +29,4 @@ La implementación web React/Vite usa un Worker y D1. La API verifica tokens fir
 
 ## Distribución y operación
 
-El instalador de prueba se verifica en una cuenta estándar Windows x64, con actualización, recuperación del perfil y procedencia por SHA y SHA-256. El flujo de hitos promoverá esos mismos bytes mediante tag autorizado y destino privado. Los checks `soloq-ci` y `specs` se activan en los rulesets tras acreditar su comportamiento en GitHub. La elección del destino y la validación de la política de firma siguen en la puerta de entrega. [Plan de CI y distribución](../openspec/changes/streamline-desktop-delivery/tasks.md).
+El canal privado distribuye por tag el instalador de Windows x64 con changelog, manifiesto y registro de firma. El acta enlaza el SHA de código con la huella SHA-256 del archivo aceptado. El reintento verifica los archivos publicados. GitHub exige `soloq-ci` y `specs` en las ramas permanentes. [Evidencia de entrega](../openspec/changes/archive/2026-12-18-streamline-desktop-delivery/tasks.md#4-publicar-por-hitos).

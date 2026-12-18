@@ -14,7 +14,7 @@
 ## 3. Acreditar la entrega
 
 - [x] 3.1 Ejecutar una sincronización autorizada en el destino real desde una compilación de ensayo sin tag de entrega con la clave instalada directamente en el gestor de secretos. Verificar la denegación de una identidad ajena sin conservar credenciales ni datos de los jugadores en la evidencia.
-- [x] 3.2 Integrar y revisar el cambio. Registrar el SHA, entorno y resultado de las pruebas, incorporar los deltas y retomar el tag definitivo en [`streamline-desktop-delivery`](../../streamline-desktop-delivery/tasks.md#4-publicar-por-hitos).
+- [x] 3.2 Integrar y revisar el cambio. Registrar el SHA, entorno y resultado de las pruebas, incorporar los deltas y retomar el tag definitivo en [`streamline-desktop-delivery`](../2026-12-18-streamline-desktop-delivery/tasks.md#4-publicar-por-hitos).
 
 - **Continuidad.** El responsable autorizó preparar el candidato definitivo y luego eligió custodiar la clave en el backend del grupo. La preparación del tag se retoma con el transporte integrado. Las pruebas locales pueden avanzar con claves sintéticas mientras se configura el destino autorizado.
 

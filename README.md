@@ -2,7 +2,7 @@
 
 Espacio privado para revisar partidas de League of Legends, entender el progreso y elegir qué entrenar con evidencia. El primer producto objetivo es una aplicación Windows x64 con perfiles guardados en el PC, consulta de datos sincronizados sin conexión y Coach con la cuenta personal de ChatGPT. Tauri y WebView2 alojan la interfaz React. El motor analítico compartido sigue en TypeScript.
 
-El candidato personal Windows con SQLite, Riot y Coach ya fue validado. El responsable aceptó el hito del instalador de prueba por usuario. La preparación de la entrega privada sigue en curso. La interfaz web local permite probar las funciones compartidas. [Roadmap](docs/rewrite-roadmap.md) · [Arquitectura](docs/architecture.md).
+El grupo privado puede descargar el [instalador RC.6 para Windows x64](https://github.com/Goumes/soloq-lab-private-releases/releases/tag/v2.0.0-rc.6). SoloQ Lab abre el historial local sin conexión. Para sincronizar, el responsable autoriza el equipo una sola vez mediante su [identificador público](docs/riot-sync-private.md#autorizar-un-equipo). La interfaz web local permite probar las funciones compartidas. [Roadmap](docs/rewrite-roadmap.md) · [Arquitectura](docs/architecture.md).
 
 ## Desarrollo
 

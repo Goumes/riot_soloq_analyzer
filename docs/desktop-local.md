@@ -40,21 +40,23 @@ El ensayo de CI instala y reabre un perfil sintético desde fuera del clon. Para
 
 El comando de empaquetado deja el instalador NSIS en `desktop\target\x86_64-pc-windows-msvc\release\bundle\nsis`. Al preparar un hito etiquetado, los parámetros `-ReleaseTag` y `-SourceRef` comprueban que el checkout, la versión y la rama remota coinciden con la procedencia esperada.
 
-Para el ensayo de entrega, descarga la [RC.1 de instalación](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49027189448/artifacts/16639088900) y la [RC.2 de prueba de actualización](https://github.com/Goumes/soloq-lab-private-releases/actions/runs/49027189448/artifacts/16639828024) con tu sesión del canal privado. Cada ZIP incluye el instalador, su manifiesto, el changelog y el estado de firma del runner. Conserva los dos instaladores y comprueba su huella antes del recorrido.
+El [canal privado de RC.6](https://github.com/Goumes/soloq-lab-private-releases/releases/tag/v2.0.0-rc.6) contiene el instalador, el manifiesto, el changelog y la información de firma. La RC.7 se reserva para ensayos internos. Conserva el instalador anterior y una copia de tu perfil antes de actualizar.
 
 1. Compara `Get-FileHash -Algorithm SHA256 -LiteralPath <instalador>` con `sha256` de cada manifiesto y registra el resultado. Comprueba la firma con `Get-AuthenticodeSignature -LiteralPath <instalador>`. Registra la versión, el equipo, Windows, WebView2 y si la política de la cuenta estándar permite usar el archivo.
-2. Instala y abre desde el menú Inicio. Configura Riot con el diálogo enmascarado de `runtime\desktop\riot-key.ps1` dentro de la instalación. Sincroniza, abre una partida y conserva una copia recuperable del perfil para el ensayo de actualización.
+2. Instala y abre desde el menú Inicio. En el canal de grupo, sigue la [autorización del equipo](riot-sync-private.md#autorizar-un-equipo). Sincroniza, abre una partida y conserva una copia recuperable del perfil para el ensayo de actualización.
 3. Cierra la aplicación y vuelve a abrirla sin red. Comprueba los datos guardados. Reconecta y completa un turno de Coach que cite esa partida con la cuenta de ChatGPT elegida. Registra únicamente el resultado, sin claves, datos de sesión ni identidades.
 4. Interrumpe una actualización en la cuenta de ensayo. Recupera el arranque con el instalador anterior y comprueba que el mismo perfil conserva sus partidas y su conversación. Registra qué fase se interrumpió y la intervención necesaria para recuperar.
 5. Registra las medidas de arranque, dashboard, navegación, filtros, CPU, RAM y fluidez con los umbrales de 2d. Para el reposo, ejecuta `node scripts/measure-desktop-windows.mjs <PID-del-iniciador>` con el PID raíz de la aplicación instalada. [Umbrales de aceptación](rewrite-roadmap.md#orden-de-trabajo-vigente).
 
 Para el ensayo de 2c, configura Riot con el diálogo del apartado siguiente. Sincroniza el perfil y abre el rango, la partida recién descargada y su cronología. Cierra la ventana, desconecta la red y vuelve a abrir el candidato para comprobar que conserva esos datos. Al reconectar, inicia sesión en ChatGPT y pide al Coach que revise esa partida usando la evidencia guardada. Comprueba que su cita abre la partida correcta. Conserva el SHA y los resultados de cada paso sin guardar claves ni datos de sesión.
 
-### Ensayo personal autorizado con Riot
+### Ensayo personal con credencial local de desarrollo
+
+La edición privada usa el servicio centralizado con autorización por equipo. Sus usuarios no necesitan configurar una clave de Riot. Los pasos siguientes solo corresponden al ensayo local.
 
 Configura la credencial con `powershell -NoProfile -File desktop/riot-key.ps1`. Introduce la clave en el diálogo enmascarado y vuelve a abrir el candidato. El servicio abre el archivo DPAPI protegido para tu cuenta de Windows y realiza las consultas HTTPS de cuenta, rango, partidas y cronologías. Para renovar la clave, ejecuta el mismo comando. Usa `-Remove` y reinicia el candidato para retirar la credencial. La conservación del perfil y de las copias v3 es independiente de la credencial. [Protección DPAPI de PowerShell](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.security/convertfrom-securestring#description).
 
-El portal de Riot distingue la clave de desarrollo, que vence cada 24 horas, de la clave personal que se solicita mediante el registro del producto. La segunda admite proyectos de alcance personal o de comunidad privada reducida según la autorización del producto. La distribución del instalador al grupo queda pendiente de confirmar el esquema de credencial y custodia con Riot. [Tipos de clave de Riot](https://developer.riotgames.com/docs/portal#api-keys) · [Política de seguridad de League of Legends](https://developer.riotgames.com/docs/lol#developer-api-policy_security).
+El portal de Riot distingue la clave de desarrollo, que vence cada 24 horas, de la clave personal que se solicita mediante el registro del producto. La segunda admite proyectos de alcance personal o de comunidad privada reducida según la autorización del producto. La clave del grupo se custodia en el backend. [Tipos de clave de Riot](https://developer.riotgames.com/docs/portal#api-keys) · [Política de seguridad de League of Legends](https://developer.riotgames.com/docs/lol#developer-api-policy_security).
 
 ### Coach de consulta en el candidato
 

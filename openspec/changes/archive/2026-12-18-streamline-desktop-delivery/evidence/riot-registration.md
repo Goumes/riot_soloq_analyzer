@@ -17,7 +17,7 @@ El 18 de diciembre de 2026 el responsable sustituyó la clave en Cloudflare y co
 
 ## Custodia decidida para el grupo
 
-El responsable decidió custodiar la clave de Riot en el backend de SoloQ Lab y autorizar cada instalación sin registro ni inicio de sesión. La clave queda fuera del repositorio y de la instalación. [Propuesta de implementación](../../archive/2026-12-18-centralize-riot-credentials/proposal.md). El 18 de diciembre de 2026 el responsable confirmó que la credencial del producto es una Personal API Key. La [política del portal](https://developer.riotgames.com/docs/portal#personal-api-keys) contempla una comunidad privada reducida. El responsable gestiona la clave exclusivamente en el backend del producto. Se excluyen el acceso público, pruebas abiertas y distribución de la clave.
+El responsable decidió custodiar la clave de Riot en el backend de SoloQ Lab y autorizar cada instalación sin registro ni inicio de sesión. La clave queda fuera del repositorio y de la instalación. [Propuesta de implementación](../../2026-12-18-centralize-riot-credentials/proposal.md). El 18 de diciembre de 2026 el responsable confirmó que la credencial del producto es una Personal API Key. La [política del portal](https://developer.riotgames.com/docs/portal#personal-api-keys) contempla una comunidad privada reducida. El responsable gestiona la clave exclusivamente en el backend del producto. Se excluyen el acceso público, pruebas abiertas y distribución de la clave.
 
 ## Esquema local evaluado para el candidato personal
 

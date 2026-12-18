@@ -40,4 +40,4 @@ La configuración pública del instalador es un JSON con un único campo, por ej
 ./desktop/package-windows.ps1 -Version $version -ReleaseTag $tag -SourceRef $sourceRef -RequireRiotSync -RiotSyncConfig $publicConfig
 ```
 
-Vincula el Riot ID y sincroniza. Comprueba con un segundo equipo que los permisos están aislados. Revoca la primera huella y comprueba que la sincronización se detiene y el historial sigue disponible. Tras la autorización, pulsa **Refrescar partidas** para reanudar. El [cambio de entrega](../openspec/changes/streamline-desktop-delivery/tasks.md#4-publicar-por-hitos) conserva el ensayo de instalación, recuperación y rendimiento de los bytes definitivos.
+Vincula el Riot ID y sincroniza. Comprueba con un segundo equipo que los permisos están aislados. Revoca la primera huella y comprueba que la sincronización se detiene y el historial sigue disponible. Tras la autorización, pulsa **Refrescar partidas** para reanudar. El [cambio de entrega](../openspec/changes/archive/2026-12-18-streamline-desktop-delivery/tasks.md#4-publicar-por-hitos) conserva el ensayo de instalación, recuperación y rendimiento de los bytes definitivos.

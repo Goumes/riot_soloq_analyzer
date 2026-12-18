@@ -17,7 +17,7 @@ El responsable debe regenerar la credencial que apareció en el chat y sustituir
 
 ## Custodia decidida para el grupo
 
-El responsable decidió que el servicio de SoloQ Lab custodie la clave de Riot en el backend y que la persona usuaria se autentique con una sesión propia. La clave queda fuera del repositorio y de la instalación. [Propuesta de implementación](../../centralize-riot-credentials/proposal.md). Queda pendiente acreditar el tipo de credencial, titularidad y uso autorizado de este esquema con el grupo.
+El responsable decidió custodiar la clave de Riot en el backend de SoloQ Lab y autorizar cada instalación sin registro ni inicio de sesión. La clave queda fuera del repositorio y de la instalación. [Propuesta de implementación](../../centralize-riot-credentials/proposal.md). El 18 de diciembre de 2026 el responsable confirmó que la credencial del producto es una Personal API Key. La [política del portal](https://developer.riotgames.com/docs/portal#personal-api-keys) contempla una comunidad privada reducida. El responsable gestiona la clave exclusivamente en el backend del producto. Se excluyen el acceso público, pruebas abiertas y distribución de la clave.
 
 ## Esquema local evaluado para el candidato personal
 
@@ -28,4 +28,4 @@ El responsable decidió que el servicio de SoloQ Lab custodie la clave de Riot e
 
 ## Evidencia para el acta de 4.2
 
-Conservar la referencia del producto y el estado comunicado. Para `riotCredentialScheme` falta confirmar el tipo de credencial autorizado, quién puede custodiarla y el alcance de su uso con el grupo. La aprobación del producto y las cuotas se registran por separado de esa confirmación.
+Registrar `riotCredentialScheme` como Personal API Key del responsable de SoloQ Lab para uso propio y grupo privado pequeño, bajo custodia del backend. La confirmación del tipo procede del responsable y el alcance de la documentación del portal. Antes de abrir el canal, acreditar sustitución de la clave expuesta, sincronización real y aceptación de los bytes.

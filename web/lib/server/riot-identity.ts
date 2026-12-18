@@ -9,6 +9,7 @@ export async function synchronizeRiotIdentity(
   repo: Repository,
   client: Pick<RiotGateway, "resolveAccount" | "detail">,
   key: string,
+  hostedSync = false,
 ) {
   const fingerprint = Array.from(
     new Uint8Array(
@@ -31,9 +32,9 @@ export async function synchronizeRiotIdentity(
     for (const match of known) {
       let raw;
       try {
-        raw = record(await client.detail(player, match.match_id));
+        raw = record(await client.detail(hostedSync ? resolved : player, match.match_id));
       } catch (error) {
-        if (error instanceof HttpError && error.status === 404) continue;
+        if (error instanceof HttpError && (error.status === 404 || (hostedSync && error.status === 409))) continue;
         throw error;
       }
       const participants = record(raw.info).participants;

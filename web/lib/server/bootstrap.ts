@@ -10,6 +10,7 @@ export async function buildBootstrap(
   hosted: boolean,
   riotApiKey: string | undefined,
   segmentedBackup = false,
+  riotSync = false,
 ): Promise<AppBootstrap> {
   const [
     player,
@@ -32,7 +33,7 @@ export async function buildBootstrap(
     repo.listSessions(),
     repo.rankHistory(),
     repo.meta<Record<string, JsonRecord>>("static_data"),
-    keyStatus(riotApiKey),
+    riotSync ? { riot_key_configured: true } : keyStatus(riotApiKey),
     repo.activeJob(),
     repo.meta<string>("updated_at"),
     profiles.list(),
@@ -59,6 +60,7 @@ export async function buildBootstrap(
     settings: {
       ...settings,
       hosted,
+      ...(riotSync && { riot_group_sync: true }),
       ...(segmentedBackup && { segmented_backup: true }),
     },
     active_refresh: active ? publicJob(active) : null,

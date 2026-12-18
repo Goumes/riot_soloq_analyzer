@@ -14,21 +14,21 @@ El servicio de sincronización SHALL obtener la clave de Riot desde un gestor de
 
 ### Requirement: Autorización del servicio de sincronización
 
-El servicio SHALL comprobar identidad, membresía vigente y autorización de la cuenta del perfil antes de consultar Riot. SHALL exigir una relación acreditada entre cada partida solicitada y el historial de una cuenta autorizada para ese miembro antes de consultar su detalle o cronología. SHALL aceptar únicamente las operaciones de ingesta autorizadas y encaminar las plataformas y regiones con su propio catálogo.
+El servicio SHALL comprobar identidad de instalación, permiso vigente y autorización de la cuenta del perfil antes de consultar Riot. SHALL exigir una relación acreditada entre cada partida solicitada y el historial de una cuenta autorizada para esa instalación antes de consultar su detalle o cronología. SHALL aceptar únicamente las operaciones de ingesta autorizadas y encaminar las plataformas y regiones con su propio catálogo.
 
 #### Scenario: Solicitud sin permiso o fuera del contrato
 
-- **WHEN** la sesión falta, no es válida o corresponde a una membresía revocada, o cuando una solicitud incluye una operación, plataforma o destino ajenos al contrato
+- **WHEN** la credencial de instalación falta, no es válida o corresponde a una membresía revocada, o cuando una solicitud incluye una operación, plataforma o destino ajenos al contrato
 - **THEN** el servicio rechaza la consulta sin enviar tráfico a Riot ni revelar información de otro miembro
 
 #### Scenario: Miembro solicita un recurso de otro perfil
 
-- **WHEN** un miembro con sesión válida solicita rango o historial de una cuenta que el responsable autorizó únicamente para otro miembro, o pide el detalle o la cronología de una partida sin relación acreditada con una de sus cuentas autorizadas
+- **WHEN** una instalación autorizada solicita rango o historial de una cuenta que el responsable autorizó únicamente para otro miembro, o pide el detalle o la cronología de una partida sin relación acreditada con una de sus cuentas autorizadas
 - **THEN** el servicio rechaza la consulta sin enviar tráfico a Riot ni revelar información del otro perfil
 
 ### Requirement: Cuotas del servicio de sincronización
 
-El servicio SHALL limitar el consumo por miembro y coordinar las cuotas y las pausas de la clave entre los miembros que la usan.
+El servicio SHALL limitar el consumo por instalación y coordinar las cuotas y las pausas de la clave entre los miembros que la usan.
 
 #### Scenario: Agotar la cuota durante sincronizaciones concurrentes
 

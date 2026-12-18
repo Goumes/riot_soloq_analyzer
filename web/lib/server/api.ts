@@ -144,6 +144,13 @@ export const handler = route(async (request, path: string[]) => {
     );
   }
   if (desktop) requireWebOrigin(request);
+  const riotSync = desktop
+    ? (await import("./riot-sync-runtime.ts")).desktopRiotSync()
+    : undefined;
+  if (riotSync && resource === "settings" && identifier === "riot-device" && path.length === 2 && method === "POST") {
+    parse(z.object({}).strict(), await body(request));
+    return json({ id: await riotSync.deviceId() });
+  }
   if (desktop && resource === "settings" && identifier === "analysis-provenance" &&
       !action && path.length === 2 && method === "GET")
     return json(analysisProvenanceCounters());
@@ -215,6 +222,7 @@ export const handler = route(async (request, path: string[]) => {
         owner.hosted,
         runtimeSecret("RIOT_API_KEY"),
         Boolean(localBackup),
+        Boolean(riotSync),
       ),
     );
   if (resource === "matches" && identifier && method === "GET") {

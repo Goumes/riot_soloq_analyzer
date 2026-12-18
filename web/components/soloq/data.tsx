@@ -45,6 +45,8 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
   const [riotChecked, setRiotChecked] = useState(false);
   const [drag, setDrag] = useState(false);
   const [checkingRiot, setCheckingRiot] = useState(false);
+  const [deviceId, setDeviceId] = useState("");
+  const groupSync = data.settings.riot_group_sync;
   const [savingProfile, setSavingProfile] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   async function importFiles(files: FileList | File[] | null) {
@@ -210,9 +212,9 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
         <div>
           <CheckCircle2 size={22} />
           <strong>
-            {data.settings.riot_key_configured ? "Guardada" : "Pendiente"}
+            {data.settings.riot_key_configured ? (groupSync ? "Configurada" : "Guardada") : "Pendiente"}
           </strong>
-          <span>clave personal de Riot</span>
+          <span>{groupSync ? "sincronización privada" : "clave personal de Riot"}</span>
         </div>
       </div>
       <div className="detail-two-columns">
@@ -307,7 +309,7 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
                 {data.settings.riot_key_configured
                   ? riotChecked
                     ? "Comprobada"
-                    : "Clave guardada"
+                    : groupSync ? "Servicio configurado" : "Clave guardada"
                   : "Sin configurar"}
               </Badge>
             }
@@ -334,6 +336,18 @@ export function DataView({ data, reload, notify, addAccount }: ViewProps) {
                 : "La conexión con Riot está pendiente. Puedes entrenar con una copia de tus partidas."}
             </p>
           </div>
+          {groupSync && (deviceId ? (
+            <p>Identificador público para autorizar este equipo <code style={{ overflowWrap: "anywhere", userSelect: "all" }}>{deviceId}</code></p>
+          ) : (
+            <Button variant="secondary" onClick={async () => {
+              try {
+                const device = await api<{ id: string }>("/api/settings/riot-device", { method: "POST", body: "{}" });
+                setDeviceId(device.id);
+              } catch {
+                notify("Windows no pudo preparar el identificador del equipo.");
+              }
+            }}>Ver identificador del equipo</Button>
+          ))}
           <Button
             variant="secondary"
             loading={checkingRiot}

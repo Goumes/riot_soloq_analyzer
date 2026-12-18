@@ -61,6 +61,10 @@ jobs:
         if: needs.classify.result != 'success' || needs.classify.outputs.browser != 'false' || needs.classify.outputs.worker != 'false'
       - run: npm run deploy -- --dry-run
         if: needs.classify.result != 'success' || needs.classify.outputs.worker != 'false'
+      - name: Compilar el Worker de sincronización de Riot sin desplegar
+        if: needs.classify.result != 'success' || needs.classify.outputs.worker != 'false'
+        working-directory: web
+        run: npx --no-install wrangler deploy --dry-run --config wrangler.riot-sync.jsonc
       - run: npm --prefix web exec playwright install --with-deps chromium
         if: needs.classify.result != 'success' || needs.classify.outputs.browser != 'false'
       - run: npm run test:e2e

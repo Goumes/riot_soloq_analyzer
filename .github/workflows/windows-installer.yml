@@ -40,7 +40,13 @@ jobs:
         with:
           workspaces: desktop -> target
           key: integrated-windows-2025-x64-msvc-release
-      - run: ./desktop/package-windows.ps1 -Version $env:INSTALLER_VERSION
+      - name: Compilar el instalador de grupo con configuración sintética
+        run: |
+          $config = Join-Path $env:RUNNER_TEMP 'riot-sync-smoke.json'
+          @{
+            gateway = 'https://riot-sync.example.invalid'
+          } | ConvertTo-Json | Set-Content -LiteralPath $config -Encoding utf8
+          ./desktop/package-windows.ps1 -Version $env:INSTALLER_VERSION -RequireRiotSync -RiotSyncConfig $config
       - name: Verificar los bytes e iniciar la aplicación instalada
         run: |
           $installer = @(Get-ChildItem 'desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis' -Filter '*-setup.exe')
@@ -49,7 +55,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-desktop-installer.mjs installer-manifest.json $installer[0].FullName $env:INSTALLER_VERSION $env:GITHUB_SHA
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./desktop/test-installer.ps1 -Installer $installer[0].FullName
+          ./desktop/test-installer.ps1 -Installer $installer[0].FullName -ExpectRiotSync
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: soloq-lab-installer-smoke-manifest

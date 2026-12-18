@@ -12,7 +12,9 @@ La revisión se hizo sobre la rama `develop`, con el commit `8ef2634` y la trans
 
 La entrada web vive en `web/worker/` y sirve React y la API. TypeScript concentra la analítica en `web/lib/domain/`. Drizzle describe la persistencia D1 y `web/drizzle/` conserva las migraciones. `coach_bridge/` se ejecuta por separado en loopback. La [arquitectura](../architecture.md) describe sus límites de confianza.
 
-## Priorización
+## Prioridades históricas de la auditoría inicial
+
+El [roadmap vigente](../rewrite-roadmap.md#orden-de-trabajo-vigente) y el [inventario OpenSpec](openspec-inventory.md#cambios-activos) recogen las decisiones posteriores y la prioridad de desarrollo.
 
 1. Alinear la elegibilidad de métricas temporales entre Evolución y el Coach. La misma partida puede aportar una muestra a un consumidor y quedar fuera del otro.
 2. Recuperar la garantía de restauración para perfiles que superen el límite de una sola importación. Auditar luego la concurrencia de importaciones y sincronizaciones para fijar el modelo de escritura.

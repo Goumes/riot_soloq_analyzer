@@ -11,7 +11,7 @@ El detalle actual registra secuencias y proximidad a eventos. Falta comparar opo
 
 ### Dependencies
 
-`reconcile-analytic-eligibility`, `align-checkpoint-metric-validity`, `define-domain-model` y `redesign-data-pipeline`.
+Tras `redesign-frontend`, reutilizar `reconcile-analytic-eligibility`, `align-checkpoint-metric-validity`, `define-domain-model` y `redesign-data-pipeline`. La primera regla debe responder a una pregunta de revisión del jugador. `track-training-outcomes` puede usar una métrica anterior de forma independiente.
 
 ## Capabilities
 

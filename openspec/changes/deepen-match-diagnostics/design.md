@@ -10,7 +10,7 @@ La entrega se limita a los recorridos y requisitos de esta propuesta. Se conserv
 
 ## Decisions
 
-Entregar primero una oportunidad con su denominador y evidencia resoluble. Introducir la distribución espacial en un incremento posterior. Evaluar otras métricas según aporten una decisión distinta al jugador. El dominio y sus fixtures pueden avanzar antes de la integración con la vista de `redesign-frontend`.
+Entregar primero una oportunidad con su denominador y evidencia resoluble. Introducir la distribución espacial en un incremento posterior. Reutilizar el retorno por teclado y la alternativa tabular de `redesign-frontend`. Reservar otras métricas para una pregunta que la primera regla deje sin respuesta.
 
 Empezar por una familia de oportunidades. Fijar ancla, duración, condición inicial y desempate antes de revisar el resultado. Contar oportunidades solapadas una vez y comparar ventanas con filtros iguales de cola, rol, campeón y parche. Mostrar diferencias según fase, matchup, composición, rango o duración solo con cobertura comprobable.
 

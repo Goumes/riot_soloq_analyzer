@@ -9,6 +9,11 @@ El sistema SHALL indicar fase, estado previo, ventana, denominador y cobertura a
 - **WHEN** hay eventos próximos entre sí y cronologías elegibles y ausentes
 - **THEN** cada oportunidad se cuenta una vez según la regla publicada y se muestran oportunidades elegibles, exclusiones y partidas
 
+#### Scenario: Conversión nula frente a falta de oportunidades
+
+- **WHEN** un bloque contiene oportunidades válidas sin conversión y otro carece de oportunidades elegibles
+- **THEN** el primero muestra 0 % con su denominador y el segundo explica la ausencia de tasa
+
 ### Requirement: Distribución de eventos con posición observada
 
 El sistema SHALL mostrar posiciones registradas de muertes y objetivos con mapa, fuente, tiempo y cobertura. Los resúmenes de eventos SHALL informar su número y alcance.

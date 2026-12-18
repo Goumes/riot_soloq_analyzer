@@ -18,7 +18,7 @@ La sincronización y la importación deben conservar la procedencia y la evidenc
 
 ### Modified Capabilities
 
-- [`riot-data-ingestion`](../../specs/riot-data-ingestion/spec.md) asegura reanudación, cobertura y consistencia ante escrituras concurrentes.
+- [`riot-data-ingestion`](../../../specs/riot-data-ingestion/spec.md) asegura reanudación, cobertura y consistencia ante escrituras concurrentes.
 
 ## Impact
 

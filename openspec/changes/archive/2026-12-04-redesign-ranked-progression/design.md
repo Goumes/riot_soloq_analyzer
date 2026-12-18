@@ -1,6 +1,6 @@
 ## Context
 
-League-V4 devuelve posiciones y LP en el momento de la consulta. El historial conserva instantáneas con su origen declarado y registros de respaldos heredados con una cola explícita. Los archivos exportados conservan el marcador de League-V4 cuando ya estaba presente en la observación. [Auditoría de analítica](../../../docs/audit/analytics.md)
+League-V4 devuelve posiciones y LP en el momento de la consulta. El historial conserva instantáneas con su origen declarado y registros de respaldos heredados con una cola explícita. Los archivos exportados conservan el marcador de League-V4 cuando ya estaba presente en la observación. [Auditoría de analítica](../../../../docs/audit/analytics.md)
 
 ## Decisions
 

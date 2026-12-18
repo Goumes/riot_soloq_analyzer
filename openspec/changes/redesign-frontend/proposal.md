@@ -9,7 +9,7 @@ La aplicación presenta resultados, notas y lecturas del coach en distintas vist
 
 ### Dependencies
 
-- `define-domain-model` normaliza conceptos y disponibilidad. `reconcile-analytic-eligibility` alinea la lectura compartida. `integrate-tauri-desktop` aporta WebView2 para la aceptación del recorrido. La implementación sobre componentes y fixtures compartidos puede prepararse en Chromium.
+- Tras `stabilize-profile-core`, usar su muestra de dos perfiles para verificar selección y retorno. `define-domain-model` normaliza conceptos y disponibilidad. `reconcile-analytic-eligibility` alinea la lectura compartida. `integrate-tauri-desktop` aporta WebView2 para la aceptación del recorrido. La implementación sobre componentes y fixtures compartidos puede prepararse en Chromium.
 
 ## Capabilities
 
@@ -17,7 +17,7 @@ La aplicación presenta resultados, notas y lecturas del coach en distintas vist
 
 ### Modified Capabilities
 
-- `player-workspace` añade una consulta comprensible de evidencias y señales visuales en los recorridos de revisión.
+- [`player-workspace`](../../specs/player-workspace/spec.md) añade una consulta comprensible de evidencias y señales visuales en los recorridos de revisión.
 
 ## Impact
 

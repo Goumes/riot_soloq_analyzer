@@ -11,9 +11,9 @@ La integración continua y el archivo de cambios comprueban entregas individuale
 
 ### Dependencies
 
-La evaluación del canal privado usa el candidato de `integrate-tauri-desktop`, su verificación local de seguridad y la evidencia de entrega de `streamline-desktop-delivery`. El cierre estratégico usa las entregas y observaciones de `redesign-frontend`, `redesign-ai-coaching`, `deepen-match-diagnostics`, `track-training-outcomes`, `restore-large-profile-histories`, `extend-ranked-history` y `version-analysis-provenance` según el criterio evaluado.
+`streamline-development-loop` aporta los controles de desarrollo y `stabilize-profile-core` fija el protocolo de comparación antes de medir. La referencia Windows procede de `integrate-tauri-desktop` y `streamline-desktop-delivery`. Reutilizar la evidencia archivada de `restore-large-profile-histories`, `redesign-ai-coaching` y `version-analysis-provenance`.
 
-La evidencia externa de `implement-player-benchmarking` y la decisión de `evaluate-tauri-desktop` se registran con su estado y alcance. El dictamen admite evaluaciones incrementales y conserva abiertos los criterios bloqueados.
+Solo el dictamen global depende de las entregas. Reúne los resultados de `stabilize-profile-core`, `redesign-frontend`, `track-training-outcomes` y `deepen-match-diagnostics`. Identificar los criterios diferidos de la visión y la evidencia externa que requerirán si se activan.
 
 ## Capabilities
 
@@ -25,4 +25,4 @@ La evidencia externa de `implement-player-benchmarking` y la decisión de `evalu
 
 ## Impact
 
-Protocolo de aceptación, evidencia de producto y CI. Incluye la evaluación de escritorio cuando se resuelva su decisión. Visión §§12–18.
+Protocolo de aceptación y evidencia de producto en Windows. La validación automática de desarrollo pertenece a `streamline-development-loop`. Visión §§12–18.

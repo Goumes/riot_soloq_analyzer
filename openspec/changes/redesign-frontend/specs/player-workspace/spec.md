@@ -18,3 +18,13 @@ Al presentar una comparación de entrenamiento, el espacio SHALL identificar el 
 
 - **WHEN** el jugador vuelve desde un detalle abierto desde Evolución
 - **THEN** se recuperan el indicador y los filtros seleccionados en el perfil y el foco vuelve al control de evidencia.
+
+#### Scenario: Cambio de perfil con un detalle pendiente
+
+- **WHEN** llega la respuesta de una partida del perfil anterior tras cambiar de perfil
+- **THEN** la vista y el foco pertenecen al perfil activo aunque coincidan los identificadores de partida
+
+#### Scenario: Revisar una partida desde el Plan
+
+- **WHEN** se abre mediante teclado la evidencia disponible de un objetivo y se vuelve al Plan
+- **THEN** se recuperan el objetivo y el foco en el control de origen del mismo perfil

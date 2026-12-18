@@ -87,3 +87,17 @@ En un turno activo, el puente Python y el servidor TypeScript SHALL aceptar una 
 
 - **WHEN** una solicitud carece de patrón, contiene un patrón desconocido o un campo adicional, o el límite es fraccionario, de otro tipo o queda fuera de 1 a 5
 - **THEN** la validación de Python rechaza la solicitud y el manejador TypeScript devuelve un error de validación.
+
+### Requirement: Correlación autenticada de callbacks del puente
+
+El servicio SHALL comprobar que cada callback autorizado del puente local coincide con el perfil, la conversación y el turno que lo originaron. Los callbacks repetidos SHALL producir un solo efecto persistente.
+
+#### Scenario: El callback no coincide con el turno
+
+- **WHEN** una solicitud autenticada del puente indica una conversación o un turno distinto del autorizado
+- **THEN** el callback se rechaza y conserva el resultado y contexto de la conversación
+
+#### Scenario: Se repite un callback válido
+
+- **WHEN** el puente entrega dos veces el resultado del mismo turno autorizado
+- **THEN** se conserva un solo resultado persistente del turno

@@ -426,6 +426,7 @@ body {
   color: #a3b8c5;
 }
 .evolution-values strong {
+  overflow-wrap: anywhere;
   font-size: 29px;
   font-weight: 550;
   color: #e6eef0;

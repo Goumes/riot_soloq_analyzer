@@ -1,4 +1,7 @@
 import { expect, test } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import { normalizeRiotMatch } from "../lib/domain/riot-normalizer";
+import { normalizeMatch } from "../lib/domain/importer";
 import type { AppBootstrap } from "../lib/domain/types.ts";
 
 test("Evolución distingue el intervalo por sesiones del cambio descriptivo de CS/min", async ({
@@ -54,4 +57,65 @@ test("Evolución distingue el intervalo por sesiones del cambio descriptivo de C
   await expect(
     page.getByText("Cambio observado", { exact: true }),
   ).toBeVisible();
+});
+
+test("el marcador sin cronología distingue cero de ausencia y permite volver desde un enlace directo", async ({
+  page,
+  request,
+}) => {
+  const data = (await (
+    await request.get("/api/bootstrap")
+  ).json()) as AppBootstrap;
+  // Same scoreboard-only marker as segmented-roundtrip, with two CS inputs.
+  const fixture = JSON.parse(
+    readFileSync(
+      new URL("../tests/fixtures/riot-parity.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const player = {
+    riot_id: "BackupRoundtrip#TEST",
+    puuid: fixture.puuid,
+    previous_puuids: ["old-player"],
+    platform: "euw1",
+    regional_routing: "europe",
+  };
+  const participant = fixture.raw_match.info.participants.find(
+    (p: { puuid: string }) => p.puuid === player.puuid,
+  );
+  participant.totalMinionsKilled = 0;
+  const marker = async () =>
+    normalizeMatch(
+      await normalizeRiotMatch(fixture.raw_match, null, player),
+      player,
+    );
+  const zero = await marker();
+  delete participant.totalMinionsKilled;
+  const missing = await marker();
+  expect(zero.metrics.cs_per_min).toBe(0);
+  expect(missing.metrics.cs_per_min ?? null).toBeNull();
+  const matches = Array.from({ length: 10 }, (_, i) => ({
+    ...(i < 5 ? zero : missing),
+    match_id: `EUW1_${7000000 + i}`,
+    game_start_timestamp: 1793300000000 + i * 3600000,
+  }));
+  await page.route("**/api/bootstrap", (route) =>
+    route.fulfill({
+      json: { ...data, matches, workspace: { "evolution.goalId": "general" } },
+    }),
+  );
+  await page.goto("/#evolution?match=EUW1_9000001");
+  await page.getByRole("button", { name: "Cerrar detalle" }).press("Enter");
+  await expect(page).toHaveURL(/#evolution$/);
+  await expect(page.getByRole("main")).toBeFocused();
+  await page
+    .getByLabel("Indicador que quieres explorar")
+    .selectOption("cs_per_min");
+  const values = page.getByRole("group", { name: "Súbditos por minuto" });
+  await expect(values).toContainText("0 CS/min");
+  await expect(values).toContainText("5 de 5 partidas con datos");
+  await expect(values).toContainText("Sin datos");
+  await expect(values).toContainText("0 de 5 partidas con datos");
+  await expect(values).toContainText("Aún faltan partidas con datos");
+  await expect(page.locator(".evolution-case-button")).toHaveCount(1);
 });

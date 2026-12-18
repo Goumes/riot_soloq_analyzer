@@ -564,9 +564,7 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
       { exact: true },
     ),
   ).toBeVisible();
-  await detail
-    .getByRole("tab", { name: "Vídeo", exact: true })
-    .click();
+  await detail.getByRole("tab", { name: "Vídeo", exact: true }).click();
 
   await detail
     .getByRole("textbox", { name: "URL del VOD", exact: true })
@@ -677,4 +675,79 @@ test("the account menu supports keyboard navigation and a stale tab recovers a v
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
   await expect(trigger).toBeFocused();
+});
+
+test("una partida pendiente con el mismo ID no recupera el foco de otra cuenta", async ({
+  page,
+  request,
+}) => {
+  const { primary, mid } = await createProfilePair(request);
+  const selection = Promise.withResolvers<void>();
+  const captured = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const delivered = Promise.withResolvers<void>();
+  const path = "**/api/matches/EUW1_9000001";
+  await page.route("**/api/profiles/selection", async (route) => {
+    await selection.promise;
+    await route.continue();
+  });
+  await page.route(path, async (route) => {
+    if (route.request().headers()[PROFILE_HEADER.toLowerCase()] !== primary.id)
+      return route.continue();
+    const response = await route.fetch();
+    captured.resolve();
+    await release.promise;
+    await route.fulfill({ response });
+    delivered.resolve();
+  });
+  await page.goto("/#evolution");
+  const origin = page.locator(".evolution-case-button").first();
+  await expect(origin).toBeVisible();
+  // The account switch is already in flight when a deep link arrives.
+  await chooseAccount(page, mid.label, false);
+  await page.evaluate(() => {
+    location.hash = "evolution?match=EUW1_9000001";
+  });
+  await captured.promise;
+  await expect(page.getByRole("dialog")).toContainText("Cargando el detalle");
+  selection.resolve();
+  const account = page.getByRole("button", { name: /Cuenta activa:/ });
+  await expect(account).toContainText(mid.label);
+  release.resolve();
+  await delivered.promise;
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const pending = page.waitForRequest(path);
+  await origin.press("Enter");
+  expect((await pending).headers()[PROFILE_HEADER.toLowerCase()]).toBe(mid.id);
+  await expect(page.getByRole("dialog")).toContainText("Resumen");
+  await page.goBack();
+  await expect(origin).toBeFocused();
+  await expect(account).toContainText(mid.label);
+});
+
+test("Adelante descarta un enlace de otra cuenta aunque coincida la partida", async ({
+  page,
+  request,
+}) => {
+  const { mid } = await createProfilePair(request);
+  await page.goto("/#evolution");
+  const origin = page.locator(".evolution-case-button").first();
+  await expect(origin).toBeVisible();
+  await page.evaluate(() => {
+    location.hash = "evolution?match=EUW1_9000001&tab=review&at=30";
+  });
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await chooseAccount(page, mid.label);
+  await page.goForward();
+  await expect(page).toHaveURL(/#evolution$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await origin.press("Enter");
+  await expect(page.getByRole("tab", { name: "Resumen" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await page.keyboard.press("Escape");
+  await expect(origin).toBeFocused();
 });

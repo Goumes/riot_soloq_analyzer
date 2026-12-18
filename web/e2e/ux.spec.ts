@@ -1,3 +1,7 @@
+import {
+  checkOfflineVideo,
+  makeSyntheticVideo,
+} from "../../experiments/desktop-dashboard/video.mjs";
 import { TEST_MODELS } from "../tests/helpers/coach-models";
 import {
   expect,
@@ -1080,4 +1084,62 @@ test("el banner recupera campeón, identidad y rol de cada cuenta y funciona sin
   await expect(
     page.getByRole("heading", { name: "Datos y conexiones", exact: true }),
   ).toBeVisible();
+});
+
+test("el indicador filtrado recupera el foco desde el Plan y tras recargar", async ({
+  page,
+  request,
+}) => {
+  const profile = await training(request, "BOTTOM", "survival");
+  await selectProfile(request, profile.id);
+  await page.goto("/#evolution");
+  const metric = page.getByLabel("Indicador que quieres explorar");
+  await metric.selectOption("deaths");
+  const size = page.getByLabel("Partidas por bloque");
+  await size.selectOption("10");
+  await expect(
+    page.getByText("Cambios guardados", { exact: true }),
+  ).toBeVisible();
+  const evidence = page.locator(".evolution-case-button").last();
+  await evidence.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Detalle de partida" });
+  const video = await makeSyntheticVideo(page);
+  await dialog.getByRole("tab", { name: "Vídeo", exact: true }).press("Enter");
+  await checkOfflineVideo(page, dialog, video);
+  await dialog
+    .getByRole("button", { name: /Ver objetivo en el Plan/ })
+    .press("Enter");
+  await expect(
+    page.getByRole("heading", { name: "Elegir una salida tras las peleas" }),
+  ).toBeFocused();
+  const practice = page.getByRole("button", {
+    name: /Abrir partida de práctica de/,
+  });
+  await practice.press("Enter");
+  await expect(dialog.getByLabel("Vincular a un objetivo")).toHaveValue(
+    profile.goalId,
+  );
+  await page.reload();
+  await dialog.getByRole("button", { name: "Cerrar detalle" }).press("Enter");
+  await expect(practice).toBeFocused();
+  await page.goBack();
+  await expect(metric).toHaveValue("deaths");
+  await expect(size).toHaveValue("10");
+  await expect(evidence).toBeFocused();
+  // Half the CSS viewport models reflow at 200% on a 1440 × 1000 display.
+  await page.setViewportSize({ width: 720, height: 500 });
+  const comparison = page.locator(".evolution-values");
+  await expect(comparison).toContainText("muertes");
+  expect(
+    await comparison.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
+  await evidence.press("Enter");
+  await expect(dialog).toBeVisible();
+  await page.reload();
+  await dialog.press("Escape");
+  await expect(evidence).toBeFocused();
+  await expect(metric).toHaveValue("deaths");
+  await expect(size).toHaveValue("10");
 });

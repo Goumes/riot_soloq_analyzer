@@ -887,7 +887,11 @@ test("a compound plan waits for confirmation and retries do not duplicate goals"
   const first = await stage(deps, thread.id, "save_training_plan", plan);
   assert.equal(first.proposal?.status, "pending");
   assert.deepEqual(await repository.context(), before);
-  const applied = await decide(deps, first.proposal!.id);
+  const [applied, concurrent] = await Promise.all([
+    decide(deps, first.proposal!.id),
+    decide(deps, first.proposal!.id),
+  ]);
+  assert.deepEqual(concurrent, applied);
   assert.equal(applied.proposal.kind, "plan");
   assert.equal(applied.proposal.goal_ids?.length, 2);
   assert.deepEqual(await decide(deps, first.proposal!.id), applied);

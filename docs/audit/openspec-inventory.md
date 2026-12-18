@@ -29,7 +29,6 @@ Cada fila contrasta los grupos de requisitos de una spec con sus entradas, contr
 
 | Cambio y decisión | Evidencia y trabajo restante |
 |---|---|
-| [stabilize-profile-core](../../openspec/changes/stabilize-profile-core/tasks.md) · Nuevo | [API](../../web/lib/server/api.ts) → [importación](../../web/lib/server/repository.ts) y [restauración v4](../../web/lib/server/local-profile-backup.ts) → publicación SQLite. La restauración llama a la importación dentro de otra transacción. Comprobar paridad y fallo parcial antes y después de separar decisiones y escrituras. Es un riesgo de regresión, sin fallo observado en esta revisión. |
 | [redesign-frontend](../../openspec/changes/redesign-frontend/tasks.md) · Acotado al recorrido compartido | `lab-app.tsx` abre y cierra por historial. `e2e/ux.spec.ts` y `e2e/profiles.spec.ts` cubren partes del flujo. Falta verificar retorno, selección y respuesta tardía entre perfiles con WebView2. |
 | [track-training-outcomes](../../openspec/changes/track-training-outcomes/tasks.md) · Adelantado | `training-review.ts`, `training-metrics.ts` y `evolution-uncertainty.test.ts` permiten partir de una métrica vigente. Faltan protocolo prospectivo, dos ventanas y decisión auditable. |
 | [deepen-match-diagnostics](../../openspec/changes/deepen-match-diagnostics/tasks.md) · Reducido | `riot-normalizer.ts` ya conserva eventos discretos. Validar una regla de oportunidad y después distribución con tabla equivalente. Aplazar la exploración abierta de métricas económicas hasta identificar una decisión distinta. |
@@ -44,6 +43,7 @@ Cada fila contrasta los grupos de requisitos de una spec con sus entradas, contr
 
 | Archivo y commit | Evidencia observada y alcance |
 |---|---|
+| [Núcleo de perfiles](../../openspec/changes/archive/2026-12-18-stabilize-profile-core/tasks.md) · `43f5aee` | [PR #49](https://github.com/Goumes/riot_soloq_analyzer/pull/49). Paridad de cinco huellas, rollback, concurrencia y reapertura SQLite sin red en Windows x64. Los presupuestos de la interfaz instalada se miden por entrega. |
 | [Flujo de desarrollo](../../openspec/changes/archive/2026-12-18-streamline-development-loop/tasks.md) · `07d4e4e` | [Mediciones y PR #47](../../openspec/changes/archive/2026-12-18-streamline-development-loop/evidence.md). Se verificaron la preparación, selección y reanudación, los checks obligatorios y los ensayos Windows. |
 | [Entrega de escritorio](../../openspec/changes/archive/2026-12-18-streamline-desktop-delivery/tasks.md) · `90cda8f` | RC.6 en el canal privado. Acta, huellas y reintento de publicación verificados. |
 | [Credenciales de Riot](../../openspec/changes/archive/2026-12-18-centralize-riot-credentials/tasks.md) · `0fefb33` | Autorización por equipo y rotación sin sustituir el instalador. |

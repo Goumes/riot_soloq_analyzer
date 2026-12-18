@@ -1,3 +1,4 @@
+import { validateImportReferences } from "./profile-import.ts";
 import {
   MAX_BACKUP_FILE_BYTES,
   MAX_BACKUP_STATEMENTS,
@@ -10,11 +11,7 @@ import {
 } from "./chat-repository.ts";
 import { HttpError } from "./http.ts";
 import { payloadPartCount } from "./payload-store.ts";
-import {
-  storedMatchDetail,
-  validateImportReferences,
-  type Repository,
-} from "./repository.ts";
+import { storedMatchDetail, type Repository } from "./repository.ts";
 
 const utf8 = new TextEncoder();
 const payloadStatements = (value: unknown) =>

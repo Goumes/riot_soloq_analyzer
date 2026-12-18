@@ -4,6 +4,12 @@ import {
   trainingRole,
   type TrainingRole,
 } from "../domain/profiles.ts";
+import {
+  resolveImportIdentity,
+  mergeImportContext,
+  retainPublishedEvidence,
+  resolveImportReferences,
+} from "./profile-import.ts";
 import { profileStatement } from "./profile-sql.ts";
 import {
   workspaceSchema,
@@ -22,7 +28,6 @@ import type {
 } from "../domain/types.ts";
 import {
   defaultContext,
-  preserveMatchEvidence,
   summarizeMatch,
   ValidationError,
   type ImportDocument,
@@ -70,71 +75,6 @@ export function storedMatchDetail(detail: MatchDetail): MatchDetail {
     ...summarizeMatch(evidence),
     timeline: evidence.timeline,
   };
-}
-
-function mergeContextRecords<T extends JsonRecord>(current: T[], backup: T[]) {
-  const known = new Set(current.map((record) => record.id));
-  const added = backup.filter((record) => !known.has(record.id));
-  return added.length ? [...current, ...added] : current;
-}
-
-function retainPublishedEvidence(
-  previous: MatchDetail | null | undefined,
-  incoming: MatchDetail,
-  referencedEvents: ReadonlySet<string> | undefined,
-) {
-  const merged = preserveMatchEvidence(previous, incoming);
-  if (!previous) return merged;
-  const validTimeline = previous.timeline?.data_quality.valid_for_event_metrics;
-  if (
-    (previous.data_quality.eligible_for_coaching &&
-      !merged.data_quality.eligible_for_coaching) ||
-    (validTimeline && !merged.timeline?.data_quality.valid_for_event_metrics)
-  )
-    return previous;
-  const retainedEvents = new Set(
-    merged.timeline?.events.map((event) => event.event_id),
-  );
-  if (
-    (validTimeline &&
-      previous.timeline!.events.some(
-        (event) => !retainedEvents.has(event.event_id),
-      )) ||
-    [...(referencedEvents ?? [])].some((id) => !retainedEvents.has(id))
-  )
-    return previous;
-  return merged;
-}
-
-export function validateImportReferences(
-  doc: ImportDocument,
-  availableIds: ReadonlySet<string>,
-  goalIds: ReadonlySet<string>,
-  hasEvent: (matchId: string, eventId: string) => boolean,
-) {
-  for (const note of doc.annotations ?? []) {
-    if (
-      !availableIds.has(note.match_id) ||
-      (note.goal_id && !goalIds.has(note.goal_id))
-    )
-      throw new ValidationError(
-        "Una nota de la copia referencia una partida u objetivo inexistente.",
-      );
-    if (
-      note.event_id &&
-      !hasEvent(note.match_id, note.event_id)
-    )
-      throw new ValidationError("Una nota referencia un evento inexistente.");
-  }
-  for (const session of doc.sessions ?? []) {
-    if (
-      session.match_ids.some((id) => !availableIds.has(id)) ||
-      session.goal_ids.some((id) => !goalIds.has(id))
-    )
-      throw new ValidationError(
-        "Una sesión referencia partidas u objetivos inexistentes.",
-      );
-  }
 }
 
 function backupPageSize(rows: { bytes: number }[], byteLimit: number) {
@@ -489,28 +429,42 @@ export class Repository {
     const ordered = `FROM ${table} WHERE profile_id=(SELECT profile_id FROM current_profile)
       ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?`;
     const sizes = await this.query(
-      `SELECT length(CAST(payload AS BLOB)) AS bytes ${ordered}`, limit, offset,
+      `SELECT length(CAST(payload AS BLOB)) AS bytes ${ordered}`,
+      limit,
+      offset,
     ).all<{ bytes: number }>();
     const count = backupPageSize(sizes.results, byteLimit);
     if (!count) return [];
-    const rows = await this.query(`SELECT payload ${ordered}`, count, offset)
-      .all<{ payload: string }>();
+    const rows = await this.query(
+      `SELECT payload ${ordered}`,
+      count,
+      offset,
+    ).all<{ payload: string }>();
     return rows.results.map(({ payload }) => JSON.parse(payload));
   }
-  async checkBackupMetadataSize(section: "profile" | "rank", byteLimit: number) {
-    const keyFilter = section === "profile"
-      ? "key IN ('player','context','static_data') OR key GLOB 'workspace:*'"
-      : "key='rank_history' OR key GLOB 'rank-snapshot:*'";
+  async checkBackupMetadataSize(
+    section: "profile" | "rank",
+    byteLimit: number,
+  ) {
+    const keyFilter =
+      section === "profile"
+        ? "key IN ('player','context','static_data') OR key GLOB 'workspace:*'"
+        : "key='rank_history' OR key GLOB 'rank-snapshot:*'";
     const bytes = await this.query(
       `SELECT coalesce(sum(length(CAST(value AS BLOB))),0) AS bytes
         FROM app_meta WHERE profile_id=(SELECT profile_id FROM current_profile) AND (${keyFilter})`,
     ).first<number>("bytes");
     if (bytes !== null && bytes > byteLimit)
-      throw new HttpError(413, section === "rank"
-        ? "El historial de rango supera el presupuesto de lectura."
-        : "Los metadatos de perfil superan el tamaño de un segmento.");
+      throw new HttpError(
+        413,
+        section === "rank"
+          ? "El historial de rango supera el presupuesto de lectura."
+          : "Los metadatos de perfil superan el tamaño de un segmento.",
+      );
   }
-  private async loadBackupMatches(rows: { payload_key: string; review_status: string }[]) {
+  private async loadBackupMatches(
+    rows: { payload_key: string; review_status: string }[],
+  ) {
     const objects = await getPayloads(
       this.bucket,
       rows.map((row) => row.payload_key),
@@ -615,96 +569,14 @@ export class Repository {
       "El perfil cambió durante la importación. Vuelve a intentarlo.",
     );
   }
-  private async prepareImport(
-    doc: ImportDocument,
-    registration?: { label: string; role: TrainingRole },
-  ) {
-    const existing = await this.player();
-    if (
-      existing?.platform === doc.player.platform &&
-      existing.previous_puuids?.includes(doc.player.puuid)
-    )
-      doc = {
-        ...doc,
-        player: {
-          ...doc.player,
-          puuid: existing.puuid,
-          previous_puuids: existing.previous_puuids,
-        },
-      };
-    else if (
-      existing?.puuid === doc.player.puuid &&
-      existing.previous_puuids?.length
-    )
-      doc = {
-        ...doc,
-        player: {
-          ...doc.player,
-          previous_puuids: [
-            ...new Set([
-              ...existing.previous_puuids,
-              ...(doc.player.previous_puuids || []),
-            ]),
-          ].slice(-32),
-        },
-      };
-    if (
-      existing &&
-      (existing.puuid !== doc.player.puuid ||
-        existing.platform !== doc.player.platform)
-    )
-      throw new ValidationError(
-        "Este perfil ya pertenece a otra cuenta. Añade o selecciona su perfil para importar sin mezclar jugadores.",
-      );
-    const duplicate = await this.db
-      .prepare(
-        "SELECT p.id FROM profiles p WHERE p.owner_id=? AND p.platform=? AND p.id<>? AND (p.puuid=? OR EXISTS (SELECT 1 FROM app_meta m,json_each(m.value,'$.previous_puuids') a WHERE m.profile_id=p.id AND m.key='player' AND a.value=?))",
-      )
-      .bind(
-        this.ownerId,
-        doc.player.platform,
-        this.profileId,
-        doc.player.puuid,
-        doc.player.puuid,
-      )
-      .first();
-    if (duplicate)
-      throw new ValidationError(
-        "Esta cuenta ya tiene un perfil. Selecciónalo en el selector de cuentas.",
-      );
+  private async importReferences(doc: ImportDocument) {
     const currentMatches = await this.listMatches();
     const known = new Map(currentMatches.map((m) => [m.match_id, m]));
     const incoming = new Map(doc.matches.map((m) => [m.match_id, m]));
     const notes = doc.annotations || [];
-    const sessions = doc.sessions || [];
     const availableIds = new Set([...known.keys(), ...incoming.keys()]);
     const existingContext = await this.context();
-    const backupContext = doc.context;
-    const fullBackup = doc.source === "full_analysis";
-    const contextForNotes =
-      existingContext && backupContext
-        ? {
-            ...existingContext,
-            active_goals: mergeContextRecords(
-              existingContext.active_goals,
-              backupContext.active_goals,
-            ),
-            ...(fullBackup && {
-              hypotheses: mergeContextRecords(
-                existingContext.hypotheses,
-                backupContext.hypotheses,
-              ),
-              coaching_history: mergeContextRecords(
-                existingContext.coaching_history,
-                backupContext.coaching_history,
-              ),
-              player_feedback: mergeContextRecords(
-                existingContext.player_feedback,
-                backupContext.player_feedback,
-              ),
-            }),
-          }
-        : existingContext || backupContext;
+    const contextForNotes = mergeImportContext(existingContext, doc);
     const goalIds = new Set(
       contextForNotes?.active_goals.map((g) => g.id) || [],
     );
@@ -734,42 +606,40 @@ export class Repository {
       this.existingMatchDetails(previousIds, recoverable),
       this.referencedEvents([...incoming.keys()].filter((id) => known.has(id))),
     ]);
-    const matches = new Map(
-      [...incoming].map(([id, match]) => [
-        id,
-        retainPublishedEvidence(
-          previousDetails.get(id),
-          match,
-          references.get(id),
-        ),
-      ]),
-    );
-    for (const [id, events] of references) {
-      const eventIds = new Set(
-        matches.get(id)?.timeline?.events.map((event) => event.event_id),
-      );
-      if (
-        !previousDetails.has(id) &&
-        [...events].some((event) => !eventIds.has(event))
-      )
-        throw new ValidationError(
-          "La copia no incluye los eventos referenciados de la partida guardada.",
-        );
-    }
-    validateImportReferences(
+    const { matches, reviewedIds } = resolveImportReferences(
       doc,
+      incoming,
+      previousDetails,
+      references,
       availableIds,
       goalIds,
-      (id, eventId) =>
-        (matches.get(id) ?? previousDetails.get(id))?.timeline?.events.some(
-          (event) => event.event_id === eventId,
-        ) ?? false,
     );
-    const reviewedIds = new Set(
-      notes
-        .filter((note) => note.kind === "review")
-        .map((note) => note.match_id),
-    );
+    return {
+      matches,
+      reviewedIds,
+      existingContext,
+      contextForNotes,
+      availableIds,
+      goalIds,
+      counts: {
+        imported: doc.matches.filter((m) => !known.has(m.match_id)).length,
+        updated: doc.matches.filter((m) => known.has(m.match_id)).length,
+        excluded: [...matches.values()].filter(
+          (m) => !m.data_quality.eligible_for_coaching,
+        ).length,
+      },
+    };
+  }
+  private async prepareProfileWrites(
+    doc: ImportDocument,
+    references: Awaited<ReturnType<Repository["importReferences"]>>,
+    registration?: { label: string; role: TrainingRole },
+  ) {
+    const { matches, reviewedIds, existingContext, contextForNotes } =
+      references;
+    const notes = doc.annotations || [];
+    const sessions = doc.sessions || [];
+    const fullBackup = doc.source === "full_analysis";
     const statements: D1PreparedStatement[] = [];
     if (registration)
       statements.push(
@@ -868,6 +738,37 @@ export class Repository {
           session.created_at,
         ),
       );
+    return statements;
+  }
+  private async prepareImport(
+    doc: ImportDocument,
+    registration?: { label: string; role: TrainingRole },
+  ) {
+    const existing = await this.player();
+    doc = resolveImportIdentity(doc, existing);
+    const duplicate = await this.db
+      .prepare(
+        "SELECT p.id FROM profiles p WHERE p.owner_id=? AND p.platform=? AND p.id<>? AND (p.puuid=? OR EXISTS (SELECT 1 FROM app_meta m,json_each(m.value,'$.previous_puuids') a WHERE m.profile_id=p.id AND m.key='player' AND a.value=?))",
+      )
+      .bind(
+        this.ownerId,
+        doc.player.platform,
+        this.profileId,
+        doc.player.puuid,
+        doc.player.puuid,
+      )
+      .first();
+    if (duplicate)
+      throw new ValidationError(
+        "Esta cuenta ya tiene un perfil. Selecciónalo en el selector de cuentas.",
+      );
+    const references = await this.importReferences(doc);
+    const { availableIds, goalIds, counts } = references;
+    const statements = await this.prepareProfileWrites(
+      doc,
+      references,
+      registration,
+    );
     if (doc.chat)
       statements.push(
         ...(await new ChatRepository(
@@ -883,13 +784,7 @@ export class Repository {
       );
     return {
       statements,
-      counts: {
-        imported: doc.matches.filter((m) => !known.has(m.match_id)).length,
-        updated: doc.matches.filter((m) => known.has(m.match_id)).length,
-        excluded: [...matches.values()].filter(
-          (m) => !m.data_quality.eligible_for_coaching,
-        ).length,
-      },
+      counts,
     };
   }
   async saveContextRecord(

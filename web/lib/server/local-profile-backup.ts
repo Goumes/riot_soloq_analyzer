@@ -1,3 +1,4 @@
+import { validateImportReferences } from "./profile-import.ts";
 import { MAX_BACKUP_STATEMENTS } from "../domain/backup-limits.ts";
 import {
   parseDocument,
@@ -13,7 +14,7 @@ import {
 } from "./chat-repository.ts";
 import { HttpError, json } from "./http.ts";
 import { D1PayloadStore } from "./payload-store.ts";
-import { Repository, validateImportReferences } from "./repository.ts";
+import { Repository } from "./repository.ts";
 import {
   backupDigest,
   type BackupManifest,

@@ -13,8 +13,8 @@ El candidato Windows utiliza una credencial de Riot configurada en el equipo. La
 
 ## Dependencies
 
-- [`integrate-tauri-desktop`](../archive/2026-12-12-integrate-tauri-desktop/tasks.md) aporta el host, SQLite y las pruebas de aislamiento local.
-- [`streamline-desktop-delivery`](../streamline-desktop-delivery/tasks.md#4-publicar-por-hitos) requiere el nuevo transporte integrado y el esquema de credenciales autorizado antes de preparar los bytes definitivos para el grupo.
+- [`integrate-tauri-desktop`](../2026-12-12-integrate-tauri-desktop/tasks.md) aporta el host, SQLite y las pruebas de aislamiento local.
+- [`streamline-desktop-delivery`](../../streamline-desktop-delivery/tasks.md#4-publicar-por-hitos) requiere el nuevo transporte integrado y el esquema de credenciales autorizado antes de preparar los bytes definitivos para el grupo.
 
 ## Capabilities
 
@@ -22,8 +22,8 @@ El candidato Windows utiliza una credencial de Riot configurada en el equipo. La
 
 ### Modified Capabilities
 
-- [`desktop-execution`](../../specs/desktop-execution/spec.md) incorpora el acceso por instalación y la sincronización sin clave de Riot local en el instalador distribuido.
-- [`riot-data-ingestion`](../../specs/riot-data-ingestion/spec.md) incorpora autorización, custodia, validación de operaciones y límites compartidos del backend de sincronización.
+- [`desktop-execution`](../../../specs/desktop-execution/spec.md) incorpora el acceso por instalación y la sincronización sin clave de Riot local en el instalador distribuido.
+- [`riot-data-ingestion`](../../../specs/riot-data-ingestion/spec.md) incorpora autorización, custodia, validación de operaciones y límites compartidos del backend de sincronización.
 
 ## Impact
 

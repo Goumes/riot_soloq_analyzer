@@ -23,23 +23,27 @@ export async function readRiotSyncConfiguration() {
 // Generate inside PowerShell so neither arguments nor environment contain the token.
 const provision = `
 $ErrorActionPreference = 'Stop'
-$file = $env:SOLOQ_DEVICE_FILE
-if (-not [IO.File]::Exists($file)) {
-  $bytes = New-Object byte[] 32
-  $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-  try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
-  $token = [BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
-  $secure = ConvertTo-SecureString -String $token -AsPlainText -Force
-  try { $encrypted = ConvertFrom-SecureString -SecureString $secure } finally { $secure.Dispose() }
-  [IO.File]::WriteAllText($file, $encrypted)
-}
-$value = ConvertTo-SecureString -String ([IO.File]::ReadAllText($file))
-$address = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($value)
-try { [Console]::Write([Runtime.InteropServices.Marshal]::PtrToStringBSTR($address)) }
-finally {
-  [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($address)
-  $value.Dispose()
-}
+$ProgressPreference = 'SilentlyContinue'
+try {
+  Add-Type -AssemblyName System.Security
+  $scope = [System.Security.Cryptography.DataProtectionScope]::CurrentUser
+  $file = $env:SOLOQ_DEVICE_FILE
+} catch { exit 11 }
+try {
+  if (-not [System.IO.File]::Exists($file)) {
+    $bytes = [byte[]]::new(32)
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $protected = [System.Security.Cryptography.ProtectedData]::Protect($bytes, $null, $scope)
+    [System.IO.File]::WriteAllBytes($file, $protected)
+  }
+} catch { exit 12 }
+try {
+  $protected = [System.IO.File]::ReadAllBytes($file)
+  $plain = [System.Security.Cryptography.ProtectedData]::Unprotect($protected, $null, $scope)
+  if ($plain.Length -ne 32) { exit 13 }
+  [Console]::Write([System.BitConverter]::ToString($plain).Replace('-', '').ToLowerInvariant())
+} catch { exit 14 }
 `;
 
 async function deviceToken(directory) {
@@ -48,7 +52,7 @@ async function deviceToken(directory) {
     "-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(provision, "utf16le").toString("base64"),
   ], {
     env: { ...process.env, SOLOQ_DEVICE_FILE: join(directory, "sync-device.dpapi") },
-    timeout: 8000, maxBuffer: 4096, windowsHide: true,
+    timeout: 8000, maxBuffer: 65536, windowsHide: true,
   });
   return stdout.trim();
 }
@@ -59,7 +63,11 @@ export function createRiotSyncSession(configuration, directory, {
   const { gateway } = riotSyncConfiguration(configuration);
   let pending;
   async function credential() {
-    pending ??= readToken(directory).catch(() => undefined);
+    pending ??= readToken(directory).catch((error) => {
+      const stage = [11, 12, 13, 14].includes(error.code) ? error.code : 10;
+      pending = undefined;
+      throw new Error(`Error de protección de Windows (DPAPI ${stage}).`);
+    });
     const token = await pending;
     if (!token || !/^[a-f0-9]{64}$/.test(token)) {
       pending = undefined;

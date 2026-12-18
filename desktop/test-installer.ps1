@@ -103,7 +103,7 @@ const open = () => sync.createRiotSyncSession(config, directory, {
 const first = await open().deviceId();
 assert.match(first, /^[a-f0-9]{64}$/);
 assert.ok(first === await open().deviceId());
-const encrypted = await readFile(join(directory, "sync-device.dpapi"), "utf8");
+const encrypted = await readFile(join(directory, "sync-device.dpapi"));
 assert.ok(encrypted.length > 64 && !encrypted.includes(first));
 '@
     & $installedNode --input-type=module -e $probe $desktopRuntime $scratch

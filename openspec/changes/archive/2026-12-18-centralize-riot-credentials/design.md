@@ -2,7 +2,7 @@
 
 ## Context
 
-El servicio Node local comparte la API de la web y conserva el perfil en SQLite. El candidato carga la clave de Riot desde Windows y la añade a las consultas salientes. El registro del producto está aprobado. El responsable confirmó una clave personal para el grupo privado reducido, custodiada por su backend. [Registro y continuidad](../streamline-desktop-delivery/evidence/riot-registration.md).
+El servicio Node local comparte la API de la web y conserva el perfil en SQLite. El candidato carga la clave de Riot desde Windows y la añade a las consultas salientes. El registro del producto está aprobado. El responsable confirmó una clave personal para el grupo privado reducido, custodiada por su backend. [Registro y continuidad](../../streamline-desktop-delivery/evidence/riot-registration.md).
 
 ## Goals / Non-Goals
 

@@ -24,7 +24,7 @@ El candidato SHALL funcionar en Windows x64 para uso personal. SHALL ejecutar lo
 
 ### Requirement: Aislamiento del host y de los perfiles
 
-El host SHALL restringir las operaciones a orígenes, procesos y capacidades autorizados. Los datos y las credenciales de un perfil SHALL quedar fuera de las operaciones de otro. El recorrido de escritorio SHALL limitar sus conexiones de producto a Riot y OpenAI.
+El host SHALL restringir las operaciones a orígenes, procesos y capacidades autorizados. Los datos y las credenciales de un perfil SHALL quedar fuera de las operaciones de otro. El recorrido de escritorio SHALL limitar sus conexiones de producto al servicio autorizado de sincronización y a las rutas autorizadas de Riot y OpenAI.
 
 #### Scenario: Restringir origen y capacidades
 
@@ -70,7 +70,7 @@ La instalación SHALL ser la autoridad de sus perfiles y SHALL poder consultar y
 
 ### Requirement: Sincronización privada con Riot
 
-El escritorio SHALL sincronizar mediante la API oficial de Riot con una credencial autorizada para su modo de uso. La credencial SHALL permanecer en el proceso de confianza y quedar fuera de los binarios distribuidos, la interfaz, los registros y las copias del perfil.
+El escritorio SHALL sincronizar mediante la API oficial de Riot con una credencial autorizada para su modo de uso. La clave de Riot SHALL permanecer en el proceso de confianza que la utiliza y quedar fuera de los binarios, la interfaz, los registros y las copias del perfil.
 
 #### Scenario: Sincronizar y retomar con el mismo perfil
 
@@ -93,3 +93,18 @@ El escritorio SHALL permitir el inicio y cierre de sesión de la cuenta personal
 
 - **WHEN** el turno se interrumpe o la persona cierra sesión en ChatGPT
 - **THEN** el estado se muestra como interrumpido o desconectado según corresponda y el historial local sigue disponible
+
+### Requirement: Sincronización por instalación del canal de grupo
+
+El instalador del grupo SHALL permitir vincular y sincronizar sin registro ni inicio de sesión. Las credenciales de instalación SHALL quedar en el entorno de confianza que las utiliza y fuera de la interfaz, registros y copias. La sincronización del grupo SHALL utilizar el servicio autorizado con autorización individual y revocable por instalación.
+
+#### Scenario: Sincronizar en una instalación limpia
+
+- **WHEN** una persona usa una instalación limpia autorizada y vincula su Riot ID
+- **THEN** puede descargar su rango, partidas y cronologías sin configurar una clave de Riot
+
+#### Scenario: Actualizar una instalación con historial
+
+- **WHEN** una instalación del grupo reemplaza a una versión anterior con un perfil existente
+- **THEN** preserva la consulta local y la restauración de los datos existentes y usa la autorización del equipo para sincronizaciones posteriores
+- **AND** una autorización ausente o revocada impide sincronizar y permite abrir el histórico guardado

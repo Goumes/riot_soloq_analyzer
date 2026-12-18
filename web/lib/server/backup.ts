@@ -1,3 +1,4 @@
+import { validateImportReferences } from "./profile-import.ts";
 import {
   MAX_BACKUP_FILE_BYTES,
   MAX_BACKUP_STATEMENTS,
@@ -12,7 +13,6 @@ import { HttpError } from "./http.ts";
 import { payloadPartCount } from "./payload-store.ts";
 import {
   storedMatchDetail,
-  validateImportReferences,
   type Repository,
 } from "./repository.ts";
 

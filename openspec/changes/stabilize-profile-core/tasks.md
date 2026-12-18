@@ -7,7 +7,7 @@
 
 ## 2. Separar decisiones y escrituras
 
-- [ ] 2.1 Extraer las reglas de identidad y conservación de evidencia de la preparación de importación. Verificar reimportación compacta, cuenta ajena y cronología corregida con las pruebas de repositorio, procedencia e ingesta.
+- [x] 2.1 Extraer las reglas de identidad y conservación de evidencia de la preparación de importación. Verificar reimportación compacta, cuenta ajena y cronología corregida con las pruebas de repositorio, procedencia e ingesta.
 - [ ] 2.2 Aislar preparación de referencias y lotes de perfil y conversación. Contrastar alta y actualización con importación v3 de 1.001 partidas y restauración v4 de 1.501. Inyectar un fallo de escritura y verificar rollback, reanudación y equivalencia con 1.2.
 - [ ] 2.3 Forzar carreras de importación con sincronización y de confirmación con edición de Plan. Probar caducidad, reintento y cambio de perfil, con un único efecto confirmado y conservación de citas históricas. Añadir regresiones para las intercalaciones descubiertas.
 

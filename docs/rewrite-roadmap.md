@@ -1,77 +1,48 @@
 # Roadmap de SoloQ Lab
 
-La primera entrega es una aplicación privada Windows x64 para uso personal y, una vez acreditada la autorización de proveedores y la descarga restringida, para un grupo privado. El [inventario OpenSpec](audit/openspec-inventory.md) vincula cada capacidad y cada cambio con su evidencia. La [matriz estratégica](audit/strategic-vision.md) evalúa el alcance logrado frente a la visión.
+La referencia de producto es [RC.6 para Windows x64](../openspec/changes/archive/2026-12-18-streamline-desktop-delivery/tasks.md#4-publicar-por-hitos), publicada en el canal privado desde `90cda8f`. La revisión de planes parte de `b766d85`. El [inventario](audit/openspec-inventory.md) conserva los hitos ya acreditados y la [matriz estratégica](audit/strategic-vision.md) distingue lo verificado de lo pendiente.
 
 ## Orden de trabajo vigente
 
-Al continuar, retoma la primera tarea autorizada en ejecución o pendiente de verificar si sigue siendo viable. Si hay una pausa, un aplazamiento o una dependencia externa, toma la primera tarea viable del orden siguiente. Consulta las tareas del cambio y su SHA o estado local antes de reutilizar evidencia. La numeración ordena las entregas. La última columna indica qué se puede preparar sin adelantar la aceptación.
+**Empezar por [la tarea 1.1 del flujo de desarrollo](../openspec/changes/streamline-development-loop/tasks.md#1-medir-y-preparar)** para medir la preparación y la reanudación del desarrollo en un clon limpio y un worktree preparado. La prioridad 0 tiene precedencia sobre todo trabajo de producto, incluso si hay una espera externa. Durante esa espera se avanza en las demás tareas viables del mismo cambio.
 
-| Orden | Incremento y responsable del contrato | Criterio de aceptación | Paralelismo viable |
+| Prioridad | Cambio | Requisito de entrada | Resultado exigido |
 |---|---|---|---|
-| 1 · Completado | [Procedimiento con IA](../openspec/changes/archive/2026-12-05-define-ai-development-workflow/tasks.md). Guía y continuidad. | Dos sesiones nuevas identificaron la tarea viable, recuperaron el cierre y verificaron qué evidencia seguía vigente. | Diagnóstico de Actions y recopilación de evidencia ya disponible. |
-| 2a · Completado | [Revisión sintética en Windows](../openspec/changes/archive/2026-12-12-integrate-tauri-desktop/tasks.md#1-aplicación-y-flujo-local). Host y servicio. | Build optimizada en Windows x64. Abrir en WebView2, revisar con vídeo local y exportar el perfil sintético y cerrar la ventana y auxiliares. Dos perfiles con IDs coincidentes, origen ajeno y operaciones nativas no autorizadas cubiertos por revisión independiente. Reutilizar [seguridad local](../openspec/changes/harden-security/tasks.md). | Autorizar el modo de uso de Riot y preparar fixtures del puente sin compartir credenciales ni modificar el host. |
-| 2b · Completado | [Perfil local recuperable](../openspec/changes/archive/2026-12-12-integrate-tauri-desktop/tasks.md#1-aplicación-y-flujo-local). Runtime, almacén y copia base. | Comparar en el mismo Windows Miniflare con D1 persistente y servicio local con SQLite. Registrar decisión, arranque, CPU y RAM del árbol. En el runtime elegido, cerrar y reabrir sin red, restaurar v3 con relaciones equivalentes y superar una escritura o migración interrumpida. | Preparar el esquema de credenciales y los fixtures de copias grandes y procedencia. La implementación sobre el almacén espera a la decisión. |
-| 2c · Completado | [Riot y Coach local](../openspec/changes/archive/2026-12-12-integrate-tauri-desktop/tasks.md#1-aplicación-y-flujo-local). Proveedores del candidato. | Sincronizar rango, partidas y cronologías con credencial autorizada. Probar reanudación ante límite o corte sin duplicados. Completar un turno real con cuenta personal de ChatGPT y evidencia local. Probar interrupción y desconexión con proveedor sintético. Cero credenciales en interfaz, copias, registros o instalador. | Riot y Coach admiten preparación y pruebas independientes con procesos y fixtures separados. Coordinar cambios del host con su responsable. |
-| 2d · Aceptado por el responsable | [Instalador privado de prueba](../openspec/changes/archive/2026-12-18-streamline-desktop-delivery/tasks.md#4-publicar-por-hitos). Aceptación del candidato. | El responsable aceptó 2d a partir de sus pruebas personales previas y del ensayo sintético del instalador. Para acreditar una entrega se mide el paquete en su Windows de destino, se registra SHA-256, equipo, firma y recuperación tras actualizar. Los presupuestos de arranque, navegación y recursos quedan en el [ADR 0003](adr/0003-escritorio-tauri.md). | Activar la validación nativa selectiva en CI y preparar la procedencia de la entrega. |
-| 3 · Completado | [CI y distribución](../openspec/changes/archive/2026-12-18-streamline-desktop-delivery/tasks.md). | [RC.6](https://github.com/Goumes/soloq-lab-private-releases/releases/tag/v2.0.0-rc.6) publicada en el canal privado con versión, changelog, procedencia y huella. El reintento conservó los cuatro archivos. | El responsable aceptó las pruebas Windows para este hito. Los hitos posteriores mantienen los criterios del ADR 0003. |
-| 3 · Completado | [Credencial de Riot en el backend](../openspec/changes/archive/2026-12-18-centralize-riot-credentials/tasks.md). Acceso por equipo sin inicio de sesión. | El grupo sincroniza sin claves de Riot en sus instalaciones. El backend custodia la clave fuera de Git y el instalador. Acreditar el esquema autorizado, la rotación y la denegación de acceso ajeno. | Rotación verificada con la misma instalación en Windows. |
-| 4 · Completado | [Confirmación del Coach](../openspec/changes/archive/2026-12-15-redesign-ai-coaching/tasks.md). Mutaciones de entrenamiento. | Confirmación vinculada al perfil y la versión. Rechazo, reintento, carreras y cambio de perfil verificados en SQLite y Chromium. Cinco turnos reales del candidato con cero errores críticos de procedencia, cobertura o causalidad. | La [aceptación de la entrega Windows](../openspec/changes/archive/2026-12-18-streamline-desktop-delivery/tasks.md#4-publicar-por-hitos) se acredita sobre el instalador. |
-| 5 · Incremento de producto | [Evolución → partida → Plan](../openspec/changes/redesign-frontend/tasks.md). Presentación compartida. | Abrir evidencia con teclado, volver al indicador con sus filtros y foco, distinguir cero y ausencia y comprobar alternativa textual, zoom 200 % y vídeo local en Windows. | En paralelo con 4 y con el diseño de 6, usando valores del catálogo existente. |
-| 6 · Completado | [Procedencia](../openspec/changes/archive/2026-12-06-version-analysis-provenance/tasks.md). Metadatos de resultados derivados. | Una métrica de marcador y otra de cronología. La misma entrada reutiliza resultados. Corregir una cronología invalida solo sus derivados, conserva los valores del turno anterior y produce contadores agregados sin identificadores. | Acordar los campos portátiles con 7 antes de editar el esquema de intercambio. |
-| 7 · Completado | [Historiales grandes](../openspec/changes/archive/2026-12-12-restore-large-profile-histories/tasks.md). Formato y restauración. | SQLite local restauró 1.501 partidas con huella equivalente, reanudó una transferencia interrumpida y rechazó copias alteradas o de otra cuenta. Se conservaron v3 y sus límites. [Medición Windows](../openspec/changes/archive/2026-12-12-restore-large-profile-histories/evidence/v4-roundtrip.md). | La entrega privada continúa bajo las puertas del candidato Windows. |
-| 8 · Incremento de producto | [Diagnóstico pospartida](../openspec/changes/deepen-match-diagnostics/tasks.md). Indicadores y evidencia. | Primero, una regla de oportunidad y conversión verificable en dos ventanas, con casos solapados, ausentes y anotaciones independientes. Después, recuento y distribución espacial con igualdad entre tabla y mapa y cobertura explícita. | Implementar el cálculo con fixtures fuera de las vistas de 5. Integrar tras acordar unidad y evidencia. |
-| 9 · Incremento de producto | [Seguimiento de entrenamiento](../openspec/changes/track-training-outcomes/tasks.md). Protocolo longitudinal. | Una métrica estable, umbral práctico acordado, línea base y al menos dos ventanas posteriores disjuntas. Mismos valores y citas en Plan, Evolución y Coach. Probar insuficiencia, dependencia por sesión y decisión confirmada de mantener, ajustar o cerrar. | Elegir una métrica vigente tras 4 y acordar su versión con 6. Si se usa una métrica de 8, esperar a su aceptación. |
-| 10 · Opcional para el primer canal privado | [Trayectoria de rango](../openspec/changes/extend-ranked-history/tasks.md). Temporadas y periodos. | Dos transiciones de temporada, origen importado, 0 LP y huecos verificables. Winrate y rachas reproducibles con denominador, cola y exclusiones explícitos. | Puede avanzar con 6–9 tras fijar plataforma y filtros. Comparar habilidades solo si 9 aporta periodos comunes. |
-| 11 · Opcional y condicionado | [Comparación competitiva](../openspec/changes/implement-player-benchmarking/tasks.md). Cohortes. | Una métrica compartida en UI y Coach, con cobertura, recorte reproducible y n de jugadores y partidas. Publicación exige fuente autorizada, banda oficial fechada e incertidumbre por jugador o sesión. | Piloto sintético tras fijar el contrato estadístico y la interfaz de evidencia. |
-| 12 · Evaluación por hito y cierre estratégico | [Validación estratégica](../openspec/changes/validate-strategic-outcomes/tasks.md). Dictamen independiente. | Por SHA y entorno, verificar los criterios del hito, tres tareas de jugador con éxito/tiempo/errores, teclado, lector y zoom 200 %, integridad de copia, instalación y actualización. Registrar dos builds limpias, licencias y regresiones. Para afirmar mejora sostenida, acreditar seguimiento voluntario con cobertura, abandono e incertidumbre. | Congelar fixtures, referencia, umbrales y guiones desde 2. El cierre global depende de la evidencia exigida por la visión. |
+| 0 | [streamline-development-loop](../openspec/changes/streamline-development-loop/tasks.md) | Base actualizada y evidencia de CI existente | Dos copias eligen la misma tarea. Preparación repetible, selección local y remota contrastada, controles de calidad y coste medido hasta la integración. |
+| 1 | [stabilize-profile-core](../openspec/changes/stabilize-profile-core/tasks.md) | 0 integrado y archivado | Separar combinación de datos y publicación. Demostrar equivalencia de lecturas, aislamiento, rollback y reanudación en v3 y v4, incluso con escrituras concurrentes. |
+| 2 | [redesign-frontend](../openspec/changes/redesign-frontend/tasks.md) | 1 integrado y verificado | Recorrer Evolución → partida → Plan y volver al indicador con sus filtros y foco. Probar teclado, lector, zoom 200 %, vídeo local y distinción entre cero y ausencia en WebView2. |
+| 3 | [track-training-outcomes](../openspec/changes/track-training-outcomes/tasks.md) | 2 y una métrica vigente con umbral acordado | Verificar dos ventanas posteriores disjuntas, cobertura, citas y una decisión confirmada coherente entre Plan, Evolución y Coach. |
+| 4 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | 2 y una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. |
+| 5 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de 1–4 para el dictamen global | Registrar evidencia y regresiones por hito. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. |
+| Diferido | [harden-security](../openspec/changes/harden-security/tasks.md) | Autorización de la modalidad alojada y entorno aislado | Acreditar con dos identidades del proveedor el acceso, la separación y la recuperación. El backend privado de Riot tiene su propia evidencia. |
 
-La entrega privada al grupo depende de la aceptación del instalador en 2d. Las capacidades posteriores se habilitan cuando superan su puerta correspondiente. El piloto de rango y la evaluación de contenedores ya aportaron evidencia para seleccionar Tauri. Sus resultados y el feedback cualitativo de Windows se conservan en el [archivo de evaluación](../openspec/changes/archive/2026-12-05-evaluate-tauri-desktop/tasks.md).
+### Cómo seleccionar trabajo
 
-La aceptación de 2c quedó registrada en el [archivo de integración](../openspec/changes/archive/2026-12-12-integrate-tauri-desktop/tasks.md#evidencia-y-continuidad). La entrega de RC.6 cierra la etapa 3. Consulta la [evidencia de publicación](../openspec/changes/archive/2026-12-18-streamline-desktop-delivery/tasks.md#4-publicar-por-hitos) para los límites de la aceptación en Windows.
+1. Consultar la tabla por prioridad. Dentro del cambio, retomar primero la tarea autorizada en curso o pendiente de verificación. Consultar su propuesta, diseño, escenarios y evidencia antes de reutilizar resultados. Las fechas del listado de OpenSpec indican actividad.
+2. Con 0 completado, iniciar el inventario de escrituras de 1. Fijar en ese cambio el protocolo de comparación antes de medir. Aplicarlo en cada hito. Los resultados se anotan junto al cambio que los produce. El dictamen los enlaza.
+3. Ante una dependencia externa, registrar en la tarea qué la desbloquea. Tras agotar lo independiente, pasar solo a filas con entradas satisfechas. El seguimiento personal precede al diagnóstico porque puede usar el catálogo actual. El diagnóstico puede avanzar si falta acordar el umbral de entrenamiento.
+4. Dar por terminada una tarea solo después de comprobar el merge de su PR en `develop`, actualizar la rama local por avance rápido y verificar el resultado en el SHA integrado. Aplicar este criterio también a tareas de documentación y planificación.
+5. Al archivar un cambio completo, trasladar la evidencia al inventario, retirar la fila resuelta, actualizar las dependencias y verificar el siguiente punto de entrada en `develop`. Una PR parcial mantiene el cambio abierto.
 
-## Grafo de dependencias
+## Referencia para la estabilización
 
-Las flechas sólidas indican una puerta de aceptación. Las discontinuas indican evidencia reutilizable, coordinación de contratos o dependencias que se activan al elegir una función.
+- **Flujo.** Reutilizar [continuidad](../openspec/changes/archive/2026-12-05-define-ai-development-workflow/tasks.md), [validación selectiva](spec-driven-development.md#validación-y-coste) y los checks obligatorios `specs` y `soloq-ci`. El primer cambio mide y corrige el trabajo repetido sobre esa base.
+- **Datos.** La instalación es autoridad de sus perfiles. [Tauri, WebView2, Node y SQLite](../openspec/changes/archive/2026-12-12-integrate-tauri-desktop/tasks.md) sostienen la consulta sin red. Conservar [procedencia](../openspec/changes/archive/2026-12-06-version-analysis-provenance/tasks.md), [restauración](../openspec/changes/archive/2026-12-12-restore-large-profile-histories/tasks.md), [autorización de Riot por equipo](../openspec/changes/archive/2026-12-18-centralize-riot-credentials/tasks.md) y [confirmación de cambios del Coach](../openspec/changes/archive/2026-12-15-redesign-ai-coaching/tasks.md).
+- **Entrega.** La aceptación del instalador de prueba (antiguo 2d) y la publicación de RC.6 corresponden a ese hito. Cada nuevo paquete requiere revisión de instalación, actualización, recuperación, huella y presupuestos del [ADR 0003](adr/0003-escritorio-tauri.md). La excepción de interrupción de RC.6 se limita a ese paquete.
 
-```mermaid
-flowchart TD
-    PIL["Piloto de rango y selección de Tauri (archivo)"] --> WIN["2a · Revisión sintética Windows"]
-    IA["1 · Continuidad con IA"] --> WIN
-    SEC["Seguridad local · harden-security 1.1–1.2"] -.-> WIN
-    WIN --> DATA["2b · Runtime y perfil recuperable"]
-    DATA --> RIOT["2c · Riot"]
-    DATA --> COACH["2c · Coach de consulta"]
-    RIOT --> PKG["2d · Instalador de prueba"]
-    COACH --> PKG
-    CI["3 · Preparación de Actions y rulesets"] --> REL["3 · Entrega privada"]
-    PKG --> REL
-    RBE["3 · Backend privado de Riot"] --> REL
-    PKG --> UX["5 · Revisión accesible"]
-    PKG --> MUT["4 · Escrituras con confirmación"]
-    DATA --> PROV["6 · Procedencia"]
-    DATA --> BACK["7 · Copias grandes"]
-    PROV -. "contrato portátil" .-> BACK
-    UX -.-> DIAG["8 · Diagnóstico personal"]
-    MUT --> TRAIN["9 · Seguimiento"]
-    PROV -.-> TRAIN
-    DIAG -. "si usa un indicador nuevo" .-> TRAIN
-    DATA --> RANK["10 · Temporadas y rachas"]
-    UX -.-> BENCH["11 · Cohortes autorizadas"]
-    REL --> EVAL["12 · Dictamen por hito"]
-    TRAIN -. "para probar mejora sostenida" .-> EVAL
-```
+## Trabajo fuera de la cola
 
-Las dependencias archivadas por capacidad y la disposición de los cambios activos figuran en el [inventario](audit/openspec-inventory.md). El diagnóstico del acceso alojado, el benchmarking público y la adopción de Rust no bloquean la entrega privada Windows.
+Los planes retirados se recuperan en [Git, revisión b766d85](https://github.com/Goumes/riot_soloq_analyzer/tree/b766d855a8efd4d0838bc7e8e7774e55c78b375a/openspec/changes). Al cumplirse la condición, volver a contrastar el alcance con las specs vigentes y proponer el incremento mínimo.
 
-## Etapa desktop-first y trabajo diferido
+| Plan retirado | Condición de reactivación y evidencia necesaria |
+|---|---|
+| `migrate-analytics-engine` | Dos mediciones del mismo recorrido con mejora ≥20 % del p95 incluida la transferencia, paridad de resultados, recursos dentro de presupuesto y retorno a TypeScript. [ADR 0002](adr/0002-evaluar-nucleo-analitico-rust.md). |
+| `implement-player-benchmarking` | Decisión de entrenamiento que necesite una cohorte externa y fuente autorizada. Pilotar una métrica con cola, rol, parche, campeón, región, banda oficial fechada, exclusiones, tamaños efectivos e incertidumbre por jugador o sesión. |
+| `extend-ranked-history` | Necesidad de comparar periodos con calendario verificable por plataforma. Probar dos transiciones, 0 LP, huecos, remakes y colas separadas. Acreditar denominadores y rachas antes de cruzarlos con habilidades. |
 
-- **Cloudflare, web, móvil y PWA.** Se conserva la implementación Worker/D1 y el ensayo offline de la PWA como referencia. Retomar producto alojado o móvil tras aprobación de alcance, identidad, custodia, recuperación y costes. El ensayo real de `harden-security` 2.1 pertenece a esa etapa. D1 emulado localmente es una alternativa de runtime. R2 solo interviene al recuperar cargas históricas de su almacén de origen. [Arquitectura](architecture.md).
-- **Rust analítico.** `migrate-analytics-engine` queda diferido. Reabrir una frontera concreta ante dos mediciones representativas con mejora ≥20 % del p95 incluyendo proyección y transferencia, paridad y presupuestos de memoria, CPU, arranque y concurrencia. Rust sirve al host nativo de Tauri. [ADR 0002](adr/0002-evaluar-nucleo-analitico-rust.md).
-- **Otros proveedores y automatización.** Sesiones detectadas automáticamente, integración adicional con el cliente, trabajo en segundo plano, VOD externos, herramientas de terceros y sincronización entre equipos requieren alcance aprobado y evidencia propia. Si el régimen autorizado de Riot exige custodia remota, acotar esa decisión a su credencial antes de compartir el paquete.
-- **Escala e inferencia.** Para el dictamen medir 100, 1.000, 10.000 y 100.000 partidas sintéticas cuando corresponda. Si se supera un límite del producto, verificar el rechazo y medir la fase aislada. Separar métodos y entornos. Diferir anomalías, predicción y ampliación de cohortes hasta contar con una decisión de entrenamiento concreta y validación fuera de muestra.
+La modalidad alojada de perfiles, móvil, PWA, VOD externos, sincronización entre equipos y automatización del cliente requieren alcance aprobado. Miniflare/D1 mantiene el prototipo y R2 solo sirve para recuperar objetos legados. Anomalías y predicción requieren una decisión de entrenamiento concreta y validación fuera de muestra.
 
 ## Referencias de producto
-
 
 | Referencia | Criterio para SoloQ Lab |
 |---|---|

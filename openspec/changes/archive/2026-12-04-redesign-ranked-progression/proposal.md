@@ -11,7 +11,7 @@ El gráfico de rango y LP ya usa instantáneas fechadas y conserva datos de copi
 
 ### Modified Capabilities
 
-- [`ranked-progression`](../../specs/ranked-progression/spec.md).
+- [`ranked-progression`](../../../specs/ranked-progression/spec.md).
 
 ## Impact
 

@@ -149,7 +149,16 @@ function observe(match: MatchSummary, rule: Rule): Observation | Missing {
         }[c.operator],
       )
     : value;
-  return { numerator, denominator: 1, references: [], evidence: [] };
+  const weight =
+    metric.numerator && rule.aggregate === "mean"
+      ? match.game_duration_seconds - metric.phaseStart!
+      : 1;
+  return {
+    numerator: numerator * weight,
+    denominator: weight,
+    references: [],
+    evidence: [],
+  };
 }
 
 function result(rule: Rule, n: number, d: number) {
@@ -158,15 +167,17 @@ function result(rule: Rule, n: number, d: number) {
   return (n / d) * (rule.aggregate === "proportion" ? 100 : 1);
 }
 
-export function personalReading(agreement: Agreement, matches: MatchSummary[]) {
-  const { id, effective, terms } = agreementSchema.parse(agreement);
+export function trainingPopulation(
+  agreement: Agreement,
+  matches: MatchSummary[],
+) {
+  const { effective, terms } = agreementSchema.parse(agreement);
   const { population: p, measure } = terms;
   const rows = [...new Map(matches.map((m) => [m.match_id, m])).values()]
     .filter(
       (m) =>
         isCoachingMatch(m) &&
         m.queue_id === p.queue &&
-        m.game_start_timestamp > effective &&
         (!p.role || m.role === p.role) &&
         (!p.champion || m.champion === p.champion) &&
         (!p.patch || m.patch === p.patch),
@@ -176,13 +187,28 @@ export function personalReading(agreement: Agreement, matches: MatchSummary[]) {
         a.game_start_timestamp - b.game_start_timestamp ||
         a.match_id.localeCompare(b.match_id),
     );
-  let numerator = 0,
-    denominator = 0,
-    covered = 0;
-  const observations = rows.map((m) => {
+  const baseline = measure?.windowGames
+    ? rows
+        .filter((m) => m.game_start_timestamp <= effective)
+        .slice(-measure.windowGames)
+    : [];
+  return {
+    baseline,
+    practice: rows.filter((m) => m.game_start_timestamp > effective),
+  };
+}
+
+export function personalReading(agreement: Agreement, matches: MatchSummary[]) {
+  const { id, terms } = agreement;
+  const { measure } = terms;
+  const { baseline, practice: rows } = trainingPopulation(agreement, matches);
+  function read(m: MatchSummary) {
     const origin = {
       matchId: m.match_id,
       started: m.game_start_timestamp,
+      duration: m.game_duration_seconds,
+      champion: m.champion,
+      patch: m.patch,
       source: m.evidence_version ?? null,
       agreementId: id,
     };
@@ -191,9 +217,7 @@ export function personalReading(agreement: Agreement, matches: MatchSummary[]) {
     const obs = observe(m, measure.rule);
     if ("reason" in obs)
       return { ...origin, ...obs, state: "missing" as const, value: null };
-    covered++;
-    numerator += obs.numerator;
-    denominator += obs.denominator;
+
     return {
       ...origin,
       ...obs,
@@ -202,8 +226,20 @@ export function personalReading(agreement: Agreement, matches: MatchSummary[]) {
         : ("no-opportunity" as const),
       value: result(measure.rule, obs.numerator, obs.denominator),
     };
-  });
+  }
+  const observations = rows.map(read);
+  let numerator = 0,
+    denominator = 0,
+    covered = 0;
+  for (const o of observations) {
+    if (o.state === "observed" || o.state === "no-opportunity") {
+      covered++;
+      numerator += o.numerator;
+      denominator += o.denominator;
+    }
+  }
   return {
+    baseline: baseline.map(read),
     agreementId: id,
     question: terms.question,
     observations,

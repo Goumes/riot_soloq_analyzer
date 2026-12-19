@@ -276,6 +276,7 @@ export interface RefreshJob {
   coverage?: RefreshCoverage;
 }
 export interface AppBootstrap {
+  personal_training?: import("./personal-progress.ts").PersonalReport[];
   workspace: import("./workspace.ts").Workspace;
   profiles: import("./profiles.ts").TrainingProfile[];
   active_profile_id: string;

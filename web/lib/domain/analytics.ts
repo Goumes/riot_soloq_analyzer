@@ -92,6 +92,10 @@ export function goalProgress(goal: Goal, matches: MatchSummary[]) {
       (m) =>
         hasActivation &&
         m.game_start_timestamp > activation &&
+        (!goal.agreement ||
+          (m.queue_id === goal.agreement.terms.population.queue &&
+            (!goal.agreement.terms.population.patch ||
+              goal.agreement.terms.population.patch === m.patch))) &&
         (!goal.champion || m.champion === goal.champion) &&
         (!goal.role || m.role === goal.role),
     )

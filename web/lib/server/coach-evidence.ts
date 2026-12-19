@@ -670,6 +670,84 @@ export function collectCoachSourceDrafts(
     rows(training.active_goals).forEach((entry, index) =>
       goalAt(entry, [...path, "active_goals", index]),
     );
+    rows(training.personal_training).forEach((value, index) => {
+      const report = object(value);
+      const agreement = object(report.agreement);
+      const terms = object(agreement.terms);
+      const reading = object(report.reading);
+      const summary = object(reading.summary);
+      if (!text(summary.unit)) return;
+      const observations = rows(reading.observations).map(object);
+      const baseline = rows(reading.baseline).map(object);
+      const all = new Map(
+        [...baseline, ...observations].map((o) => [String(o.matchId), o]),
+      );
+      function cite(
+        group: Record<string, unknown>[],
+        label: string,
+        location: FieldPath,
+        totalValue: unknown,
+      ) {
+        if (
+          !group.length ||
+          group.some((o) => !text(o.matchId) || !history.has(String(o.matchId)))
+        )
+          return;
+        for (let start = 0; start < group.length; start += 100) {
+          const sources = group.slice(start, start + 100);
+          const matchIds = sources.map((o) => String(o.matchId));
+          const valid = sources.filter((o) => o.state === "observed");
+          const split = group.length > 100;
+          drafts.push({
+            type: "metric",
+            path: [...path, "personal_training", index, ...location],
+            label: (text(terms.priority) ?? "Ejercicio personal").slice(0, 300),
+            definition: text(terms.success),
+            unit: text(summary.unit),
+            samples: [
+              {
+                label: split
+                  ? label +
+                    " · Fuentes " +
+                    (start + 1) +
+                    " a " +
+                    (start + sources.length)
+                  : label,
+                value: split ? null : number(totalValue),
+                n: valid.length,
+                total: sources.length,
+                match_ids: valid.map((o) => String(o.matchId)),
+              },
+            ],
+            match_ids: matchIds,
+            match_versions: Object.fromEntries(
+              sources.map((o) => [String(o.matchId), text(o.source) ?? null]),
+            ),
+            context: {
+              goal_id: report.goalId,
+              agreement_id: agreement.id,
+              measure: terms.measure,
+              partial: report.partial,
+            },
+            coverage:
+              "Medida descriptiva del acuerdo. No demuestra aplicación ni causalidad.",
+          });
+        }
+      }
+      cite(observations, "Práctica", ["reading", "summary"], summary.value);
+      rows(object(report.comparison).blocks)
+        .map(object)
+        .forEach((block, i) => {
+          cite(
+            ids(block.matchIds).flatMap((id) =>
+              all.has(id) ? [all.get(id)!] : [],
+            ),
+            i ? "Bloque " + i : "Referencia",
+            ["comparison", "blocks", i],
+            block.value,
+          );
+        });
+    });
     rows(training.training_outcomes).forEach((value, index) => {
       const reading = object(value);
       const blocks = rows(reading.blocks).map(object);
@@ -993,13 +1071,16 @@ export async function resolveEvidenceReferences(
     }),
   );
   const requested = ids.flatMap((id) => found.get(id) ?? []);
-  const [matches, notes] = await Promise.all([
+  const [matches, notes, context] = await Promise.all([
     requested.some((source) => source.match_versions || source.metric_sources)
       ? repository.listMatches()
       : [],
     requested.some((source) => source.note_revision)
       ? repository.listAnnotations()
       : [],
+    requested.some((s) => s.context?.agreement_id)
+      ? repository.context()
+      : null,
   ]);
   const history = new Map(matches.map((match) => [match.match_id, match]));
   const revisions = new Map(notes.map((note) => [note.id, note.updated_at]));
@@ -1027,10 +1108,19 @@ export async function resolveEvidenceReferences(
       previous,
       currentVersion(matchId),
     ]);
-    const changed = seen.some(
-      ([previous, live]) =>
-        previous != null && live != null && previous !== live,
-    );
+    const superseded =
+      !!stored.context?.agreement_id &&
+      !context?.active_goals.some(
+        (g) =>
+          g.id === stored.context?.goal_id &&
+          g.agreement?.id === stored.context?.agreement_id,
+      );
+    const changed =
+      superseded ||
+      seen.some(
+        ([previous, live]) =>
+          previous != null && live != null && previous !== live,
+      );
     const current =
       seen.length > 0 &&
       seen.every(([previous, live]) => previous != null && previous === live);

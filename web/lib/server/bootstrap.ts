@@ -1,3 +1,4 @@
+import { personalReports } from "./personal-training.ts";
 import type { AppBootstrap, JsonRecord } from "../domain/types.ts";
 import type { ProfilesRepository } from "./profiles.ts";
 import { readHistory } from "./history.ts";
@@ -46,7 +47,22 @@ export async function buildBootstrap(
   annotations.forEach((n) =>
     counts.set(n.match_id, (counts.get(n.match_id) || 0) + 1),
   );
+  const coverage = history
+    ? {
+        pending: history.pending.filter((id) => !saved.has(id)).length,
+        gaps: Math.max(0, history.runs.length - 1),
+        confirmed: history.confirmed,
+        end: history.end,
+      }
+    : undefined;
+  const reports = await personalReports(
+    repo,
+    context?.active_goals ?? [],
+    matches,
+    coverage,
+  );
   return {
+    ...(reports.length ? { personal_training: reports } : {}),
     profiles: availableProfiles,
     active_profile_id: repo.profileId,
     workspace,
@@ -66,14 +82,7 @@ export async function buildBootstrap(
       ...(riotSync && { riot_group_sync: true }),
       ...(segmentedBackup && { segmented_backup: true }),
     },
-    ...(history && {
-      history: {
-        pending: history.pending.filter((id) => !saved.has(id)).length,
-        gaps: Math.max(0, history.runs.length - 1),
-        confirmed: history.confirmed,
-        end: history.end,
-      },
-    }),
+    ...(coverage && { history: coverage }),
     active_refresh: active ? publicJob(active) : null,
     updated_at: updated,
   };

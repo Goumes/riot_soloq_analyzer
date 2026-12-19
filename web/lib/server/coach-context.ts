@@ -1,3 +1,4 @@
+import { coachPersonalReports } from "./personal-training.ts";
 import { outcomeReadings } from "../domain/training-outcomes.ts";
 import type { ChatMessage, ChatThread } from "../domain/chat.ts";
 import type {
@@ -187,7 +188,8 @@ async function evolutionReviews(
     goals.map(async (goal) => {
       const version = await evolutionSourceVersion(goal, relevant, notes, role);
       const practice = new Set(
-        practiceEvidence(goal, relevant, notes).match_ids,
+        practiceEvidence(goal, goal.agreement ? matches : relevant, notes)
+          .match_ids,
       );
       return {
         goal_id: goal.id,
@@ -218,72 +220,76 @@ function goalMetricReadings(
   matches: MatchSummary[],
   role: string,
 ) {
-  return goals.map((goal) => {
-    const section = reviewDefinition(goal).sections.find(
-      (s) => s.kind === "metrics",
-    );
-    return {
-      goal_id: goal.id,
-      metrics: (section?.kind === "metrics" ? section.metric_ids : []).map(
-        (id) => {
-          const metric = trainingMetric(id)!;
-          const comparable = matches.filter(
-            (m) =>
-              m.role === role &&
-              (!goal.champion || m.champion === goal.champion),
-          );
-          const {
-            current,
-            previous,
-            currentMatches,
-            previousMatches,
-            delta,
-            enough,
-            mixed,
-            reason,
-          } = metricComparison(
-            comparable,
-            metric,
-            DEFAULT_EVOLUTION_FILTERS.size,
-            DEFAULT_EVOLUTION_FILTERS.mode,
-            goal.after_game_start_timestamp ?? null,
-          );
-          return {
-            id,
-            label: metric.label,
-            unit: metric.unit,
-            current: {
-              ...current,
-              total_matches: currentMatches.length,
-              eligible_match_ids: currentMatches.map((match) => match.match_id),
-            },
-            previous: {
-              ...previous,
-              total_matches: previousMatches.length,
-              eligible_match_ids: previousMatches.map(
-                (match) => match.match_id,
-              ),
-            },
-            scope: {
-              matches_per_block: DEFAULT_EVOLUTION_FILTERS.size,
-              aggregation: metric.numerator
-                ? "time_weighted_rate"
-                : DEFAULT_EVOLUTION_FILTERS.mode,
-              champion: goal.champion ?? null,
-              role,
-            },
-            delta: goal.after_game_start_timestamp == null ? null : delta,
-            enough: goal.after_game_start_timestamp != null && enough,
-            mixed,
-            reason:
-              goal.after_game_start_timestamp == null
-                ? "Falta la fecha de inicio del objetivo."
-                : reason,
-          };
-        },
-      ),
-    };
-  });
+  return goals
+    .filter((g) => !g.agreement)
+    .map((goal) => {
+      const section = reviewDefinition(goal).sections.find(
+        (s) => s.kind === "metrics",
+      );
+      return {
+        goal_id: goal.id,
+        metrics: (section?.kind === "metrics" ? section.metric_ids : []).map(
+          (id) => {
+            const metric = trainingMetric(id)!;
+            const comparable = matches.filter(
+              (m) =>
+                m.role === role &&
+                (!goal.champion || m.champion === goal.champion),
+            );
+            const {
+              current,
+              previous,
+              currentMatches,
+              previousMatches,
+              delta,
+              enough,
+              mixed,
+              reason,
+            } = metricComparison(
+              comparable,
+              metric,
+              DEFAULT_EVOLUTION_FILTERS.size,
+              DEFAULT_EVOLUTION_FILTERS.mode,
+              goal.after_game_start_timestamp ?? null,
+            );
+            return {
+              id,
+              label: metric.label,
+              unit: metric.unit,
+              current: {
+                ...current,
+                total_matches: currentMatches.length,
+                eligible_match_ids: currentMatches.map(
+                  (match) => match.match_id,
+                ),
+              },
+              previous: {
+                ...previous,
+                total_matches: previousMatches.length,
+                eligible_match_ids: previousMatches.map(
+                  (match) => match.match_id,
+                ),
+              },
+              scope: {
+                matches_per_block: DEFAULT_EVOLUTION_FILTERS.size,
+                aggregation: metric.numerator
+                  ? "time_weighted_rate"
+                  : DEFAULT_EVOLUTION_FILTERS.mode,
+                champion: goal.champion ?? null,
+                role,
+              },
+              delta: goal.after_game_start_timestamp == null ? null : delta,
+              enough: goal.after_game_start_timestamp != null && enough,
+              mixed,
+              reason:
+                goal.after_game_start_timestamp == null
+                  ? "Falta la fecha de inicio del objetivo."
+                  : reason,
+            };
+          },
+        ),
+      };
+    });
 }
 
 export async function loadCoachPlayerHistory(repo: Repository) {
@@ -607,12 +613,13 @@ export async function trainingContext(
       goal_id: g.id,
       ...practiceEvidence(
         g,
-        all.filter((m) => m.role === role),
+        g.agreement ? all : all.filter((m) => m.role === role),
         notes,
       ),
     })),
     training_options: trainingOptions(),
     evolution_reviews: await evolutionReviews(goals, all, notes, role),
+    ...(await coachPersonalReports(repo, goals, all)),
     training_outcomes: outcomeReadings(goals, all, role),
     goal_metrics: goalMetricReadings(goals, all, role),
     citations: citationCatalog(goals.map(goalReference)),
@@ -734,13 +741,14 @@ export async function buildPlayerContext(
           selectedGoals.some((g) => g.id === n.goal_id)),
     );
   if (isTraining) {
+    Object.assign(packet, await coachPersonalReports(repo, goals, all));
     packet.training_outcomes = outcomeReadings(goals, all, role);
     packet.evolution_reviews = await evolutionReviews(goals, all, notes, role);
     packet.goal_progress = goals.map((g) => ({
       goal_id: g.id,
       ...practiceEvidence(
         g,
-        all.filter((m) => m.role === role),
+        g.agreement ? all : all.filter((m) => m.role === role),
         notes,
       ),
     }));
@@ -751,7 +759,11 @@ export async function buildPlayerContext(
     if (comparison) packet.evolution_comparison = comparison;
     else packet.goal_metrics = goalMetricReadings(goals, all, role);
     if (intent === "training") packet.training_options = trainingOptions();
-    if (intent === "progress" && !selected.length) {
+    if (
+      intent === "progress" &&
+      !selected.length &&
+      !goals.some((g) => g.agreement)
+    ) {
       const current = roleMatches.slice(0, DEFAULT_EVOLUTION_FILTERS.size);
       packet.comparison = scopedComparison(roleMatches, current);
     }

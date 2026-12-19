@@ -2,9 +2,9 @@
 
 ## 1. Acuerdo y evidencia compartida
 
-- [ ] 1.1 Extender el objetivo y la revisión con el acuerdo versionado del diseño. Documentar el contrato y probar en `training-outcomes.test.ts` dos objetivos distintos para el mismo historial, uno sin métrica, más una serie v1 sin cambios.
+- [x] 1.1 Extender el objetivo y la revisión con el acuerdo versionado del diseño. Documentar el contrato y probar en `training-outcomes.test.ts` dos objetivos distintos para el mismo historial, uno sin métrica, más una serie v1 sin cambios.
   - Comprobar que un objetivo nuevo de supervivencia admite criterio propio y que una serie v1 conserva sus bloques y umbral tras recargar sin transmitirlos al alta nueva.
-- [ ] 1.2 Implementar la composición validada de medidas sobre datos y eventos disponibles. Probar los dos ejemplos de `competitive-analytics`, los extremos temporales, duplicados, cero, ausencia, denominador vacío, unidades incompatibles y rechazo de expresiones arbitrarias.
+- [x] 1.2 Implementar la composición validada de medidas sobre datos y eventos disponibles. Probar los dos ejemplos de `competitive-analytics`, los extremos temporales, duplicados, cero, ausencia, denominador vacío, unidades incompatibles y rechazo de expresiones arbitrarias.
 - [ ] 1.3 Actualizar localmente la lectura común por partida y por periodo al sincronizar, incluso con el Coach desconectado. Comprobar que la cobertura parcial se comunica sin solicitar partidas anteriores a Riot. Verificar con entradas idénticas la paridad de Plan, Evolución y contexto del Coach, filtros, correcciones, referencias y límites de inferencia antes y después de cumplir la cobertura.
   - Consumir el resultado confirmado de la tarea 2.2 de sincronización. Verificar altas repetidas, cambio de perfil y selección editable sin duplicados. Marcar como histórica la lectura fechada si cambia la definición o su evidencia.
 - [ ] 1.4 Guardar versiones, declaraciones y decisiones en el perfil. Documentar compatibilidad de copias y probar en SQLite recarga, ida y vuelta completa y segmentada, referencias cruzadas, versiones inválidas y reintentos sin perder el estado anterior.

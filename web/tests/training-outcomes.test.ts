@@ -490,3 +490,186 @@ test("validación estricta de criterios, unidades y operaciones", () => {
     );
   }
 });
+
+import {
+  personalComparison,
+  reviewSelection,
+} from "../lib/domain/personal-progress.ts";
+import { personalReports } from "../lib/server/personal-training.ts";
+import { collectCoachSourceDrafts } from "../lib/server/coach-evidence.ts";
+import { buildBootstrap } from "../lib/server/bootstrap.ts";
+import {
+  trainingContext,
+  buildPlayerContext,
+} from "../lib/server/coach-context.ts";
+import { Repository } from "../lib/server/repository.ts";
+import { ProfilesRepository } from "../lib/server/profiles.ts";
+import { SQLiteD1, MemoryR2 } from "./helpers/storage.ts";
+import { seedCoachScenario } from "./helpers/coach-scenario.ts";
+
+const tracked: Agreement = {
+  ...personal,
+  terms: {
+    ...personal.terms,
+    measure: {
+      rule: { source: "metric", metric: "deaths", aggregate: "mean" },
+      unit: "muertes",
+      reference: 5,
+      target: { direction: "down", threshold: 0.5 },
+      minimumGames: 5,
+      windowGames: 10,
+    },
+  },
+};
+test("compara ventanas disjuntas por cobertura, sesiones y referencia personal", () => {
+  const rows = series();
+  const compare = (matches: MatchSummary[]) =>
+    personalComparison(tracked, personalReading(tracked, matches))!;
+  const result = compare(rows);
+  assert.equal(result.status, "repeated");
+  assert.deepEqual(
+    result.blocks.map((b) => b.delta),
+    [null, -1, -1],
+  );
+  assert.equal(compare(rows.slice(1)).status, "insufficient");
+  assert.equal(
+    compare(
+      rows.map((r, i) =>
+        i === 10 ? { ...r, game_start_timestamp: activation + 1 } : r,
+      ),
+    ).status,
+    "dependent",
+  );
+  const missing = rows.map((r, i) => (i > 26 ? { ...r, deaths: -1 } : r));
+  assert.equal(compare(missing).status, "insufficient");
+  missing[27] = rows[27];
+  assert.equal(compare(missing).status, "repeated");
+  const practice = personalReading(tracked, [...rows, rows[12]]);
+  assert.deepEqual(
+    reviewSelection(practice, [rows[10].match_id], [rows[11].match_id]),
+    rows.slice(12).map((m) => m.match_id),
+  );
+});
+test("la lectura de eventos usa el detalle local de la versión confirmada y tolera su ausencia", async () => {
+  const m = detail([]);
+  const goal = personalGoal("capturas", dragon);
+  const [report] = await personalReports(
+    { match: async () => ({ ...m, evidence_version: "changed" }) },
+    [goal],
+    [{ ...m, timeline: undefined }],
+  );
+  assert.equal(report.reading.observations[0].state, "missing");
+  const [valid] = await personalReports({ match: async () => m }, [goal], [m]);
+  assert.equal(valid.reading.observations[0].state, "no-opportunity");
+  assert.equal(valid.partial, true);
+});
+test("SQLite entrega la misma lectura al arranque y al Coach del perfil sin consultar Riot", async (t) => {
+  const db = new SQLiteD1(),
+    bucket = new MemoryR2();
+  t.after(() => db.close());
+  const repo = new Repository(db.asD1(), bucket.asR2());
+  const profiles = new ProfilesRepository(db.asD1(), bucket.asR2());
+  const { context, matches } = await seedCoachScenario(repo, 15);
+  const goal = personalGoal("personal", {
+    ...tracked,
+    effective: matches[9].game_start_timestamp,
+  });
+  context.active_goals = [goal];
+  await repo.saveContextRecord(context);
+  const data = await buildBootstrap(repo, profiles, false, undefined);
+  assert.equal(data.personal_training?.[0].reading.total, 5);
+  assert.equal(data.personal_training?.[0].partial, true);
+  const tool = await trainingContext(repo);
+  const turn = await buildPlayerContext(
+    repo,
+    { match_ids: [], goal_ids: [goal.id] },
+    "¿Cómo va mi objetivo?",
+    [],
+  );
+  assert.deepEqual(tool.personal_training, data.personal_training);
+  assert.deepEqual(turn.packet.personal_training, data.personal_training);
+  const sources = collectCoachSourceDrafts(turn, data.matches).filter((s) =>
+    s.path.includes("personal_training"),
+  );
+  assert.equal(sources.length, 3);
+  assert.deepEqual(
+    sources[0].match_ids,
+    data.personal_training![0].reading.observations.map((o) => o.matchId),
+  );
+});
+
+test("una sesión sin datos no respalda mejora ni reduce el conteo", () => {
+  const rows = series().map((m, i) => ({
+    ...m,
+    game_start_timestamp:
+      start +
+      Math.floor(i / 10) * 12 * hour +
+      (i % 10 >= 8 ? 5 * hour : 0) +
+      i * 1000,
+    deaths: i >= 10 && i % 10 >= 8 ? -1 : 5,
+  }));
+  const agreement = { ...tracked, effective: rows[9].game_start_timestamp };
+  const report = personalComparison(
+    agreement,
+    personalReading(agreement, rows),
+  )!;
+  assert.equal(report.status, "dependent");
+  assert.deepEqual(
+    report.blocks.map((b) => b.sessions),
+    [2, 1, 1],
+  );
+  const count: Agreement = {
+    ...agreement,
+    terms: {
+      ...agreement.terms,
+      measure: {
+        ...agreement.terms.measure!,
+        rule: {
+          source: "metric",
+          metric: "deaths",
+          aggregate: "count",
+          condition: { operator: "gt", value: 0, unit: "muertes" },
+        },
+        unit: "partidas",
+        reference: 10,
+        target: { direction: "down", threshold: 2 },
+      },
+    },
+  };
+  const totals = personalComparison(count, personalReading(count, rows))!;
+  assert.equal(totals.status, "insufficient");
+  assert.equal(totals.blocks[1].delta, null);
+});
+
+test("una lectura larga conserva las fuentes y solo la población del acuerdo", async () => {
+  const matches = Array.from({ length: 102 }, (_, i) => ({
+    ...series()[10],
+    match_id: "EUW1_" + (3000 + i),
+    patch: i === 0 ? "16.20" : "16.21",
+    game_start_timestamp: activation + hour * (i + 1),
+  }));
+  const goal = personalGoal("lane", {
+    ...tracked,
+    terms: {
+      ...tracked.terms,
+      population: { ...tracked.terms.population, patch: "16.21" },
+    },
+  });
+  const reports = await personalReports(
+    { match: async () => assert.fail("No debe leer cronologías") },
+    [goal],
+    matches,
+  );
+  const drafts = collectCoachSourceDrafts(
+    { packet: { personal_training: reports } },
+    matches,
+  ).filter((s) => s.path.includes("summary"));
+  assert.deepEqual(
+    drafts.map((d) => d.match_ids?.length),
+    [100, 1],
+  );
+  assert.deepEqual(
+    drafts.flatMap((d) => d.match_ids),
+    matches.slice(1).map((m) => m.match_id),
+  );
+});

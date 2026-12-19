@@ -100,6 +100,89 @@ type Props = Pick<ViewProps, "data" | "openMatch"> & {
   goal: Goal;
   controls?: Pick<ViewProps, "reload" | "notify">;
 };
+function PersonalProgress({ data, goal, openMatch }: Props) {
+  const report = data.personal_training?.find(
+    (r) => r.goalId === goal.id && r.agreement.id === goal.agreement?.id,
+  );
+  if (!report) return null;
+  const { reading, comparison, partial } = report;
+  const { summary } = reading;
+  const status = {
+    insufficient:
+      "Faltan partidas válidas o tiempo de exposición para comparar.",
+    dependent: "Los bloques comparten sesión o tienen menos de dos sesiones.",
+    repeated: "Los dos bloques alcanzan el criterio acordado.",
+    mixed: "Solo un bloque alcanza el criterio acordado.",
+    below: "Ningún bloque alcanza el criterio acordado.",
+  };
+  return (
+    <section className="training-outcome" aria-label="Progreso del ejercicio">
+      <p>
+        {report.agreement.terms.situation} · {report.agreement.terms.exercise}
+      </p>
+      {reading.question && <p>{reading.question}</p>}
+      {summary && (
+        <p>
+          {summary.value === null
+            ? summary.covered
+              ? "Sin oportunidades"
+              : "Sin datos verificables"
+            : number(summary.value) + " " + summary.unit}{" "}
+          · {summary.covered} de {reading.total} partidas con datos
+        </p>
+      )}
+      {partial && (
+        <p>Historial parcial. Solo se incluyen las partidas guardadas.</p>
+      )}
+      {comparison && (
+        <details>
+          <summary>{status[comparison.status]}</summary>
+          {comparison.blocks.map((block, i) => (
+            <p key={i}>
+              {["Línea base", "Primer bloque", "Segundo bloque"][i]} ·{" "}
+              {number(block.value)} {comparison.unit} · {block.valid} de{" "}
+              {block.games} partidas · {block.sessions} sesiones{" "}
+              {block.delta !== null && (
+                <>
+                  · Cambio frente a {number(comparison.reference)}{" "}
+                  {comparison.unit} de {signed(block.delta, 2)}
+                </>
+              )}
+            </p>
+          ))}
+          {comparison.compositionChanged && (
+            <p>Los campeones o los parches difieren entre bloques.</p>
+          )}
+          <p>{comparison.uncertainty}</p>
+        </details>
+      )}
+      <details>
+        <summary>Revisar partidas ({reading.total})</summary>
+        {[...reading.observations].reverse().map((o) => (
+          <p key={o.matchId}>
+            <button
+              className="text-link"
+              onClick={() =>
+                openMatch(o.matchId, { goalId: goal.id, tab: "review" })
+              }
+            >
+              {o.champion} · {date(o.started)}
+            </button>
+            {" · "}
+            {o.state === "missing"
+              ? o.reason
+              : o.state === "no-opportunity"
+                ? "Sin ocasión"
+                : o.state === "qualitative"
+                  ? "Revisión personal"
+                  : number(o.value) + " " + summary?.unit}
+          </p>
+        ))}
+      </details>
+    </section>
+  );
+}
+
 export function TrainingOutcome({ data, goal, controls, openMatch }: Props) {
   const [preview, setPreview] = useState<{
     action: OutcomeAction["action"];
@@ -111,6 +194,8 @@ export function TrainingOutcome({ data, goal, controls, openMatch }: Props) {
   const [exercise, setExercise] = useState("");
   const [saving, setSaving] = useState(false);
   const role = trainingRole(data.context);
+  if (goal.agreement)
+    return <PersonalProgress data={data} goal={goal} openMatch={openMatch} />;
   const outcome = goal.outcome;
   if ((goal.role && goal.role !== role) || (outcome && outcome.role !== role))
     return null;

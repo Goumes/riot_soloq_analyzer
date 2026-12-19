@@ -222,7 +222,7 @@ export function GoalsView({
         {visible.map((goal, index) => {
           const progress = practiceEvidence(
             goal,
-            goal.role ? data.matches : matches,
+            goal.agreement || goal.role ? data.matches : matches,
             annotations,
           );
           const n = progress.count;

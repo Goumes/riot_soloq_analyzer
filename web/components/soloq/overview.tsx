@@ -8,6 +8,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { useWorkspaceState } from "@/lib/client/workspace";
+import { reviewSelection } from "@/lib/domain/personal-progress";
 import { goalProgress } from "@/lib/domain/analytics";
 import {
   activeTrainingGoals,
@@ -20,6 +21,7 @@ import type { Goal, MatchSummary } from "@/lib/domain/types";
 import { CoachReviewAction } from "./coach-review-action";
 import { PlayerBanner } from "./player-banner";
 import {
+  date,
   Badge,
   Button,
   Empty,
@@ -61,9 +63,25 @@ export function Dashboard({
       (section) => section.kind === "metrics",
     );
   const currentProgress = model.practice;
-  const reviewIds = currentProgress?.review_batch_match_ids.length
-    ? currentProgress.review_batch_match_ids
-    : (currentProgress?.match_ids.slice(-5) ?? []);
+  const [omitted, setOmitted] = useWorkspaceState("training.omitted", {});
+  const report = data.personal_training?.find(
+    (r) =>
+      r.goalId === priority?.id && r.agreement.id === priority?.agreement?.id,
+  );
+  const scope = JSON.stringify([priority?.id, priority?.agreement?.id]);
+  const reviewedIds = data.sessions
+    .filter((s) => priority && s.goal_ids.includes(priority.id))
+    .flatMap((s) => s.match_ids);
+  const pending = report
+    ? reviewSelection(report.reading, reviewedIds, [])
+    : [];
+  const reviewIds = report
+    ? reviewSelection(report.reading, reviewedIds, omitted[scope] ?? []).slice(
+        -30,
+      )
+    : currentProgress?.review_batch_match_ids.length
+      ? currentProgress.review_batch_match_ids
+      : (currentProgress?.match_ids.slice(-5) ?? []);
   const { current, currentMatches } = model.comparison;
   const showEvolution = () => {
     setEvolutionGoal(priority?.id || "general");
@@ -123,6 +141,52 @@ export function Dashboard({
               {priority?.exercise ||
                 "Define qué practicarás y cuándo lo revisarás. Las estadísticas te darán contexto; tus notas permitirán valorar la decisión."}
             </p>
+            {report && pending.length > 0 && (
+              <details>
+                <summary>
+                  {reviewIds.length} de {pending.length} partidas pendientes
+                  seleccionadas
+                </summary>
+                {report.partial && (
+                  <p>
+                    Historial parcial. Solo se revisan las partidas guardadas.
+                  </p>
+                )}
+                {pending.length > 30 && (
+                  <p>
+                    El turno admite hasta 30 partidas. Desmarca una para elegir
+                    otra.
+                  </p>
+                )}
+                {report.reading.observations
+                  .filter((o) => pending.includes(o.matchId))
+                  .reverse()
+                  .map((o) => (
+                    <label key={o.matchId} className="checkbox-label">
+                      <input
+                        type="checkbox"
+                        checked={reviewIds.includes(o.matchId)}
+                        disabled={
+                          reviewIds.length >= 30 &&
+                          !reviewIds.includes(o.matchId)
+                        }
+                        onChange={(event) => {
+                          const include = event.currentTarget.checked;
+                          setOmitted((previous) => {
+                            const next = new Set(
+                              pending.filter((id) => !reviewIds.includes(id)),
+                            );
+                            if (include) next.delete(o.matchId);
+                            else next.add(o.matchId);
+                            return { ...previous, [scope]: [...next] };
+                          });
+                        }}
+                      />
+                      {o.champion} · {date(o.started)} · {o.matchId}
+                    </label>
+                  ))}
+              </details>
+            )}
             <div className="evolution-next-actions">
               {priority && reviewIds.length > 0 ? (
                 <CoachReviewAction
@@ -206,7 +270,7 @@ export function Dashboard({
                     <DashboardGoal
                       key={goal.id}
                       goal={goal}
-                      matches={model.all}
+                      matches={goal.agreement ? data.matches : model.all}
                       onOpen={() => {
                         setEvolutionGoal(goal.id);
                         navigate("evolution");

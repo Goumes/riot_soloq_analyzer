@@ -1,3 +1,4 @@
+import { profileNavigation } from "./history-start.ts";
 import { MAX_BACKUP_MANIFEST_BYTES } from "../domain/backup-limits.ts";
 import { PROFILE_HEADER } from "../domain/profiles.ts";
 import {
@@ -41,7 +42,7 @@ export async function switchTrainingProfile(id: string, destination?: Section) {
   });
   adoptTrainingProfile(id);
   window.history.replaceState(
-    null,
+    profileNavigation(id, destination === "home"),
     "",
     appHash(destination ?? readAppLocation(window.location.hash).section),
   );

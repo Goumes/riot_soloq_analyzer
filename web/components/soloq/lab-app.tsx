@@ -3,13 +3,23 @@ import {
   ProfileSwitcher,
   type ProfileSwitcherHandle,
 } from "./profile-switcher";
-import { WorkspaceProvider, WorkspaceStatus } from "@/lib/client/workspace";
+import {
+  listenAfterGame,
+  type StopSource,
+  type CheckResult,
+} from "@/lib/client/post-game";
+import {
+  WorkspaceProvider,
+  WorkspaceStatus,
+  useWorkspaceState,
+} from "@/lib/client/workspace";
 import { AssetProvider } from "@/lib/client/assets";
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   useTransition,
@@ -42,7 +52,12 @@ import {
   adoptTrainingProfile,
   currentProfileId,
 } from "@/lib/client/api";
-import type { AppBootstrap, RefreshJob } from "@/lib/domain/types";
+import { claimHistoryStart } from "@/lib/client/history-start";
+import type {
+  AppBootstrap,
+  RefreshJob,
+  RefreshAction,
+} from "@/lib/domain/types";
 import { Button, Empty, type Section } from "./shared";
 import { Dashboard } from "./overview";
 import { GoalsView } from "./goals";
@@ -109,7 +124,34 @@ function ReviewFocus({ profileId }: { profileId: string }) {
   return null;
 }
 
-export function LabApp() {
+function PostGameListener({
+  source,
+  check,
+  notice,
+  controllerRef,
+}: {
+  source?: StopSource;
+  check: () => Promise<CheckResult>;
+  notice: (message: string) => void;
+  controllerRef: React.RefObject<ReturnType<typeof listenAfterGame> | null>;
+}) {
+  const [enabled] = useWorkspaceState("matches.afterGame", false);
+  const run = useEffectEvent(check);
+  useEffect(() => {
+    if (!source || !enabled) return;
+    const listener = listenAfterGame(source, enabled, () => run(), notice);
+    controllerRef.current = listener;
+    window.addEventListener("pagehide", listener.close);
+    return () => {
+      window.removeEventListener("pagehide", listener.close);
+      listener.close();
+      controllerRef.current = null;
+    };
+  }, [controllerRef, enabled, notice, source]);
+  return null;
+}
+export function LabApp({ stopSource }: { stopSource?: StopSource } = {}) {
+  const detector = useRef<ReturnType<typeof listenAfterGame> | null>(null);
   const [data, setData] = useState<AppBootstrap | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -185,7 +227,7 @@ export function LabApp() {
   const mounted = useRef(true);
   const bootstrapRequest = useRef<AbortController | null>(null);
   const refreshLock = useRef(false);
-  const jobRef = useRef<RefreshJob | null>(null);
+
   const notify = useCallback(
     (text: string, error = false) => setToast({ text, error }),
     [],
@@ -311,7 +353,7 @@ export function LabApp() {
       let current = initial;
       try {
         setJob(current);
-        jobRef.current = current;
+
         while (
           isCurrent() &&
           ["pending", "processing"].includes(current.status)
@@ -333,14 +375,24 @@ export function LabApp() {
           );
           if (!isCurrent()) break;
           setJob(current);
-          jobRef.current = current;
         }
         if (isCurrent()) {
           await reload();
           if (!isCurrent()) return;
-          if (current.status === "completed")
+          if (
+            current.message &&
+            current.status === "completed" &&
+            !current.total &&
+            !current.coverage?.exhausted
+          )
+            notify(current.message);
+          else if (
+            current.status === "completed" &&
+            (!["open", "signal"].includes(current.action ?? "") ||
+              current.total)
+          )
             notify(
-              `${current.added} partidas nuevas.${current.errors.length ? ` ${current.errors.length} fichas o cronologías requieren otro intento.` : " Tu historial está actualizado."}`,
+              `${current.added === 1 ? "1 partida nueva" : current.added + " partidas nuevas"}.${current.errors.length ? ` ${current.errors.length} fichas o cronologías requieren otro intento.` : " Lote completado."}`,
             );
           else if (current.status === "failed")
             notify(
@@ -350,7 +402,9 @@ export function LabApp() {
               true,
             );
         }
+        return current;
       } catch (e) {
+        if (isCurrent()) await reload().catch(() => {});
         if (isCurrent()) notify((e as Error).message, true);
       } finally {
         refreshLock.current = false;
@@ -359,41 +413,68 @@ export function LabApp() {
     },
     [notify, reload],
   );
-  useEffect(() => {
-    if (data?.active_refresh && !jobRef.current)
-      void processJob(data.active_refresh, data.active_profile_id);
-  }, [data?.active_refresh, data?.active_profile_id, processJob]);
-  async function refresh() {
-    if (refreshLock.current || refreshing || refreshRetryUntil || !data?.player)
-      return;
-    if (!data?.settings.riot_key_configured) {
-      navigate("data");
-      notify(
-        "La conexión con Riot aún no está configurada para actualizar las partidas.",
-      );
-      return;
-    }
-    setRefreshing(true);
-    const profileId = data.active_profile_id;
-    try {
-      const next = await api<RefreshJob>(
-        "/api/refresh",
-        { method: "POST", body: "{}" },
-        profileId,
-      );
-      await processJob(next, profileId);
-    } catch (e) {
-      if (!mounted.current || currentProfileId() !== profileId) return;
-      if (e instanceof ApiError && e.status === 429 && e.retryAfterSeconds) {
-        setRefreshRetryUntil(Date.now() + e.retryAfterSeconds * 1000);
+  const refresh = useCallback(
+    async (action: RefreshAction = "update"): Promise<CheckResult> => {
+      if (refreshRetryUntil > Date.now())
+        return { pause: Math.ceil((refreshRetryUntil - Date.now()) / 1000) };
+      if (
+        refreshLock.current ||
+        refreshing ||
+        refreshRetryUntil ||
+        !data?.player
+      )
+        return "busy";
+      if (!data?.settings.riot_key_configured) {
+        navigate("data");
         notify(
-          `${e.message} Podrás reintentar en ${e.retryAfterSeconds} s.`,
-          true,
+          "La conexión con Riot aún no está configurada para actualizar las partidas.",
         );
-      } else notify((e as Error).message, true);
-      setRefreshing(false);
-    }
-  }
+        return "failed";
+      }
+      refreshLock.current = true;
+      setJob(null);
+      setRefreshing(true);
+      const profileId = data.active_profile_id;
+      try {
+        const next = await api<RefreshJob>(
+          "/api/refresh",
+          { method: "POST", body: JSON.stringify({ action }) },
+          profileId,
+        );
+        refreshLock.current = false;
+        const completed = await processJob(next, profileId);
+        if (completed?.status !== "completed") return "failed";
+        if (action === "update") detector.current?.manualSuccess();
+        if (completed.added) return "new";
+        return completed.total ? "failed" : "empty";
+      } catch (e) {
+        refreshLock.current = false;
+        if (!mounted.current || currentProfileId() !== profileId)
+          return "failed";
+        if (e instanceof ApiError && e.status === 429 && e.retryAfterSeconds) {
+          setRefreshRetryUntil(Date.now() + e.retryAfterSeconds * 1000);
+          notify(
+            `${e.message} Podrás reintentar en ${e.retryAfterSeconds} s.`,
+            true,
+          );
+        } else notify((e as Error).message, true);
+        setRefreshing(false);
+        return e instanceof ApiError && e.status === 429
+          ? { pause: e.retryAfterSeconds ?? 60 }
+          : "failed";
+      }
+    },
+    [data, navigate, notify, processJob, refreshRetryUntil, refreshing],
+  );
+  useEffect(() => {
+    if (!data) return;
+    const action = claimHistoryStart(data.active_profile_id);
+    if (action && data.player && data.settings.riot_key_configured)
+      void Promise.resolve().then(() => {
+        if (mounted.current && currentProfileId() === data.active_profile_id)
+          return refresh(action);
+      });
+  }, [data, refresh]);
   const SectionView = sectionViews[section];
   return (
     <WorkspaceProvider
@@ -401,6 +482,14 @@ export function LabApp() {
       profileId={data?.active_profile_id || "default"}
       initial={data?.workspace}
     >
+      {data?.player && data.settings.riot_key_configured && (
+        <PostGameListener
+          source={stopSource}
+          check={() => refresh("signal")}
+          notice={notify}
+          controllerRef={detector}
+        />
+      )}
       <AssetProvider patch={data?.matches[0]?.patch}>
         <div className="app-shell">
           <a
@@ -522,7 +611,7 @@ export function LabApp() {
                 {data && <WorkspaceStatus />}
                 <button
                   className="refresh-button"
-                  onClick={refresh}
+                  onClick={() => refresh()}
                   disabled={
                     refreshing ||
                     !!refreshRetryUntil ||
@@ -607,7 +696,14 @@ export function LabApp() {
                       navigate={navigate}
                       openMatch={openMatch}
                       addAccount={() => accountActions.current?.create()}
-                      refreshHistory={refresh}
+                      refreshHistory={() => refresh()}
+                      detectorAvailable={
+                        !!stopSource && data.settings.riot_key_configured
+                      }
+                      historyAction={refresh}
+                      historyJob={
+                        job?.profile_id === data.active_profile_id ? job : null
+                      }
                       historyLoading={refreshing || !!refreshRetryUntil}
                     />
                   </Suspense>

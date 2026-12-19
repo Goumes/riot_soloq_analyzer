@@ -121,6 +121,9 @@ export function MatchesView({
   addAccount,
   refreshHistory,
   historyLoading,
+  detectorAvailable,
+  historyAction,
+  historyJob,
 }: ViewProps) {
   const [filters, setFilters] = useWorkspaceState(
     "matches.filters",
@@ -163,12 +166,108 @@ export function MatchesView({
           .includes(query.toLowerCase())),
   );
   const visible = filtered.slice(0, page * 15);
+  const [afterGame, setAfterGame] = useWorkspaceState(
+    "matches.afterGame",
+    false,
+  );
+  const coverage = data.history;
+  const added =
+    historyJob?.added_ids?.filter((id) =>
+      data.matches.some((m) => m.match_id === id),
+    ) ?? [];
+  const historyPanel = data.player && (
+    <Panel>
+      <p role="status">
+        {historyLoading ? "Actualizando historial… " : ""}
+        {coverage?.confirmed
+          ? "Último lote confirmado el " +
+            new Date(coverage.confirmed).toLocaleString("es-ES")
+          : "Sin actualización confirmada"}
+        .{" "}
+        {coverage?.end === "limit"
+          ? "Límite de Riot de 1.000 posiciones."
+          : coverage?.end === "exhausted"
+            ? "Fin del historial disponible en Riot."
+            : "Cobertura parcial."}
+        {!!coverage?.pending && " Pendientes: " + coverage.pending + "."}
+        {!!coverage?.gaps && " Quedan intervalos sin enlazar."}
+      </p>
+      {!!added.length && (
+        <details>
+          <summary>
+            {added.length === 1
+              ? "1 partida incorporada"
+              : added.length + " partidas incorporadas"}
+          </summary>
+          {added.map((id) => (
+            <Button variant="secondary" key={id} onClick={() => openMatch(id)}>
+              {id}
+            </Button>
+          ))}
+        </details>
+      )}
+      {historyJob?.errors.length ? <p>{historyJob.errors[0].message}</p> : null}
+      {data.settings.riot_key_configured && (
+        <>
+          {coverage?.pending ||
+          coverage?.gaps ||
+          (data.active_refresh && data.active_refresh.action !== "repair") ? (
+            <Button
+              disabled={historyLoading}
+              onClick={() => historyAction?.("continue")}
+            >
+              Continuar
+            </Button>
+          ) : null}
+          {!coverage?.end && !coverage?.gaps && (
+            <Button
+              variant="secondary"
+              disabled={historyLoading}
+              onClick={() => historyAction?.("older")}
+            >
+              Cargar anteriores (hasta 50)
+            </Button>
+          )}
+          {data.matches.some(
+            (m) =>
+              m.role === trainingRole(data.context) &&
+              m.data_quality.eligible_for_coaching &&
+              !m.timeline_valid_for_events,
+          ) && (
+            <Button
+              variant="secondary"
+              disabled={historyLoading}
+              onClick={() => historyAction?.("repair")}
+            >
+              Recuperar cronologías (hasta 10)
+            </Button>
+          )}
+        </>
+      )}
+      {detectorAvailable ? (
+        <label>
+          <input
+            type="checkbox"
+            checked={afterGame}
+            onChange={(event) => setAfterGame(event.target.checked)}
+          />{" "}
+          Actualizar al terminar una partida. Solo mientras este perfil esté
+          abierto. La comprobación al abrir es independiente.
+        </label>
+      ) : (
+        <p>
+          Detección pospartida no disponible. Puedes actualizar manualmente.
+        </p>
+      )}
+    </Panel>
+  );
   if (!data.matches.length) {
     const canRefresh =
       data.player && data.settings.riot_key_configured && refreshHistory;
     return (
       <>
         <Heading title="Tus partidas, con contexto" />
+        {historyPanel}
         <Panel>
           <Empty
             icon={<Search />}
@@ -212,6 +311,7 @@ export function MatchesView({
           <Badge tone="mint">{matches.length} partidas disponibles</Badge>
         }
       />
+      {historyPanel}
       <Panel className="match-filters">
         <div className="search-input">
           <Search size={17} />
@@ -331,7 +431,7 @@ export function MatchesView({
             description={
               onlyRoleEmpty
                 ? "Abre todo el historial para ver partidas de otros roles, colas o con datos incompletos."
-                : "Restablece la búsqueda y los filtros para ampliar la selección."
+                : "No hay coincidencias entre las partidas guardadas. Prueba con otros filtros."
             }
             action={
               <Button

@@ -44,12 +44,14 @@ import {
   payloadWrites,
   type PayloadStore,
 } from "./payload-store.ts";
+import type { HistoryState } from "./history.ts";
 export type StoredJob = RefreshJob & {
   ids: string[];
   cursor: number;
   player: Player;
   lease_until?: number;
   detail_retries?: number;
+  renewed?: boolean;
 };
 export const INGESTION_ATTEMPTS = 3;
 const LEASE_DURATION_MS = 120_000;
@@ -875,9 +877,15 @@ export class Repository {
   }
   async activeJob(): Promise<StoredJob | null> {
     const r = await this.query(
-      "SELECT payload,status FROM refresh_jobs WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND status IN ('pending','processing') ORDER BY updated_at DESC LIMIT 1",
-    ).first<{ payload: string; status: string }>();
-    return r ? { ...JSON.parse(r.payload), status: r.status } : null;
+      "SELECT payload,status,lease_until FROM refresh_jobs WHERE refresh_jobs.profile_id=(SELECT profile_id FROM current_profile) AND status IN ('pending','processing') ORDER BY updated_at DESC LIMIT 1",
+    ).first<{ payload: string; status: string; lease_until: number }>();
+    return r
+      ? {
+          ...JSON.parse(r.payload),
+          status: r.status,
+          ...(r.lease_until && { lease_until: r.lease_until }),
+        }
+      : null;
   }
   async job(id: string): Promise<StoredJob | null> {
     const r = await this.query(
@@ -908,8 +916,29 @@ export class Repository {
         : []),
     ];
   }
-  async publishRefreshJob(job: StoredJob, revision: number) {
+  async publishRefreshJob(
+    job: StoredJob,
+    revision: number,
+    history?: HistoryState,
+    active?: StoredJob | null,
+    time = Date.now(),
+  ) {
     return this.publishIngestion(revision, [
+      ...(active
+        ? [
+            this.query(
+              "UPDATE refresh_jobs SET status='failed' WHERE profile_id=(SELECT profile_id FROM current_profile) AND id=? AND lease_until<=?",
+              active.id,
+              time,
+            ),
+            this.query(
+              "UPDATE profiles SET ingestion_revision=NULL WHERE id=(SELECT profile_id FROM current_profile) AND EXISTS (SELECT 1 FROM refresh_jobs WHERE profile_id=profiles.id AND status IN ('pending','processing'))",
+            ),
+          ]
+        : []),
+      ...(history
+        ? [this.metaWrite("history_v1", history, job.updated_at)]
+        : []),
       ...(job.status === "pending" ? [this.insertJob(job)] : []),
       ...this.completionWrites(job),
     ]);
@@ -920,6 +949,7 @@ export class Repository {
     lease: number,
     clock: () => number,
     detail?: MatchDetail,
+    history?: HistoryState,
   ) {
     const writes = detail ? await this.preparePayload(detail) : [];
     const time = clock();
@@ -929,6 +959,9 @@ export class Repository {
       [
         ...writes,
         this.writeJob(job, time, lease),
+        ...(history
+          ? [this.metaWrite("history_v1", history, job.updated_at)]
+          : []),
         ...this.completionWrites(job),
       ],
       {

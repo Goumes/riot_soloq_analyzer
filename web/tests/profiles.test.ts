@@ -296,7 +296,7 @@ test("refresh leases are per account and a mid training requests and repairs mid
       rank: async () => [],
     }),
   });
-  const job = await service.startRefresh(middle);
+  const job = await service.startRefresh(middle, "repair");
   assert.equal(job.total, 1);
   const another = {
     ...job,

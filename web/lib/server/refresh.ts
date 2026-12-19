@@ -3,6 +3,7 @@ import type {
   JsonRecord,
   MatchDetail,
   Player,
+  RefreshAction,
   RefreshCoverage,
   RefreshJob,
 } from "../domain/types.ts";
@@ -25,9 +26,12 @@ import {
 import { HttpError } from "./http.ts";
 import { synchronizeRiotIdentity } from "./riot-identity.ts";
 
-const PAGE_SIZE = 100;
-const MAX_HISTORY_MATCHES = 1000;
-const MAX_SAVED_TIMELINE_REPAIRS = 10;
+import {
+  historyLimit,
+  planHistory,
+  readHistory,
+  repairable,
+} from "./history.ts";
 const RANK_REQUEST_INTERVAL_MS = 60_000;
 const MAX_MATCHES_PER_STEP = 2;
 const MAX_DETAIL_ATTEMPTS = 3;
@@ -41,7 +45,10 @@ type MatchGateway = Pick<
 >;
 export interface RefreshDependencies {
   readKey: (repo: Repository) => Promise<string>;
-  gateway: (key: string, options: RiotGatewayOptions) => MatchGateway | Promise<MatchGateway>;
+  gateway: (
+    key: string,
+    options: RiotGatewayOptions,
+  ) => MatchGateway | Promise<MatchGateway>;
   synchronizeIdentity: (
     repo: Repository,
     client: MatchGateway,
@@ -58,6 +65,7 @@ export function publicJob(job: StoredJob): RefreshJob {
     player: ___,
     lease_until: ____,
     detail_retries: _____,
+    renewed: ______,
     ...result
   } = job;
   return result;
@@ -65,15 +73,13 @@ export function publicJob(job: StoredJob): RefreshJob {
 
 function coverageMessage(coverage?: RefreshCoverage) {
   if (coverage?.limit_reached)
-    return "Cobertura parcial: se revisaron 1000 partidas sin encontrar una partida conocida. Riot puede no conservar todo el intervalo anterior.";
-  if (coverage?.boundary_found === false)
+    return "Cobertura parcial. Se alcanzó el límite de 1.000 posiciones de Riot.";
+  if (coverage?.exhausted && coverage.scanned && !coverage.boundary_found)
     return `Se revisaron las ${coverage.scanned} partidas disponibles sin encontrar solapamiento con el historial guardado.`;
 }
 
 function isRiotPause(error: unknown) {
-  return (
-    error instanceof HttpError && [401, 403, 429].includes(error.status)
-  );
+  return error instanceof HttpError && [401, 403, 429].includes(error.status);
 }
 
 async function acquireMatch(
@@ -121,7 +127,18 @@ async function acquireMatch(
   }
 
   let diagnostic: string | undefined;
-  const wantTimeline = riotMatchRole(participant) === role;
+  let wantTimeline = false;
+  try {
+    wantTimeline =
+      riotMatchRole(participant) === role &&
+      normalizeMatch(await normalizeRiotMatch(raw, null, player), player)
+        .data_quality.eligible_for_coaching;
+  } catch {
+    return {
+      kind: "discarded",
+      diagnostic: "Riot devolvió una partida inválida.",
+    };
+  }
   if (wantTimeline) {
     try {
       const timeline = await client.timeline(player, matchId);
@@ -143,7 +160,7 @@ async function acquireMatch(
       diagnostic =
         error instanceof RiotUnavailableError ||
         (error instanceof HttpError && error.status === 404)
-          ? "Cronología temporalmente no disponible. Se reintentará al refrescar."
+          ? "Cronología temporalmente no disponible. Puedes recuperar cronologías desde Partidas."
           : "Riot devolvió una cronología inválida. Se conservó el marcador.";
     }
   }
@@ -202,6 +219,10 @@ function advanceJob(
     cursor,
     processed: cursor,
     remaining,
+    added_ids:
+      evidence && !evidence.previous
+        ? [...(job.added_ids ?? []), job.ids[job.cursor]]
+        : job.added_ids,
     added: job.added + Number(Boolean(evidence && !evidence.previous)),
     skipped:
       job.skipped +
@@ -227,10 +248,16 @@ export function createRefreshService(
     readKey: async () => {
       return (await import("./riot-sync-runtime.ts")).riotRuntimeIdentity();
     },
-    gateway: async (key, options) => (await import("./riot-sync-runtime.ts")).riotRuntimeGateway(key, options),
+    gateway: async (key, options) =>
+      (await import("./riot-sync-runtime.ts")).riotRuntimeGateway(key, options),
     synchronizeIdentity: async (repo, client, key) => {
       const { desktopRiotSync } = await import("./riot-sync-runtime.ts");
-      await synchronizeRiotIdentity(repo, client, key, Boolean(desktopRiotSync()));
+      await synchronizeRiotIdentity(
+        repo,
+        client,
+        key,
+        Boolean(desktopRiotSync()),
+      );
     },
     now: Date.now,
     uuid: () => crypto.randomUUID(),
@@ -258,9 +285,15 @@ export function createRefreshService(
       rateLimited: (notBefore) => repo.extendRiotCooldown(notBefore),
     };
   }
-  async function gateway(repo: Repository) {
+  async function gateway(
+    repo: Repository,
+    renewalPage?: RiotGatewayOptions["renewalPage"],
+  ) {
     const key = await dependencies.readKey(repo);
-    const client = await dependencies.gateway(key, requestOptions(repo));
+    const client = await dependencies.gateway(key, {
+      ...requestOptions(repo),
+      renewalPage,
+    });
     await dependencies.synchronizeIdentity(repo, client, key);
     return client;
   }
@@ -305,22 +338,58 @@ export function createRefreshService(
     await observeRank(repo, client, (await repo.player()) ?? player);
     return repo.rankHistory();
   }
-  async function discover(
+  async function startRefresh(
     repo: Repository,
-    client: MatchGateway,
-    player: Player,
-    role: TrainingRole,
-  ): Promise<StoredJob> {
+    action: RefreshAction = "update",
+  ) {
+    const player = await repo.player();
+    if (!player)
+      throw new HttpError(
+        400,
+        "Añade una cuenta antes de actualizar las partidas.",
+      );
+    await checkRiotCooldown(repo);
+    const client = await gateway(repo);
+    const revision = await repo.ingestionRevision();
+    const active = await repo.activeJob();
+    // A worker releases the SQL lease between two-match steps. Reserve that
+    // short interval too, so another tab cannot retire a running batch.
+    if (
+      active &&
+      ((active.lease_until ?? 0) > dependencies.now() ||
+        (active.action &&
+          Date.parse(active.updated_at) + 15_000 > dependencies.now()))
+    )
+      throw new HttpError(409, "Ya hay una actualización en curso.");
+    const current = (await repo.player()) ?? player;
+    const history = await readHistory(repo, current);
     const known = new Map(
-      (await repo.listMatches()).map((match) => [match.match_id, match]),
+      (await repo.listMatches()).map((m) => [m.match_id, m]),
     );
-    const pending = new Set<string>();
+    if (
+      active &&
+      !active.action &&
+      active.player.platform === current.platform &&
+      (active.player.puuid === current.puuid ||
+        current.previous_puuids?.includes(active.player.puuid))
+    )
+      history.pending.push(...active.ids.slice(active.cursor));
+    const role = trainingRole(await repo.context());
+    const plan = await planHistory(
+      history,
+      action,
+      known,
+      role,
+      current,
+      client,
+    );
+    const { ids } = plan;
     const coverage: RefreshCoverage = {
-      scanned: 0,
-      boundary_found: false,
-      exhausted: false,
-      limit_reached: false,
-      max_matches: MAX_HISTORY_MATCHES,
+      scanned: plan.scanned,
+      boundary_found: plan.boundary,
+      exhausted: history.end === "exhausted",
+      limit_reached: history.end === "limit",
+      max_matches: historyLimit,
       results: {
         saved: 0,
         with_valid_timeline: 0,
@@ -328,50 +397,16 @@ export function createRefreshService(
         discarded: 0,
       },
     };
-    for (let start = 0; start < MAX_HISTORY_MATCHES; start += PAGE_SIZE) {
-      const page = await client.recent(player, PAGE_SIZE, start);
-      coverage.scanned += page.length;
-      const boundary = page.findIndex((id) => known.has(id));
-      for (let index = 0; index < page.length; index++) {
-        const id = page[index],
-          previous = known.get(id);
-        if (!previous && (boundary < 0 || index < boundary)) pending.add(id);
-        // A missing or unusable timeline is repairable beyond the first known ID
-        // in this page. Other old, unknown matches are not considered new.
-        if (
-          previous?.role === role &&
-          previous.data_quality.eligible_for_coaching &&
-          !previous.timeline_valid_for_events
-        )
-          pending.add(id);
-      }
-      if (boundary >= 0) {
-        coverage.boundary_found = true;
-        break;
-      }
-      if (page.length < PAGE_SIZE) {
-        coverage.exhausted = true;
-        break;
-      }
-    }
-    // A role change can make an older saved match relevant again even when
-    // the first known ID is on Riot's latest page. Spend a bounded number of
-    // requests on those saved matches after importing the new ones.
-    const repairs = [...known.values()]
-      .filter(
-        (match) =>
-          match.role === role &&
-          match.data_quality.eligible_for_coaching &&
-          !match.timeline_valid_for_events &&
-          !pending.has(match.match_id),
-      )
-      .slice(0, MAX_SAVED_TIMELINE_REPAIRS)
-      .map((match) => match.match_id);
-    const ids = [...pending].reverse().concat(repairs);
-    coverage.limit_reached = !coverage.boundary_found && !coverage.exhausted;
     const created = timestamp();
-    return {
+    if (!ids.length && plan.scanned === 0 && action === "repair")
+      throw new HttpError(409, "No hay cronologías pendientes para este rol.");
+    if (!ids.length && !plan.message && action !== "repair")
+      history.confirmed = created;
+    const job: StoredJob = {
       id: dependencies.uuid(),
+      profile_id: repo.profileId,
+      action,
+      added_ids: [],
       status: ids.length ? "pending" : "completed",
       total: ids.length,
       processed: 0,
@@ -383,40 +418,26 @@ export function createRefreshService(
       updated_at: created,
       ids,
       cursor: 0,
-      player,
+      player: current,
       coverage,
-      message: coverageMessage(coverage),
+      message: plan.message ?? coverageMessage(coverage),
     };
-  }
-
-  async function startRefresh(repo: Repository) {
-    const active = await repo.activeJob();
-    if (active) return active;
-    const player = await repo.player();
-    if (!player)
+    if (
+      !(await repo.publishRefreshJob(
+        job,
+        revision,
+        history,
+        active,
+        dependencies.now(),
+      ))
+    )
       throw new HttpError(
-        400,
-        "Importa tu historial antes de actualizar las partidas.",
+        409,
+        "El perfil cambió durante la búsqueda. Vuelve a actualizar.",
       );
-    const client = await gateway(repo);
-    for (let attempt = 0; attempt < INGESTION_ATTEMPTS; attempt++) {
-      const revision = await repo.ingestionRevision();
-      const running = await repo.activeJob();
-      if (running) return running;
-      const current = (await repo.player()) ?? player;
-      const role = trainingRole(await repo.context());
-      const job = await discover(repo, client, current, role);
-      if (await repo.publishRefreshJob(job, revision)) {
-        // Rank is optional. Its failure cannot undo confirmed match coverage.
-        if (job.status === "completed")
-          await observeRank(repo, client, current).catch(() => {});
-        return job;
-      }
-    }
-    throw new HttpError(
-      409,
-      "El perfil cambió durante la búsqueda. Vuelve a actualizar.",
-    );
+    if (!ids.length && action === "update")
+      await observeRank(repo, client, current).catch(() => {});
+    return job;
   }
 
   async function stepRefresh(repo: Repository, id: string) {
@@ -427,6 +448,11 @@ export function createRefreshService(
     }
     let job = await readJob();
     if (job.status === "completed" || job.status === "failed") return job;
+    if (job.ids.length > 50)
+      throw new HttpError(
+        409,
+        "Pulsa Continuar para dividir la descarga anterior.",
+      );
     const acquired = await repo.acquireLease(id, dependencies.now());
     if (acquired === false) return readJob();
     const lease = acquired;
@@ -483,7 +509,27 @@ export function createRefreshService(
 
     let client: MatchGateway;
     try {
-      client = await gateway(repo);
+      client = await gateway(repo, async (id) => {
+        // Discovery already granted this page. Only jobs reusing local IDs
+        // may spend one history request, shared by every step and retry.
+        if (
+          job.renewed ||
+          !job.ids.includes(id) ||
+          (job.action &&
+            job.action !== "repair" &&
+            (job.action !== "continue" || job.coverage?.scanned))
+        )
+          return null;
+        job = { ...job, renewed: true, status: "processing" };
+        if (!(await repo.saveJob(job, lease, dependencies.now()))) return null;
+        const state = await readHistory(repo, job.player);
+        const start = Math.max(0, state.runs[0]?.indexOf(id) ?? 0);
+        const count = Math.min(
+          job.action === "repair" ? 10 : 50,
+          historyLimit - start,
+        );
+        return count > 0 ? { start, count } : null;
+      });
     } catch (error) {
       return pause(job, error);
     }
@@ -493,6 +539,15 @@ export function createRefreshService(
       const revision = await repo.ingestionRevision();
       const role = trainingRole(await repo.context());
       const player = (await repo.player()) ?? job.player;
+      if (
+        player.platform !== job.player.platform ||
+        (player.puuid !== job.player.puuid &&
+          !player.previous_puuids?.includes(job.player.puuid))
+      )
+        return pause(
+          job,
+          new HttpError(409, "La cuenta cambió. Vuelve a actualizar."),
+        );
       const matchId = job.ids[job.cursor];
       if (!matchId) {
         // Jobs written before progress and match data shared a transaction can
@@ -512,12 +567,25 @@ export function createRefreshService(
           ))
         )
           return deferPublication();
-        await observeRank(repo, client, player).catch(() => {});
+        if (!job.action || job.action === "update")
+          await observeRank(repo, client, player).catch(() => {});
         return completed;
       }
       let result: MatchResult;
       try {
-        result = await acquireMatch(client, player, matchId, role);
+        const previous = job.action ? await repo.match(matchId) : null;
+        if (
+          job.action === "repair" &&
+          (!previous || !repairable(previous, role))
+        )
+          result = {
+            kind: "discarded",
+            diagnostic:
+              "La cronología ya no requiere recuperación para este rol.",
+          };
+        else if (previous && job.action !== "repair")
+          result = { kind: "saved", detail: previous };
+        else result = await acquireMatch(client, player, matchId, role);
       } catch (error) {
         return pause(job, error);
       }
@@ -546,6 +614,19 @@ export function createRefreshService(
           role,
           count + 1 < MAX_MATCHES_PER_STEP,
         );
+        const history = job.action
+          ? await readHistory(repo, player)
+          : undefined;
+        if (history && job.action !== "repair") {
+          history.pending = history.pending.filter((id) => id !== matchId);
+          if (!evidence) history.pending.push(matchId);
+          if (
+            next.status === "completed" &&
+            !next.coverage?.results?.discarded &&
+            !next.coverage?.results?.unavailable
+          )
+            history.confirmed = timestamp();
+        }
         if (
           await repo.publishRefreshResult(
             expected,
@@ -553,6 +634,7 @@ export function createRefreshService(
             lease,
             dependencies.now,
             evidence?.detail,
+            history,
           )
         ) {
           confirmed = next;
@@ -562,7 +644,8 @@ export function createRefreshService(
       if (!confirmed) return deferPublication();
       job = confirmed;
       if (job.status === "completed") {
-        await observeRank(repo, client, player).catch(() => {});
+        if (!job.action || job.action === "update")
+          await observeRank(repo, client, player).catch(() => {});
         return job;
       }
       if (job.status === "pending") return job;

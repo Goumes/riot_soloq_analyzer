@@ -23,7 +23,12 @@ import {
   LoaderCircle,
   X,
 } from "lucide-react";
-import type { AppBootstrap, MatchSummary } from "@/lib/domain/types";
+import type {
+  AppBootstrap,
+  MatchSummary,
+  RefreshAction,
+  RefreshJob,
+} from "@/lib/domain/types";
 import type { RankEntry } from "@/lib/domain/rank";
 
 export interface ViewProps {
@@ -35,6 +40,9 @@ export interface ViewProps {
   addAccount?: () => void;
   refreshHistory?: () => void;
   historyLoading?: boolean;
+  detectorAvailable?: boolean;
+  historyAction?: (action: RefreshAction) => void;
+  historyJob?: RefreshJob | null;
 }
 export const number = (n: unknown, digits = 1): string =>
   typeof n === "number" && Number.isFinite(n)

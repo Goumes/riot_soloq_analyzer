@@ -28,6 +28,11 @@ El Coach SHALL proponer en lenguaje del jugador qué problema trabajar, cuándo 
 - **WHEN** el jugador acepta explorar una habilidad que no figura en las categorías iniciales
 - **THEN** puede acordar un ejercicio con preguntas propias o indicadores derivados verificables y revisar la definición antes de activarla sin escoger una categoría predefinida
 
+#### Scenario: Acordar qué practicar primero
+
+- **WHEN** el plan propuesto mantiene varios ejercicios activos
+- **THEN** el Coach explica cuál recomienda para la siguiente partida y por qué, y el jugador puede elegir otro antes de confirmar la prioridad que mostrará Inicio
+
 #### Scenario: Pedir un consejo para la siguiente partida
 
 - **WHEN** el jugador solicita expresamente un consejo breve sobre la partida elegida, con o sin reflexión
@@ -49,3 +54,24 @@ El Coach SHALL proponer en lenguaje del jugador qué problema trabajar, cuándo 
 
 - **WHEN** el jugador y el Coach revisan el criterio de cierre y el jugador confirma cerrar
 - **THEN** se guarda el motivo con la evidencia y se ofrece retomar otra inquietud o revisar nuevas prioridades sin activar automáticamente otro ejercicio
+
+### Requirement: Reaparición de un problema superado
+
+Solo durante una revisión de sesión solicitada, el Coach SHALL señalar la reaparición de un problema cerrado por logro cuando la evidencia posterior al cierre sea suficiente según el acuerdo personal. SHALL mostrar las jugadas, explicar su importancia frente a la prioridad actual y proponer retomarlo solo si lo justifica. La propuesta SHALL requerir confirmación explícita.
+
+#### Scenario: Reaparición respaldada por la sesión
+
+- **WHEN** las partidas seleccionadas muestran de nuevo el patrón en situaciones comparables y cumplen el criterio de evidencia del acuerdo cerrado
+- **THEN** el Coach enlaza el cierre y las jugadas posteriores, explica qué se ha repetido y si conviene retomar el problema aunque el ejercicio actual trate otra habilidad
+- **AND** comunica su recomendación en el mismo turno sin emitir alertas ni activar ejercicios
+
+#### Scenario: Observación aislada o evidencia insuficiente
+
+- **WHEN** solo se observa una jugada aislada, falta contexto determinante o las partidas quedan fuera del ámbito del acuerdo
+- **THEN** el Coach evita afirmar que ha vuelto el problema o proponer su reactivación y puede pedir una aclaración pertinente durante la revisión
+
+#### Scenario: Decidir si se retoma la práctica
+
+- **WHEN** el jugador recibe una propuesta para retomar un problema superado
+- **THEN** aplazarla o rechazarla conserva el cierre y el plan vigente
+- **AND** confirmarla inicia una nueva etapa vinculada al cierre anterior y aplica únicamente los cambios de prioridad que el jugador haya aceptado

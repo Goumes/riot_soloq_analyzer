@@ -2,7 +2,7 @@
 
 ### Requirement: Siguiente acción personal desde Inicio
 
-Inicio SHALL destacar la siguiente acción del perfil y explicar para qué sirve. El recorrido principal SHALL limitar los indicadores destacados a los vinculados explícitamente al acuerdo o a la pregunta en revisión y mantener el acceso voluntario a estadísticas generales, historial y plan manual.
+Inicio SHALL destacar una acción del ejercicio principal acordado con el Coach o elegido por el jugador y explicar su propósito. SHALL permitir cambiar la selección sin cerrar los demás ejercicios ni exigir elegir en cada sesión. El recorrido principal SHALL destacar solo indicadores vinculados al acuerdo o pregunta en revisión y mantener accesibles las estadísticas generales, el historial y el plan manual.
 
 #### Scenario: Historial disponible sin plan
 
@@ -13,6 +13,17 @@ Inicio SHALL destacar la siguiente acción del perfil y explicar para qué sirve
 
 - **WHEN** el jugador vuelve con un acuerdo activo
 - **THEN** ve la situación que debe reconocer, la acción que quiere practicar y cómo comprobarla, aunque el ejercicio sea cualitativo o el Coach esté desconectado
+
+#### Scenario: Cambiar de ejercicio para la siguiente partida
+
+- **WHEN** hay varios ejercicios activos y el jugador elige desde Inicio uno distinto al acordado como principal
+- **THEN** se actualizan la acción y el recordatorio para la siguiente partida y se conserva la selección al volver al perfil sin iniciar un turno del Coach
+- **AND** los demás ejercicios siguen accesibles y activos, y los registros y borradores anteriores siguen vinculados a su ejercicio y partida originales
+
+#### Scenario: La prioridad anterior deja de estar activa
+
+- **WHEN** el ejercicio elegido se cierra y quedan varios activos sin una nueva prioridad confirmada
+- **THEN** Inicio ofrece elegir entre los disponibles sin reactivar el cerrado ni imponer uno según estadísticas genéricas
 
 #### Scenario: Sincronizar sin consumir un turno
 

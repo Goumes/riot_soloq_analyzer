@@ -1,3 +1,4 @@
+import { outcomeReadings } from "../domain/training-outcomes.ts";
 import type { ChatMessage, ChatThread } from "../domain/chat.ts";
 import type {
   Annotation,
@@ -612,6 +613,7 @@ export async function trainingContext(
     })),
     training_options: trainingOptions(),
     evolution_reviews: await evolutionReviews(goals, all, notes, role),
+    training_outcomes: outcomeReadings(goals, all, role),
     goal_metrics: goalMetricReadings(goals, all, role),
     citations: citationCatalog(goals.map(goalReference)),
   };
@@ -732,6 +734,7 @@ export async function buildPlayerContext(
           selectedGoals.some((g) => g.id === n.goal_id)),
     );
   if (isTraining) {
+    packet.training_outcomes = outcomeReadings(goals, all, role);
     packet.evolution_reviews = await evolutionReviews(goals, all, notes, role);
     packet.goal_progress = goals.map((g) => ({
       goal_id: g.id,

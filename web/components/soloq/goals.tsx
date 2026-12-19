@@ -1,4 +1,5 @@
 "use client";
+import { TrainingOutcome } from "./training-outcome";
 import { useFormDraft } from "@/lib/client/form-drafts";
 import { useWorkspaceState } from "@/lib/client/workspace";
 import { trainingRole, roleLabel } from "@/lib/domain/profiles";
@@ -265,6 +266,12 @@ export function GoalsView({
                 <button
                   className="icon-btn"
                   aria-label="Editar objetivo"
+                  disabled={!!goal.outcome}
+                  title={
+                    goal.outcome
+                      ? "Usa Ajustar ejercicio en Seguimiento"
+                      : undefined
+                  }
                   onClick={() => openEditor(goal)}
                 >
                   <Edit3 size={17} />
@@ -310,6 +317,13 @@ export function GoalsView({
                   ? ` · ${progress.applied} partidas en las que marcaste que lo probaste`
                   : " · Añade una fecha de inicio para revisar el bloque"}
               </p>
+              <TrainingOutcome
+                key={data.active_profile_id}
+                data={data}
+                goal={goal}
+                controls={{ reload, notify }}
+                openMatch={openMatch}
+              />
               <div className="goal-actions">
                 {activeForRole && reviewMatch && (
                   <button
@@ -375,7 +389,7 @@ export function GoalsView({
                       className="icon-btn"
                       aria-label="Completar objetivo"
                       title="Completar objetivo"
-                      disabled={saving}
+                      disabled={saving || !!goal.outcome}
                       onClick={() => status(goal, "completed")}
                     >
                       <Check size={17} />
@@ -384,7 +398,9 @@ export function GoalsView({
                 ) : (
                   <Button
                     variant="ghost"
-                    disabled={saving}
+                    disabled={
+                      saving || goal.outcome?.reviews.at(-1)?.action === "close"
+                    }
                     onClick={() => status(goal, "active")}
                   >
                     <Play size={14} />

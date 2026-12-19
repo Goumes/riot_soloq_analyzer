@@ -1,3 +1,4 @@
+import type { Outcome } from "./training-outcomes.ts";
 import type {
   TrainingReviewDefinition,
   CoachAssessment,
@@ -167,6 +168,7 @@ export interface MatchDetail extends MatchSummary {
   [key: string]: unknown;
 }
 export interface Goal {
+  outcome?: Outcome;
   evolution_definition?: TrainingReviewDefinition;
   evolution_basis?: string;
   coach_assessment?: CoachAssessment;

@@ -1,3 +1,4 @@
+import { outcomeReadings } from "../domain/training-outcomes.ts";
 import { trainingRole } from "../domain/profiles.ts";
 import type { Repository } from "./repository.ts";
 import type {
@@ -343,6 +344,7 @@ export async function coachPacket(repo: Repository, selection: Selection) {
         description,
       })),
     },
+    training_outcomes: outcomeReadings(goals, all, trainingRole(context)),
     active_goals: goals,
     goal_progress: goals.map((g) => ({
       goal_id: g.id,

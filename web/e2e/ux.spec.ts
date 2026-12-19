@@ -1151,6 +1151,7 @@ test("los textos secundarios de Evolución mantienen el contraste sobre su fondo
   const profile = await training(request, "BOTTOM", "survival");
   await selectProfile(request, profile.id);
   await page.goto("/#evolution");
+  await expect(page.getByLabel("Indicador que quieres explorar")).toBeVisible();
   for (const selector of [
     ".workspace-label",
     ".sidebar-intent p",
@@ -1159,7 +1160,9 @@ test("los textos secundarios de Evolución mantienen el contraste sobre su fondo
   ]) {
     const text = page.locator(selector);
     await expect(text).toBeVisible();
-    const contrast = await text.evaluate((element) => {
+    const contrast = await page.evaluate((selector) => {
+      const element = document.querySelector(selector);
+      if (!element) throw new Error(selector);
       // Estos cuatro textos tienen fondos sólidos y opacos.
       function luminance(rgb: string) {
         const match = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(rgb);
@@ -1184,7 +1187,7 @@ test("los textos secundarios de Evolución mantienen el contraste sobre su fondo
         return (Math.max(ink, bg) + 0.05) / (Math.min(ink, bg) + 0.05);
       }
       throw new Error("Falta el fondo del texto");
-    });
+    }, selector);
     expect(contrast, selector).toBeGreaterThanOrEqual(4.5);
   }
 });

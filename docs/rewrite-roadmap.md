@@ -9,8 +9,7 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
 | 1 | [personalize-training-loop](../openspec/changes/personalize-training-loop/tasks.md) | Acuerdo de personalización con el responsable | Descubrir una prioridad, acordar cómo practicarla y revisar el progreso por partida hasta ajustar o cerrar, con evidencia cuantitativa o cualitativa. | — |
-| 2 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | Una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. | 1 |
-| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de los hitos para el dictamen global | Registrar evidencia y regresiones por hito. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. | 3.1←2 |
+| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de los hitos para el dictamen global | Evaluar el recorrido de entrenamiento personalizado en Windows y registrar regresiones. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. | 3.1←1 |
 | Diferido | [harden-security](../openspec/changes/harden-security/tasks.md) | Autorización de la modalidad alojada y entorno aislado | Acreditar con dos identidades del proveedor el acceso, la separación y la recuperación. El backend privado de Riot tiene su propia evidencia. | — |
 
 ### Cómo seleccionar trabajo
@@ -29,10 +28,11 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 
 ## Trabajo fuera de la cola
 
-Los planes retirados se recuperan en [Git, revisión b766d85](https://github.com/Goumes/riot_soloq_analyzer/tree/b766d855a8efd4d0838bc7e8e7774e55c78b375a/openspec/changes). Al cumplirse la condición, volver a contrastar el alcance con las specs vigentes y proponer el incremento mínimo.
+Los planes retirados se recuperan en [Git, revisión b766d85](https://github.com/Goumes/riot_soloq_analyzer/tree/b766d855a8efd4d0838bc7e8e7774e55c78b375a/openspec/changes) o en la revisión indicada en la fila. Al cumplirse la condición, volver a contrastar el alcance con las specs vigentes y proponer el incremento mínimo.
 
 | Plan retirado | Condición de reactivación y evidencia necesaria |
 |---|---|
+| [`deepen-match-diagnostics`](https://github.com/Goumes/riot_soloq_analyzer/tree/487414f409ef7d5694e8f882bcb339cbca67f869/openspec/changes/deepen-match-diagnostics) | Retomar solo la parte que resuelva una pregunta de entrenamiento que las reglas personales y la cronología no cubran. Una interpretación táctica requiere denominador, exclusiones y validación independiente sobre casos anotados. Un mapa requiere una decisión que dependa de la ubicación, cobertura de coordenadas y alternativa tabular accesible. |
 | `migrate-analytics-engine` | Dos mediciones del mismo recorrido con mejora ≥20 % del p95 incluida la transferencia, paridad de resultados, recursos dentro de presupuesto y retorno a TypeScript. [ADR 0002](adr/0002-evaluar-nucleo-analitico-rust.md). |
 | `implement-player-benchmarking` | Decisión de entrenamiento que necesite una cohorte externa y fuente autorizada. Pilotar una métrica con cola, rol, parche, campeón, región, banda oficial fechada, exclusiones, tamaños efectivos e incertidumbre por jugador o sesión. |
 | `extend-ranked-history` | Necesidad de comparar periodos con calendario verificable por plataforma. Probar dos transiciones, 0 LP, huecos, remakes y colas separadas. Acreditar denominadores y rachas antes de cruzarlos con habilidades. |

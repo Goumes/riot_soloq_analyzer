@@ -13,7 +13,7 @@ Hoy Inicio pide elegir un objetivo y el seguimiento avanzado presupone que el ju
 
 ### Dependencies
 
-Reutiliza propuestas confirmadas de `redesign-ai-coaching`, navegación de `redesign-frontend`, procedencia de `version-analysis-provenance` y revisiones de `track-training-outcomes`, ya archivados. No requiere mapas ni una métrica específica de `deepen-match-diagnostics`. Entrega el recorrido a `validate-strategic-outcomes` para su evaluación con jugadores.
+Reutiliza propuestas confirmadas de `redesign-ai-coaching`, navegación de `redesign-frontend`, procedencia de `version-analysis-provenance` y revisiones de `track-training-outcomes`, ya archivados. Entrega el recorrido a `validate-strategic-outcomes` para su evaluación con jugadores. Los mapas y diagnósticos tácticos específicos quedan [fuera de la cola](../../../docs/rewrite-roadmap.md#trabajo-fuera-de-la-cola).
 
 ## Capabilities
 

@@ -7,7 +7,7 @@
 ## 2. Validación de recorridos
 
 - [ ] 2.1 Comparar tres tareas con el mismo guion (identificar el progreso, abrir su evidencia y escoger qué entrenar) en ventanas representativas de Windows, incluido escritorio amplio, con 200 % de zoom, teclado y lector de pantalla en el recorrido crítico. Aplicar 360/768 px y la matriz web/móvil cuando se apruebe esa fase. Registrar éxito de tareas, tiempo y errores frente a la referencia.
-- [ ] 2.2 Comparar rendimiento, integridad de copias y migraciones, CI, dependencias/licencias y Coach con fixtures comunes. Enlazar los informes de CI y licencias producidos por `streamline-development-loop` y comprobar su aplicabilidad al paquete.
+- [x] 2.2 Comparar rendimiento, integridad de copias y migraciones, CI, dependencias/licencias y Coach con fixtures comunes. Enlazar los informes de CI y licencias producidos por `streamline-development-loop` y comprobar su aplicabilidad al paquete.
   - [Estado de las seis subtareas, resultados y condiciones de reanudación](evidence/comparison.md).
 - [ ] 2.3 Verificar dos compilaciones limpias, su procedencia y diferencias. Probar instalación, actualización y recuperación en Windows sobre el paquete identificado por SHA-256. Documentar resultados y excepciones específicas del hito.
 - [ ] 2.4 Tras `track-training-outcomes`, evaluar sesiones y objetivos de participantes voluntarios. Informar cobertura, selección, abandono e incertidumbre con datos agregados y conservar abierto el criterio cuando falte evidencia.

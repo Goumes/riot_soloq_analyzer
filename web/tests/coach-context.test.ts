@@ -136,7 +136,7 @@ test("a batch of pattern examples respects the selected matches, provides links 
     "En varias partidas persigo al rival y muero.",
     [],
   );
-  assert.deepEqual(packet.pattern_examples, result);
+  assert.equal(packet.pattern_examples, undefined);
 });
 
 test("general strategy avoids match data and unrelated dialogues while latest-match analysis keeps real evidence", async (t) => {

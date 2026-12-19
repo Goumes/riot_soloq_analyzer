@@ -313,7 +313,9 @@ class ServiceTests(unittest.TestCase):
             FakeRpc,
         )
         with patch("coach_bridge.service.webbrowser.open", return_value=True) as browser:
-            self.assertEqual(self.service.login("device"), {"login_id": "login1", "user_code": "code1"})
+            self.assertEqual(
+                self.service.login("device"), {"login_id": "login1", "user_code": "code1"}
+            )
             browser.assert_called_once_with("https://auth.openai.com/codex/device", new=2)
             original = self.service.rpc.request
 
@@ -338,18 +340,26 @@ class ServiceTests(unittest.TestCase):
             lambda *args: self.callbacks.append(args) or {"match": "synthetic"},
         )
         self.run_started()
-        started = next(params for method, params in self.service.rpc.calls if method == "thread/start")
+        started = next(
+            params for method, params in self.service.rpc.calls if method == "thread/start"
+        )
         names = {tool["name"] for tool in started["dynamicTools"]}
         self.assertIn("get_match_evidence", names)
         self.assertNotIn("research_coaching", names)
         self.assertNotIn("save_training_plan", names)
         for tool, expect_success in (("get_coaching_context", True), ("save_training_plan", False)):
-            self.service._server_request({
-                "id": 31,
-                "method": "item/tool/call",
-                "params": {"threadId": "provider_thread", "turnId": "provider_turn",
-                           "tool": tool, "arguments": {}},
-            })
+            self.service._server_request(
+                {
+                    "id": 31,
+                    "method": "item/tool/call",
+                    "params": {
+                        "threadId": "provider_thread",
+                        "turnId": "provider_turn",
+                        "tool": tool,
+                        "arguments": {},
+                    },
+                }
+            )
             self.assertEqual(self.service.rpc.sent[-1]["result"]["success"], expect_success)
         self.assertEqual(len(self.callbacks), 1)
 
@@ -545,17 +555,8 @@ class ServiceTests(unittest.TestCase):
 
     def test_plan_tool_reaches_the_application_with_validated_nested_goals(self):
         self.run_started()
-        plan = {
-            "goals": [
-                {
-                    "focus": "Volver a base",
-                    "exercise": "Mira tu oleada antes de volver.",
-                    "skill": "waves",
-                    "monitor_metrics": [],
-                    "review_after_games": 4,
-                }
-            ]
-        }
+        path = Path(__file__).parents[1] / "web/tests/fixtures/personal-proposal.json"
+        plan = {"goals": [json.loads(path.read_text(encoding="utf-8"))]}
         self.service._server_request(
             {
                 "id": 90,

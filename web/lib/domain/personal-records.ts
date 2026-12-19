@@ -134,6 +134,7 @@ export function inPracticePeriod(
   agreementId: string,
   match: PracticeMatch | undefined,
   until = Infinity,
+  resume = false,
 ) {
   if (!goal?.agreement || !match) return false;
   const a = [goal.agreement, ...(goal.personal_history?.versions ?? [])].find(
@@ -146,8 +147,8 @@ export function inPracticePeriod(
     )?.at ?? Infinity;
   const p = a.terms.population;
   return (
-    match.game_start_timestamp > a.effective &&
-    match.game_start_timestamp <= Math.min(end, until) &&
+    match.game_start_timestamp > (resume ? end : a.effective) &&
+    match.game_start_timestamp <= (resume ? until : Math.min(end, until)) &&
     match.queue_id === p.queue &&
     (!p.role || match.role === p.role) &&
     (!p.champion || match.champion === p.champion) &&

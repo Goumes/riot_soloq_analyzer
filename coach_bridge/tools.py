@@ -73,30 +73,204 @@ REVIEW_DEFINITION = {
     "required": ["version", "sections"],
     "additionalProperties": False,
 }
-GOAL_PROPERTIES = {
-    "evolution_definition": REVIEW_DEFINITION,
-    "focus": {"type": "string", "minLength": 3, "maxLength": 300},
-    "exercise": {"type": "string", "minLength": 3, "maxLength": 2000},
-    "champion": {"type": "string", "minLength": 1, "maxLength": 60},
-    "review_after_games": {"type": "integer", "minimum": 1, "maximum": 30},
-    "reason": {"type": "string", "maxLength": 2000},
-    "skill": {
-        "type": "string",
-        "enum": [
-            "custom",
-            "fight_selection",
-            "late_survival",
-            "survival",
-            "laning",
-            "farming",
-            "vision",
-            "positioning",
-            "waves",
-        ],
-        "maxLength": 30,
+
+
+def _object(fields, *required):
+    return {
+        "type": "object",
+        "properties": fields,
+        "required": list(required),
+        "additionalProperties": False,
+    }
+
+
+def _choice(*values):
+    return {"type": "string", "maxLength": 50, "enum": list(values)}
+
+
+TEXT = {"type": "string", "minLength": 1, "maxLength": 500}
+NUMBER = {"type": "number"}
+GAMES = {"type": "integer", "minimum": 1, "maximum": 9007199254740991}
+SECONDS = {"type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991}
+EVENT = _object(
+    {
+        "type": _choice("CHAMPION_KILL", "ELITE_MONSTER_KILL"),
+        "team": _choice("ally", "enemy"),
+        "monster": _choice("DRAGON", "BARON_NASHOR", "RIFTHERALD", "HORDE"),
     },
-    "success_criterion": {"type": "string", "minLength": 3, "maxLength": 2000},
-    "monitor_metrics": {"type": "array", "maxItems": 24, "items": STRING},
+    "type",
+    "team",
+)
+INTERVAL = _object(
+    {
+        "event": EVENT,
+        "from": SECONDS,
+        "through": SECONDS,
+        "includeFrom": {"type": "boolean"},
+        "includeThrough": {"type": "boolean"},
+    },
+    "event",
+    "from",
+    "through",
+    "includeFrom",
+    "includeThrough",
+)
+CONDITION = _object(
+    {"operator": _choice("lt", "lte", "eq", "gte", "gt"), "value": NUMBER, "unit": TEXT},
+    "operator",
+    "value",
+    "unit",
+)
+RULE = _object(
+    {
+        "source": _choice("metric", "events"),
+        "metric": STRING,
+        "aggregate": _choice("mean", "count", "proportion"),
+        "condition": CONDITION,
+        "reference": EVENT,
+        "exists": INTERVAL,
+    },
+    "source",
+    "aggregate",
+)
+TARGET = _object(
+    {
+        "direction": _choice("up", "down", "range"),
+        "min": NUMBER,
+        "max": NUMBER,
+        "threshold": NUMBER,
+    },
+    "direction",
+)
+MEASURE = _object(
+    {
+        "rule": RULE,
+        "unit": TEXT,
+        "reference": NUMBER,
+        "target": TARGET,
+        "minimumGames": GAMES,
+        "windowGames": GAMES,
+    },
+    "rule",
+    "unit",
+    "reference",
+    "target",
+    "minimumGames",
+)
+POPULATION = _object(
+    {
+        "queue": {"type": "integer", "minimum": 420, "maximum": 420},
+        "role": _choice("TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"),
+        "champion": STRING,
+        "patch": STRING,
+    },
+    "queue",
+)
+FIELDS = (
+    "priority",
+    "reason",
+    "situation",
+    "exercise",
+    "success",
+    "reviewWhen",
+    "adjustWhen",
+    "closeWhen",
+)
+TERMS = _object(
+    {
+        **dict.fromkeys(FIELDS, TEXT),
+        "population": POPULATION,
+        "question": TEXT,
+        "measure": MEASURE,
+        "reviewAfterGames": GAMES,
+    },
+    *FIELDS,
+    "population",
+)
+
+
+METRIC_UNITS = {
+    "cs_per_min": "CS/min",
+    "damage_per_min": "daño/min",
+    "deaths": "muertes",
+    "kill_participation_percent": "%",
+    "gold_per_min": "oro/min",
+    "turret_damage": "daño",
+    "deaths_before_or_at_14": "muertes",
+    "deaths_after_14": "muertes",
+    "deaths_at_or_after_20": "muertes",
+    "deaths_per_10min_after_14": "muertes / 10 min",
+    "deaths_per_10min_after_20": "muertes / 10 min",
+    "short_death_intervals_under_120s": "intervalos",
+    "vision_score_per_min": "puntos/min",
+    "wards_placed_per_min": "guardianes/min",
+    "wards_killed_per_min": "guardianes/min",
+    "control_wards": "guardianes",
+    "gold_delta_at_10": "oro",
+    "cs_delta_at_10": "CS",
+    "xp_delta_at_10": "EXP",
+    "gold_delta_at_14": "oro",
+    "cs_delta_at_14": "CS",
+    "xp_delta_at_14": "EXP",
+}
+
+
+def _agreement(goal):
+    t = goal["terms"]
+    if (
+        t["priority"] != goal["focus"]
+        or t["exercise"] != goal["exercise"]
+        or set(goal) - {"focus", "exercise", "reason", "terms"}
+        or not (t.get("question", "").strip() or "measure" in t)
+    ):
+        raise ValueError("Acuerdo incompleto o contradictorio")
+    if "measure" not in t:
+        return
+    m = t["measure"]
+    r = m["rule"]
+    target = m["target"]
+    if target["direction"] == "range":
+        valid = set(target) == {"direction", "min", "max"} and target["min"] <= target["max"]
+    else:
+        valid = set(target) == {"direction", "threshold"} and target["threshold"] > 0
+    mean = r["aggregate"] == "mean"
+    if r["source"] == "metric":
+        valid = (
+            valid
+            and r.get("metric") in METRIC_UNITS
+            and (m["unit"] if mean else r.get("condition", {}).get("unit"))
+            == METRIC_UNITS[r["metric"]]
+            and not {"exists", "reference"}.intersection(r)
+            and mean != ("condition" in r)
+        )
+        unit = "partidas"
+    else:
+        w = r.get("exists")
+        valid = (
+            valid
+            and not mean
+            and "reference" in r
+            and not {"metric", "condition"}.intersection(r)
+            and (r["aggregate"] == "count" or w)
+            and (not w or w["from"] < w["through"])
+        )
+        for event in [r.get("reference", {}), (w or {}).get("event", {})]:
+            if "monster" in event and event["type"] != "ELITE_MONSTER_KILL":
+                valid = False
+        unit = "eventos"
+    if (
+        not valid
+        or m["minimumGames"] > m.get("windowGames", m["minimumGames"])
+        or (not mean and m["unit"] != ("%" if r["aggregate"] == "proportion" else unit))
+    ):
+        raise ValueError("Medida incompatible")
+
+
+GOAL_PROPERTIES = {
+    "terms": TERMS,
+    "focus": {"type": "string", "minLength": 3, "maxLength": 300},
+    "exercise": {"type": "string", "minLength": 3, "maxLength": 500},
+    "reason": {"type": "string", "maxLength": 2000},
 }
 
 
@@ -242,16 +416,19 @@ TOOL_SPECS = [
     spec(
         "propose_goal",
         "Guarda una propuesta de ejercicio para que el jugador la revise y acepte. "
-        "No activa ni modifica objetivos. Escribe focus, exercise y reason para un jugador, "
+        "Usa terms con pregunta o medida, sin plazos implícitos. "
+        "Repite priority y exercise en focus y exercise. "
+        "Escribe focus, exercise y reason para un jugador, "
         "sin IDs ni nombres de herramientas. Cita momentos con enlaces legibles de citations.",
         GOAL_PROPERTIES,
-        ("focus", "exercise"),
+        ("focus", "exercise", "terms"),
     ),
     spec(
         "save_training_plan",
         "Prepara una propuesta de uno o dos objetivos cuando el jugador pide preparar, crear, "
         "guardar o ajustar su plan, o acepta guardarlo en la conversación. "
-        "Consulta primero su contexto. Usa lenguaje claro, un ejercicio concreto, "
+        "Consulta primero su contexto. Usa terms para cada acuerdo personal. "
+        "Usa lenguaje claro, un ejercicio concreto, "
         "cómo revisarlo y los indicadores disponibles en training_options. "
         "replace_goal_ids archiva sólo objetivos que el jugador ha pedido sustituir. "
         "El jugador debe confirmar la propuesta en la conversación antes de que tenga efecto.",
@@ -263,7 +440,7 @@ TOOL_SPECS = [
                 "items": {
                     "type": "object",
                     "properties": GOAL_PROPERTIES,
-                    "required": ["focus", "exercise"],
+                    "required": ["focus", "exercise", "terms"],
                     "additionalProperties": False,
                 },
             },
@@ -330,6 +507,15 @@ def validate_arguments(name: str, arguments: object) -> dict:
     if name not in TOOLS or not isinstance(arguments, dict):
         raise ValueError("Herramienta o argumentos no permitidos")
     _validate(TOOLS[name]["inputSchema"], arguments)
+    for goal in (
+        [arguments]
+        if name == "propose_goal"
+        else arguments.get("goals", [])
+        if name == "save_training_plan"
+        else []
+    ):
+        if "terms" in goal:
+            _agreement(goal)
     if "match_id" in arguments and not re.fullmatch(r"[A-Z0-9]+_[0-9]+", arguments["match_id"]):
         raise ValueError("Identificador de partida inválido")
     return arguments
@@ -354,6 +540,15 @@ def _validate(rule: dict, value: object) -> None:
             raise ValueError("Lista de herramienta inválida")
         for item in value:
             _validate(rule["items"], item)
+    elif kind == "boolean":
+        if type(value) is not bool:
+            raise ValueError("Se esperaba un booleano")
+    elif kind == "number":
+        if (
+            type(value) not in (int, float)
+            or not -1.7976931348623157e308 <= value <= 1.7976931348623157e308
+        ):
+            raise ValueError("Número inválido")
     elif kind == "integer":
         integral = type(value) is int or (type(value) is float and value.is_integer())
         if not integral or not rule["minimum"] <= value <= rule["maximum"]:

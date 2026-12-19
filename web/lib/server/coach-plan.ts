@@ -1,3 +1,4 @@
+import { personalGoal } from "../domain/training-agreement.ts";
 import {
   proposedGoalSchema,
   trainingPlanSchema,
@@ -35,6 +36,18 @@ async function proposal(
       "El objetivo necesita un ejercicio y unos indicadores válidos.",
     );
   const { reason, ...goal } = parsed.data;
+  if (
+    goal.terms &&
+    (goal.focus !== goal.terms.priority ||
+      goal.exercise !== goal.terms.exercise ||
+      Object.keys(goal).some(
+        (k) => !["terms", "focus", "exercise"].includes(k),
+      ))
+  )
+    throw new HttpError(
+      400,
+      "La propuesta debe coincidir con el acuerdo personal.",
+    );
   const hash = (
     await versionOf(
       contextVersion
@@ -75,6 +88,18 @@ async function readableGoal(
   knownIds: string[],
   role: string,
 ): Promise<Goal> {
+  if (input.terms) {
+    return {
+      ...personalGoal(input.id, {
+        id: input.id,
+        version: 2,
+        effective: Date.now(),
+        previous: null,
+        terms: input.terms,
+      }),
+      source: "integrated_coach",
+    };
+  }
   const texts = [input.focus, input.exercise, input.success_criterion || ""];
   const readable = await readableCoachFields(deps.repository, texts, knownIds);
   const goal: Goal = {
@@ -108,6 +133,7 @@ function equivalent(a: Goal, b: Goal) {
     (text || "").trim().replace(/\s+/g, " ").toLocaleLowerCase();
   return (
     a.status === "active" &&
+    JSON.stringify(a.agreement?.terms) === JSON.stringify(b.agreement?.terms) &&
     (!a.role || a.role === b.role) &&
     plain(a.focus) === plain(b.focus) &&
     plain(a.exercise) === plain(b.exercise) &&
@@ -167,7 +193,11 @@ async function prepareCoachTrainingPlan(
   }
   const role = trainingRole(context),
     replace = new Set(parsed.data.replace_goal_ids);
-  if (context.active_goals.some((g) => g.outcome && replace.has(g.id)))
+  if (
+    context.active_goals.some(
+      (g) => (g.outcome || g.agreement) && replace.has(g.id),
+    )
+  )
     throw new HttpError(
       409,
       "Cierra primero el seguimiento del objetivo en Plan para conservar su revisión.",

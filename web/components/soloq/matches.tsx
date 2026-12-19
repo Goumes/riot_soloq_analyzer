@@ -1538,31 +1538,42 @@ function ReviewPanel(
                     </button>
                   )}
                   <span>{date(note.created_at)}</span>
-                  <button
-                    className="text-link"
-                    onClick={() => {
-                      setEditing(note);
-                      setKind(note.kind);
-                      setEventId(note.event_id);
-                      setFormKey((k) => k + 1);
-                      setTimeout(
-                        () =>
-                          formRef.current?.scrollIntoView({
-                            behavior: "smooth",
-                          }),
-                        30,
-                      );
-                    }}
-                  >
-                    Editar
-                  </button>
-                  <button
-                    className="icon-btn"
-                    aria-label="Eliminar nota"
-                    onClick={() => remove(note)}
-                  >
-                    <X size={14} />
-                  </button>
+                  {note.practice ? (
+                    <span>
+                      Registro del ejercicio ·{" "}
+                      {note.practice.response === "no-opportunity"
+                        ? "Sin ocasión"
+                        : "Práctica"}
+                    </span>
+                  ) : (
+                    <>
+                      <button
+                        className="text-link"
+                        onClick={() => {
+                          setEditing(note);
+                          setKind(note.kind);
+                          setEventId(note.event_id);
+                          setFormKey((k) => k + 1);
+                          setTimeout(
+                            () =>
+                              formRef.current?.scrollIntoView({
+                                behavior: "smooth",
+                              }),
+                            30,
+                          );
+                        }}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        className="icon-btn"
+                        aria-label="Eliminar nota"
+                        onClick={() => remove(note)}
+                      >
+                        <X size={14} />
+                      </button>
+                    </>
+                  )}
                 </div>
                 <p>{note.body}</p>
                 {note.decision && (

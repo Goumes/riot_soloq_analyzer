@@ -1,4 +1,5 @@
 "use client";
+import { AgreementSummary } from "./agreement-summary";
 import { useWorkspaceHas, useWorkspaceState } from "@/lib/client/workspace";
 import { trainingRole } from "@/lib/domain/profiles";
 import { activeTrainingGoals } from "@/lib/domain/evolution";
@@ -964,17 +965,31 @@ export function CoachChat({
     }
   }
 
+  const [preferred, setPreferred] = useState<Record<string, number>>({});
+  const [, setMain] = useWorkspaceState("evolution.trainingGoalId", "auto");
   async function decideProposal(proposal: ChatProposal, reject = false) {
     const generation = loadGeneration.current;
     setApplying(proposal.id);
     try {
-      await coachApi(
+      const decision = await coachApi<{ proposal: ChatProposal }>(
         `/api/coach/proposals/${encodeURIComponent(proposal.id)}/${reject ? "reject" : "apply"}`,
         {
           method: "POST",
           body: JSON.stringify({ profile_id: profileId, version: proposal.id }),
         },
       );
+      if (!reject && generation === loadGeneration.current) {
+        const applied = decision.proposal;
+        if (
+          applied?.kind === "plan" &&
+          applied.plan.goals.some((g) => g.terms)
+        ) {
+          const id = applied.goal_ids?.[preferred[proposal.id] ?? 0];
+          if (id) setMain(id);
+        }
+        if (applied?.kind === "goal" && applied.goal.terms && applied.goal_id)
+          setMain(applied.goal_id);
+      }
       if (thread) {
         const detail = await coachApi<ThreadDetail>(
           `/api/coach/threads/${encodeURIComponent(thread.id)}`,
@@ -1635,6 +1650,30 @@ export function CoachChat({
                             ? "Plan propuesto"
                             : "Cambios propuestos"}
                       </Badge>
+                      {proposal.status === "pending" &&
+                        proposal.kind === "plan" &&
+                        proposal.plan.goals.length > 1 &&
+                        proposal.plan.goals.some((g) => g.terms) && (
+                          <label>
+                            Ejercicio principal en Inicio
+                            <select
+                              value={preferred[proposal.id] ?? 0}
+                              onChange={(e) =>
+                                setPreferred({
+                                  ...preferred,
+                                  [proposal.id]: Number(e.target.value),
+                                })
+                              }
+                            >
+                              {proposal.plan.goals.map((g, i) => (
+                                <option key={i} value={i}>
+                                  {g.focus}
+                                  {i === 0 ? " · Recomendado" : ""}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        )}
                       {proposalGoals(proposal).map((goal, index) => (
                         <div key={index}>
                           <div className="coach-chat-proposal-focus">
@@ -1668,10 +1707,16 @@ export function CoachChat({
                                 : "Sin indicadores seleccionados"}
                             </p>
                           )}
-                          <p>
-                            Lo revisamos después de {goal.review_after_games}{" "}
-                            partidas.
-                          </p>
+                          {goal.terms ? (
+                            <AgreementSummary terms={goal.terms} />
+                          ) : (
+                            goal.review_after_games && (
+                              <p>
+                                Lo revisamos después de{" "}
+                                {goal.review_after_games} partidas.
+                              </p>
+                            )
+                          )}
                           {goal.evolution_definition && (
                             <ProposalReviewDefinition
                               definition={goal.evolution_definition}

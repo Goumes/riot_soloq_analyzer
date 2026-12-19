@@ -1,6 +1,14 @@
-import { coachPersonalReports } from "./personal-training.ts";
+import {
+  coachPersonalReports,
+  closedComparisons,
+} from "./personal-training.ts";
 import { outcomeReadings } from "../domain/training-outcomes.ts";
-import type { ChatMessage, ChatThread } from "../domain/chat.ts";
+import { trainingPopulation } from "../domain/training-reading.ts";
+import type {
+  ChatMessage,
+  ChatThread,
+  ChatMessageInput,
+} from "../domain/chat.ts";
 import type {
   Annotation,
   CoachingContext,
@@ -164,6 +172,7 @@ function compactGoal(goal: Goal) {
     "monitor_metrics",
     "skill",
     "success_criterion",
+    "agreement",
   ]);
 }
 export function compactProfile(context: CoachingContext | null) {
@@ -174,7 +183,25 @@ export function compactProfile(context: CoachingContext | null) {
 export function trainingOptions() {
   return {
     skills: TRAINING_SKILLS,
-    metrics: TRAINING_METRICS.map(({ id, label }) => ({ id, label })),
+    metrics: TRAINING_METRICS.map(({ id, label, unit }) => ({
+      id,
+      label,
+      unit,
+    })),
+    personal: {
+      queue: 420,
+      metric: ["mean", "count", "proportion"],
+      comparison: ["lt", "lte", "eq", "gte", "gt"],
+      events: ["CHAMPION_KILL", "ELITE_MONSTER_KILL"],
+      teams: ["ally", "enemy"],
+      monsters: ["DRAGON", "BARON_NASHOR", "RIFTHERALD", "HORDE"],
+      interval:
+        "Segundos relativos con extremos explícitos. Una vez por referencia.",
+      units:
+        "Media en la unidad original, proporción en %, conteo en partidas o eventos.",
+      instruction:
+        "Usa terms, con pregunta o medida o ambas. Acuerda con el jugador el criterio y cuándo revisar. Omite plazos no acordados. Pide ejemplos solo si responden a su pregunta.",
+    },
   };
 }
 async function evolutionReviews(
@@ -307,24 +334,6 @@ const patternSources = {
   late_deaths: ["late_player_deaths"],
   objectives: ["objective_events"],
 };
-
-function repeatedPattern(question: string): keyof typeof patternSources | null {
-  const text = normalized(question);
-  if (
-    !/\b(?:varias partidas|en mis partidas|se repite|a menudo|cada vez que|suelo|siempre que)\b/.test(
-      text,
-    )
-  )
-    return null;
-  if (/persegu|persigo|pelea|me tiro|inicio el combate/.test(text))
-    return "fights";
-  if (/muero|muert|morir/.test(text))
-    return /minuto 20|juego tardio|late game/.test(text)
-      ? "late_deaths"
-      : "deaths";
-  if (/dragon|baron|heraldo|objetivo neutral/.test(text)) return "objectives";
-  return null;
-}
 
 export async function coachingPatternExamples(
   repo: Repository,
@@ -633,6 +642,7 @@ export async function buildPlayerContext(
   messages: ChatMessage[],
   previousFocus: string[] = [],
   options: {
+    trainingTurn?: ChatMessageInput["training_turn"];
     evolutionScope?: EvolutionScope;
     history?: CoachPlayerHistory;
   } = {},
@@ -647,7 +657,12 @@ export async function buildPlayerContext(
   const comparison =
     evolutionScope &&
     requestedEvolutionComparison(history, thread, evolutionScope);
-  const intent = comparison ? "progress" : coachIntent(question);
+  const turn = options.trainingTurn;
+  const intent = turn
+    ? "training"
+    : comparison
+      ? "progress"
+      : coachIntent(question);
   const role = trainingRole(context);
   const roleMatches = all.filter((m) => m.role === role && isCoachingMatch(m));
   const activeGoals =
@@ -686,13 +701,37 @@ export async function buildPlayerContext(
             : intent === "match"
               ? roleMatches.slice(0, 1).map((m) => m.match_id)
               : [];
-  const focus = evolutionScope?.example_ids ?? inferredFocus;
+  const focus = turn
+    ? thread.match_ids
+    : (evolutionScope?.example_ids ?? inferredFocus);
   const matchesById = new Map(all.map((m) => [m.match_id, m]));
   const selected = [...new Set(focus)].flatMap((id) => {
     const match = matchesById.get(id);
     return match ? [match] : [];
   });
+  if (turn) {
+    const a = selectedGoals[0]?.agreement;
+    const eligible = new Set(
+      a ? trainingPopulation(a, selected).practice.map((m) => m.match_id) : [],
+    );
+    if (
+      evolutionScope ||
+      (turn.mode === "discover"
+        ? turn.agreementId || focus.length || thread.goal_ids.length
+        : !a ||
+          thread.goal_ids.length !== 1 ||
+          turn.agreementId !== a.id ||
+          !focus.length ||
+          eligible.size !== focus.length ||
+          (turn.mode === "brief" && focus.length !== 1))
+    )
+      throw new HttpError(
+        409,
+        "Revisa el ejercicio y la selección antes de consultar.",
+      );
+  }
   const packet: Record<string, unknown> = {
+    ...(turn ? { training_turn: turn } : {}),
     profile: compactProfile(context),
     active_goals: goals.map(compactGoal),
     selected_goal_ids: selectedGoals.map((g) => g.id),
@@ -710,15 +749,6 @@ export async function buildPlayerContext(
       focus_match_ids: [],
     };
   if (rankHistory) packet.rank_history = rankHistory;
-  const pattern = evolutionScope ? null : repeatedPattern(question);
-  if (pattern)
-    packet.pattern_examples = await coachingPatternExamples(
-      repo,
-      thread.match_ids,
-      pattern,
-      3,
-      history,
-    );
   packet.available = {
     matches_in_training_role: roleMatches.length,
     latest_match_id: roleMatches[0]?.match_id ?? null,
@@ -741,6 +771,23 @@ export async function buildPlayerContext(
           selectedGoals.some((g) => g.id === n.goal_id)),
     );
   if (isTraining) {
+    if (turn?.mode === "session")
+      packet.closed_comparisons = await closedComparisons(
+        repo,
+        context?.active_goals ?? [],
+        selected,
+        notes,
+      );
+    if (turn && turn.mode !== "discover") {
+      Object.assign(packet, await coachPersonalReports(repo, goals, selected));
+      packet.last_decision = goals[0].personal_history?.decisions.at(-1);
+      packet.training_options = trainingOptions();
+      packet.citations = citationCatalog([
+        ...selected.map((m) => matchReferences(m)[0]),
+        ...goals.map(goalReference),
+      ]);
+      return { intent, packet, focus_match_ids: focus };
+    }
     Object.assign(packet, await coachPersonalReports(repo, goals, all));
     packet.training_outcomes = outcomeReadings(goals, all, role);
     packet.evolution_reviews = await evolutionReviews(goals, all, notes, role);

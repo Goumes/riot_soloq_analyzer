@@ -515,6 +515,16 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await expect(
     goalDialog.getByLabel("¿Qué habilidad quieres trabajar?", { exact: true }),
   ).toHaveValue("Borrador de objetivo persistente");
+  for (const [name, value] of Object.entries({
+    reason: "Ayudar al equipo",
+    situation: "Al entrar en el río",
+    success: "Esperar respuesta",
+    question: "¿Qué comuniqué?",
+    reviewWhen: "Tras la pelea",
+    adjustWhen: "Si llego tarde",
+    closeWhen: "Cuando sea habitual",
+  }))
+    await goalDialog.locator(`[name="${name}"]`).fill(value);
   await goalDialog
     .getByRole("button", { name: "Guardar objetivo", exact: true })
     .click();

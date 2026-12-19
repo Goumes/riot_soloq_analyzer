@@ -1,0 +1,16 @@
+{
+  "focus": "Coordinar la entrada",
+  "exercise": "Avisar antes de iniciar",
+  "terms": {
+    "priority": "Coordinar la entrada",
+    "reason": "Que el equipo pueda seguirme",
+    "situation": "Antes de entrar al río",
+    "exercise": "Avisar antes de iniciar",
+    "success": "Esperar la respuesta del equipo",
+    "reviewWhen": "Cuando volvamos a disputar el río",
+    "adjustWhen": "Si el aviso llega tarde",
+    "closeWhen": "Cuando sea habitual",
+    "population": { "queue": 420 },
+    "question": "¿Quién podía seguirme?"
+  }
+}

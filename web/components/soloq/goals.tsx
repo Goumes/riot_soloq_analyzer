@@ -1,4 +1,5 @@
 "use client";
+import { PersonalPlan, AgreementEditor } from "./personal-plan";
 import { TrainingOutcome } from "./training-outcome";
 import { useFormDraft } from "@/lib/client/form-drafts";
 import { useWorkspaceState } from "@/lib/client/workspace";
@@ -220,6 +221,13 @@ export function GoalsView({
       </div>
       <div className="goals-grid">
         {visible.map((goal, index) => {
+          if (goal.agreement)
+            return (
+              <PersonalPlan
+                key={goal.agreement.id}
+                {...{ data, reload, notify, openMatch, goal }}
+              />
+            );
           const progress = practiceEvidence(
             goal,
             goal.agreement || goal.role ? data.matches : matches,
@@ -449,7 +457,14 @@ export function GoalsView({
           </p>
         </div>
       </Panel>
-      {editing !== undefined && (
+      {editing === null && (
+        <AgreementEditor
+          {...{ data, reload, notify }}
+          action="start"
+          onClose={() => setEditing(undefined)}
+        />
+      )}
+      {editing && (
         <Modal
           title={editing ? "Editar objetivo" : "Nuevo foco de entrenamiento"}
           onClose={() => setEditing(undefined)}
@@ -564,8 +579,7 @@ export function GoalsView({
                   min={1}
                   step={1}
                   defaultValue={
-                    draft.horizon ??
-                    (editing ? (editing.review_after_games ?? "") : 5)
+                    draft.horizon ?? editing.review_after_games ?? ""
                   }
                 />
               </Field>

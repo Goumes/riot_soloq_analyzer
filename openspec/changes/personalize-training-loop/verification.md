@@ -13,3 +13,7 @@ La corrección de la prueba pasó cinco veces seguidas en Linux x64. Los control
 ## Lectura compartida
 
 La [PR 63](https://github.com/Goumes/riot_soloq_analyzer/pull/63) pasó typecheck, lint y 300 pruebas en Linux x64 con Node 22.23.4. Pasaron [web](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50519694843) y [OpenSpec](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50519694863) en `8abaae55f99421a7d4860d9ef0329c0ccdfefc50`. En el árbol integrado `d9d47e4f0d8fd50822db75072bcdb4134d46d86b` pasaron las 38 pruebas de training-outcome*, coach-context. La revisión independiente permitió corregir conteos parciales, referencias truncadas, filtros y lecturas históricas. Queda acreditada 1.3.
+
+## Registros del perfil
+
+La [PR 64](https://github.com/Goumes/riot_soloq_analyzer/pull/64) pasó typecheck, lint, 302 pruebas web, quality, spec:check y los controles [web](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50539976271) y [OpenSpec](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50539976254) en `6f00adc0b65fed652b4febfb5a9270576b29f666`. En el árbol integrado `992b45b897203a6665654c1955abeebcb085039f` volvieron a pasar las dos pruebas de personal-records con SQLite, Linux x64 y Node 22.23.4. Las copias segmentadas usan un almacenamiento temporal simulado. La revisión independiente detectó referencias fuera de periodo y modificaciones concurrentes. El cierre ahora verifica la revisión de las fuentes al escribir. Queda acreditada 1.4.

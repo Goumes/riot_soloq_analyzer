@@ -9,7 +9,7 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
 | 1 | [personalize-training-loop](../openspec/changes/personalize-training-loop/tasks.md) | Acuerdo de personalización con el responsable | Descubrir una prioridad, acordar cómo practicarla y revisar el progreso por partida hasta ajustar o cerrar, con evidencia cuantitativa o cualitativa. | — |
-| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de los hitos para el dictamen global | Evaluar el recorrido de entrenamiento personalizado en Windows y registrar regresiones. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. | 3.1←1 |
+| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Candidato personalizado para Windows | Probar el recorrido con el responsable y resolver la aceptación individual con sus comentarios y los controles técnicos del paquete. | 1 |
 | Diferido | [harden-security](../openspec/changes/harden-security/tasks.md) | Autorización de la modalidad alojada y entorno aislado | Acreditar con dos identidades del proveedor el acceso, la separación y la recuperación. El backend privado de Riot tiene su propia evidencia. | — |
 
 ### Cómo seleccionar trabajo
@@ -27,6 +27,8 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 - **Entrega.** La aceptación del instalador de prueba (antiguo 2d) y la publicación de RC.6 corresponden a ese hito. Cada nuevo paquete requiere revisión de instalación, actualización, recuperación, huella y presupuestos del [ADR 0003](adr/0003-escritorio-tauri.md). La excepción de interrupción de RC.6 se limita a ese paquete.
 
 ## Trabajo fuera de la cola
+
+**Pruebas con otros jugadores.** Cuando el responsable decida compartir una versión por el canal privado existente, recoger sus comentarios por versión y recorrido. Contrastar problemas repetidos con los requisitos antes de abrir nuevas tareas. Para evaluar utilidad sostenida se necesitan observaciones voluntarias de varias sesiones, selección, cobertura, abandono e incertidumbre. Esta evaluación se retira de la cola individual sin darla por realizada.
 
 Los planes retirados se recuperan en [Git, revisión b766d85](https://github.com/Goumes/riot_soloq_analyzer/tree/b766d855a8efd4d0838bc7e8e7774e55c78b375a/openspec/changes) o en la revisión indicada en la fila. Al cumplirse la condición, volver a contrastar el alcance con las specs vigentes y proponer el incremento mínimo.
 

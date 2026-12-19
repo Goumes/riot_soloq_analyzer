@@ -30,7 +30,7 @@ Cada fila contrasta los grupos de requisitos de una spec con sus entradas, contr
 | Cambio y decisión | Evidencia y trabajo restante |
 |---|---|
 | [personalize-training-loop](../../openspec/changes/personalize-training-loop/tasks.md) · Prioridad de producto | Extender los acuerdos del Coach y el seguimiento de supervivencia a criterios personales. Verificar orientación inicial, registro breve y evolución por partida hasta ajustar o cerrar. |
-| [validate-strategic-outcomes](../../openspec/changes/validate-strategic-outcomes/tasks.md) · Por hito | Contrastar los guiones y la referencia RC.6 fijados en la estabilización. Reutilizar informes de CI. El dictamen de utilidad requiere uso voluntario y evaluación independiente. |
+| [validate-strategic-outcomes](../../openspec/changes/validate-strategic-outcomes/tasks.md) · Por versión | Probar el recorrido personalizado con el responsable en Windows, comprobar los controles técnicos aplicables y registrar su decisión. La evaluación con otros jugadores se retoma cuando decida compartir la versión. |
 | [harden-security](../../openspec/changes/harden-security/tasks.md) · Diferido | Los deltas de persistencia privada, puente y contrato de herramientas se incorporaron a las specs actuales. La matriz emulada, las pruebas del callback y la revisión nativa permiten distinguir el control local del ensayo pendiente con dos identidades alojadas. |
 
 ### Planes retirados

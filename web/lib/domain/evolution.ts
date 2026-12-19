@@ -245,7 +245,10 @@ export function metricComparison(
     enough,
     mixed,
     reason,
-    provenance: summarizeMetricProvenance([...validPrevious, ...validCurrent], metric.id),
+    provenance: summarizeMetricProvenance(
+      [...validPrevious, ...validCurrent],
+      metric.id,
+    ),
     uncertainty:
       metric.id === "cs_per_min" && mode === "median"
         ? csPerMinuteUncertainty(previousMatches, currentMatches)
@@ -312,7 +315,13 @@ export function evolutionModel(
     filters.mode,
     goal ? (goal.after_game_start_timestamp ?? null) : undefined,
   );
-  const practice = goal ? practiceEvidence(goal, all, data.annotations) : null;
+  const practice = goal
+    ? practiceEvidence(
+        goal,
+        goal.agreement ? data.matches : all,
+        data.annotations,
+      )
+    : null;
   const practicedIds = practice && new Set(practice.match_ids);
   const practicedMatches = practicedIds
     ? matches.filter((match) => practicedIds.has(match.match_id))

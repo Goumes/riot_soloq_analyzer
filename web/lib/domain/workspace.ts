@@ -28,6 +28,10 @@ export const workspaceSchema = z
     "evolution.filtersByView": z
       .record(z.string().min(1).max(150), evolutionFiltersSchema)
       .refine((value) => Object.keys(value).length <= 100),
+    "training.omitted": z.record(
+      z.string().max(320),
+      z.array(z.string().min(1).max(150)).max(1500),
+    ),
     "coach.mode": z.enum(["chat", "manual"]),
     "coach.inference": coachChoiceSchema,
     "coach.chatDraft": z.string().max(20000),

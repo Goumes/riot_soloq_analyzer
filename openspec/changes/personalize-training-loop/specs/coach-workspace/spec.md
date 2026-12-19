@@ -34,6 +34,11 @@ El Coach SHALL proponer en lenguaje del jugador qué problema trabajar, cuándo 
 - **THEN** el Coach recupera el ejercicio vigente, las partidas, los registros y la revisión previa, distingue resultado de aplicación y explica qué mantendría o cambiaría y por qué
 - **AND** si faltan datos determinantes pide el contexto necesario y deja el acuerdo vigente hasta que se confirme una decisión
 
+#### Scenario: Reintentar una revisión solicitada
+
+- **WHEN** la misma solicitud de revisión se repite por doble pulsación o por recuperación de la respuesta
+- **THEN** se recupera un único turno del perfil correspondiente con las partidas elegidas sin lanzar otra inferencia
+
 #### Scenario: Cerrar y pasar a otra prioridad
 
 - **WHEN** el jugador y el Coach revisan el criterio de cierre y el jugador confirma cerrar

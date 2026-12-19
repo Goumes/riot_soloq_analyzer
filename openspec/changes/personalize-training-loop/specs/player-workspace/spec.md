@@ -14,10 +14,21 @@ Inicio SHALL destacar la siguiente acción del perfil y explicar para qué sirve
 - **WHEN** el jugador vuelve con un acuerdo activo
 - **THEN** ve la situación que debe reconocer, la acción que quiere practicar y cómo comprobarla, aunque el ejercicio sea cualitativo o el Coach esté desconectado
 
+#### Scenario: Sincronizar sin consumir un turno
+
+- **WHEN** se incorporan partidas nuevas, aunque se alcance el momento acordado para revisar
+- **THEN** el progreso se actualiza localmente y se muestran las partidas propuestas para revisión sin iniciar inferencia al sincronizar, navegar o terminar la sesión
+
 #### Scenario: Revisar la sesión desde Inicio
 
-- **WHEN** se han incorporado partidas nuevas
-- **THEN** el jugador puede revisar y cambiar la selección propuesta antes de enviar al Coach las partidas y el contexto del ejercicio sin perder un borrador ni iniciar inferencia al navegar
+- **WHEN** el jugador ve la selección de partidas y el ejercicio en Inicio
+- **THEN** puede cambiar la selección o pedir la revisión con una sola acción explícita sobre la selección visible
+- **AND** la petición conserva el borrador de chat y sus adjuntos sin incluirlos en el envío
+
+#### Scenario: Coach desconectado
+
+- **WHEN** el jugador intenta revisar sin conexión al Coach y más tarde recupera la conexión
+- **THEN** puede seguir consultando su progreso y retomar la selección sin que se envíe una petición automática
 
 ### Requirement: Registro breve y continuidad entre vistas
 

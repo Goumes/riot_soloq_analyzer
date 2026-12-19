@@ -9,7 +9,7 @@ Hoy Inicio pide elegir un objetivo y el seguimiento avanzado presupone que el ju
 - Abrir una conversación desde Inicio con una inquietud propia o con «No sé por dónde empezar». Contrastar hipótesis con partidas, contexto y preferencias antes de acordar una prioridad.
 - Acordar un ejercicio, su situación de uso, cómo revisarlo y qué justificaría cambiarlo o cerrarlo. Permitir reglas compuestas con datos disponibles, preguntas cualitativas o ambas.
 - Mostrar la próxima acción, registrar la práctica sin rellenar una reflexión completa y consultar el progreso partida a partida. Reservar estadísticas generales para consulta voluntaria.
-- Retomar la revisión con el contexto del plan, proponer ajustes y conservar el aprendizaje al pasar a otra prioridad.
+- Actualizar el progreso local al sincronizar. Ofrecer una revisión con el Coach a petición del jugador, con las partidas ya seleccionadas y el contexto del plan. Conservar el aprendizaje al ajustar el ejercicio o cambiar de prioridad.
 
 ### Dependencies
 

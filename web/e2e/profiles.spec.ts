@@ -987,6 +987,7 @@ test("al volver solo consulta el perfil que lo pidió y respeta una pausa entre 
   await expect
     .poll(() => actions)
     .toEqual(["open", "signal", "update", "signal", "continue"]);
+  await expect(manual).toBeEnabled();
   expect(steps).toBe(1);
   expect(turns).toBe(0);
 });

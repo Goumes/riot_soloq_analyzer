@@ -487,7 +487,9 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await goalDialog
     .getByLabel("Ejercicio concreto", { exact: true })
     .fill("Revisar una decisión por partida");
-  await goalDialog.getByLabel("Revisar después de", { exact: true }).fill("7");
+  await goalDialog
+    .getByLabel("Partidas hasta revisar (opcional)", { exact: true })
+    .fill("7");
   await goalDialog.getByRole("button", { name: "Cerrar", exact: true }).click();
   await chooseAccount(page, mid.label);
   await expect(

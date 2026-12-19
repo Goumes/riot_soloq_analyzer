@@ -13,7 +13,7 @@
 - [ ] 2.4 Tras `track-training-outcomes`, evaluar sesiones y objetivos de participantes voluntarios. Informar cobertura, selección, abandono e incertidumbre con datos agregados y conservar abierto el criterio cuando falte evidencia.
 
 - **Bloqueo.** 2.1 El responsable confirmó el funcionamiento de ambas versiones del ZIP `2bfa906` el 19 de diciembre de 2026. La [aceptación funcional](../archive/2026-12-19-redesign-frontend/tasks.md) cubre el recorrido de revisión. Para comparar progreso, apertura de evidencia y elección de entrenamiento faltan registros por tarea y versión de éxito, tiempo y errores, con las ventanas y el entorno de la sesión. No se asignan tiempos ni tasas a la confirmación global.
-- **Bloqueo.** 2.4 Requiere completar `track-training-outcomes` y disponer de observaciones longitudinales voluntarias. Las partidas sintéticas no acreditan el resultado del jugador.
+- **Bloqueo.** 2.4 El [seguimiento](../archive/2026-12-19-track-training-outcomes/tasks.md) está disponible. Faltan observaciones longitudinales voluntarias. Las partidas sintéticas no acreditan el resultado del jugador.
 
 ## 3. Dictamen
 

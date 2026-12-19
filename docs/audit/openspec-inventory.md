@@ -29,7 +29,6 @@ Cada fila contrasta los grupos de requisitos de una spec con sus entradas, contr
 
 | Cambio y decisión | Evidencia y trabajo restante |
 |---|---|
-| [track-training-outcomes](../../openspec/changes/track-training-outcomes/tasks.md) · Adelantado | `training-review.ts`, `training-metrics.ts` y `evolution-uncertainty.test.ts` permiten partir de una métrica vigente. Faltan protocolo prospectivo, dos ventanas y decisión auditable. |
 | [deepen-match-diagnostics](../../openspec/changes/deepen-match-diagnostics/tasks.md) · Reducido | `riot-normalizer.ts` ya conserva eventos discretos. Validar una regla de oportunidad y después distribución con tabla equivalente. Aplazar la exploración abierta de métricas económicas hasta identificar una decisión distinta. |
 | [validate-strategic-outcomes](../../openspec/changes/validate-strategic-outcomes/tasks.md) · Por hito | Contrastar los guiones y la referencia RC.6 fijados en la estabilización. Reutilizar informes de CI. El dictamen de utilidad requiere uso voluntario y evaluación independiente. |
 | [harden-security](../../openspec/changes/harden-security/tasks.md) · Diferido | Los deltas de persistencia privada, puente y contrato de herramientas se incorporaron a las specs actuales. La matriz emulada, las pruebas del callback y la revisión nativa permiten distinguir el control local del ensayo pendiente con dos identidades alojadas. |
@@ -42,6 +41,7 @@ Cada fila contrasta los grupos de requisitos de una spec con sus entradas, contr
 
 | Archivo y commit | Evidencia observada y alcance |
 |---|---|
+| [Seguimiento de supervivencia](../../openspec/changes/archive/2026-12-19-track-training-outcomes/tasks.md) · `54f751f` | [PR #57](https://github.com/Goumes/riot_soloq_analyzer/pull/57). Referencia fija y dos bloques de diez partidas. Umbral de una muerte menos por partida de media, sesiones, citas y decisiones confirmadas. Falta evidencia longitudinal voluntaria. |
 | [Revisión de Evolución y Plan](../../openspec/changes/archive/2026-12-19-redesign-frontend/tasks.md) · `7011d34` | [PR #51](https://github.com/Goumes/riot_soloq_analyzer/pull/51) y [PR #54](https://github.com/Goumes/riot_soloq_analyzer/pull/54). Retorno con filtros y foco, perfiles aislados y distinción entre cero y ausencia. El responsable confirmó ambas pruebas de Windows del ZIP `2bfa906`. Contraste medido en Chromium. Queda abierta la comparación temporal. |
 | [Núcleo de perfiles](../../openspec/changes/archive/2026-12-18-stabilize-profile-core/tasks.md) · `43f5aee` | [PR #49](https://github.com/Goumes/riot_soloq_analyzer/pull/49). Paridad de cinco huellas, rollback, concurrencia y reapertura SQLite sin red en Windows x64. Los presupuestos de la interfaz instalada se miden por entrega. |
 | [Flujo de desarrollo](../../openspec/changes/archive/2026-12-18-streamline-development-loop/tasks.md) · `07d4e4e` | [Mediciones y PR #47](../../openspec/changes/archive/2026-12-18-streamline-development-loop/evidence.md). Se verificaron la preparación, selección y reanudación, los checks obligatorios y los ensayos Windows. |

@@ -28,7 +28,11 @@ Distinguir el cierre de la repetición vinculada de la señal pospartida de [sin
 
 ### Contexto y coste por pregunta
 
-Resolver en el servidor las referencias autorizadas del perfil. Incluir la pregunta, el ejercicio pertinente, los mensajes necesarios del punto y las muestras y eventos disponibles en la ventana actual de ±90 segundos. Distinguir cobertura, hechos, declaraciones, hipótesis y acuerdos. Permitir consultar conclusiones pertinentes con enlace al turno original. Reutilizar el texto ya producido y la confirmación versionada del plan. Evitar cargar todo el historial o generar resúmenes mediante llamadas adicionales.
+Resolver en el servidor las referencias autorizadas del perfil. Incluir la pregunta, el ejercicio pertinente, los mensajes necesarios del punto y las muestras y eventos disponibles en la ventana actual de ±90 segundos. Distinguir cobertura, hechos y declaraciones.
+
+Al preparar el turno solicitado, seleccionar localmente los antecedentes vinculados al problema planteado o al ejercicio. Incluir solo el fragmento pertinente, su estado y la referencia al turno, partida y segundo originales. Si falta una relación justificable, omitirlo. El historial completo sigue disponible para abrirlo a petición. Evitar inferencias adicionales para seleccionar o resumir y el reenvío de imágenes anteriores.
+
+Conservar como hipótesis toda interpretación que el jugador no haya confirmado. Una conclusión confirmada conserva su alcance original. Para modificar el plan, presentar una propuesta nueva y exigir la confirmación de su versión mediante el flujo existente.
 
 Cada solicitud explícita de sugerencias o respuesta abre como máximo un turno. Navegar, marcar, preparar imágenes y reabrir el historial requieren cero turnos. Correlacionar por perfil, conversación y solicitud. Al reconectar consultar el resultado original. Ante un fallo definitivo, permitir formular una nueva pregunta por decisión del jugador.
 

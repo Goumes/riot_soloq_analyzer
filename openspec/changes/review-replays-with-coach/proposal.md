@@ -8,7 +8,7 @@ El jugador quiere discutir una jugada mientras mira su repetición oficial y rec
 
 - Revisar en Windows una repetición abierta por el jugador en League of Legends. Saltar a momentos sugeridos por el Coach o fijar un instante libre durante la reproducción.
 - Conversar junto a la repetición con texto y cronología por defecto. Permitir añadir a una pregunta una secuencia breve de capturas elegidas por el jugador.
-- Guardar preguntas, respuestas y conclusiones por jugada. Recuperar en revisiones futuras solo lo pertinente del perfil, incluso cuando falte la grabación.
+- Guardar preguntas, respuestas y conclusiones por jugada, incluso cuando falte la grabación. En cada revisión solicitada recuperar automáticamente solo los antecedentes pertinentes del perfil, distinguir hipótesis de acuerdos confirmados y pedir aprobación antes de modificar el plan.
 
 ### Dependencies
 

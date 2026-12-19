@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Vincular anotaciones y conversaciones por perfil, partida e instante. Documentar la versión y probar en SQLite dos perfiles con los mismos identificadores, vínculos opcionales, datos antiguos y restauración completa y segmentada sin vídeo.
 - [ ] 1.2 Integrar sugerencias bajo demanda, marcado libre y conversación por jugada en la ficha y el ejercicio. Probar con teclado la selección de 12:34 sin evento, el avance del reloj con borrador abierto, una cronología incompleta y el retorno a la conversación sin alterar el desfase del vídeo local.
-- [ ] 1.3 Acotar la evidencia por pregunta y recuperar conclusiones con procedencia. Probar con proveedor simulado una duda visual sin imágenes, una hipótesis previa, una referencia corregida y otra ajena. Verificar que se mantiene el plan hasta su confirmación y que navegar o reabrir no genera turnos.
+- [ ] 1.3 Seleccionar antecedentes por pregunta o ejercicio. Inspeccionar el turno con proveedor simulado ante una duda visual sin imágenes, una hipótesis, una conclusión confirmada y una referencia corregida. Verificar enlaces al instante, exclusión de conversaciones irrelevantes y ajenas, una única inferencia incluso sin antecedentes y cero al navegar o reabrir. Comprobar que una propuesta pendiente o rechazada conserva el plan.
 
 ## 2. Repetición oficial
 

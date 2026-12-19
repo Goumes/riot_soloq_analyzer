@@ -64,10 +64,6 @@
     "web/lib/domain/riot-sync.ts"
   ],
   [
-    "cf64cbb144eb3836302a83ffd373833bf548ca0de25b2aebaeb24236bf8afd2f",
-    "web/lib/server/api.ts"
-  ],
-  [
     "431cbfc2da85818ed8c696df623bf073649f43a6b3d2d641542a642975722b80",
     "web/lib/server/chat.ts"
   ],
@@ -82,10 +78,6 @@
   [
     "ef1e55105b619014447726a58401594d4f5cbea06165a8e15af8aba4155ebfda",
     "web/lib/server/refresh.ts"
-  ],
-  [
-    "8457595f866715a6275ef22e3e4696318060e140856f2c880fc837ac39c34a78",
-    "web/lib/server/repository.ts"
   ],
   [
     "64aa7197dca2e19b761cd1bae8fa2a3ae9312f1c185652f3e0a6de5f4e430970",

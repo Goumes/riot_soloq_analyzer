@@ -1,3 +1,4 @@
+import { acceptsPractice, practiceKey } from "../domain/personal-records.ts";
 import {
   DEFAULT_PROFILE_ID,
   GLOBAL_PROFILE_ID,
@@ -299,7 +300,7 @@ export class Repository {
     const [matches, annotations, version] = await this.db.batch([
       this.query(
         `SELECT summary,review_status,payload_key FROM matches
-        WHERE profile_id=(SELECT profile_id FROM current_profile) AND role=?`,
+        WHERE profile_id=(SELECT profile_id FROM current_profile) AND role=coalesce(nullif(?,''),role)`,
         role,
       ),
       this.query(
@@ -579,6 +580,38 @@ export class Repository {
     const availableIds = new Set([...known.keys(), ...incoming.keys()]);
     const existingContext = await this.context();
     const contextForNotes = mergeImportContext(existingContext, doc);
+    if (notes.some((n) => n.practice)) {
+      const existing = await this.listAnnotations();
+      const keys = new Map(
+        existing.filter((n) => n.practice).map((n) => [practiceKey(n), n.id]),
+      );
+      const byId = new Map(existing.map((n) => [n.id, n]));
+      for (const note of notes) {
+        if (!note.practice) continue;
+        const key = practiceKey(note);
+        const duplicate = byId.get(note.id);
+        if (
+          (keys.has(key) && keys.get(key) !== note.id) ||
+          (duplicate && practiceKey(duplicate) !== key)
+        )
+          throw new ValidationError(
+            "La copia contiene una práctica que entra en conflicto con el perfil.",
+          );
+        keys.set(key, note.id);
+      }
+    }
+    for (const note of notes) {
+      if (
+        note.practice &&
+        !acceptsPractice(
+          contextForNotes?.active_goals.find((g) => g.id === note.goal_id),
+          note,
+        )
+      )
+        throw new ValidationError(
+          "La versión del ejercicio no coincide con el perfil.",
+        );
+    }
     const goalIds = new Set(
       contextForNotes?.active_goals.map((g) => g.id) || [],
     );
@@ -793,13 +826,16 @@ export class Repository {
     context: CoachingContext,
     label?: string,
     expected?: CoachingContext | null,
+    assessmentSources?: Awaited<
+      ReturnType<Repository["assessmentEvidence"]>
+    >["sources"],
   ) {
     const previous = expected === undefined ? await this.context() : expected;
     await new ChatRepository(this.db, this.bucket, this.profileId).applyGoals(
       [],
       previous,
       context,
-      { profile: { role: trainingRole(context), label } },
+      { profile: { role: trainingRole(context), label }, assessmentSources },
     );
   }
   async listAnnotations(): Promise<Annotation[]> {
@@ -815,6 +851,46 @@ export class Repository {
       id,
     ).first<{ payload: string }>();
     return row ? JSON.parse(row.payload) : null;
+  }
+  async savePractice(
+    note: Annotation,
+    context: CoachingContext,
+    previous?: Annotation,
+  ) {
+    const guard = this.query(
+      `SELECT CASE WHEN
+      (SELECT value FROM app_meta WHERE profile_id=(SELECT profile_id FROM current_profile) AND key='context') IS ?
+      AND (SELECT payload FROM annotations WHERE profile_id=(SELECT profile_id FROM current_profile) AND match_id=?
+        AND json_extract(payload,'$.goal_id')=? AND json_extract(payload,'$.practice.agreementId')=?) IS ?
+      AND NOT EXISTS(SELECT 1 FROM annotations WHERE profile_id=(SELECT profile_id FROM current_profile) AND json_extract(payload,'$.practice.request')=?)
+      THEN 1 ELSE json('') END`,
+      JSON.stringify(context),
+      note.match_id,
+      note.goal_id,
+      note.practice!.agreementId,
+      previous ? JSON.stringify(previous) : null,
+      note.practice!.request,
+    );
+    try {
+      await this.db.batch([
+        guard,
+        this.query(
+          "INSERT INTO annotations(profile_id,id,match_id,payload,created_at,updated_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?) ON CONFLICT(profile_id,id) DO UPDATE SET payload=excluded.payload,updated_at=excluded.updated_at",
+          note.id,
+          note.match_id,
+          JSON.stringify(note),
+          note.created_at,
+          note.updated_at,
+        ),
+      ]);
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("malformed JSON"))
+        throw new HttpError(
+          409,
+          "La respuesta o el acuerdo han cambiado. Recarga el ejercicio.",
+        );
+      throw error;
+    }
   }
   async saveAnnotation(note: Annotation) {
     const statement = this.query(

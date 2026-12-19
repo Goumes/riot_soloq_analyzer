@@ -1,0 +1,246 @@
+import assert from "node:assert/strict";
+import test, { type TestContext } from "node:test";
+import { parseDocument } from "../lib/domain/importer.ts";
+import { exportProfileBackup } from "../lib/server/backup.ts";
+import { ChatRepository } from "../lib/server/chat-repository.ts";
+import { D1PayloadStore } from "../lib/server/payload-store.ts";
+import { Repository } from "../lib/server/repository.ts";
+import { savePersonalRecord } from "../lib/server/personal-records.ts";
+import {
+  exportSegmentedProfile,
+  restoreSegmentedProfile,
+  type LocalBackupRuntime,
+} from "../lib/server/local-profile-backup.ts";
+import { seedCoachScenario } from "./helpers/coach-scenario.ts";
+import { SQLiteD1 } from "./helpers/storage.ts";
+function store(t: TestContext) {
+  const db = new SQLiteD1();
+  t.after(() => db.close());
+  const payload = new D1PayloadStore(db.asD1());
+  const repo = new Repository(db.asD1(), payload);
+  const chats = new ChatRepository(db.asD1(), payload);
+  const runtime: LocalBackupRuntime = {
+    async stage() {
+      const frames = new Map<number, Uint8Array<ArrayBuffer>>();
+      return {
+        async write(i, b) {
+          frames.set(i, b.slice());
+        },
+        async read(i) {
+          return frames.get(i)!;
+        },
+        async close() {},
+      };
+    },
+    progress() {
+      return undefined;
+    },
+    async transaction(_mode, visit) {
+      return visit(db.asD1());
+    },
+  };
+  return { db, repo, chats, runtime };
+}
+const terms = {
+  priority: "Comunicación",
+  reason: "Anticipar la jugada",
+  situation: "Antes de pelear",
+  exercise: "Avisar al equipo",
+  success: "Indicar la ruta",
+  question: "¿Qué comuniqué?",
+  reviewWhen: "Después de la pelea",
+  adjustWhen: "Si no se entiende",
+  closeWhen: "Cuando sea habitual",
+  population: { queue: 420, role: "BOTTOM" },
+};
+test("registros, correcciones y cierre sobreviven al reinicio y a las dos copias", async (t) => {
+  const { db, repo, chats, runtime } = store(t);
+  const { matches } = await seedCoachScenario(repo, 3);
+  const at = matches[0].game_start_timestamp;
+  const profile = repo.profileId;
+  const start = {
+    profile,
+    action: "start",
+    confirmed: true,
+    terms,
+    request: "plan",
+  };
+  await savePersonalRecord(repo, start, at);
+  await savePersonalRecord(repo, start, at);
+  const base = { profile, goalId: "plan", agreementId: "plan" };
+  const note = {
+    ...base,
+    action: "practice",
+    matchId: matches[1].match_id,
+    response: "tried",
+    note: "Antes del río",
+    previousRequest: null,
+    request: "note",
+  };
+  await assert.rejects(
+    savePersonalRecord(repo, { ...note, profile: "other" }),
+    /perfil/,
+  );
+  await savePersonalRecord(repo, note);
+  await savePersonalRecord(repo, note);
+  const correction = {
+    ...note,
+    request: "correction",
+    previousRequest: "note",
+    response: "no-opportunity",
+    note: undefined,
+  };
+  await savePersonalRecord(repo, correction);
+  await assert.rejects(
+    savePersonalRecord(repo, {
+      ...correction,
+      matchId: matches[2].match_id,
+      previousRequest: null,
+    }),
+    /cambiado/,
+  );
+  await assert.rejects(savePersonalRecord(repo, note), /cambiado/);
+  const notes = await repo.listAnnotations();
+  assert.equal(notes.length, 1);
+  assert.equal(notes[0].exercise_applied, null);
+  assert.equal(notes[0].body, "Antes del río");
+  const change = {
+    ...base,
+    request: "change",
+    action: "adjust",
+    reason: "Mejorar el aviso",
+    terms: { ...terms, exercise: "Señalar la ruta" },
+    matchIds: [note.matchId],
+    confirmed: true,
+  };
+  const when = matches[1].game_start_timestamp + 1;
+  db.failBatchAt = 0;
+  await assert.rejects(savePersonalRecord(repo, change, when));
+  assert.equal(
+    (await repo.context())!.active_goals.at(-1)?.agreement?.id,
+    "plan",
+  );
+  await savePersonalRecord(repo, change, when);
+  await savePersonalRecord(repo, change, when);
+  await savePersonalRecord(
+    repo,
+    {
+      ...base,
+      agreementId: "change",
+      action: "achieved",
+      request: "closed",
+      reason: "Ya es habitual",
+      matchIds: [matches[2].match_id],
+      confirmed: true,
+    },
+    matches[2].game_start_timestamp + 1,
+  );
+  const context = await new Repository(
+    db.asD1(),
+    new D1PayloadStore(db.asD1()),
+  ).context();
+  const goal = context!.active_goals.find((g) => g.id === "plan")!;
+  assert.equal(goal.status, "completed");
+  assert.equal(
+    goal.personal_history?.decisions[0].evidence[0].response,
+    "no-opportunity",
+  );
+  const backup = await (await exportProfileBackup(repo, chats)).json();
+  const full = store(t);
+  await full.repo.importDocument(parseDocument(backup));
+  const segmented = store(t);
+  const response = await exportSegmentedProfile(runtime, profile, "local");
+  await restoreSegmentedProfile(
+    segmented.runtime,
+    profile,
+    "local",
+    new Request("http://localhost", {
+      method: "POST",
+      body: await response.arrayBuffer(),
+    }),
+    null,
+  );
+  for (const target of [full, segmented]) {
+    assert.deepEqual(await target.repo.context(), context);
+    assert.deepEqual(await target.repo.listAnnotations(), notes);
+  }
+  for (const field of [
+    "version",
+    "previous",
+    "note",
+    "match",
+    "late",
+    "duplicate",
+    "future",
+  ]) {
+    const bad = JSON.parse(JSON.stringify(backup));
+    const g = bad.coaching_context.active_goals.find(
+      (x: { id: string }) => x.id === "plan",
+    );
+    if (field === "late") bad.web_annotations[0].match_id = matches[2].match_id;
+    if (field === "duplicate")
+      bad.web_annotations.push({ ...bad.web_annotations[0], id: "duplicate" });
+    if (field === "future")
+      g.personal_history.decisions[0].evidence[0].matchId = matches[2].match_id;
+    if (field === "version") g.agreement.version = 99;
+    if (field === "previous") g.agreement.previous = "foreign";
+    if (field === "note")
+      bad.web_annotations[0].practice.agreementId = "foreign";
+    if (field === "match")
+      g.personal_history.decisions[0].evidence[0].matchId = "EUW1_9999";
+    assert.throws(() => parseDocument(bad));
+    assert.deepEqual(await full.repo.context(), context);
+  }
+});
+
+test("una corrección concurrente invalida el cierre y el reintento conserva la respuesta nueva", async (t) => {
+  const { repo } = store(t);
+  const { matches } = await seedCoachScenario(repo, 2);
+  const profile = repo.profileId;
+  await savePersonalRecord(
+    repo,
+    { profile, action: "start", terms, request: "plan", confirmed: true },
+    matches[0].game_start_timestamp,
+  );
+  const base = { profile, goalId: "plan", agreementId: "plan" };
+  const note = {
+    ...base,
+    action: "practice",
+    matchId: matches[1].match_id,
+    request: "original",
+    response: "tried",
+    previousRequest: null,
+  };
+  await savePersonalRecord(repo, note);
+  const save = repo.saveContextRecord.bind(repo);
+  t.mock.method(
+    repo,
+    "saveContextRecord",
+    async (...args: Parameters<Repository["saveContextRecord"]>) => {
+      await savePersonalRecord(repo, {
+        ...note,
+        previousRequest: "original",
+        request: "corrected",
+        response: "skipped",
+      });
+      return save(...args);
+    },
+    { times: 1 },
+  );
+  const close = {
+    ...base,
+    action: "abandoned",
+    reason: "Cambio de prioridad",
+    matchIds: [note.matchId],
+    request: "close",
+    confirmed: true,
+  };
+  await assert.rejects(savePersonalRecord(repo, close));
+  assert.equal((await repo.context())!.active_goals.at(-1)?.status, "active");
+  await savePersonalRecord(repo, close);
+  assert.equal(
+    (await repo.context())!.active_goals.at(-1)?.personal_history?.decisions[0]
+      .evidence[0].response,
+    "skipped",
+  );
+});

@@ -1,12 +1,14 @@
+import type { PracticeMatch } from "../domain/personal-records.ts";
 import { validateImportReferences } from "./profile-import.ts";
 import { MAX_BACKUP_STATEMENTS } from "../domain/backup-limits.ts";
 import {
   parseDocument,
+  validatePersonalReferences,
   record,
   ValidationError,
   type ImportDocument,
 } from "../domain/importer.ts";
-import type { Player } from "../domain/types.ts";
+import type { Player, CoachingContext } from "../domain/types.ts";
 import { restoreStatementCount } from "./backup.ts";
 import {
   ChatRepository,
@@ -92,20 +94,26 @@ function parseBackupRecords(
   switch (section) {
     case "profile": {
       const row = record(records[0]);
-      return parseDocument({
-        ...base,
-        player: row.player,
-        coaching_context: row.coaching_context,
-        static_data: row.static_data,
-        web_workspace: row.web_workspace,
-      });
+      return parseDocument(
+        {
+          ...base,
+          player: row.player,
+          coaching_context: row.coaching_context,
+          static_data: row.static_data,
+          web_workspace: row.web_workspace,
+        },
+        { segment: true },
+      );
     }
     case "matches":
       return parseDocument({ ...base, matches: records });
     case "rank":
       return parseDocument({ ...base, rank_history: records });
     case "annotations":
-      return parseDocument({ ...base, web_annotations: records });
+      return parseDocument(
+        { ...base, web_annotations: records },
+        { segment: true },
+      );
     case "sessions":
       return parseDocument({ ...base, web_sessions: records });
     case "chat":
@@ -122,6 +130,8 @@ function backupRelations() {
   const events = new Map<string, Set<string>>();
   const goalIds = new Set<string>();
   const annotationIds = new Set<string>();
+  const practiceKeys = new Set<string>();
+  const population = new Map<string, PracticeMatch>();
   const sessionIds = new Set<string>();
   const chatIds = new Set<string>();
   function addId(ids: Set<string>, id: string) {
@@ -131,7 +141,21 @@ function backupRelations() {
       );
     ids.add(id);
   }
-  return (section: BackupSection, doc: ImportDocument, records: unknown[]) => {
+  let context: CoachingContext | undefined;
+  const finish = () => validatePersonalReferences(context, population, []);
+  function check(
+    section: BackupSection,
+    doc: ImportDocument,
+    records: unknown[],
+  ) {
+    if (section === "profile") context = doc.context;
+    if (section === "annotations")
+      validatePersonalReferences(
+        context,
+        population,
+        doc.annotations,
+        practiceKeys,
+      );
     if (section === "matches" && doc.matches.length !== records.length)
       throw new ValidationError(
         "La copia segmentada contiene partidas duplicadas.",
@@ -139,6 +163,14 @@ function backupRelations() {
     for (const goal of doc.context?.active_goals ?? []) goalIds.add(goal.id);
     for (const match of doc.matches) {
       addId(matchIds, match.match_id);
+      const { game_start_timestamp, champion, role, queue_id, patch } = match;
+      population.set(match.match_id, {
+        game_start_timestamp,
+        champion,
+        role,
+        queue_id,
+        patch,
+      });
       if (match.timeline?.events.length)
         events.set(
           match.match_id,
@@ -169,7 +201,8 @@ function backupRelations() {
       for (const proposal of doc.chat.proposals)
         addId(chatIds, "proposal:" + proposal.id);
     }
-  };
+  }
+  return { check, finish };
 }
 
 export async function exportSegmentedProfile(
@@ -196,7 +229,7 @@ export async function exportSegmentedProfile(
           rows,
         );
         const doc = parseBackupRecords(section, rows, player!);
-        validateRelations(section, doc, rows);
+        validateRelations.check(section, doc, rows);
         if (restoreStatementCount(doc) > MAX_BACKUP_STATEMENTS)
           throw new HttpError(
             413,
@@ -281,6 +314,7 @@ export async function exportSegmentedProfile(
         );
         await write("chat", [packet]);
       }
+      validateRelations.finish();
       const header = utf8.encode(
         JSON.stringify({
           schema_version: SEGMENTED_BACKUP_VERSION,
@@ -431,13 +465,14 @@ export async function restoreSegmentedProfile(
             );
           player = doc.player;
         }
-        validateRelations(segment.section, doc, segment.records);
+        validateRelations.check(segment.section, doc, segment.records);
         const result = await repo.importDocument(doc);
         counts.imported += result.imported;
         counts.updated += result.updated;
         counts.excluded += result.excluded;
       }
       request.signal.throwIfAborted();
+      validateRelations.finish();
       return json(counts);
     });
   } catch (error) {

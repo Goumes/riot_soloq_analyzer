@@ -1,3 +1,4 @@
+import { savePersonalRecord } from "./personal-records.ts";
 import { checkOutcomeEdits, confirmOutcome } from "./training-outcomes.ts";
 import { analysisProvenanceCounters } from "../domain/analysis-provenance.ts";
 import { z } from "zod";
@@ -277,6 +278,12 @@ export const handler = route(
       const parsed = parseDocument(await body(request, 30 * 1024 * 1024));
       return json(await repo.importDocument(parsed));
     }
+    if (
+      resource === "personal-training" &&
+      method === "POST" &&
+      path.length === 1
+    )
+      return json(await savePersonalRecord(repo, await body(request)));
     if (resource === "context" && method === "GET")
       return json(await repo.context());
     if (resource === "context" && method === "PUT") {
@@ -341,6 +348,8 @@ export const handler = route(
     if (resource === "annotations" && identifier && method === "PATCH") {
       const old = await repo.annotation(identifier);
       if (!old) throw new HttpError(404, "La anotación no existe.");
+      if (old.practice)
+        throw new ValidationError("Corrige este registro desde el ejercicio.");
       const value = record(await body(request));
       const fields = parse(noteSchema.strip(), old);
       const note = await noteWithRelations(repo, { ...fields, ...value }, old);

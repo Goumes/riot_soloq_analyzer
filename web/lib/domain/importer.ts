@@ -1,4 +1,10 @@
-import { agreementSchema } from "./training-agreement.ts";
+import {
+  validPersonalGoal,
+  acceptsPractice,
+  practiceKey,
+  inPracticePeriod,
+  type PracticeMatch,
+} from "./personal-records.ts";
 import { validOutcomeGoal } from "./training-outcomes.ts";
 import {
   playerEventReconciliation,
@@ -153,8 +159,8 @@ export function validateContext(
   }
   for (const g of c.active_goals as JsonRecord[]) {
     if (
-      (g.agreement !== undefined &&
-        !agreementSchema.safeParse(g.agreement).success) ||
+      ((g.agreement !== undefined || g.personal_history !== undefined) &&
+        !validPersonalGoal(g as unknown as Goal)) ||
       (g.outcome !== undefined && !validOutcomeGoal(g as unknown as Goal)) ||
       (g.evolution_definition !== undefined &&
         !reviewDefinitionSchema.safeParse(g.evolution_definition).success) ||
@@ -579,7 +585,51 @@ export interface ImportDocument {
   sessions: CoachSession[];
   chat?: ChatBackup;
 }
-export function parseDocument(value: unknown): ImportDocument {
+export function validatePersonalReferences(
+  context: CoachingContext | undefined,
+  matches: ReadonlyMap<string, PracticeMatch>,
+  notes: Annotation[],
+  practiceKeys = new Set<string>(),
+) {
+  const goals = new Map(context?.active_goals.map((g) => [g.id, g]));
+  for (const g of goals.values()) {
+    for (const d of g.personal_history?.decisions ?? []) {
+      if (
+        d.evidence.some(
+          (e) =>
+            !inPracticePeriod(g, d.agreementId, matches.get(e.matchId), d.at),
+        )
+      )
+        throw new ValidationError(
+          "La partida de la revisión falta o queda fuera del acuerdo.",
+        );
+    }
+  }
+  for (const note of notes) {
+    if (note.practice) {
+      const key = practiceKey(note);
+      if (practiceKeys.has(key))
+        throw new ValidationError("Hay dos respuestas para la misma práctica.");
+      practiceKeys.add(key);
+    }
+    if (
+      note.practice &&
+      (!inPracticePeriod(
+        goals.get(note.goal_id ?? ""),
+        note.practice.agreementId,
+        matches.get(note.match_id),
+      ) ||
+        !acceptsPractice(goals.get(note.goal_id ?? ""), note))
+    )
+      throw new ValidationError(
+        "El registro de práctica no pertenece a una versión del perfil.",
+      );
+  }
+}
+export function parseDocument(
+  value: unknown,
+  options: { segment?: boolean } = {},
+): ImportDocument {
   ensureFinite(value);
   const input = record(value, "documento JSON");
   if (input.export_kind === "coaching_packet")
@@ -624,6 +674,12 @@ export function parseDocument(value: unknown): ImportDocument {
   if (!backupNotes.success || !backupSessions.success)
     throw new ValidationError(
       "Las notas o sesiones de la copia no tienen un formato válido.",
+    );
+  if (!options.segment)
+    validatePersonalReferences(
+      context,
+      unique,
+      backupNotes.data as Annotation[],
     );
   const chat =
     input.web_coaching === undefined

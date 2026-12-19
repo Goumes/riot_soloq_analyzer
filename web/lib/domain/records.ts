@@ -1,3 +1,4 @@
+import { practiceSchema } from "./personal-records.ts";
 import { z } from "zod";
 const id = z.string().min(1).max(150);
 const safeUrl = z
@@ -39,11 +40,18 @@ export const sessionInputSchema = z
     proposals: z.array(z.record(z.string(), z.unknown())).max(20).optional(),
   })
   .strict();
-export const annotationRecordSchema = annotationInputSchema.extend({
-  id,
-  created_at: z.string().datetime({ offset: true }),
-  updated_at: z.string().datetime({ offset: true }),
-});
+export const annotationRecordSchema = annotationInputSchema
+  .extend({
+    practice: practiceSchema.optional(),
+    body: z.string().trim().max(12000),
+    id,
+    created_at: z.string().datetime({ offset: true }),
+    updated_at: z.string().datetime({ offset: true }),
+  })
+  .refine(
+    (note) => !!note.body || !!note.practice,
+    "La nota necesita texto o una respuesta de práctica.",
+  );
 export const sessionRecordSchema = sessionInputSchema.extend({
   id,
   created_at: z.string().datetime({ offset: true }),

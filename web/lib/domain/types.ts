@@ -170,6 +170,7 @@ export interface MatchDetail extends MatchSummary {
 }
 export interface Goal {
   agreement?: Agreement;
+  personal_history?: import("./personal-records.ts").PersonalHistory;
   outcome?: Outcome;
   evolution_definition?: TrainingReviewDefinition;
   evolution_basis?: string;
@@ -204,6 +205,7 @@ export interface CoachingContext {
   [key: string]: unknown;
 }
 export interface Annotation {
+  practice?: import("./personal-records.ts").Practice;
   id: string;
   match_id: string;
   event_id: string | null;

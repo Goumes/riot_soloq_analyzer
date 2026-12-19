@@ -34,7 +34,7 @@ type PayloadRow = { payload: string };
 export const assessmentSourceManifest = `SELECT json_array(
   (SELECT json_group_array(json_array(id,payload_key,review_status)) FROM
     (SELECT id,payload_key,review_status FROM matches
-     WHERE profile_id=(SELECT profile_id FROM current_profile) AND role=? ORDER BY id)),
+     WHERE profile_id=(SELECT profile_id FROM current_profile) AND role=coalesce(nullif(?,''),role) ORDER BY id)),
   (SELECT json_group_array(payload) FROM
     (SELECT payload FROM annotations WHERE profile_id=(SELECT profile_id FROM current_profile)
      AND json_extract(payload,'$.goal_id') IN (SELECT value FROM json_each(?)) ORDER BY id))

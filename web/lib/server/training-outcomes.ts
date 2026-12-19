@@ -35,7 +35,7 @@ export function checkOutcomeEdits(
 ) {
   const tracked = (context: CoachingContext | null) =>
     context?.active_goals
-      .filter((g) => g.outcome)
+      .filter((g) => g.outcome || g.agreement)
       .map((g) => [
         g.id,
         g.role,
@@ -43,6 +43,8 @@ export function checkOutcomeEdits(
         g.exercise,
         g.status === "paused" ? "active" : g.status,
         g.outcome,
+        g.agreement,
+        g.personal_history,
       ]) ?? [];
   if (JSON.stringify(tracked(previous)) !== JSON.stringify(tracked(next)))
     conflict();

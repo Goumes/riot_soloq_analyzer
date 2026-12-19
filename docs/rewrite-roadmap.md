@@ -8,16 +8,15 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
-| 1 | [track-training-outcomes](../openspec/changes/track-training-outcomes/tasks.md) | [Revisión de interfaz aceptada](../openspec/changes/archive/2026-12-19-redesign-frontend/tasks.md) y umbral acordado de una muerte menos por partida de media | Verificar dos ventanas posteriores disjuntas, cobertura, citas y una decisión confirmada coherente entre Plan, Evolución y Coach. | — |
 | 2 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | Una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. | — |
-| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de los hitos para el dictamen global | Registrar evidencia y regresiones por hito. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. | 3.1←1, 3.1←2 |
+| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de los hitos para el dictamen global | Registrar evidencia y regresiones por hito. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. | 3.1←2 |
 | Diferido | [harden-security](../openspec/changes/harden-security/tasks.md) | Autorización de la modalidad alojada y entorno aislado | Acreditar con dos identidades del proveedor el acceso, la separación y la recuperación. El backend privado de Riot tiene su propia evidencia. | — |
 
 ### Cómo seleccionar trabajo
 
 1. Consultar la tabla por prioridad. Dentro del cambio, retomar primero la tarea autorizada en curso o pendiente de verificación. Consultar su propuesta, diseño, escenarios y evidencia antes de reutilizar resultados. Las fechas del listado de OpenSpec indican actividad.
 2. Aplicar en cada hito el [protocolo de comparación](../openspec/changes/archive/2026-12-18-stabilize-profile-core/tasks.md#referencia-y-protocolo) y reutilizar la muestra sintética de dos perfiles. Los resultados se anotan junto al cambio que los produce. El dictamen los enlaza.
-3. Ante una dependencia externa, registrar en la tarea qué la desbloquea. Tras agotar lo independiente, pasar solo a filas con entradas satisfechas. El seguimiento personal precede al diagnóstico porque puede usar el catálogo actual. El diagnóstico puede avanzar si falta acordar el umbral de entrenamiento.
+3. Ante una dependencia externa, registrar en la tarea qué la desbloquea. Tras agotar lo independiente, pasar solo a filas con entradas satisfechas.
 4. Dar por terminada una tarea solo después de comprobar el merge de su PR en `develop`, actualizar la rama local por avance rápido y verificar el resultado en el SHA integrado. Aplicar este criterio también a tareas de documentación y planificación.
 5. Al archivar un cambio completo, trasladar la evidencia al inventario, retirar la fila resuelta, actualizar las dependencias y verificar el siguiente punto de entrada en `develop`. Una PR parcial mantiene el cambio abierto.
 

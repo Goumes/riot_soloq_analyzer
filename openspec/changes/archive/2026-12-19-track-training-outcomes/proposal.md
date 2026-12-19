@@ -19,7 +19,7 @@ Tras `redesign-frontend`, reutilizar `implement-statistical-validation`, `implem
 
 ### Modified Capabilities
 
-- [`competitive-analytics`](../../specs/competitive-analytics/spec.md) incorpora seguimiento del efecto práctico de un objetivo personal.
+- [`competitive-analytics`](../../../specs/competitive-analytics/spec.md) incorpora seguimiento del efecto práctico de un objetivo personal.
 
 ## Impact
 

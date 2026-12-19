@@ -31,3 +31,7 @@ Aplicación de la rúbrica de Coach v1 de `2026-12-15-redesign-ai-coaching` a lo
 Procedencia, cobertura e interpretación conformes en los cuatro casos. Las citas identifican las partidas de cada bloque y la lectura advierte que no hay intervalo validado. La prueba de almacenamiento rechaza el ajuste que repite el ejercicio vigente. Mantenerlo exige confirmación. Esta revisión no evalúa nuevas conversaciones generadas ni resultados reales del jugador.
 
 La revisión independiente detectó vías de cambio de estado sin confirmar, confirmaciones desactualizadas, historial terminal o ejercicio inválido en copias y partidas futuras. Se corrigieron y se añadieron pruebas de regresión.
+
+## Verificación de 1.1 a 2.1
+
+[PR #57](https://github.com/Goumes/riot_soloq_analyzer/pull/57) integrada en `54f751f58adc0765e693334c442af7b165478f5e`. Se comprobó la igualdad del árbol con el candidato. En WSL2 x64 con Node 22.23.4, SQLite y Playwright 1.64.1, la implementación de `6facd94` superó `npm run check:core` (280 pruebas web y cinco del repositorio), `npm run build` y tres recorridos Chromium con `npm --prefix web run test:e2e -- ux.spec.ts -g 'seguimiento confirmado|indicador filtrado|textos secundarios'`. También pasaron el control de formato y `npm run spec:check`. El ZIP de Windows `2bfa906` corresponde a la revisión anterior de interfaz.

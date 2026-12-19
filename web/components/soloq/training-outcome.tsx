@@ -108,6 +108,19 @@ function PersonalProgress({ data, goal, openMatch }: Props) {
   if (!report) return null;
   const { reading, comparison, partial } = report;
   const { summary } = reading;
+  const eligible = new Set(reading.observations.map((o) => o.matchId));
+  const declarations = new Map(
+    data.annotations
+      .filter(
+        (n) =>
+          n.goal_id === goal.id &&
+          n.practice?.agreementId === report.agreement.id &&
+          eligible.has(n.match_id),
+      )
+      .map((n) => [n.match_id, n]),
+  );
+  const counts = { tried: 0, skipped: 0, "no-opportunity": 0 };
+  for (const note of declarations.values()) counts[note.practice!.response]++;
   const status = {
     insufficient:
       "Faltan partidas válidas o tiempo de exposición para comparar.",
@@ -122,6 +135,11 @@ function PersonalProgress({ data, goal, openMatch }: Props) {
         {report.agreement.terms.situation} · {report.agreement.terms.exercise}
       </p>
       {reading.question && <p>{reading.question}</p>}
+      <p>
+        Práctica declarada · {counts.tried} intentos · {counts.skipped} sin
+        intentar · {counts["no-opportunity"]} sin ocasión ·{" "}
+        {reading.total - declarations.size} sin responder
+      </p>
       {summary && (
         <p>
           {summary.value === null
@@ -170,18 +188,12 @@ function PersonalProgress({ data, goal, openMatch }: Props) {
               {o.champion} · {date(o.started)}
             </button>
             {" · "}
-            {data.annotations
-              .filter(
-                (n) =>
-                  n.match_id === o.matchId &&
-                  n.goal_id === goal.id &&
-                  n.practice?.agreementId === report.agreement.id,
-              )
-              .map((n) => (
-                <span key={n.id}>
-                  {responses[n.practice!.response]} · {n.body}{" "}
-                </span>
-              ))}
+            {declarations.has(o.matchId) && (
+              <span>
+                {responses[declarations.get(o.matchId)!.practice!.response]} ·{" "}
+                {declarations.get(o.matchId)!.body}{" "}
+              </span>
+            )}
             {o.state === "missing"
               ? o.reason
               : o.state === "no-opportunity"

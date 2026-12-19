@@ -15,7 +15,7 @@
 
 ## 3. Práctica, revisión y cierre
 
-- [ ] 3.1 Incorporar el registro breve y su corrección a las anotaciones. Probar desde Inicio con teclado las tres respuestas, omisión, fallo, reintento, persistencia de notas y cambio de perfil durante el guardado.
+- [ ] 3.1 Incorporar el registro breve y su corrección a las anotaciones. Verificar pregunta personal y recordatorio sin conexión, selección tras varias partidas y omisión sin penalización. Probar desde Inicio con teclado las tres respuestas, omisión, fallo, reintento, persistencia de notas y cambio de perfil durante el guardado.
 - [ ] 3.2 Mostrar la evolución por partida y abrir su evidencia con retorno al ejercicio. Verificar en navegador una primera partida, una sin ocasión, una sin datos y una comparación elegible, también con el Coach desconectado.
-- [ ] 3.3 Solicitar en una acción la revisión con selección editable y último acuerdo. Probar con proveedor simulado cero turnos al sincronizar, navegar o reconectar y uno al solicitar y reintentar, sin incluir ni alterar borradores. Verificar confirmación e historial al mantener, ajustar o cerrar y elegir otra prioridad.
+- [ ] 3.3 Distinguir consejo breve por partida y revisión de sesión con selección editable. Probar consejo con y sin reflexión, una acción vinculada al ejercicio y continuidad de la sesión sin cambiar el plan. Probar con proveedor simulado cero turnos al sincronizar, navegar o reconectar y uno al solicitar y reintentar, sin incluir ni alterar borradores. Verificar confirmación e historial al mantener, ajustar o cerrar y elegir otra prioridad.
 - [ ] 3.4 Verificar el recorrido conjunto con dos perfiles y revisión independiente. Ejecutar typecheck, lint, pruebas web, build antes de E2E, suite Python del puente y `npm run spec:check`. Registrar SHA, entorno, resultados y límites para `validate-strategic-outcomes`, sin atribuir utilidad longitudinal a los ensayos sintéticos.

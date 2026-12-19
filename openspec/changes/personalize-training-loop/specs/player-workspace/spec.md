@@ -34,6 +34,17 @@ Inicio SHALL destacar la siguiente acción del perfil y explicar para qué sirve
 
 El jugador SHALL poder registrar y corregir la práctica desde la partida reciente con el ejercicio visible, sin escribir texto obligatorio. Plan, Evolución y Coach SHALL compartir el registro y sus referencias. La lectura por partida SHALL permitir consultar la evidencia y volver al punto de partida con teclado.
 
+#### Scenario: Volver a jugar sin completar la reflexión
+
+- **WHEN** se incorpora una partida elegible y hay un ejercicio activo
+- **THEN** Inicio muestra la lectura de la partida, el recordatorio para la siguiente y una pregunta breve ligada al ejercicio, incluso con el Coach desconectado
+- **AND** el jugador puede omitirla sin bloquear la navegación, cambiar el acuerdo ni registrar que no practicó
+
+#### Scenario: Varias partidas sincronizadas juntas
+
+- **WHEN** se incorporan varias partidas elegibles a la vez
+- **THEN** se identifica la más reciente y se puede elegir otra sin responder por las anteriores ni trasladar respuestas entre partidas
+
 #### Scenario: Registrar sin abrir un formulario de reflexión
 
 - **WHEN** hay un ejercicio vigente y una partida reciente elegible

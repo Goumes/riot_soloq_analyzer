@@ -28,6 +28,12 @@ El Coach SHALL proponer en lenguaje del jugador qué problema trabajar, cuándo 
 - **WHEN** el jugador acepta explorar una habilidad que no figura en las categorías iniciales
 - **THEN** puede acordar un ejercicio con preguntas propias o indicadores derivados verificables y revisar la definición antes de activarla sin escoger una categoría predefinida
 
+#### Scenario: Pedir un consejo para la siguiente partida
+
+- **WHEN** el jugador solicita expresamente un consejo breve sobre la partida elegida, con o sin reflexión
+- **THEN** el Coach comunica una observación respaldada o el límite de la evidencia y propone una acción concreta ligada al ejercicio para la siguiente partida
+- **AND** el turno no declara una tendencia a partir de una sola partida, no modifica el acuerdo ni da por revisada la sesión
+
 #### Scenario: Revisar una sesión y adaptar el ejercicio
 
 - **WHEN** el jugador solicita revisar las partidas elegidas con un plan activo

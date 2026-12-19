@@ -18,3 +18,11 @@
 ## 3. Dictamen
 
 - [ ] 3.1 Publicar resultados por criterio, regresiones, bloqueos y responsables de revalidación; exigir evidencia alojada, de cohortes o de escritorio solo para capacidades cuyo éxito depende de ellas. Mantener el cierre abierto mientras quede un criterio imprescindible sin verificar.
+
+## Registro de 2.3 · Ensayo Windows
+
+- A. Protocolo fijado. Dos runners Windows 2025 desechables sin caché de compilación. Configuración de Riot sintética y versión interna 2.0.0-rc.7 sobre `0e5aed0`. La prueba portátil de interfaz queda fuera de esta medición.
+- B. [Compilaciones verificadas y comparadas](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50477633807) con el guion de `e100de2` en la rama `test/windows-recovery-0e5aed0`. Coinciden 2.878 de 2.986 archivos. Las huellas de los instaladores difieren. [Resultado](evidence/windows-builds.json).
+- C. Instalación de la referencia y apertura del candidato tras actualizar verificadas en ambas máquinas. [Ensayo adicional en limpio](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50479070904) en curso para el mismo código con el empaquetado estándar de prueba.
+- D. Actualización normal verificada con marcador SQLite y 2.986 archivos. Interrupción y recuperación verificadas en el segundo runner.
+- E. En curso. Contrastar el acta con los dos logs, los informes y los límites del ensayo.

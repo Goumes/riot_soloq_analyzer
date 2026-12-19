@@ -1,0 +1,119 @@
+{
+  "candidate": "0e5aed0a76dd7a92d541ce87d2e17764ac684b5e",
+  "run": "50477633807",
+  "normal": {
+    "installer": "ff702b9a2a023122ce3330d8d46fe2d4a773842cb1c2294e848d0d505db50d7c",
+    "inventory": "a2c4fa11af5200b21b202d4398d51a7d13407cc16f671de9f8bc92b7ad87eac7",
+    "count": 2986,
+    "bytes": 688087282
+  },
+  "interrupt": {
+    "installer": "043cf32e6f8f2dcae97ef700f9df68aad3e6ec13bba1a1613fd912b606557696",
+    "inventory": "6ba6c5a05d1b1f42b280c20e6e5a342c5d5cf10d5f4c006110ac54854bdf32a4",
+    "count": 2986,
+    "bytes": 688087282
+  },
+  "equal": 2878,
+  "bytecode": 99,
+  "differences": [
+    {
+      "path": "runtime/python/Lib/site-packages/bin/dotenv.exe",
+      "normal": {
+        "hash": "EE591E7D3447574E9B450A466B90FAA46D2E1BED0467E4E6E103B2ABA823C0DE",
+        "bytes": 108352
+      },
+      "interrupt": {
+        "hash": "958DF3A138D763ADE18881A9FD57031A4A893E00A78D53A416EDA24489146096",
+        "bytes": 108352
+      }
+    },
+    {
+      "path": "runtime/python/Lib/site-packages/bin/idna.exe",
+      "normal": {
+        "hash": "1DD4A441D870E88C43D68F8E55CA31B502BE60B781E9E1A62D75A0469FFBC425",
+        "bytes": 108347
+      },
+      "interrupt": {
+        "hash": "7F87A6A9D807812EEF09DC3DC0798B839E9C5724AC6DC4D65D63828E32350A07",
+        "bytes": 108347
+      }
+    },
+    {
+      "path": "runtime/python/Lib/site-packages/bin/normalizer.exe",
+      "normal": {
+        "hash": "376C7714CF67AD1194472F33E0436D434DEFE369021688CF68683332A7258B8D",
+        "bytes": 108373
+      },
+      "interrupt": {
+        "hash": "A3601B9EF4A5FDB225EEE5D229C4DCE0ED563652D319E33CF222D658BCCD79DB",
+        "bytes": 108373
+      }
+    },
+    {
+      "path": "runtime/python/Lib/site-packages/bin/soloq-coach.exe",
+      "normal": {
+        "hash": "3E9D664D74311367FD351E9284720404FB78A899C0F749D26C94A819F415586E",
+        "bytes": 108360
+      },
+      "interrupt": {
+        "hash": "48E6A6C8F04397FAEF10719319F882CBD955EF94BBBF93F234C8328E1030FB65",
+        "bytes": 108360
+      }
+    },
+    {
+      "path": "runtime/python/Lib/site-packages/charset_normalizer-3.5.3.dist-info/RECORD",
+      "normal": {
+        "hash": "8E52F6AD2686FC6B7FEC503EA197E7BA29EFE1AAFCEF8808E4C378E9FA3FD5FD",
+        "bytes": 2765
+      },
+      "interrupt": {
+        "hash": "55AB8F9D63217657160B2EADC970B46FFCAC3C940E75530ACA8E73E827CC6036",
+        "bytes": 2765
+      }
+    },
+    {
+      "path": "runtime/python/Lib/site-packages/idna-3.22.dist-info/RECORD",
+      "normal": {
+        "hash": "B48953484B10A392166A2C66BA7DD1AAE0BB0EDF6363FEBD5810A25D2B23CE98",
+        "bytes": 1790
+      },
+      "interrupt": {
+        "hash": "BCE3DA6232C5A29259F0BA0AD43D733D561CDF5340440CEA207272D372E1741E",
+        "bytes": 1790
+      }
+    },
+    {
+      "path": "runtime/python/Lib/site-packages/python_dotenv-1.2.4.dist-info/RECORD",
+      "normal": {
+        "hash": "8BC1AC3E892B52A1F183139B7FB6238421CA2E7E5825B292EBD99262BA5AEBF9",
+        "bytes": 1735
+      },
+      "interrupt": {
+        "hash": "1994A1B6A9949FBE3E6E0C80CC6C29DE759B91662AA171E681D035B8AF342ACC",
+        "bytes": 1735
+      }
+    },
+    {
+      "path": "runtime/python/Lib/site-packages/soloq_lab-0.2.0.dist-info/RECORD",
+      "normal": {
+        "hash": "59C01F5DB35CBE5F7ABEBEF6C8F96C0142EF3A9DDCCE597181440D82DD57D9FE",
+        "bytes": 2057
+      },
+      "interrupt": {
+        "hash": "24AE02F8B5FAD7C3ADCB88813A8074DF42AB9538D496311B60D0B8040B657895",
+        "bytes": 2057
+      }
+    },
+    {
+      "path": "soloq-lab-desktop.exe",
+      "normal": {
+        "hash": "D4F95A947A63C18D6C9C4938AC7554A2D164DE309233D2CCDF19FB688BA44F46",
+        "bytes": 9037824
+      },
+      "interrupt": {
+        "hash": "3029C3C09BEBC4A61A1CB7E7899C40D0F7132CC7DE50433696D711736A79540D",
+        "bytes": 9037824
+      }
+    }
+  ]
+}

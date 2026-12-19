@@ -172,6 +172,10 @@ export function Dashboard({
             {!goals.length && <Discovery {...home} />}
             {report && (
               <>
+                <p>
+                  {report.agreement.terms.situation} ·{" "}
+                  {report.agreement.terms.success}
+                </p>
                 <details>
                   <summary>
                     Mi acuerdo · {report.agreement.terms.reason}

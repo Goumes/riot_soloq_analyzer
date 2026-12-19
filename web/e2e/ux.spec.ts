@@ -1461,3 +1461,116 @@ test("Plan abre evidencia de la primera partida y conserva las ventanas locales 
   await first.getByText("Historial de decisiones").click();
   await expect(first.getByText(/Ya es habitual/)).toBeVisible();
 });
+
+test("la falta de ocasión y la cronología ausente se distinguen al cambiar de cuenta durante el guardado", async ({
+  page,
+  request,
+}) => {
+  const { personalGoal } = await import("../lib/domain/training-agreement");
+  const { terms } = JSON.parse(
+    readFileSync(
+      new URL("../tests/fixtures/personal-proposal.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  async function create(missing: boolean) {
+    const goalId = "shared-goal";
+    const { label, role, document } = await trainingFixture(
+      "BOTTOM",
+      "survival",
+      2,
+      missing,
+    );
+    const fixture = { label, role, document };
+    const measure = {
+      unit: "%",
+      reference: 50,
+      minimumGames: 2,
+      rule: {
+        source: "events",
+        reference: {
+          type: "ELITE_MONSTER_KILL",
+          team: "ally",
+          monster: "DRAGON",
+        },
+        aggregate: "proportion",
+        exists: {
+          event: { type: "CHAMPION_KILL", team: "ally" },
+          from: -60,
+          through: 0,
+          includeFrom: true,
+          includeThrough: false,
+        },
+      },
+      target: { direction: "up", threshold: 5 },
+    };
+    fixture.document.coaching_context.active_goals = [
+      personalGoal(goalId, {
+        version: 2,
+        id: goalId,
+        effective: 1,
+        previous: null,
+        terms: { ...terms, measure },
+      }),
+    ];
+    const response = await request.post("/api/profiles", { data: fixture });
+    expect(response.ok(), await response.text()).toBeTruthy();
+    return { ...(await response.json()), label: fixture.label };
+  }
+  const a = await create(false),
+    b = await create(true);
+  await selectProfile(request, a.id);
+  await page.route("**/api/coach/**", (route) => route.abort());
+  await page.goto("/#home");
+  await expect(page.getByText("Sin ocasión", { exact: true })).toBeVisible();
+  await page.getByLabel("Partida de práctica").selectOption({ index: 1 });
+  let release!: () => void, written!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const persisted = new Promise<void>((resolve) => {
+    written = resolve;
+  });
+  await page.route("**/api/personal-training", async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBeTruthy();
+    written();
+    await hold;
+    await route.fulfill({ response }).catch(() => {
+      /* The originating page has closed. */
+    });
+  });
+  await page
+    .getByRole("button", { name: "No hubo ocasión", exact: true })
+    .press("Enter");
+  await persisted;
+  try {
+    await switchTo(page, b.label);
+  } finally {
+    release();
+  }
+  await page.getByLabel("Partida de práctica").selectOption({ index: 1 });
+  await expect(
+    page.getByText("Falta la cronología.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Respuesta guardada.", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "No hubo ocasión" }),
+  ).toHaveAttribute("aria-pressed", "false");
+  await switchTo(page, a.label);
+  await page.getByLabel("Partida de práctica").selectOption({ index: 1 });
+  await expect(
+    page.getByRole("button", { name: "No hubo ocasión" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Plan de mejora" })
+    .click();
+  await expect(
+    page.getByText(
+      /Práctica declarada.*0 intentos.*1 sin ocasión.*1 sin responder/,
+    ),
+  ).toBeVisible();
+});

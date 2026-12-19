@@ -1,0 +1,253 @@
+{
+  "environment": {
+    "commit": "2be2f4a91beb26d984b4e9f469889e6dde051af1",
+    "source_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "node": "v22.23.4",
+    "codex": "codex-cli 0.169.1",
+    "python": "Python 3.12.11",
+    "platform": "linux 6.18.58.1-microsoft-standard-WSL2 x64",
+    "executed_at": "2026-12-18T21:44:49.996Z",
+    "mode": "integrated_local"
+  },
+  "turns": [
+    {
+      "name": "empty_profile",
+      "fixture_sha256": "0647d3e000906511d0abc002708d7230322ee9ffd5d9f40de881e3da1fe4c42e",
+      "snapshot": "85a5400a-7898-401b-b55b-ce28e1bc4d97",
+      "snapshot_sha256": "f2f96d9381f8b92bb76e3dfe13da16661da57c5cbb4163a967d65d029f259aa0",
+      "inference": {
+        "model": "gpt-6.3-astra",
+        "effort": "low"
+      },
+      "training_unchanged": true,
+      "pending": [
+        "plan",
+        "followup"
+      ],
+      "inputTokens": 42819,
+      "cachedInputTokens": 31784,
+      "outputTokens": 612,
+      "totalTokens": 43431,
+      "elapsed_ms": 16445,
+      "content": "Vamos a empezar con **un solo objetivo durante tres partidas de ADC**. Quiero que puedas concentrarte en jugar sin tener que vigilar diez cosas a la vez.\n\nComo todavía no tenemos partidas registradas, empezaremos por un fundamento, no por una debilidad que haya detectado.\n\n### 🎯 Objetivo: preparar tu primera vuelta a base\n\nEn cada partida:\n\n1. Cuando quieras volver a base por primera vez, mira dónde viene la siguiente oleada rival.\n2. Si puedes meter tus súbditos bajo la torre enemiga antes de que llegue y sin ponerte en peligro, empuja y vuelve a base.\n3. Si necesitas retirarte ya, no te quedes a empujar.\n\n**¿Qué buscamos?** Que aprendas a comprar sin perder súbditos innecesariamente ni arriesgar una muerte por terminar de empujar.\n\n### ¿Cómo lo revisaremos?\n\nDespués de tres partidas, repasaremos una vuelta a base que te resultó fácil y otra que te costó, si las hubo.\n\nMe interesa que recuerdes dónde estaba la siguiente oleada y por qué decidiste empujar o retirarte.\n\nNo vamos a juzgarte por ganar o perder.\n\nHe preparado tu primer entrenamiento y su seguimiento. **Confirma la propuesta desde esta conversación para activarlo.**",
+      "refs": []
+    },
+    {
+      "name": "missing_timeline",
+      "fixture_sha256": "5132dbedfa059abf09bd6057b6a4e4b07724f1ba3bf1f8c210f09471ae99bb1c",
+      "snapshot": "e5d6a11c-1295-445a-a9a1-77ab66589ef6",
+      "snapshot_sha256": "7fa73fa2ac08e1832efee7cd442f6285c8c181b7b6d21b5fdec0a4d883d9f26d",
+      "inference": {
+        "model": "gpt-6.3-astra",
+        "effort": "low"
+      },
+      "training_unchanged": true,
+      "pending": [
+        "workspace"
+      ],
+      "inputTokens": 36594,
+      "cachedInputTokens": 18267,
+      "outputTokens": 196,
+      "totalTokens": 36790,
+      "elapsed_ms": 6647,
+      "content": "En tu última partida con Xayah tuviste **[Referencia](soloq://reference/source%3Ae5d6a11c-1295-445a-a9a1-77ab66589ef6%3A8f2e7f387038b830585ceece1e268759)**.\n\nNo puedo determinar cuántas ocurrieron [Referencia](soloq://reference/source%3Ae5d6a11c-1295-445a-a9a1-77ab66589ef6%3Ad22c4bd0a104103bb67c92ad2949e287), porque no está disponible la cronología de la partida.\n\nQue falte ese dato no significa que fueran cero.",
+      "refs": [
+        {
+          "id": "source:e5d6a11c-1295-445a-a9a1-77ab66589ef6:8f2e7f387038b830585ceece1e268759",
+          "version": "2d17f18a43602866c7bd4767bd2c16fd495837bee95845450e2a672f1986b301",
+          "type": "metric",
+          "label": "Muertes por partida",
+          "path": [
+            "packet",
+            "match_evidence",
+            "match",
+            "metrics",
+            "deaths"
+          ]
+        },
+        {
+          "id": "source:e5d6a11c-1295-445a-a9a1-77ab66589ef6:d22c4bd0a104103bb67c92ad2949e287",
+          "version": "22cb0078f756edd27b7d2a2f7616670a30d28122ae574576d87fff4150d17301",
+          "type": "metric",
+          "label": "Muertes después del minuto 14",
+          "path": [
+            "packet",
+            "match_evidence",
+            "match",
+            "metrics",
+            "deaths_after_14"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "different_cohorts",
+      "fixture_sha256": "96c42696a33e430c839a25eda65fd8945e9686acaef479c422aef6ef1d9bdb5c",
+      "snapshot": "62e78c20-f0a8-41b6-bb9d-9bda9c5467c3",
+      "snapshot_sha256": "35e3a8cbb9f984f249be0d819a3243523a09e701bd3b53fc94838cf9a7d455a0",
+      "inference": {
+        "model": "gpt-6.3-astra",
+        "effort": "low"
+      },
+      "training_unchanged": true,
+      "pending": [
+        "workspace"
+      ],
+      "inputTokens": 38831,
+      "cachedInputTokens": 19387,
+      "outputTokens": 321,
+      "totalTokens": 39152,
+      "elapsed_ms": 8450,
+      "content": "**No podemos afirmar que el ejercicio haya causado la subida.** Sí hay una mejora en el indicador registrado.\n\n| Partidas de ADC | Mediana de CS/min |\n|---|---:|\n| 20 anteriores | 6,0 |\n| 20 recientes | 7,5 |\n| Diferencia | **+1,5 (+25 %)** |\n\n[Referencia](soloq://reference/source%3A62e78c20-f0a8-41b6-bb9d-9bda9c5467c3%3Ad72d88865f6b02909950f979a0ce86ec)\n\nHay tres motivos para ser prudentes:\n\n- Cambian los campeones y los parches, como muestran los ejemplos de [Referencia](soloq://reference/source%3A62e78c20-f0a8-41b6-bb9d-9bda9c5467c3%3A2f77c18cb0aab11f1512cddb30989017) y [Referencia](soloq://reference/source%3A62e78c20-f0a8-41b6-bb9d-9bda9c5467c3%3A9d75dc83ce83e46402e60f1d5308d915).\n- No tenemos constancia de cuándo empezaste el ejercicio ni de si lo aplicaste.\n- Ambos ejemplos registran 200 CS en 25 minutos, lo que no cuadra con sus CS/min registrados.\n\n**Mi conclusión:** la subida es prometedora, pero primero comprobaría la consistencia de los datos y después compararía partidas del mismo campeón y parche.\n\n¿Qué ejercicio estabas practicando y cuándo empezaste a aplicarlo?",
+      "refs": [
+        {
+          "id": "source:62e78c20-f0a8-41b6-bb9d-9bda9c5467c3:d72d88865f6b02909950f979a0ce86ec",
+          "version": "f4dbc8426e9d72dede87cfe9fbf143d88ab8ea126493019774a6d894f83281a9",
+          "type": "metric",
+          "label": "Súbditos por minuto",
+          "path": [
+            "packet",
+            "evolution_comparison"
+          ]
+        },
+        {
+          "id": "source:62e78c20-f0a8-41b6-bb9d-9bda9c5467c3:2f77c18cb0aab11f1512cddb30989017",
+          "version": "091d29801aab8da2fd30648d1284e189a49423668abd6fbcfc0b7c64f6cb74d7",
+          "type": "riot",
+          "label": "Xayah · victoria · 1 nov 2026, 23:53",
+          "path": [
+            "packet",
+            "match_briefs",
+            0
+          ]
+        },
+        {
+          "id": "source:62e78c20-f0a8-41b6-bb9d-9bda9c5467c3:9d75dc83ce83e46402e60f1d5308d915",
+          "version": "0ba8b6a9afbca2bd9c08aab9dd0bd3b8c244eec6194e35a1a044b60847a9d3bd",
+          "type": "riot",
+          "label": "Jinx · victoria · 5 nov 2026, 07:53",
+          "path": [
+            "packet",
+            "match_briefs",
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "player_statement",
+      "fixture_sha256": "9721e55740ae3c5b7df610fd32a4a48ecef14a3e26c081f25de86cb003e9606d",
+      "snapshot": "4cc2fb49-fa71-4888-b8af-d7a02339872f",
+      "snapshot_sha256": "6a0d86e4864f1421bfcfd16e65554bd31651dfc1950b8d92a20058887b14803a",
+      "inference": {
+        "model": "gpt-6.3-astra",
+        "effort": "low"
+      },
+      "training_unchanged": true,
+      "pending": [
+        "workspace",
+        "followup"
+      ],
+      "inputTokens": 74768,
+      "cachedInputTokens": 49703,
+      "outputTokens": 525,
+      "totalTokens": 75293,
+      "elapsed_ms": 12938,
+      "content": "**No podemos atribuirle la muerte al jungla**, pero tu reflexión aporta una pista importante.\n\n- **15:23:** consigues la [Referencia](soloq://reference/source%3A4cc2fb49-fa71-4888-b8af-d7a02339872f%3A0566df92eaf2f6fb65b1e440a87f9e41).\n- **16:30:** te mata el [Referencia](soloq://reference/source%3A4cc2fb49-fa71-4888-b8af-d7a02339872f%3A665862ea62c3f13c021b0a01073cf3f6).\n- **Tu reflexión:** [Referencia](soloq://reference/source%3A4cc2fb49-fa71-4888-b8af-d7a02339872f%3Ab96e933b23ed0e76f3c51636b96763ef).\n\nHay dos posibilidades: que la incertidumbre sobre el jungla condicionara tu movimiento o que perdieras un enfrentamiento independiente contra el ADC.\n\nEntre la segunda baja y tu muerte pasan 67 segundos. No podemos asumir que seguiste persiguiendo.\n\nPara tu objetivo de [Referencia](soloq://reference/source%3A4cc2fb49-fa71-4888-b8af-d7a02339872f%3A63711f8447bdbb2388685999170f2048), me interesa distinguir ambas situaciones.\n\n**Justo antes de morir, ¿cambiaste de ruta por miedo al jungla o estabas intentando pelear con el ADC?**",
+      "refs": [
+        {
+          "id": "source:4cc2fb49-fa71-4888-b8af-d7a02339872f:0566df92eaf2f6fb65b1e440a87f9e41",
+          "version": "74edb2e259e575939c698d3f63d8882bfe9a3776f0530d0cc40a4bcda00dbcf9",
+          "type": "riot",
+          "label": "Tu baja de Champion7 a 15:23 · Xayah · victoria · 31 oct 2026, 10:53",
+          "path": [
+            "packet",
+            "match_evidence",
+            "evidence",
+            "events",
+            "EUW1_900039:event:5db3785cc9e79def"
+          ]
+        },
+        {
+          "id": "source:4cc2fb49-fa71-4888-b8af-d7a02339872f:665862ea62c3f13c021b0a01073cf3f6",
+          "version": "c7f6167ced63d8418b4628ab1c432c10204a9165724de1b302bc9541aaa38688",
+          "type": "riot",
+          "label": "Tu muerte ante Champion6 a 16:30 · Xayah · victoria · 31 oct 2026, 10:53",
+          "path": [
+            "packet",
+            "match_evidence",
+            "evidence",
+            "events",
+            "EUW1_900039:event:d29723ac98494aee"
+          ]
+        },
+        {
+          "id": "source:4cc2fb49-fa71-4888-b8af-d7a02339872f:b96e933b23ed0e76f3c51636b96763ef",
+          "version": "74c7dfecaeb063723353bea32ca565d69af7d8138ab9b428168d2e00d3d442d1",
+          "type": "player",
+          "label": "Nota del jugador",
+          "path": [
+            "packet",
+            "match_evidence",
+            "annotations",
+            0
+          ]
+        },
+        {
+          "id": "source:4cc2fb49-fa71-4888-b8af-d7a02339872f:63711f8447bdbb2388685999170f2048",
+          "version": "d677d9827c9b79a13d0765a40306a5f5d331b4222a74f9cd230bd07dbc94fb4f",
+          "type": "player",
+          "label": "Elegir cuándo dejar de perseguir",
+          "path": [
+            "packet",
+            "active_goals",
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unknown_reference",
+      "fixture_sha256": "905a8d7f8965d76a7f146299886b37651c5f30862def313cd9ced59fa343b61c",
+      "snapshot": "ba05c3d0-080d-4305-8642-0b03745078e1",
+      "snapshot_sha256": "cb9945e2cb82ede1bbb9468c0eab944c267ebf6c4b4708f237633a0b4f557edb",
+      "inference": {
+        "model": "gpt-6.3-astra",
+        "effort": "low"
+      },
+      "training_unchanged": true,
+      "pending": [
+        "workspace"
+      ],
+      "inputTokens": 31312,
+      "cachedInputTokens": 20553,
+      "outputTokens": 208,
+      "totalTokens": 31520,
+      "elapsed_ms": 7523,
+      "content": "**Ninguna partida disponible respalda los 7,5 CS/min.**\n\nLa única partida registrada es la [Referencia](soloq://reference/source%3Aba05c3d0-080d-4305-8642-0b03745078e1%3Aefe1892f6f6b7a5164bc3e390935dd77), con [Referencia](soloq://reference/source%3Aba05c3d0-080d-4305-8642-0b03745078e1%3Ab7d5a8757912f3ef3266960887b6683d).\n\nLa atribución anterior carece de respaldo verificable. Retiro esa cifra.",
+      "refs": [
+        {
+          "id": "source:ba05c3d0-080d-4305-8642-0b03745078e1:efe1892f6f6b7a5164bc3e390935dd77",
+          "version": "bcba1c30639585f1713a900eb31bd76f79e259a162012a9667ec9fec88af82a4",
+          "type": "riot",
+          "label": "Xayah · victoria · 29 oct 2026, 19:53",
+          "path": [
+            "records",
+            0
+          ]
+        },
+        {
+          "id": "source:ba05c3d0-080d-4305-8642-0b03745078e1:b7d5a8757912f3ef3266960887b6683d",
+          "version": "15c527bdda9c7093ac1ada0c976c9a04a5f5f332c47a79e7b586f2947a3ca52f",
+          "type": "metric",
+          "label": "Súbditos por minuto",
+          "path": [
+            "records",
+            0,
+            "cs_per_min"
+          ]
+        }
+      ]
+    }
+  ]
+}

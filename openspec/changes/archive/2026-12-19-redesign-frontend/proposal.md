@@ -17,8 +17,8 @@ La aplicación presenta resultados, notas y lecturas del coach en distintas vist
 
 ### Modified Capabilities
 
-- [`player-workspace`](../../specs/player-workspace/spec.md) añade una consulta comprensible de evidencias y señales visuales en los recorridos de revisión.
+- [`player-workspace`](../../../specs/player-workspace/spec.md) añade una consulta comprensible de evidencias y señales visuales en los recorridos de revisión.
 
 ## Impact
 
-Afecta a componentes React, estilos y pruebas de navegador del flujo de revisión. [Auditoría de la experiencia web](../../../docs/audit/experience-coaching.md).
+Afecta a componentes React, estilos y pruebas de navegador del flujo de revisión. [Auditoría de la experiencia web](../../../../docs/audit/experience-coaching.md).

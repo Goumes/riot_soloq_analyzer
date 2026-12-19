@@ -8,10 +8,9 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
-| 1 | [redesign-frontend](../openspec/changes/redesign-frontend/tasks.md) | [Núcleo de perfiles verificado](../openspec/changes/archive/2026-12-18-stabilize-profile-core/tasks.md) | Recorrer Evolución → partida → Plan y volver al indicador con sus filtros y foco. Probar teclado, lector, zoom 200 %, vídeo local y distinción entre cero y ausencia en WebView2. | — |
-| 2 | [track-training-outcomes](../openspec/changes/track-training-outcomes/tasks.md) | Una métrica vigente con umbral acordado | Verificar dos ventanas posteriores disjuntas, cobertura, citas y una decisión confirmada coherente entre Plan, Evolución y Coach. | 1 |
-| 3 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | Una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. | 1 |
-| 4 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de los hitos para el dictamen global | Registrar evidencia y regresiones por hito. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. | 3.1←1, 3.1←2, 3.1←3 |
+| 1 | [track-training-outcomes](../openspec/changes/track-training-outcomes/tasks.md) | [Revisión de interfaz aceptada](../openspec/changes/archive/2026-12-19-redesign-frontend/tasks.md) y umbral acordado de una muerte menos por partida de media | Verificar dos ventanas posteriores disjuntas, cobertura, citas y una decisión confirmada coherente entre Plan, Evolución y Coach. | — |
+| 2 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | Una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. | — |
+| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de los hitos para el dictamen global | Registrar evidencia y regresiones por hito. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. | 3.1←1, 3.1←2 |
 | Diferido | [harden-security](../openspec/changes/harden-security/tasks.md) | Autorización de la modalidad alojada y entorno aislado | Acreditar con dos identidades del proveedor el acceso, la separación y la recuperación. El backend privado de Riot tiene su propia evidencia. | — |
 
 ### Cómo seleccionar trabajo

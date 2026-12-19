@@ -6,11 +6,15 @@
 
 ## 2. Verificación
 
-- [ ] 2.1 Probar recuperación de foco, lector de pantalla, contraste, navegación con teclado, estados vacío/cero y conservación de filtros en una ventana Windows con WebView2 y fixtures sintéticos. Comprobar alternativa textual, zoom 200 % y vídeo local en el recorrido. Reutilizar las comprobaciones Chromium en desarrollo; validar móvil, tablet y VOD externos al retomar ese alcance.
+- [x] 2.1 Probar recuperación de foco, lector de pantalla, contraste, navegación con teclado, estados vacío/cero y conservación de filtros en una ventana Windows con WebView2 y fixtures sintéticos. Comprobar alternativa textual, zoom 200 % y vídeo local en el recorrido. Reutilizar las comprobaciones Chromium en desarrollo; validar móvil, tablet y VOD externos al retomar ese alcance.
 
-- **Bloqueo.** 2.1 Se necesita una sesión interactiva de Windows x64 con la aplicación Tauri, WebView2 y lector de pantalla. El entorno de implementación es Linux. La prueba de escritorio existente reproduce vídeo desde Mis partidas y no cubre por sí sola el recorrido de Evolución.
+### Aceptación funcional del 19 de diciembre de 2026
 
-### Reanudación en Windows
+El responsable confirmó que realizó ambas pruebas y que todo funcionó correctamente. Identificó el ZIP `2bfa906`, con referencia RC.6 (`90cda8f`) y candidato `2bfa90630c90db576d950fe7c1eeebd8dc07dcdc`, host Tauri x64 de RC.6 y perfiles sintéticos aislados. El guion cubre lectura, teclado, vídeo, retorno y cambio de perfil. Se acepta el recorrido en Windows con WebView2 sin incidencias comunicadas.
+
+La confirmación es global. No se comunicaron versiones de Windows, WebView2 o Narrador, resolución, mediciones instrumentales en Windows ni tiempos por paso. Las cifras de contraste proceden de Chromium. El resultado se limita al recorrido del paquete probado. La comparación cuantitativa pertenece a `validate-strategic-outcomes` 2.1. La PR [#54](https://github.com/Goumes/riot_soloq_analyzer/pull/54) integró el ajuste en `7011d34` tras trasladar la regla CSS y verificar los mismos colores efectivos.
+
+### Guion de Windows
 
 Registrar SHA, versiones de Windows, WebView2 y lector, resolución y resultados por paso. Usar cuentas sintéticas como las de `web/e2e/ux.spec.ts` y `profiles.spec.ts`, con partida compartida por ID. No incorporar datos reales.
 
@@ -30,10 +34,10 @@ Rama `feat/review-return`, base `156f2f6`, código y pruebas `127878e`. WSL2 x64
 
 - Reproducción en Chromium completada sobre `0e5aed0`, misma web que `707660f`. axe-core 4.10.3 detectó cinco textos insuficientes en Evolución, incluidos los dos textos del pie de página. Etiqueta y descripción lateral, nota de fuente y pie usan colores propios sobre dos fondos sólidos.
 - Corrección aplicada con el color secundario de la aplicación. El nuevo escenario de ux.spec.ts mide los fondos efectivos.
-- Regresión verificada en Chromium. Se trasladó la regla a ux.css para conservar el formato de la hoja global. Una repetición leyó un elemento sin estilos durante el arranque. Tras esperar al indicador y leer el DOM de forma síncrona en `361262830e5f43497d91cb5790449f55d3197611`, las tres repeticiones de cada escenario pasaron (6 de 6). Pendiente el contraste en WebView2, incluidos controles, foco y fondos compuestos.
+- Regresión verificada en Chromium. Se trasladó la regla a ux.css para conservar el formato de la hoja global. Una repetición leyó un elemento sin estilos durante el arranque. Tras esperar al indicador y leer el DOM de forma síncrona en `361262830e5f43497d91cb5790449f55d3197611`, las tres repeticiones de cada escenario pasaron (6 de 6). La confirmación visual de Windows no aporta valores instrumentales de controles, foco ni fondos compuestos.
 
 En `2bfa90630c90db576d950fe7c1eeebd8dc07dcdc`, WSL2 x64, Node 22.23.4 y Playwright 1.64.1, se superó el mínimo de 4,5:1 en los fondos de la barra lateral y de la página. Tras el build, `npm --prefix web run test:e2e -- ux.spec.ts -g 'textos secundarios|indicador filtrado'` pasó 2/2. Pasaron también tipos, lint, 269 pruebas web y cinco del repositorio con Gitleaks en el worktree.
 
-Comprobación adicional con axe-core 4.10.3 en Chromium y un perfil sintético de 20 partidas. Evolución, detalle con vídeo y Plan a 1280 × 720 y Evolución a 720 × 500 quedaron sin infracciones detectadas de contraste tras estabilizar la vista. Hubo 85, 98, 21 y 80 elementos sin veredicto automático de contraste respectivamente. El tamaño reducido solo comprueba redistribución. El ZIP de prueba `707660f` entregado antes de este ajuste sirve para navegación y vídeo. Revalidar los colores con el nuevo código.
+Comprobación adicional con axe-core 4.10.3 en Chromium y un perfil sintético de 20 partidas. Evolución, detalle con vídeo y Plan a 1280 × 720 y Evolución a 720 × 500 quedaron sin infracciones detectadas de contraste tras estabilizar la vista. Hubo 85, 98, 21 y 80 elementos sin veredicto automático de contraste respectivamente. El tamaño reducido solo comprueba redistribución. El ZIP de prueba `707660f` entregado antes de este ajuste sirve para navegación y vídeo. El responsable usó el ZIP corregido que se identifica a continuación.
 
 En `45e790e913465ebb84080b1e974f4fa08c011186` se repitió la medición tras el traslado de la regla. El ZIP de prueba actualizado de `2bfa906` (SHA-256 `4d20818647685a8c6bbb3815461394ed7ca8fbfb84bd229e906c4e4f3372e9e1`) y la nueva compilación de la PR dan los mismos colores efectivos. Chromium resuelve `--muted` a `#a2b0bf` en la aplicación. La relación es 8,16:1 sobre `#0e1722` y 8,51:1 sobre `#0b121b`. Ambos recorridos conservaron el filtro de diez partidas, Muertes por partida y el foco tras volver del Plan. La versión actualizada del ZIP usa dos perfiles con 20 ID de partida comunes. Cada versión mantiene su propia base de datos. El host de RC.6 usa un lanzador de prueba sin Riot ni Coach.

@@ -1,0 +1,31 @@
+# Proposal
+
+## Why
+
+Hoy Inicio pide elegir un objetivo y el seguimiento avanzado presupone que el jugador quiere reducir sus muertes. El jugador necesita descubrir qué le conviene practicar, contrastar sus propias ideas y saber qué cambiar tras cada sesión, incluso cuando la habilidad requiere su testimonio.
+
+## What Changes
+
+- Abrir una conversación desde Inicio con una inquietud propia o con «No sé por dónde empezar». Contrastar hipótesis con partidas, contexto y preferencias antes de acordar una prioridad.
+- Acordar un ejercicio, su situación de uso, cómo revisarlo y qué justificaría cambiarlo o cerrarlo. Permitir reglas compuestas con datos disponibles, preguntas cualitativas o ambas.
+- Mostrar la próxima acción, registrar la práctica sin rellenar una reflexión completa y consultar el progreso partida a partida. Reservar estadísticas generales para consulta voluntaria.
+- Retomar la revisión con el contexto del plan, proponer ajustes y conservar el aprendizaje al pasar a otra prioridad.
+
+### Dependencies
+
+Reutiliza propuestas confirmadas de `redesign-ai-coaching`, navegación de `redesign-frontend`, procedencia de `version-analysis-provenance` y revisiones de `track-training-outcomes`, ya archivados. No requiere mapas ni una métrica específica de `deepen-match-diagnostics`. Entrega el recorrido a `validate-strategic-outcomes` para su evaluación con jugadores.
+
+## Capabilities
+
+### New Capabilities
+
+### Modified Capabilities
+
+- [`coach-workspace`](../../specs/coach-workspace/spec.md) guía el diagnóstico y la revisión de prioridades con el jugador.
+- [`competitive-analytics`](../../specs/competitive-analytics/spec.md) evalúa criterios personales reproducibles y distingue progreso de práctica.
+- [`player-workspace`](../../specs/player-workspace/spec.md) conecta Inicio, Plan, partidas, Evolución y Coach sin volver a introducir el contexto.
+- [`private-data-persistence`](../../specs/private-data-persistence/spec.md) preserva acuerdos, registros y revisiones históricos por perfil.
+
+## Impact
+
+Dominio TypeScript, validación de planes y herramientas del Coach, contratos de copias, servicio local y vistas compartidas. Se conserva la consulta manual y sin conexión. Quedan fuera las nuevas fuentes, el entrenamiento en tiempo real y los cambios de proveedor.

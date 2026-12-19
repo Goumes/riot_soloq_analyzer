@@ -1,0 +1,40 @@
+## ADDED Requirements
+
+### Requirement: Siguiente acción personal desde Inicio
+
+Inicio SHALL destacar la siguiente acción del perfil y explicar para qué sirve. El recorrido principal SHALL limitar los indicadores destacados a los vinculados explícitamente al acuerdo o a la pregunta en revisión y mantener el acceso voluntario a estadísticas generales, historial y plan manual.
+
+#### Scenario: Historial disponible sin plan
+
+- **WHEN** el jugador llega con partidas y sin una prioridad activa
+- **THEN** puede expresar una inquietud o pedir orientación desde Inicio sin crear un objetivo, elegir métricas ni repetir la selección de cuenta
+
+#### Scenario: Preparar la siguiente partida
+
+- **WHEN** el jugador vuelve con un acuerdo activo
+- **THEN** ve la situación que debe reconocer, la acción que quiere practicar y cómo comprobarla, aunque el ejercicio sea cualitativo o el Coach esté desconectado
+
+#### Scenario: Revisar la sesión desde Inicio
+
+- **WHEN** se han incorporado partidas nuevas
+- **THEN** el jugador puede revisar y cambiar la selección propuesta antes de enviar al Coach las partidas y el contexto del ejercicio sin perder un borrador ni iniciar inferencia al navegar
+
+### Requirement: Registro breve y continuidad entre vistas
+
+El jugador SHALL poder registrar y corregir la práctica desde la partida reciente con el ejercicio visible, sin escribir texto obligatorio. Plan, Evolución y Coach SHALL compartir el registro y sus referencias. La lectura por partida SHALL permitir consultar la evidencia y volver al punto de partida con teclado.
+
+#### Scenario: Registrar sin abrir un formulario de reflexión
+
+- **WHEN** hay un ejercicio vigente y una partida reciente elegible
+- **THEN** desde Inicio se puede indicar en una acción «Lo probé», «No lo probé» o «No hubo ocasión», con nota opcional, confirmación visible y opción de corregir
+- **AND** omitir el registro deja la partida sin evaluar
+
+#### Scenario: Corrección y nueva consulta
+
+- **WHEN** se corrige la declaración de una partida y se vuelve a abrir el plan
+- **THEN** el recuento refleja una única respuesta vigente por partida y ejercicio, conserva las reflexiones detalladas y permite abrir la revisión con el contexto actualizado
+
+#### Scenario: Registro fallido o cambio de perfil
+
+- **WHEN** falla el guardado o se cambia de perfil mientras llega la respuesta
+- **THEN** solo el perfil de origen puede recuperar o reintentar el registro y ninguna vista presenta como guardada una escritura fallida

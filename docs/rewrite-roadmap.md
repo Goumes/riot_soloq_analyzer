@@ -8,7 +8,8 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
-| 2 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | Una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. | — |
+| 1 | [personalize-training-loop](../openspec/changes/personalize-training-loop/tasks.md) | Acuerdo de personalización con el responsable | Descubrir una prioridad, acordar cómo practicarla y revisar el progreso por partida hasta ajustar o cerrar, con evidencia cuantitativa o cualitativa. | — |
+| 2 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | Una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. | 1 |
 | 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de los hitos para el dictamen global | Registrar evidencia y regresiones por hito. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. | 3.1←2 |
 | Diferido | [harden-security](../openspec/changes/harden-security/tasks.md) | Autorización de la modalidad alojada y entorno aislado | Acreditar con dos identidades del proveedor el acceso, la separación y la recuperación. El backend privado de Riot tiene su propia evidencia. | — |
 

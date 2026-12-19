@@ -1,0 +1,21 @@
+# Tasks
+
+## 1. Acuerdo y evidencia compartida
+
+- [ ] 1.1 Extender el objetivo y la revisión con el acuerdo versionado del diseño. Documentar el contrato y probar en `training-outcomes.test.ts` dos objetivos distintos para el mismo historial, uno sin métrica, más una serie v1 sin cambios.
+- [ ] 1.2 Implementar la composición validada de medidas sobre datos y eventos disponibles. Probar los dos ejemplos de `competitive-analytics`, los extremos temporales, duplicados, cero, ausencia, denominador vacío, unidades incompatibles y rechazo de expresiones arbitrarias.
+- [ ] 1.3 Generar la lectura común por partida y por periodo. Verificar con entradas idénticas la paridad de Plan, Evolución y contexto del Coach, filtros, correcciones, referencias y límites de inferencia antes y después de cumplir la cobertura.
+- [ ] 1.4 Guardar versiones, declaraciones y decisiones en el perfil. Documentar compatibilidad de copias y probar en SQLite recarga, ida y vuelta completa y segmentada, referencias cruzadas, versiones inválidas y reintentos sin perder el estado anterior.
+
+## 2. Descubrimiento y plan
+
+- [ ] 2.1 Exponer al Coach las operaciones verificables y admitir propuestas cualitativas, medibles y mixtas. Actualizar contratos y fixtures afectados. Probar validación del puente y servidor, rechazo de reglas incompatibles y confirmación de una sola versión.
+- [ ] 2.2 Conectar Inicio con el diagnóstico y la elección del jugador. Verificar con conversaciones sintéticas las dos entradas, hipótesis contradictorias, ausencia de historial, elección alternativa y salida sin guardar.
+- [ ] 2.3 Presentar el acuerdo en Inicio y Plan, con edición manual. Retirar en el nuevo recorrido las asignaciones por palabras, las métricas de reserva y los plazos implícitos. Probar que dos perfiles con los mismos datos muestran acciones distintas y que las estadísticas generales siguen accesibles.
+
+## 3. Práctica, revisión y cierre
+
+- [ ] 3.1 Incorporar el registro breve y su corrección a las anotaciones. Probar desde Inicio con teclado las tres respuestas, omisión, fallo, reintento, persistencia de notas y cambio de perfil durante el guardado.
+- [ ] 3.2 Mostrar la evolución por partida y abrir su evidencia con retorno al ejercicio. Verificar en navegador una primera partida, una sin ocasión, una sin datos y una comparación elegible, también con el Coach desconectado.
+- [ ] 3.3 Preparar la revisión de sesión con selección editable, borrador y último acuerdo. Probar que navegar no lanza inferencia y que mantener, ajustar y cerrar requieren confirmación, conservan las versiones y permiten elegir otra prioridad.
+- [ ] 3.4 Verificar el recorrido conjunto con dos perfiles y revisión independiente. Ejecutar typecheck, lint, pruebas web, build antes de E2E, suite Python del puente y `npm run spec:check`. Registrar SHA, entorno, resultados y límites para `validate-strategic-outcomes`, sin atribuir utilidad longitudinal a los ensayos sintéticos.

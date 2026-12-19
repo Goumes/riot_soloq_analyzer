@@ -11,8 +11,8 @@
 
 - [x] 2.1 Enlazar alta Riot y apertura al servicio de actualización. Probar un único lote por alta, inicio local sin esperar a la red, reconexión manual, doble montaje, restauración y cambio de perfil durante la descarga. Verificar que la descarga nunca inicia un turno del Coach.
 - [x] 2.2 Separar en la interfaz la navegación local, actualización, continuación y carga anterior. Probar con teclado filtros sin coincidencias, indicadores de cobertura y errores recuperables. Comprobar que se identifican solo las altas confirmadas del perfil, se abren sin red y se conservan selección, posición y filtros al volver al historial.
-- [ ] 2.3 Sustituir la señal de procesos por el regreso a la ventana propia. Registrar la decisión, el ensayo WMI, el alcance declarado a Riot y las pruebas de foco inicial, visibilidad, ausencia mínima y cancelación sin privilegios.
-- [ ] 2.4 Integrar la opción por perfil en Mis partidas y comprobar con reloj simulado, dos perfiles y navegador el inicio desactivado, persistencia, duplicados, resultado tardío, 429, actualización concurrente, cambio de perfil, cierre y recuperación manual. Verificar límites y cero turnos automáticos del Coach.
+- [x] 2.3 Sustituir la señal de procesos por el regreso a la ventana propia. Registrar la decisión, el ensayo WMI, el alcance declarado a Riot y las pruebas de foco inicial, visibilidad, ausencia mínima y cancelación sin privilegios.
+- [x] 2.4 Integrar la opción por perfil en Mis partidas y comprobar con reloj simulado, dos perfiles y navegador el inicio desactivado, persistencia, duplicados, resultado tardío, 429, actualización concurrente, cambio de perfil, cierre y recuperación manual. Verificar límites y cero turnos automáticos del Coach.
 - [x] 2.5 Ejecutar el recorrido integrado con dos perfiles y Riot simulado. Registrar SHA, entorno y recuentos por operación, comprobar la revisión independiente de persistencia y permisos, ejecutar typecheck, lint, pruebas web, build antes de E2E y `npm run spec:check`. Documentar límites y recuperación para la aceptación Windows.
 
 ## Continuidad

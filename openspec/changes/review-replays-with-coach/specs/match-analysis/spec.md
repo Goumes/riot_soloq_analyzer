@@ -14,7 +14,7 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **WHEN** falta la conexión, hay una discrepancia de partida o la sesión corresponde a juego en curso
 - **THEN** se desactivan control y captura, se explica la limitación y se conserva la consulta manual del historial de partidas terminadas
 
-#### Scenario: Cerrar la repetición con detección pospartida activa
+#### Scenario: Cerrar la repetición con actualización al volver activa
 
-- **WHEN** se cierra una repetición vinculada con la detección pospartida activada
+- **WHEN** se cierra una repetición vinculada y se vuelve a SoloQ Lab tras un minuto con la actualización al volver activada
 - **THEN** se desvincula la sesión y ese cierre no inicia consultas a Riot ni turnos del Coach

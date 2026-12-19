@@ -14,7 +14,7 @@ Una cuenta con cientos de partidas puede iniciar trabajos que continúan al reab
 
 ### Dependencies
 
-Reutilizar el arbitraje de `redesign-data-pipeline`, el aislamiento de `stabilize-profile-core` y la autorización de `centralize-riot-credentials`. El estado de cobertura alimenta [`personalize-training-loop`](../personalize-training-loop/tasks.md) y su prueba en [`validate-strategic-outcomes`](../validate-strategic-outcomes/tasks.md).
+Reutilizar el arbitraje de `redesign-data-pipeline`, el aislamiento de `stabilize-profile-core` y la autorización de `centralize-riot-credentials`. El estado de cobertura alimenta [`personalize-training-loop`](../../personalize-training-loop/tasks.md) y su prueba en [`validate-strategic-outcomes`](../../validate-strategic-outcomes/tasks.md).
 
 ## Capabilities
 
@@ -22,8 +22,8 @@ Reutilizar el arbitraje de `redesign-data-pipeline`, el aislamiento de `stabiliz
 
 ### Modified Capabilities
 
-- [`riot-data-ingestion`](../../specs/riot-data-ingestion/spec.md) limita descubrimiento, descargas y recuperación por origen de la petición.
-- [`player-workspace`](../../specs/player-workspace/spec.md) diferencia historial local, novedades y ampliación voluntaria.
+- [`riot-data-ingestion`](../../../specs/riot-data-ingestion/spec.md) limita descubrimiento, descargas y recuperación por origen de la petición.
+- [`player-workspace`](../../../specs/player-workspace/spec.md) diferencia historial local, novedades y ampliación voluntaria.
 
 ## Impact
 

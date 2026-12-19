@@ -27,7 +27,7 @@ Inicio SHALL destacar una acción del ejercicio principal acordado con el Coach 
 
 #### Scenario: Sincronizar sin consumir un turno
 
-- **WHEN** el historial confirma partidas nuevas del perfil por alta, apertura, actualización manual o detección pospartida disponible
+- **WHEN** el historial confirma partidas nuevas del perfil por alta, apertura, actualización manual o regreso con la opción activa
 - **THEN** el progreso se actualiza localmente y se prepara la selección editable de partidas sin revisar para ese perfil, incluso si el Coach está desconectado
 - **AND** se conserva la selección del jugador ante reintentos, sin duplicar partidas ni iniciar inferencia al sincronizar, navegar o terminar la sesión
 

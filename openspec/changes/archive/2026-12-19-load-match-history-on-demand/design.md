@@ -25,7 +25,7 @@ Una página de 50 permite detectar una sesión y advertir pendientes con una sol
 
 Mostrar los datos locales primero. Iniciar el alta una vez tras guardar la vinculación, sin duplicarla al seleccionar el perfil. Si falla, conservar la cuenta y ofrecer reintento. En aperturas posteriores, deduplicar por arranque y perfil inicial, incluso al remontar la interfaz. Respetar pausa, permisos y trabajo en curso. Sin historial previo ni referencia confirmada, usar el límite de diez en reapertura y ofrecer ampliar. Nunca reactivar por sí solo un trabajo antiguo. Gestionar carreras con la revisión de ingesta y la exclusión de trabajos existentes. El cambio de perfil detiene el avance de nuevos pasos del anterior.
 
-Al publicar, identificar el perfil, las partidas realmente incorporadas y la cobertura confirmada. La interfaz actualiza el historial sin perder la selección. [Entrenamiento personalizado](../personalize-training-loop/tasks.md) usa ese resultado para calcular el progreso y preparar la revisión editable. La prueba de sincronización termina en el historial actualizado y se puede ejecutar sin el nuevo modelo de ejercicios.
+Al publicar, identificar el perfil, las partidas realmente incorporadas y la cobertura confirmada. La interfaz actualiza el historial sin perder la selección. [Entrenamiento personalizado](../../personalize-training-loop/tasks.md) usa ese resultado para calcular el progreso y preparar la revisión editable. La prueba de sincronización termina en el historial actualizado y se puede ejecutar sin el nuevo modelo de ejercicios.
 
 ### Comprobación opcional al volver
 

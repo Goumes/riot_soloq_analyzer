@@ -1,0 +1,83 @@
+name: Ensayo aislado 2.3
+on:
+  push:
+    branches: [test/windows-recovery-0e5aed0]
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [normal, interrupt]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      CANDIDATE: 0e5aed0a76dd7a92d541ce87d2e17764ac684b5e
+      BASELINE: 90cda8fa606a18988cc92954b82a5b464b2353b8
+      MODE: ${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12.10"
+      - name: Compilar y medir candidato
+        working-directory: candidate
+        run: |
+          if ((git rev-parse HEAD) -ne $env:CANDIDATE -or (Test-Path desktop/target)) { throw 'Dirty build' }
+          Write-Host "$env:ImageVersion $([Environment]::OSVersion.Version) $env:CANDIDATE"
+          Push-Location desktop
+          rustup target add x86_64-pc-windows-msvc
+          rustc -V
+          Pop-Location
+          $config = Join-Path $env:RUNNER_TEMP 'test.json'
+          @{ gateway = 'https://riot-sync.example.invalid' } | ConvertTo-Json | Set-Content $config
+          ./desktop/package-windows.ps1 -Version 2.0.0-rc.7 -RequireRiotSync -RiotSyncConfig $config
+          $file = @(Get-ChildItem desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe)
+          if ($file.Count -ne 1) { throw 'Ambiguous installer' }
+          $exe = "$env:RUNNER_TEMP/new.exe"
+          Copy-Item $file[0].FullName $exe
+          node scripts/verify-desktop-installer.mjs --create ../manifest.json $exe 2.0.0-rc.7 $env:CANDIDATE synthetic $env:GITHUB_RUN_ID
+          if ($LASTEXITCODE) { throw 'Manifest failed' }
+          node scripts/verify-desktop-installer.mjs ../manifest.json $exe 2.0.0-rc.7 $env:CANDIDATE
+          if ($LASTEXITCODE) { throw 'Integrity failed' }
+          $root = "$env:RUNNER_TEMP/extracted"
+          7z x $exe "-o$root" 'soloq-lab-desktop.exe' 'runtime/*'
+          if ($LASTEXITCODE) { throw 'Extraction failed' }
+          Get-ChildItem $root -Recurse -File | ForEach-Object {
+            $name = [IO.Path]::GetRelativePath($root,$_.FullName).Replace('\','/')
+            "$((Get-FileHash -LiteralPath $_.FullName).Hash) $($_.Length) $name"
+          } | Sort-Object | Set-Content ../inventory.txt
+          Write-Host "Installer bytes $((Get-Item $exe).Length), payload files $((Get-Content ../inventory.txt).Count)"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: inventory-${{ matrix.mode }}
+          path: |
+            manifest.json
+            inventory.txt
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.BASELINE }}
+          path: previous
+          persist-credentials: false
+      - name: Instalar referencia y actualizar
+        working-directory: previous
+        run: |
+          if ((git rev-parse HEAD) -ne $env:BASELINE) { throw 'Wrong baseline' }
+          ./desktop/package-windows.ps1 -Version 2.0.0-rc.6 -RequireRiotSync -RiotSyncConfig "$env:RUNNER_TEMP/test.json"
+          $file = @(Get-ChildItem desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe)
+          if ($file.Count -ne 1) { throw 'Ambiguous installer' }
+          Write-Host "Baseline $env:BASELINE $((Get-FileHash $file[0].FullName).Hash)"
+          ../rehearsal.ps1 -Previous $file[0].FullName -Installer "$env:RUNNER_TEMP/new.exe" -ExpectRiotSync -Mode $env:MODE -Extract "$env:RUNNER_TEMP/extracted"

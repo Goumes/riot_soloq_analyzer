@@ -1,3 +1,4 @@
+import type { Agreement } from "./training-agreement.ts";
 import type { Outcome } from "./training-outcomes.ts";
 import type {
   TrainingReviewDefinition,
@@ -168,6 +169,7 @@ export interface MatchDetail extends MatchSummary {
   [key: string]: unknown;
 }
 export interface Goal {
+  agreement?: Agreement;
   outcome?: Outcome;
   evolution_definition?: TrainingReviewDefinition;
   evolution_basis?: string;

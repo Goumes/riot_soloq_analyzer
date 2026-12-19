@@ -107,6 +107,7 @@ export function goalReviewBasis(goal: Goal) {
     goal.after_game_start_timestamp ?? null,
     goal.monitor_metrics ?? null,
     goal.skill ?? null,
+    ...(goal.agreement ? [goal.agreement] : []),
   ]);
 }
 export function currentReviewDefinition(
@@ -117,7 +118,31 @@ export function currentReviewDefinition(
     ? value.data
     : null;
 }
-export function reviewDefinition(goal: Goal): TrainingReviewDefinition {
+type PersonalReview = {
+  version: 2;
+  agreement: NonNullable<Goal["agreement"]>;
+  sections: TrainingReviewDefinition["sections"];
+};
+export function reviewDefinition(
+  goal: Goal,
+): TrainingReviewDefinition | PersonalReview {
+  if (goal.agreement) {
+    const { question, situation, measure } = goal.agreement.terms;
+    const sections: TrainingReviewDefinition["sections"] = [];
+    if (question)
+      sections.push({
+        kind: "reflections",
+        title: situation,
+        questions: [question],
+      });
+    if (measure?.rule.source === "metric" && measure.rule.aggregate === "mean")
+      sections.push({
+        kind: "metrics",
+        title: goal.focus,
+        metric_ids: [measure.rule.metric],
+      });
+    return { version: 2, agreement: goal.agreement, sections };
+  }
   const saved = currentReviewDefinition(goal);
   if (saved) return saved;
   const focus = goalReviewFocus(goal);

@@ -295,7 +295,9 @@ export function metricValue(
 ): number | null {
   const versioned = versionedMetric(definition.id);
   if (versioned && trainingMetric(versioned) === definition)
-    return cachedMetricValue(match, versioned, () => readMetricValue(match, definition));
+    return cachedMetricValue(match, versioned, () =>
+      readMetricValue(match, definition),
+    );
   return readMetricValue(match, definition);
 }
 
@@ -377,6 +379,7 @@ const aliases: Record<string, string> = {
 };
 
 export function goalReviewFocus(goal: Goal) {
+  if (goal.agreement) return null;
   const text = `${goal.focus} ${goal.exercise || ""}`
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -400,6 +403,18 @@ export function goalReviewFocus(goal: Goal) {
 }
 
 export function goalMetrics(goal: Goal) {
+  if (goal.agreement) {
+    const { measure, question } = goal.agreement.terms;
+    const metric =
+      measure?.rule.source === "metric" && measure.rule.aggregate === "mean"
+        ? trainingMetric(measure.rule.metric)
+        : null;
+    return {
+      metrics: metric ? [metric] : [],
+      inferred: false,
+      manualReview: !!question,
+    };
+  }
   const explicit = (
     Array.isArray(goal.monitor_metrics) ? goal.monitor_metrics : []
   )

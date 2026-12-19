@@ -1,3 +1,4 @@
+import { agreementSchema } from "./training-agreement.ts";
 import { validOutcomeGoal } from "./training-outcomes.ts";
 import {
   playerEventReconciliation,
@@ -152,6 +153,8 @@ export function validateContext(
   }
   for (const g of c.active_goals as JsonRecord[]) {
     if (
+      (g.agreement !== undefined &&
+        !agreementSchema.safeParse(g.agreement).success) ||
       (g.outcome !== undefined && !validOutcomeGoal(g as unknown as Goal)) ||
       (g.evolution_definition !== undefined &&
         !reviewDefinitionSchema.safeParse(g.evolution_definition).success) ||

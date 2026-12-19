@@ -125,6 +125,7 @@ export const outcomeSchema = z
 export type Outcome = z.infer<typeof outcomeSchema>;
 
 export function validOutcomeGoal(goal: Goal) {
+  if (goal.agreement !== undefined) return false;
   const parsed = outcomeSchema.safeParse(goal.outcome);
   if (!parsed.success) return false;
   const outcome = parsed.data;
@@ -140,6 +141,7 @@ export function validOutcomeGoal(goal: Goal) {
 }
 
 export function canTrackDeaths(goal: Goal) {
+  if (goal.agreement !== undefined) return false;
   return (
     goal.skill === "survival" ||
     goalMetrics(goal).metrics.some((m) => m.id === "deaths")

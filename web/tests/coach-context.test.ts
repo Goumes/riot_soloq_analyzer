@@ -1058,3 +1058,72 @@ test("match tools paginate history and recover original fields without embedding
   })) as { content: string };
   assert.deepEqual(JSON.parse(custom.content), context.custom_preferences);
 });
+
+test("ventanas de bajas propias separan cobertura, empates, ceros y extremos inclusivos", async (t) => {
+  const { postKillWindows } = await import("../lib/domain/post-kill.ts");
+  const { repo, seed } = await setup(t, 1);
+  const match = (await repo.match(seed.matches[0].match_id))!;
+  const timeline = match.timeline!;
+  const event = timeline.events.find((e) => e.type === "CHAMPION_KILL")!;
+  const own = match.participant_id;
+  const rival = own === 1 ? 2 : 1;
+  function sample(kills: number[], deaths: number[]) {
+    const events = [...kills, ...deaths].map((s, i) => ({
+      ...event,
+      type: "CHAMPION_KILL",
+      event_id: String(i),
+      timestamp_seconds: s,
+      killer_participant_id: i < kills.length ? own : rival,
+      victim_participant_id: i < kills.length ? rival : own,
+      assisting_participant_ids: [],
+    }));
+    return {
+      ...match,
+      kills: kills.length,
+      deaths: deaths.length,
+      assists: 0,
+      timeline: { ...timeline, events },
+    };
+  }
+  const clean = sample(
+    [50, 55, 60, 100, match.game_duration_seconds - 4],
+    [70, 100],
+  );
+  assert.deepEqual(postKillWindows(clean), [
+    { seconds: 10, observed: 3, followed: 1, survived: 2, excluded: 2 },
+    { seconds: 15, observed: 3, followed: 2, survived: 1, excluded: 2 },
+    { seconds: 30, observed: 3, followed: 3, survived: 0, excluded: 2 },
+  ]);
+  assert.equal(postKillWindows(sample([10], [41]))![2].followed, 0);
+  assert.equal(postKillWindows(sample([10], [40]))![2].followed, 1);
+  assert.equal(postKillWindows(sample([], []))![0].observed, 0);
+  assert.equal(postKillWindows({ ...clean, kills: 0 }), null);
+  assert.equal(postKillWindows({ ...clean, timeline_available: false }), null);
+  assert.equal(
+    postKillWindows({
+      ...clean,
+      timeline: { ...clean.timeline, snapshots: [] },
+    }),
+    null,
+  );
+  const result = await coachingPatternExamples(repo, [], "fights", 5);
+  const { collectCoachSourceDrafts } =
+    await import("../lib/server/coach-evidence.ts");
+  const inventory = await buildCoachSourceInventory(
+    crypto.randomUUID(),
+    collectCoachSourceDrafts(
+      result,
+      await repo.listMatches(),
+      "get_pattern_examples",
+    ),
+  );
+  const source = inventory.sources.find((s) => s.path.at(-1) === "post_kill");
+  assert.ok(source);
+  assert.match(String(source.record), /10 s .*15 s .*30 s /);
+  assert.equal(
+    source.match_versions?.[match.match_id],
+    result.examples[0].timeline_evidence_version,
+  );
+  assert.equal(result.post_kill_coverage, 1);
+  assert.equal(result.examples[0].post_kill?.length, 3);
+});

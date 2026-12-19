@@ -565,7 +565,7 @@ export function CoachChat({
   useEffect(() => {
     if (nearBottom.current && scroll.current)
       scroll.current.scrollTop = scroll.current.scrollHeight;
-  }, [messages, loading, tool]);
+  }, [messages, loading, tool, proposals]);
 
   async function connect(method: "browser" | "device" = "browser") {
     setLoginLoading(true);
@@ -875,6 +875,19 @@ export function CoachChat({
       updateThread(detail.thread);
       setMessages(detail.messages);
       setProposals(detail.proposals ?? []);
+      const last = detail.messages.at(-1);
+      if (
+        last?.status === "completed" &&
+        detail.proposals?.some(
+          (p) =>
+            p.run_id === last.run_id &&
+            p.status === "pending" &&
+            proposalGoals(p).length,
+        )
+      )
+        notify(
+          "Tienes una propuesta al final de la conversación. Revísala antes de activarla.",
+        );
       const saved = savedPlanSelection(detail);
       if (saved) setSelectedGoals(saved);
       void reload();
@@ -967,6 +980,11 @@ export function CoachChat({
 
   const [preferred, setPreferred] = useState<Record<string, number>>({});
   const [, setMain] = useWorkspaceState("evolution.trainingGoalId", "auto");
+  const [, setEvolutionGoal] = useWorkspaceState("evolution.goalId", "auto");
+  function showAgreement(id: string) {
+    setMain(id);
+    setEvolutionGoal(id);
+  }
   async function decideProposal(proposal: ChatProposal, reject = false) {
     const generation = loadGeneration.current;
     setApplying(proposal.id);
@@ -985,10 +1003,10 @@ export function CoachChat({
           applied.plan.goals.some((g) => g.terms)
         ) {
           const id = applied.goal_ids?.[preferred[proposal.id] ?? 0];
-          if (id) setMain(id);
+          if (id) showAgreement(id);
         }
         if (applied?.kind === "goal" && applied.goal.terms && applied.goal_id)
-          setMain(applied.goal_id);
+          showAgreement(applied.goal_id);
       }
       if (thread) {
         const detail = await coachApi<ThreadDetail>(

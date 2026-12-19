@@ -170,6 +170,16 @@ export function Dashboard({
                 "Define qué practicarás y cuándo lo revisarás. Las estadísticas te darán contexto; tus notas permitirán valorar la decisión."}
             </p>
             {!goals.length && <Discovery {...home} />}
+            {!report && goals.length > 0 && (
+              <p>
+                {goals.some((g) => g.agreement)
+                  ? "Selecciona un ejercicio personal en Próxima partida para ver tu acuerdo y registrar la práctica."
+                  : "Puedes conservar tu plan y crear un objetivo personal para registrar cada intento y revisarlo en Evolución."}{" "}
+                <button className="text-link" onClick={() => navigate("plan")}>
+                  Abrir Plan
+                </button>
+              </p>
+            )}
             {report && (
               <>
                 <p>

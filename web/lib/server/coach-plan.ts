@@ -67,15 +67,28 @@ async function proposal(
     created_at: new Date().toISOString(),
   };
 }
+function checkAgreementRole(goal: GoalInput, role: string) {
+  const selected = goal.terms?.population.role;
+  if (selected && selected !== role)
+    throw new HttpError(
+      409,
+      "El ejercicio debe corresponder al rol activo del perfil.",
+    );
+}
 export async function proposeCoachGoal(
   deps: PlanStore,
   thread: ChatThread,
   input: unknown,
 ) {
-  const version = await versionOf(await deps.repository.context());
-  const saved = await deps.chats.saveProposal(
-    await proposal(thread, input, thread.active_run_id!, version),
+  const context = await deps.repository.context();
+  const draft = await proposal(
+    thread,
+    input,
+    thread.active_run_id!,
+    await versionOf(context),
   );
+  checkAgreementRole(draft.goal, trainingRole(context));
+  const saved = await deps.chats.saveProposal(draft);
   return {
     proposal: saved,
     message:
@@ -89,6 +102,7 @@ async function readableGoal(
   role: string,
 ): Promise<Goal> {
   if (input.terms) {
+    checkAgreementRole(input, role);
     return {
       ...personalGoal(input.id, {
         id: input.id,
@@ -167,6 +181,8 @@ async function prepareCoachTrainingPlan(
   const drafts = await Promise.all(
     parsed.data.goals.map((goal) => proposal(thread, goal, runId)),
   );
+  for (const draft of drafts)
+    checkAgreementRole(draft.goal, trainingRole(context));
   const rename = await prepareConversationTitle(
     deps,
     thread,

@@ -2,6 +2,7 @@ import {
   coachPersonalReports,
   closedComparisons,
 } from "./personal-training.ts";
+import { postKillWindows } from "../domain/post-kill.ts";
 import { outcomeReadings } from "../domain/training-outcomes.ts";
 import { trainingPopulation } from "../domain/training-reading.ts";
 import type {
@@ -74,6 +75,11 @@ const normalized = (s: string) =>
 /** Routing is only an eager-data hint. Every omitted source stays available through tools. */
 export function coachIntent(question: string): CoachIntent {
   const q = normalized(question);
+  if (
+    /ultimas? (?:\d+ |cinco )?partidas/.test(q) &&
+    /entren|mejorar|practic/.test(q)
+  )
+    return "training";
   if (
     /ultima partida|esta partida|esa partida|analic.*partida|analiz.*partida|\b[a-z0-9]+_\d+\b|reflexion|anotaci|he anadido.*nota/.test(
       q,
@@ -223,7 +229,12 @@ async function evolutionReviews(
         source_version: version,
         definition: currentReviewDefinition(goal),
         player_reflections: notes
-          .filter((n) => n.goal_id === goal.id && practice.has(n.match_id))
+          .filter(
+            (n) =>
+              n.goal_id === goal.id &&
+              practice.has(n.match_id) &&
+              (!n.practice || n.practice.agreementId === goal.agreement?.id),
+          )
           .slice(0, 3)
           .map((n) => ({
             source: "player_reflection_not_verified",
@@ -365,6 +376,13 @@ export async function coachingPatternExamples(
         ...moments.map((m) => m.reference_id),
       ]);
       return {
+        post_kill:
+          detail &&
+          detail.match_id === match.match_id &&
+          detail.evidence_version === match.evidence_version &&
+          pattern !== "objectives"
+            ? postKillWindows(detail)
+            : null,
         match: matchIndex(match),
         reliable_timeline: Boolean(
           detail?.timeline?.data_quality.valid_for_event_metrics,
@@ -384,6 +402,7 @@ export async function coachingPatternExamples(
     role,
     examples,
     sample_size: examples.length,
+    post_kill_coverage: examples.filter((e) => e.post_kill).length,
     usable_timelines: examples.filter((example) => example.reliable_timeline)
       .length,
     limitation:

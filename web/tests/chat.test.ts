@@ -2104,3 +2104,76 @@ test("consejo y sesión usan la versión elegida y el reintento no lanza otra in
   assert.equal(bridge.calls.length, 2);
   assert.deepEqual(await repository.context(), before);
 });
+
+test("escritorio exige una tarjeta terminada y la decisión del perfil antes de recuperar el ejercicio en otra conversación", async (t) => {
+  const { deps, chats, repository } = await setup(t);
+  deps.desktop = true;
+  const thread = await createChatThread(deps, {});
+  const begun = await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const { default: input } = await import("./fixtures/personal-proposal.json", {
+    with: { type: "json" },
+  });
+  const before = await repository.context();
+  await assert.rejects(
+    stage(deps, thread.id, "update_coaching_workspace", {}),
+    { status: 403 },
+  );
+  await assert.rejects(stage(deps, thread.id, "apply_proposal", {}), {
+    status: 403,
+  });
+  await assert.rejects(
+    stage(deps, thread.id, "propose_goal", { focus: "ABC" }),
+    { status: 400 },
+  );
+  const draft = (await stage(deps, thread.id, "propose_goal", input)).proposal!;
+  const wrongRole = {
+    ...input,
+    terms: { ...input.terms, population: { queue: 420, role: "TOP" } },
+  };
+  await assert.rejects(stage(deps, thread.id, "propose_goal", wrongRole), {
+    status: 409,
+  });
+  await assert.rejects(
+    stage(deps, thread.id, "save_training_plan", { goals: [wrongRole] }),
+    { status: 409 },
+  );
+  const decision = (
+    headers: Record<string, string> = {},
+    profile_id = chats.profileId,
+  ) =>
+    handleChatApi(
+      new Request(deps.appUrl + "/api/coach/proposals/" + draft.id + "/apply", {
+        method: "POST",
+        headers: { Origin: deps.appUrl, ...headers },
+        body: JSON.stringify({ profile_id, version: draft.id }),
+      }),
+      ["coach", "proposals", draft.id, "apply"],
+      deps,
+    );
+  await assert.rejects(decision(), { status: 409 });
+  await chats.finish(begun.message, "completed");
+  await assert.rejects(decision({ Authorization: "Bearer " + deps.token }), {
+    status: 403,
+  });
+  await assert.rejects(decision({ Origin: "https://other.invalid" }), {
+    status: 403,
+  });
+  await assert.rejects(decision({}, "other"), { status: 409 });
+  assert.deepEqual(await repository.context(), before);
+  await decision();
+  await decision();
+  const other = await createChatThread(deps, {});
+  const { buildPlayerContext } = await import("../lib/server/coach-context.ts");
+  const { packet } = await buildPlayerContext(
+    repository,
+    other,
+    "¿Cómo estoy progresando respecto al ejercicio?",
+    [],
+  );
+  assert.equal((packet.personal_training as unknown[]).length, 1);
+  assert.match(JSON.stringify(packet.active_goals), /Coordinar la entrada/);
+});

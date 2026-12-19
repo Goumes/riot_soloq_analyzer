@@ -330,7 +330,7 @@ class ServiceTests(unittest.TestCase):
             self.assertEqual(browser.call_count, 1)
         self.assertEqual(self.service.logout(), {"ok": True})
 
-    def test_desktop_exposes_read_tools_and_rejects_training_writes(self):
+    def test_desktop_allows_training_drafts_but_not_decisions(self):
         from dataclasses import replace
 
         self.service.close()
@@ -346,8 +346,18 @@ class ServiceTests(unittest.TestCase):
         names = {tool["name"] for tool in started["dynamicTools"]}
         self.assertIn("get_match_evidence", names)
         self.assertNotIn("research_coaching", names)
-        self.assertNotIn("save_training_plan", names)
-        for tool, expect_success in (("get_coaching_context", True), ("save_training_plan", False)):
+        self.assertIn("save_training_plan", names)
+        self.assertIn("propose_goal", names)
+        self.assertNotIn("update_coaching_workspace", names)
+        fixture = Path(__file__).parents[1] / "web/tests/fixtures/personal-proposal.json"
+        goal = json.loads(fixture.read_text(encoding="utf-8"))
+        for tool, arguments, expect_success in (
+            ("get_coaching_context", {}, True),
+            ("save_training_plan", {"goals": [goal]}, True),
+            ("propose_goal", goal, True),
+            ("apply", {}, False),
+            ("update_coaching_workspace", {}, False),
+        ):
             self.service._server_request(
                 {
                     "id": 31,
@@ -356,12 +366,12 @@ class ServiceTests(unittest.TestCase):
                         "threadId": "provider_thread",
                         "turnId": "provider_turn",
                         "tool": tool,
-                        "arguments": {},
+                        "arguments": arguments,
                     },
                 }
             )
             self.assertEqual(self.service.rpc.sent[-1]["result"]["success"], expect_success)
-        self.assertEqual(len(self.callbacks), 1)
+        self.assertEqual(len(self.callbacks), 3)
 
     def test_managed_auth_can_be_disconnected_inside_application(self):
         from dataclasses import replace

@@ -1,3 +1,4 @@
+import goal from "../../web/tests/fixtures/personal-proposal.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
@@ -16,7 +17,7 @@ const models = [{
 export async function verifyCoachConsultation(directory, session, match, riotConfig) {
   let authenticated = false;
   let interrupt = false;
-  let threadId;
+  let threadId, proposalId;
   let bridgeUrl;
   const providerGate = Promise.withResolvers();
 
@@ -62,9 +63,21 @@ export async function verifyCoachConsultation(directory, session, match, riotCon
         const unauthorized = await call("list_matches", { limit: 1 }, "forged");
         assert.equal(unauthorized.status, 403);
         await unauthorized.body?.cancel();
-        const rejected = await call("save_training_plan", {});
+        const rejected = await call("update_coaching_workspace", {});
         assert.equal(rejected.status, 403);
         await rejected.body?.cancel();
+        {
+          const draft = await call("propose_goal",goal);
+          assert.equal(draft.status,200);
+          const {result:{proposal}} = await draft.json();
+          assert.equal(proposal.status,"pending");
+          proposalId=proposal.id;
+          const forged = await clientFetch(new URL("api/coach/proposals/"+proposalId+"/apply",app),{
+            method:"POST", headers:{Authorization:"Bearer "+token,Origin:app.origin,"Content-Type":"application/json"},body:"{}"
+          });
+          assert.equal(forged.status,403);
+          await forged.body?.cancel();
+        }
         const allowed = await call("get_match", { match_id: match });
         assert.equal(allowed.status, 200);
         const { result: evidence } = await allowed.json();
@@ -142,10 +155,19 @@ export async function verifyCoachConsultation(directory, session, match, riotCon
     });
     const completed = await turn("synthetic-success");
     assert(completed.some((event) => event.type === "done"));
-    await api("coach/proposals/synthetic-proposal/apply", {}, 403);
+    const before = await api("bootstrap");
+    const decision={profile_id:before.active_profile_id, version:proposalId};
+    assert(!before.context.active_goals.some(g=>g.focus===goal.focus));
+    const path="coach/proposals/"+proposalId+"/apply";
+    await api(path,{...decision,version:"wrong"},409);
+    await api(path,decision);
+    await api(path,decision);
+    const after=await api("bootstrap");
+    assert.equal(after.context.active_goals.filter(g=>g.focus===goal.focus).length,1);
     interrupt = true;
     const failed = await turn("synthetic-interrupted");
     assert(failed.some((event) => event.type === "error" && event.code === "provider_disconnected"));
+    assert(!(await api("coach/threads/"+threadId)).proposals.some(p=>p.id===proposalId));
     await api("coach/auth/logout", {});
     assert.equal((await api("coach/status")).authenticated, false);
   }, { ...riotConfig, startCoach });
@@ -169,5 +191,5 @@ export async function verifyCoachConsultation(directory, session, match, riotCon
     },
   });
   assert(startupAborted, "Cerrar la aplicación debe cancelar el arranque pendiente del puente.");
-  console.log("Coach sintético: cita de la partida recién sincronizada, escritura rechazada, desconexión y reapertura del perfil sin proveedores.");
+  console.log("Coach sintético: cita de la partida recién sincronizada, propuesta confirmada por el perfil, decisión del puente rechazada, desconexión y reapertura del perfil sin proveedores.");
 }

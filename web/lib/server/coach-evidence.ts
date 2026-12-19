@@ -980,6 +980,36 @@ export function collectCoachSourceDrafts(
       const brief = object(example.match);
       const matchId = text(brief.match_id);
       if (!matchId || !history.has(matchId)) return;
+      const windows = rows(example.post_kill).map(object);
+      if (windows.length) {
+        drafts.push({
+          type: "metric",
+          label:
+            "Supervivencia tras una baja · " +
+            matchReferenceLabel(history.get(matchId)!),
+          path: [...path, "examples", index, "post_kill"],
+          definition:
+            "Bajas propias seguidas de una muerte del jugador dentro de cada plazo. Una muerte puede seguir a varias bajas.",
+          coverage:
+            "Se excluyen empates en el mismo segundo y ventanas incompletas al final de la partida.",
+          record: windows
+            .map((w) =>
+              w.observed === 0
+                ? `${w.seconds} s · Sin oportunidades verificables, ${w.excluded} excluidas.`
+                : `${w.seconds} s · ${w.followed} de ${w.observed} bajas seguidas de muerte, ${w.survived} sin muerte y ${w.excluded} excluidas.`,
+            )
+            .join(" "),
+          match_ids: [matchId],
+          match_versions: {
+            [matchId]: text(example.timeline_evidence_version) ?? null,
+          },
+          context: {
+            data_source: "Cronología de Riot",
+            role: brief.role,
+            champion: brief.champion,
+          },
+        });
+      }
       rows(example.moments).forEach((value, momentIndex) => {
         const moment = object(value);
         const id = text(moment.reference_id);

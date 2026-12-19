@@ -225,11 +225,20 @@ export async function handleChatApi(
     (action === "apply" || action === "reject") &&
     method === "POST"
   ) {
-    if (deps.consultationOnly)
-      throw new HttpError(403, "El Coach de escritorio sólo admite consultas.");
     requireWebOrigin(request);
     if (await validCoachToken(request, deps.token))
       throw new HttpError(403, "Confirma la propuesta desde tu conversación.");
+    if (deps.desktop) {
+      const proposal = await deps.chats.proposal(id);
+      if (!proposal || (proposal.kind !== "goal" && proposal.kind !== "plan"))
+        throw new HttpError(403, "Elige una propuesta de entrenamiento.");
+      const origin = await deps.chats.activeMessage(
+        proposal.thread_id,
+        proposal.run_id,
+      );
+      if (action === "apply" && origin?.status !== "completed")
+        throw new HttpError(409, "La propuesta requiere un turno completado.");
+    }
     const decision = parse(
       z
         .object({

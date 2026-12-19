@@ -7,8 +7,8 @@ import json
 import queue
 import re
 import threading
-import webbrowser
 import time
+import webbrowser
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -71,7 +71,9 @@ class Run:
     completed: threading.Event = field(default_factory=threading.Event)
 
 
-DESKTOP_READ_TOOLS = frozenset({
+DESKTOP_TOOLS = frozenset({
+    "propose_goal",
+    "save_training_plan",
     "get_pattern_examples",
     "get_coaching_context",
     "list_matches",
@@ -109,7 +111,7 @@ class CoachService:
     ):
         self.config = config
         self.tool_specs = (
-            [tool for tool in TOOL_SPECS if tool["name"] in DESKTOP_READ_TOOLS]
+            [tool for tool in TOOL_SPECS if tool["name"] in DESKTOP_TOOLS]
             if config.desktop
             else TOOL_SPECS
         )
@@ -369,7 +371,9 @@ class CoachService:
             try:
                 url = result.get("auth_url") or result.get("verification_url")
                 if not isinstance(url, str):
-                    raise BridgeError("ChatGPT no devolvió una URL de acceso.", "open_login_failed", 503)
+                    raise BridgeError(
+                        "ChatGPT no devolvió una URL de acceso.", "open_login_failed", 503
+                    )
                 open_desktop_login(url)
             except Exception:
                 login_id = raw.get("loginId")
@@ -616,8 +620,9 @@ class CoachService:
                         "approvalPolicy": "never",
                         "sandbox": "read-only",
                         "baseInstructions": (
-                            "Consulta evidencia del perfil autorizado. Cita la evidencia y distingue hechos de hipótesis. "
-                            "El Coach de escritorio sólo admite consultas."
+                            INSTRUCTIONS + " Solo usa herramientas anunciadas del perfil. "
+                            "Prepara objetivos con propose_goal y planes con save_training_plan. "
+                            "Nunca los actives. El jugador debe confirmar la tarjeta."
                             if self.config.desktop else INSTRUCTIONS
                         ),
                         "developerInstructions": data.get("instructions"),
@@ -906,8 +911,8 @@ class CoachService:
                     name = params.get("tool")
                     if params.get("namespace"):
                         raise ValueError("Namespace de herramienta no permitido")
-                    if self.config.desktop and name not in DESKTOP_READ_TOOLS:
-                        raise ValueError("El Coach de escritorio sólo admite consultas")
+                    if self.config.desktop and name not in DESKTOP_TOOLS:
+                        raise ValueError("Herramienta no disponible en escritorio")
                     arguments = validate_arguments(name, params.get("arguments"))
                     if name == "research_coaching":
                         if run.research_calls >= 3:

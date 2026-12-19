@@ -58,9 +58,9 @@ Configura la credencial con `powershell -NoProfile -File desktop/riot-key.ps1`. 
 
 El portal de Riot distingue la clave de desarrollo, que vence cada 24 horas, de la clave personal que se solicita mediante el registro del producto. La segunda admite proyectos de alcance personal o de comunidad privada reducida según la autorización del producto. La clave del grupo se custodia en el backend. [Tipos de clave de Riot](https://developer.riotgames.com/docs/portal#api-keys) · [Política de seguridad de League of Legends](https://developer.riotgames.com/docs/lol#developer-api-policy_security).
 
-### Coach de consulta en el candidato
+### Coach en el candidato
 
-Prepara Python 3.12, el puente y el ejecutable fijado de Codex con `npm run coach:setup`. El candidato inicia el puente en un puerto local exclusivo y guarda su sesión bajo `%LOCALAPPDATA%\SoloQ Lab\candidate\coach`. En el Coach, inicia sesión en ChatGPT mediante el navegador del sistema. Cerrar sesión desde SoloQ Lab gestiona la sesión de esta instalación. El Coach de escritorio puede consultar el historial del perfil, abre una conversación local con evidencia y deja deshabilitadas las operaciones de entrenamiento delegadas.
+Prepara Python 3.12, el puente y el ejecutable fijado de Codex con `npm run coach:setup`. El candidato inicia el puente en un puerto local exclusivo y guarda su sesión bajo `%LOCALAPPDATA%\SoloQ Lab\candidate\coach`. En el Coach, inicia sesión en ChatGPT mediante el navegador del sistema. Cerrar sesión desde SoloQ Lab gestiona la sesión de esta instalación. El Coach de escritorio puede consultar el historial del perfil, abre una conversación local con evidencia y prepara tarjetas de objetivos y planes. El jugador decide desde la conversación del perfil activo tras completarse el turno.
 
 ## Windows x64
 

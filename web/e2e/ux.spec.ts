@@ -1143,3 +1143,48 @@ test("el indicador filtrado recupera el foco desde el Plan y tras recargar", asy
   await expect(metric).toHaveValue("deaths");
   await expect(size).toHaveValue("10");
 });
+
+test("los textos secundarios de Evolución mantienen el contraste sobre su fondo", async ({
+  page,
+  request,
+}) => {
+  const profile = await training(request, "BOTTOM", "survival");
+  await selectProfile(request, profile.id);
+  await page.goto("/#evolution");
+  for (const selector of [
+    ".workspace-label",
+    ".sidebar-intent p",
+    ".evolution-view > .source-note",
+    ".app-footer",
+  ]) {
+    const text = page.locator(selector);
+    await expect(text).toBeVisible();
+    const contrast = await text.evaluate((element) => {
+      // Estos cuatro textos tienen fondos sólidos y opacos.
+      function luminance(rgb: string) {
+        const match = /^rgb\((\d+), (\d+), (\d+)\)$/.exec(rgb);
+        if (!match) throw new Error(`Color sin resolver: ${rgb}`);
+        const [r, g, b] = match.slice(1).map((value) => {
+          const c = Number(value) / 255;
+          return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      const ink = luminance(getComputedStyle(element).color);
+      for (
+        let node: Element | null = element;
+        node;
+        node = node.parentElement
+      ) {
+        const style = getComputedStyle(node);
+        if (style.backgroundImage !== "none")
+          throw new Error("Se necesita medir el fondo compuesto");
+        if (style.backgroundColor === "rgba(0, 0, 0, 0)") continue;
+        const bg = luminance(style.backgroundColor);
+        return (Math.max(ink, bg) + 0.05) / (Math.min(ink, bg) + 0.05);
+      }
+      throw new Error("Falta el fondo del texto");
+    });
+    expect(contrast, selector).toBeGreaterThanOrEqual(4.5);
+  }
+});

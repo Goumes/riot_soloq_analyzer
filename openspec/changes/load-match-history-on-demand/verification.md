@@ -6,6 +6,16 @@ Revisión de fuentes del 19 de diciembre de 2026. La [política general de Riot]
 
 La referencia de Microsoft para [Win32_ProcessStopTrace](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/krnlprov/win32-processstoptrace) incluye ProcessName y SessionID. Su documentación por sí sola no acredita el acceso de una cuenta estándar en los equipos de destino. El entorno de implementación es Linux. No se dispone de constancia de la revisión de esta función en la ficha privada del producto. La escucha queda desactivada en producción y se mantiene la actualización manual.
 
+### Información aportada por el responsable
+
+El responsable confirma el estado Approved del producto y el uso privado para revisar sus propias cuentas, estadísticas posteriores a las partidas, objetivos y notas, sin asistencia en directo. La descripción aportada no menciona la suscripción local al cierre del juego. Falta confirmar el alcance de la revisión en el portal. El equipo disponible usa Windows 11 con VS Code, WSL y Dev Container. Se desconoce si la cuenta pertenece al grupo de administradores.
+
+### Prueba previa sin el juego
+
+Abrir [probe-windows.ps1](probe-windows.ps1) en VS Code, copiar todo el contenido y pegarlo en una ventana normal de Windows PowerShell 5.1 del equipo anfitrión. La prueba abre un proceso hijo de consola con entrada redirigida, limita la suscripción a su nombre, sesión y PID y lo cierra por su entrada estándar. No requiere instalar software ni cambiar la política de ejecución. Compartir solo la línea JSON. Si el proveedor deniega acceso, conservar el resultado sin elevar privilegios ni cambiar permisos.
+
+El resultado received confirma únicamente la señal sintética. El campo admin_group permite señalar un token de administrador filtrado. En ese caso repetir con una cuenta estándar. Las dos muestras de diez segundos miden el proceso PowerShell con y sin suscripción. No equivalen a medir Tauri o el proveedor WMI del sistema. Esta prueba no cumple por sí sola el ensayo del juego ni habilita la función.
+
 ### Para reanudar 2.3 y 2.4
 
 1. Registrar el resultado y fecha de la revisión en el portal del producto, sin credenciales ni datos de los jugadores. Confirmar que cubre la detección opcional y las consultas posteriores.

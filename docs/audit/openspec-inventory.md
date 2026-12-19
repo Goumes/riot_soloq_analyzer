@@ -2,6 +2,47 @@
 
 Auditoría del 18 de diciembre de 2026 sobre `develop` en `b766d85`, después de la entrega privada RC.6. Se contrastaron propuesta, diseño, tareas y deltas de los ocho cambios de partida con las especificaciones, los ADR, las entradas de aplicación y las pruebas. El [roadmap](../rewrite-roadmap.md#orden-de-trabajo-vigente) es la fuente de prioridad. Este inventario explica las decisiones y conserva las evidencias.
 
+## Revisión del backlog por especificación
+
+El 19 de diciembre de 2026 se contrastaron los planes de `d25b64b` con los contratos y el código de `develop` en `487414f`. Las 16 specs contienen 89 requisitos y 193 escenarios, sin casillas de trabajo abiertas. Los cuatro cambios tienen 29 tareas pendientes y tres verificadas. Un requisito vigente puede proteger una función ya entregada o exigir una prueba de regresión cuando cambie el producto. Su presencia por sí sola no abre una tarea.
+
+Las referencias de la tabla indican la [prioridad del roadmap](../rewrite-roadmap.md#orden-de-trabajo-vigente) y la tarea del cambio correspondiente. La [evidencia por capacidad](#capacidades-vigentes) identifica código, pruebas y límites. Las sustituciones de requisitos se hacen en los deltas y se incorporan al contrato vigente al archivar.
+
+| Especificación | Requisitos | Decisión y destino del trabajo |
+|---|---:|---|
+| `riot-data-ingestion` | 10 | **Sustituir** la exploración masiva y la reparación implícita en prioridad 1, tareas 1.1–1.3. Conservar reanudación, permisos, procedencia, exclusión mutua y cuotas. |
+| `player-workspace` | 6 | **Separar** en prioridad 1, tarea 2.2, el historial y su cobertura. En prioridad 2, tareas 1.3, 2.3 y 3.1–3.3, usar las altas confirmadas para Inicio, práctica y revisión. Reutilizar preferencias, borradores, foco y navegación. |
+| `analysis-domain-model` | 3 | **Mantener** identidad, unidades, cola y ausencia de datos. Aplicar a las reglas de prioridad 2, tareas 1.1–1.3. Evitar otro modelo de partida. |
+| `competitive-analytics` | 8 | **Sustituir** el criterio fijo en altas nuevas, prioridad 2, tareas 1.1–1.3. Mantener la lectura de supervivencia v1 y la validez de tasas, ventanas y puntos temporales cuando se elijan. |
+| `statistical-validation` | 2 | **Mantener** el intervalo validado de CS/min dentro de su población. En prioridad 2, tarea 1.3, distinguir progreso por partida de inferencia. Evitar extrapolar ese método a cualquier objetivo. |
+| `coach-workspace` | 7 | **Integrar** el acuerdo, las lecturas fechadas y la confirmación en prioridad 2, tareas 2.1–2.3 y 3.3. Conservar el paquete manual. En prioridad 4, tareas 1.3 y 3.2, añadir referencias por jugada y fuente visual temporal. |
+| `coach-bridge` | 7 | **Reutilizar** sesión, modelos, cuotas, recuperación y ejemplos acotados. Prioridad 2, tarea 2.1, para propuestas y prioridad 4, tarea 3.2, para imágenes. El catálogo de ejemplos no delimita las metas del jugador. |
+| `interoperable-data-contracts` | 2 | **Mantener** el esquema compartido y las migraciones. Verificar los contratos afectados en prioridad 2, tareas 1.4 y 2.1, y prioridad 4, tarea 3.2. Evitar otro protocolo de herramientas. |
+| `private-data-persistence` | 8 | **Integrar** los nuevos datos en las copias existentes. Prioridad 2, tarea 1.4, para acuerdos y prioridad 4, tareas 1.1 y 3.2, para conversaciones sin imágenes. Conservar límites y recuperación de formatos anteriores. |
+| `player-profiles` | 3 | **Mantener** alta, edición y aislamiento en todos los recorridos. La prueba externa con dos identidades queda condicionada a ofrecer perfiles alojados. |
+| `desktop-execution` | 6 | **Mantener** la distribución privada y el uso local sin red. Verificar señal opcional en prioridad 1, tareas 2.3–2.4, aceptación en prioridad 3 y permisos de repetición en prioridad 4. |
+| `performance-budgets` | 1 | **Reutilizar** muestras y presupuestos. Vincular recuentos de red de prioridad 1, tarea 2.5, y controles del paquete a prioridad 3, tarea 3.1. Medir el consumo visual en prioridad 4, tarea 4.1. |
+| `spec-driven-development` | 12 | **Integrar** accesibilidad y experiencia individual en prioridad 3, tarea 2.1, y el dictamen en 3.1. Conservar CI, publicación y evidencia previa en su alcance. Evitar repetir el piloto o reclutar jugadores. |
+| `match-analysis` | 6 | **Reutilizar** marcador, cronología reconciliada, candidatos y vídeo local. Prioridad 4, tareas 1.1–2.2, para conversación y reloj oficial. Descartar otro reproductor y diagnósticos tácticos genéricos. |
+| `ranked-progression` | 6 | **Mantener** rango observado y sus discontinuidades. Probar en prioridad 1, tarea 1.1, que una apertura sin novedades evita consultar rango y que un fallo de rango no invalida partidas. Sin ampliar temporadas ni rachas. |
+| `windows-rank-preview` | 2 | **Retirar de la planificación de producto** la demostración ya entregada. Conservar su evidencia y contrato mientras existan el piloto y las mediciones de escritorio que usan `desktop-preview`. |
+
+### Qué deja de exigir trabajo por separado
+
+- **Sincronización.** `refresh.test.ts` cubre una exploración de 1.000 identificadores, reparaciones fuera de página y rango tras una actualización vacía. Cambiar las expectativas según la acción. El límite del servicio, la consulta manual y la recuperación explícita siguen teniendo pruebas propias.
+- **Personalización.** `domain/chat.ts` y `goals.tsx` introducen cinco partidas por defecto. `training-outcomes.ts` fija una muerte menos por partida en supervivencia v1. Retirar esas reglas de las altas nuevas y las métricas sugeridas por palabras. Una fórmula disponible, un ejemplo de prueba o un límite técnico del puente no son objetivos de entrenamiento.
+- **Repeticiones.** Conservar el turno confirmado y sus fuentes. La evidencia visual requiere una referencia temporal adicional. Evitar otra memoria de objetivos, otro cierre del plan y llamadas de resumen en segundo plano.
+
+Los [planes retirados](#planes-retirados) y el [trabajo fuera de la cola](../rewrite-roadmap.md#trabajo-fuera-de-la-cola) conservan sus condiciones de reactivación. Cada una de las 29 tareas pendientes conserva un resultado propio. Se han eliminado solapamientos dentro de ellas.
+
+### Comprobación del producto de partida
+
+En `d25b64b`, sin diferencias de código de producto respecto a `487414f`, se ejecutaron 166 pruebas con resultado favorable en WSL2 x86_64, Linux 6.18.58.1 y Node 22.23.4. Cubren el comportamiento anterior. Quedan pendientes los escenarios nuevos, la prueba del candidato Windows y la medición del proveedor.
+
+```bash
+node --experimental-transform-types --test --experimental-test-isolation=none web/tests/{refresh,training-outcomes,coach-context,coach-tool-contract,chat,evolution,rank-preview,replays,workspace,coach,rank,backup-roundtrip,segmented-backup}.test.ts
+```
+
 ## Capacidades vigentes
 
 Cada fila contrasta los grupos de requisitos de una spec con sus entradas, contratos y pruebas. Los entornos indicados acotan la evidencia.

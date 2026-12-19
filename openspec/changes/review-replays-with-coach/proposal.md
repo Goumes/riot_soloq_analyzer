@@ -21,7 +21,7 @@ Iniciar tras la aceptación individual de la base en [`validate-strategic-outcom
 ### Modified Capabilities
 
 - [`match-analysis`](../../specs/match-analysis/spec.md) vincula el reloj de la repetición oficial con puntos de revisión.
-- [`coach-workspace`](../../specs/coach-workspace/spec.md) permite dialogar sobre cada jugada y recuperar sus conclusiones.
+- [`coach-workspace`](../../specs/coach-workspace/spec.md) permite dialogar sobre cada jugada, recuperar sus conclusiones e identificar las capturas enviadas como fuente temporal.
 - [`coach-bridge`](../../specs/coach-bridge/spec.md) limita los adjuntos al turno solicitado y hace visible el consumo disponible.
 - [`private-data-persistence`](../../specs/private-data-persistence/spec.md) preserva la conversación por instante y excluye las capturas temporales.
 

@@ -33,6 +33,12 @@ El Coach SHALL proponer en lenguaje del jugador qué problema trabajar, cuándo 
 - **WHEN** el plan propuesto mantiene varios ejercicios activos
 - **THEN** el Coach explica cuál recomienda para la siguiente partida y por qué, y el jugador puede elegir otro antes de confirmar la prioridad que mostrará Inicio
 
+#### Scenario: Ejercicio sin plazo numérico
+
+- **WHEN** se acuerda revisar una habilidad cuando se presente una situación concreta, sin fijar un número de partidas
+- **THEN** tanto el alta manual como la propuesta del Coach conservan esa condición al confirmar y recargar, sin añadir un plazo ni un indicador por defecto
+- **AND** mencionar muertes al explicar otra inquietud no activa un seguimiento de supervivencia ni añade ejemplos irrelevantes a la revisión
+
 #### Scenario: Pedir un consejo para la siguiente partida
 
 - **WHEN** el jugador solicita expresamente un consejo breve sobre la partida elegida, con o sin reflexión

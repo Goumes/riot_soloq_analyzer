@@ -33,3 +33,30 @@ En cada consulta solicitada por el jugador, el Coach SHALL recuperar automática
 
 - **WHEN** el Coach sugiere ajustar el ejercicio a partir de una conclusión que el jugador ya había confirmado
 - **THEN** muestra la propuesta con su evidencia y mantiene el plan vigente si el jugador la rechaza o la deja pendiente
+
+## MODIFIED Requirements
+
+### Requirement: Procedencia verificable de observaciones del coach
+
+El Coach SHALL asociar las observaciones estructuradas con fuentes versionadas disponibles en el turno y pertenecientes al perfil activo. El visor SHALL identificar si cada fuente corresponde a un dato de Riot, un indicador calculado, una declaración del jugador, material público o una captura temporal de repetición, y mostrar su cobertura y contexto cuando estén disponibles.
+
+#### Scenario: Abrir el soporte de una observación cuantitativa
+
+- **WHEN** la respuesta cita un indicador válido calculado para dos muestras
+- **THEN** el visor recupera su definición, unidad, muestras, cobertura y versión usada en el turno.
+
+#### Scenario: Fuente ajena, fabricada o posterior al turno
+
+- **WHEN** una observación enumera una fuente que el turno no recibió o que pertenece a otro perfil
+- **THEN** el visor indica que el respaldo está sin verificar y el servidor impide publicar un enlace con esa referencia.
+
+#### Scenario: Corrección posterior de la cronología
+
+- **WHEN** se modifica una cronología usada por un turno ya guardado
+- **THEN** la consulta del turno conserva la versión histórica y el estado de la fuente refleja que existe una versión más reciente.
+
+#### Scenario: Consultar una interpretación visual después de descartar las imágenes
+
+- **WHEN** se abre una respuesta apoyada en capturas que el jugador envió en ese turno
+- **THEN** el visor indica el origen visual, la partida y los instantes enviados, permite abrir el intercambio y explica que las imágenes ya no están disponibles
+- **AND** una captura descartada antes del envío no puede respaldar una observación y una respuesta posterior de texto no afirma haber visto la imagen original

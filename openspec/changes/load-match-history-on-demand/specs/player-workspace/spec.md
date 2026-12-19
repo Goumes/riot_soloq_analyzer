@@ -12,7 +12,7 @@ La aplicación SHALL presentar los datos locales sin esperar a Riot y mostrar el
 #### Scenario: Nuevas partidas disponibles
 
 - **WHEN** se guardan partidas nuevas al abrir o actualizar
-- **THEN** el perfil muestra cuántas se incorporaron, actualiza el progreso local y permite revisar la selección con el Coach a petición
+- **THEN** el historial del perfil identifica las partidas incorporadas, su recuento y la cobertura confirmada, y permite abrirlas sin volver a descargarlas
 - **AND** la descarga no envía mensajes, modifica el plan ni consume turnos del Coach
 
 #### Scenario: Buscar fuera de lo guardado
@@ -24,7 +24,7 @@ La aplicación SHALL presentar los datos locales sin esperar a Riot y mostrar el
 #### Scenario: Cambio de cuenta durante una actualización
 
 - **WHEN** una actualización termina tras cambiar de perfil
-- **THEN** sus partidas, contadores y propuesta de revisión solo aparecen en el perfil de origen y el cambio de perfil no inicia otra descarga
+- **THEN** sus partidas, contadores y cobertura solo aparecen en el perfil de origen y el cambio de perfil no inicia otra descarga
 
 ### Requirement: Elección de detección pospartida en Windows
 

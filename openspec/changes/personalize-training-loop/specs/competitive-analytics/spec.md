@@ -43,3 +43,29 @@ El sistema SHALL actualizar la lectura tras cada partida elegible sin esperar al
 
 - **WHEN** se confirma un cambio de ejercicio o criterio tras revisar partidas
 - **THEN** la práctica posterior usa la nueva versión y la anterior conserva definición, observaciones y decisiones sin mezclar medidas incompatibles
+
+## MODIFIED Requirements
+
+### Requirement: Evaluación longitudinal de objetivos
+
+Para una evaluación longitudinal cuantitativa, el jugador SHALL poder acordar definición, sentido, umbral práctico, línea base y ventanas posteriores antes de consultar el resultado. Los parámetros de supervivencia v1 SHALL conservarse solo en las series de esa versión. La evaluación SHALL mostrar sesiones, partidas, cobertura e incertidumbre donde el método esté validado. La aplicación declarada SHALL conservarse como dato separado.
+
+#### Scenario: Cambio pequeño o evidencia insuficiente
+
+- **WHEN** las ventanas posteriores tienen un cambio por debajo del umbral práctico o incumplen elegibilidad
+- **THEN** la revisión explica la magnitud o la insuficiencia y evita calificar la mejora como sostenida
+
+#### Scenario: Dos ventanas respaldan el cambio
+
+- **WHEN** ambas ventanas posteriores cumplen el protocolo de cobertura, independencia y magnitud acordado
+- **THEN** Plan, Evolución y Coach muestran el mismo cambio observado, versiones y citas, con la incertidumbre aplicable y sin atribuir causalidad al ejercicio
+
+#### Scenario: Umbral práctico de supervivencia
+
+- **WHEN** una serie histórica de supervivencia v1 con umbral de una muerte menos por partida tiene una referencia de 50 muertes en diez partidas y los dos bloques siguientes tienen 45 y 35 con cobertura completa y sesiones independientes
+- **THEN** se muestran descensos de 0,5 y 1,5 muertes por partida y se explica que solo el segundo alcanza el umbral de una muerte menos por partida
+
+#### Scenario: Nuevo objetivo de supervivencia
+
+- **WHEN** el jugador acuerda revisar sus decisiones previas a una pelea con una pregunta cualitativa y conserva una serie v1 de supervivencia
+- **THEN** la revisión nueva usa la pregunta acordada sin heredar bloques, umbral ni métrica de la serie v1, que sigue disponible con sus resultados originales

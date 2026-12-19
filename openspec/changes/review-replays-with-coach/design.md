@@ -16,7 +16,7 @@ La [propuesta](proposal.md) amplía la revisión de una partida terminada. `repl
 
 Desde la partida o el ejercicio, pedir al Coach sugerencias justificadas por el contexto disponible o marcar directamente un momento. Validar las sugerencias contra la cronología reconciliada y la duración. Si faltan eventos válidos, conservar el marcado manual. Al fijar una jugada, guardar perfil, partida, segundo de juego y conversación. Evento y versión del ejercicio son opcionales. Mantener el borrador en ese punto aunque siga la reproducción. Cambiar de jugada exige una selección explícita.
 
-Reutilizar la anotación y los turnos existentes para abrir el intercambio desde cada referencia. El desfase del vídeo aportado por el usuario se aplica solo al reproducir ese vídeo. Guardar segundos de juego permite volver al punto desde otra fuente.
+Reutilizar la anotación y los turnos existentes para abrir el intercambio desde cada referencia. El desfase del vídeo aportado por el usuario se aplica solo al reproducir ese vídeo. Guardar segundos de juego permite volver al punto desde otra fuente. Reutilizar la selección por ejercicio y la confirmación de propuestas de entrenamiento. La revisión de repeticiones añade el vínculo al instante, sin volver a evaluar el cierre de objetivos.
 
 ### Repetición oficial en Windows
 
@@ -42,7 +42,7 @@ Empezar cada pregunta solo con texto. Comprobar soporte visual en el modelo y el
 
 Pausar para los saltos necesarios, comprobar el tiempo obtenido y restaurar posición, velocidad y estado si el vínculo sigue vigente. Descartar capturas dudosas. Mostrar miniaturas, tiempos y aviso de posible consumo adicional. Permitir quitar imágenes, cancelar o confirmar el envío de la selección. Validar formato, dimensiones y peso en host y puente. Nunca capturar el escritorio completo ni aceptar rutas o URL arbitrarias.
 
-Mantener las imágenes en memoria solo durante la preparación y el envío. Liberarlas al descartar, fallar, cancelar, enviar, cerrar o cambiar de perfil. Excluirlas de registros, caché persistente y copias. Informar antes del envío de que el proveedor recibirá las imágenes seleccionadas. La eliminación local solo cubre SoloQ Lab. Guardar origen visual y tiempos junto al texto. En réplicas usar contexto textual reconstruido para evitar que un hilo remoto arrastre imágenes anteriores. Mostrar el consumo informado por el proveedor y marcar como desconocido el que falte.
+Mantener las imágenes en memoria solo durante la preparación y el envío. Liberarlas al descartar, fallar, cancelar, enviar, cerrar o cambiar de perfil. Excluirlas de registros, caché persistente y copias. Informar antes del envío de que el proveedor recibirá las imágenes seleccionadas. La eliminación local solo cubre SoloQ Lab. Registrar en el inventario de fuentes del turno la procedencia visual, partida y tiempos de las capturas enviadas. El visor identifica la evidencia histórica sin ofrecer recuperar la imagen. En réplicas usar contexto textual reconstruido para evitar que un hilo remoto arrastre imágenes anteriores. Mostrar el consumo informado por el proveedor y marcar como desconocido el que falte.
 
 ## Risks / Trade-offs
 

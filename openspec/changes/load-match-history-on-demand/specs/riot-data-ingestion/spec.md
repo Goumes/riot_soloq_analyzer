@@ -13,7 +13,7 @@ La aplicación SHALL descubrir partidas de Solo/Dúo por páginas de hasta 50 id
 #### Scenario: Recuperación de una cronología
 
 - **WHEN** el jugador pide recuperar cronologías de partidas guardadas del rol entrenado
-- **THEN** la partida pertinente puede entrar en el lote acotado de reparaciones aunque quede fuera de la última página reciente y se mantiene la evidencia válida ya almacenada
+- **THEN** la partida pertinente puede entrar en un lote de hasta diez reparaciones por petición aunque quede fuera de la última página reciente y se mantiene la evidencia válida ya almacenada
 
 #### Scenario: Cuenta con 600 partidas
 
@@ -51,7 +51,7 @@ La aplicación SHALL descubrir partidas de Solo/Dúo por páginas de hasta 50 id
 
 - **WHEN** la detección está activa y se reciben varios avisos del mismo cierre de juego
 - **THEN** el servicio agrupa los avisos y consulta hasta diez identificadores recientes del perfil autorizado, sin duplicar una actualización concurrente
-- **AND** solo guarda partidas nuevas de Solo/Dúo verificadas y prepara la revisión sin iniciar inferencia
+- **AND** solo guarda partidas nuevas de Solo/Dúo verificadas y las identifica en el historial sin iniciar inferencia
 
 #### Scenario: Resultado retrasado o cierre sin partida de Solo/Dúo
 

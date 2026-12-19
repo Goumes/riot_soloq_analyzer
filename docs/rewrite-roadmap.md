@@ -6,6 +6,8 @@ La referencia de producto es [RC.6 para Windows x64](../openspec/changes/archive
 
 La primera prioridad activa tiene precedencia durante la integración. El resumen local lee la tabla y los bloqueos registrados en cada cambio.
 
+La [revisión de las 16 especificaciones](audit/openspec-inventory.md#revisión-del-backlog-por-especificación) asigna cada requisito al trabajo que lo modifica o lo protege. La sincronización entrega las partidas confirmadas y su cobertura. El entrenamiento consume ese resultado, calcula el progreso y prepara la revisión. La aceptación individual reutiliza las pruebas de ambos cambios. La revisión de repeticiones añade conversaciones por instante al mismo plan.
+
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
 | 1 | [load-match-history-on-demand](../openspec/changes/load-match-history-on-demand/tasks.md) | Perfil vinculado o historial sintético de prueba | Cargar hasta 50 al vincular y hasta 10 novedades al abrir. Ofrecer detección pospartida opcional y actualización manual. Ampliar el historial solo a petición. | — |

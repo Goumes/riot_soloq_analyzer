@@ -24,6 +24,12 @@ Una misma definición por objetivo alimenta Plan, Evolución y Coach. El jugador
 
    Enviar en el mismo turno solo los antecedentes pertinentes y las referencias necesarias. Evitar consultas adicionales a Riot, alertas, revisiones pendientes de objetivos cerrados y turnos de fondo. Valorar la relevancia frente a la meta y al ejercicio actual. Si conviene retomar el problema, mostrar qué cambiaría en el plan. Tras confirmar la propuesta, enlazar la nueva versión con el cierre previo y contar la nueva práctica desde su activación. Conservar el motivo y la evidencia del cierre original.
 
+### Compatibilidad de los acuerdos
+
+El alta manual (`goals.tsx`) y la propuesta del Coach (`proposedGoalSchema` en `domain/chat.ts`) deben conservar la ausencia de plazo. Hoy ambas rutas proponen cinco partidas. Alinear el formulario, el puente Python, la validación TypeScript y la confirmación visible. Admitir una condición cualitativa de revisión. Un plazo numérico solo se aplica cuando se acuerda. El tamaño máximo de una propuesta limita el transporte, no la cantidad total de objetivos personales.
+
+Reservar la definición fija de `training-outcomes.ts` para la continuidad de series v1 existentes. Las nuevas altas, incluida una de supervivencia, usan el acuerdo personal. Conservar las tasas por fase, los puntos temporales y `get_pattern_examples` como operaciones verificables disponibles. La selección de ejemplos por palabras en `coach-context.ts` no debe decidir el criterio ni adjuntar automáticamente jugadas ajenas a la pregunta. Usar la misma definición versionada en Plan, Evolución, el contexto del turno y las lecturas fechadas. Conservar la exportación manual existente.
+
 ## Risks / Trade-offs
 
 - Una regla parece medir una intención → mostrar la definición y sus límites antes de activar y permitir una pregunta complementaria.

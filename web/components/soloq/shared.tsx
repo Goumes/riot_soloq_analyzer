@@ -40,7 +40,6 @@ export interface ViewProps {
   addAccount?: () => void;
   refreshHistory?: () => void;
   historyLoading?: boolean;
-  detectorAvailable?: boolean;
   historyAction?: (action: RefreshAction) => void;
   historyJob?: RefreshJob | null;
 }

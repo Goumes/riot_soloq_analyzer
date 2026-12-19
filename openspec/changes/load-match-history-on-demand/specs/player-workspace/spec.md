@@ -26,21 +26,21 @@ La aplicación SHALL presentar los datos locales sin esperar a Riot y mostrar el
 - **WHEN** una actualización termina tras cambiar de perfil
 - **THEN** sus partidas, contadores y cobertura solo aparecen en el perfil de origen y el cambio de perfil no inicia otra descarga
 
-### Requirement: Elección de detección pospartida en Windows
+### Requirement: Actualizar al volver a SoloQ Lab
 
-El jugador SHALL poder activar o desactivar por perfil la detección pospartida mientras SoloQ Lab está abierto. La opción SHALL empezar desactivada y ser independiente de la comprobación al abrir. La actualización manual SHALL seguir disponible cuando el detector no esté activo o falle.
+La aplicación SHALL ofrecer por perfil una opción inicialmente desactivada para comprobar novedades al recuperar el foco tras al menos un minuto de ausencia. SHALL conservar la comprobación al abrir y la actualización manual independientes de esa preferencia.
 
 #### Scenario: Elegir el modo de actualización
 
-- **WHEN** el jugador activa la detección y vuelve a abrir el perfil
-- **THEN** se conserva la preferencia solo para ese perfil y puede consultar su estado y actualizar manualmente sin activar otro servicio
+- **WHEN** el jugador activa la opción y vuelve a abrir el perfil
+- **THEN** se conserva su elección solo en ese perfil y se explica el intervalo mínimo
 
-#### Scenario: Dejar de escuchar
+#### Scenario: Ausencia breve o ventana oculta
 
-- **WHEN** el jugador desactiva la opción, cambia de perfil o cierra la aplicación antes de un reintento
-- **THEN** cesan la escucha y los intentos pendientes del perfil anterior sin transferir el aviso al nuevo perfil
+- **WHEN** llega el foco inicial, se cambia brevemente de ventana o el documento continúa oculto
+- **THEN** no se inicia ninguna búsqueda por regreso y no se observa el juego ni otros procesos
 
-#### Scenario: Señal no disponible
+#### Scenario: Cancelar un reintento
 
-- **WHEN** el equipo no admite la detección o la escucha falla
-- **THEN** se explica que no se está detectando el fin de partida y se ofrece actualizar manualmente sin exigir permisos elevados
+- **WHEN** el jugador sale de la ventana, desactiva la opción, cambia de perfil, cierra la aplicación o completa una actualización manual
+- **THEN** se cancela el reintento pendiente sin transferirlo a otro perfil

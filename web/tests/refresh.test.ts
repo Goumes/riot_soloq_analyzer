@@ -203,6 +203,7 @@ test("gateway safely handles network/auth/malformed responses and validates pagi
 });
 
 function simulatedHistory(ids: string[]) {
+  const pageSizes: number[] = [];
   let time = Date.now();
   const calls = {
     pages: [] as number[],
@@ -219,6 +220,7 @@ function simulatedHistory(ids: string[]) {
       if (url.pathname.endsWith("/ids")) {
         const start = Number(url.searchParams.get("start")),
           count = Number(url.searchParams.get("count"));
+        pageSizes.push(count);
         calls.pages.push(start);
         assert.ok(count <= 50 && start + count <= 1000);
         return json(ids.slice(start, start + count));
@@ -244,6 +246,7 @@ function simulatedHistory(ids: string[]) {
   }
   return {
     calls,
+    pageSizes,
     run,
     core,
     interrupt: () => {
@@ -1273,8 +1276,11 @@ test("opening a wider page after a signal does not download older matches", asyn
   const { repository } = storage(t);
   await repository.setMeta("player", player);
   const ids = historyIds(60);
-  const { run, calls } = simulatedHistory(ids);
+  const { run, calls, pageSizes } = simulatedHistory(ids);
   assert.equal((await run(repository, "signal")).total, 10);
+  assert.deepEqual(pageSizes, [10]);
+  assert.equal(calls.ranks, 0);
+  assert.deepEqual(calls.timelines, ids.slice(0, 10));
   assert.equal((await run(repository, "open")).total, 0);
   assert.deepEqual(calls.details, ids.slice(0, 10));
   assert.equal((await readHistory(repository, player)).pending.length, 40);

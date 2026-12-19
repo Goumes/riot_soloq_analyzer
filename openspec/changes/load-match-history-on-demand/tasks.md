@@ -17,5 +17,5 @@
 
 ## Continuidad
 
-- **Bloqueo.** 2.3 Falta acreditar la revisión de la función en el portal de Riot y realizar el ensayo con usuario estándar en Windows x64. Véase [aceptación y recuperación](verification.md).
+- **Bloqueo.** 2.3 Windows 11 x64 denegó la suscripción sintética a Win32_ProcessStopTrace con cuenta estándar (AccessDenied). Falta una señal viable sin elevación, el ensayo con el juego y la revisión específica de Riot. Véase [aceptación y recuperación](verification.md).
 - **Bloqueo.** 2.4 La aplicación conserva el proveedor nativo desconectado hasta verificar 2.3. La preferencia y la lógica de reintento se prueban con un proveedor simulado.

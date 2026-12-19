@@ -8,7 +8,7 @@ La referencia de Microsoft para [Win32_ProcessStopTrace](https://learn.microsoft
 
 ### Información aportada por el responsable
 
-El responsable confirma el estado Approved del producto y el uso privado para revisar sus propias cuentas, estadísticas posteriores a las partidas, objetivos y notas, sin asistencia en directo. La descripción aportada no menciona la suscripción local al cierre del juego. Falta confirmar el alcance de la revisión en el portal. El equipo disponible usa Windows 11 con VS Code, WSL y Dev Container. Se desconoce si la cuenta pertenece al grupo de administradores.
+El responsable confirma el estado Approved del producto y el uso privado para revisar sus propias cuentas, estadísticas posteriores a las partidas, objetivos y notas, sin asistencia en directo. La descripción aportada no menciona la suscripción local al cierre del juego. Falta confirmar el alcance de la revisión en el portal. El equipo disponible usa Windows 11 con VS Code, WSL y Dev Container. La prueba de la cuenta estándar se realizó en el Windows anfitrión.
 
 ### Prueba previa sin el juego
 
@@ -16,10 +16,20 @@ Abrir [probe-windows.ps1](probe-windows.ps1) en VS Code, copiar todo el contenid
 
 El resultado received confirma únicamente la señal sintética. El campo admin_group permite señalar un token de administrador filtrado. En ese caso repetir con una cuenta estándar. Las dos muestras de diez segundos miden el proceso PowerShell con y sin suscripción. No equivalen a medir Tauri o el proveedor WMI del sistema. Esta prueba no cumple por sí sola el ensayo del juego ni habilita la función.
 
+### Resultado en Windows 11
+
+El 19 de diciembre de 2026 el responsable ejecutó `synthetic-stop-v1` (script de `e895e01`, base `f0168b8`) en Windows 11 x64, compilación 26300, Windows PowerShell 5.1.26100.10248. El informe indica `elevated=false` y `admin_group=false`. La suscripción falló en `subscribe` con `ManagementException`, `0x80131501` y código WMI `AccessDenied`.
+
+La prueba no llegó a esperar el evento ni a medir el coste. No hay muestras de CPU o memoria. El resultado descarta esta suscripción en el equipo probado bajo las condiciones de uso previstas. No identifica la causa concreta de la denegación ni demuestra una restricción universal de Windows. No se elevarán permisos ni se cambiarán las reglas de WMI.
+
+### Alternativa pendiente de decisión
+
+[Tauri permite observar el foco de su propia ventana](https://v2.tauri.app/reference/javascript/api/namespacewindow/#onfocuschanged). Se podría ofrecer una comprobación opcional de novedades al volver a SoloQ Lab tras una ausencia, con pausa entre consultas y sin observar otros programas. El foco puede volver sin que haya habido partida y puede no volver tras un cierre. Esta alternativa cambia el disparador y requiere acordar la experiencia, revisar el alcance registrado en Riot y actualizar propuesta, diseño, requisitos y tareas antes de implementarla. No está habilitada ni acredita la detección pospartida.
+
 ### Para reanudar 2.3 y 2.4
 
 1. Registrar el resultado y fecha de la revisión en el portal del producto, sin credenciales ni datos de los jugadores. Confirmar que cubre la detección opcional y las consultas posteriores.
-2. En un equipo Windows x64 con cuenta estándar, registrar versión del sistema, SHA, paquete, permisos y sesión. Ensayar una suscripción de terminación filtrada al ejecutable del juego y a la sesión actual. Descartarla si requiere elevar privilegios. Comparar CPU, memoria y llamadas durante el mismo intervalo de reposo con y sin escucha. Conservar duración y muestras.
+2. Si se mantiene la detección al cierre, identificar primero una señal distinta compatible con la cuenta estándar y los límites del diseño. Verificarla con un proceso sintético en el equipo de destino antes del ensayo con el juego. Registrar versión del sistema, SHA, paquete, permisos y sesión. Comparar CPU, memoria y llamadas durante el mismo intervalo de reposo con y sin escucha. Conservar duración y muestras.
 3. Probar cierre normal, caída, otra cola y otra sesión. Confirmar que el host solo entrega una señal opaca por cierre local. Verificar que cambiar de perfil, desactivar y cerrar cancela la suscripción y el temporizador. Simular denegación del proveedor y comprobar que el botón manual funciona.
 4. Si se acredita la conformidad y la viabilidad, conectar el proveedor nativo a LabApp y repetir el recorrido con dos perfiles. Contar una página de diez por aviso y un máximo de otra tras al menos 60 segundos y la pausa compartida. Comprobar cero solicitudes al Coach, cero reparaciones automáticas y hasta diez altas por cierre. Registrar evidencia antes de cerrar las tareas.
 

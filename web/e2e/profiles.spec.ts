@@ -487,7 +487,9 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await goalDialog
     .getByLabel("Ejercicio concreto", { exact: true })
     .fill("Revisar una decisión por partida");
-  await goalDialog.getByLabel("Revisar después de", { exact: true }).fill("7");
+  await goalDialog
+    .getByLabel("Partidas hasta revisar (opcional)", { exact: true })
+    .fill("7");
   await goalDialog.getByRole("button", { name: "Cerrar", exact: true }).click();
   await chooseAccount(page, mid.label);
   await expect(
@@ -515,6 +517,16 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await expect(
     goalDialog.getByLabel("¿Qué habilidad quieres trabajar?", { exact: true }),
   ).toHaveValue("Borrador de objetivo persistente");
+  for (const [name, value] of Object.entries({
+    reason: "Ayudar al equipo",
+    situation: "Al entrar en el río",
+    success: "Esperar respuesta",
+    question: "¿Qué comuniqué?",
+    reviewWhen: "Tras la pelea",
+    adjustWhen: "Si llego tarde",
+    closeWhen: "Cuando sea habitual",
+  }))
+    await goalDialog.locator(`[name="${name}"]`).fill(value);
   await goalDialog
     .getByRole("button", { name: "Guardar objetivo", exact: true })
     .click();

@@ -52,20 +52,12 @@
     "web/lib/domain/analysis-provenance.ts"
   ],
   [
-    "9e3f9252e494a792cb933a7d15e68dd3f27fde64573cfc65dacc4b4b476eb93e",
-    "web/lib/domain/importer.ts"
-  ],
-  [
     "864c15259da8478ab153bdea7b5ef8095cdc6778e77116c0944ad1d81cfcbc17",
     "web/lib/domain/riot-normalizer.ts"
   ],
   [
     "7238954cc109f90ca382e1b3ed0c4fb7feb924dab22b15b83ccbcf3cc2019ac5",
     "web/lib/domain/riot-sync.ts"
-  ],
-  [
-    "431cbfc2da85818ed8c696df623bf073649f43a6b3d2d641542a642975722b80",
-    "web/lib/server/chat.ts"
   ],
   [
     "5cf3d6ca27736ad933fd10bb4cf942802141c5fb81ce213c1037a2916c6c31f6",

@@ -82,3 +82,94 @@ export async function coachPersonalReports(
   );
   return { personal_training: reports };
 }
+
+// A session can surface comparable evidence, never reactivate a closed agreement.
+export async function closedComparisons(
+  repo: Pick<Repository, "match">,
+  goals: Goal[],
+  matches: MatchSummary[],
+  notes: import("../domain/types.ts").Annotation[],
+) {
+  const comparisons = [];
+  for (const goal of goals) {
+    const closure = goal.personal_history?.decisions.at(-1);
+    const agreement = goal.agreement;
+    if (
+      goal.status !== "completed" ||
+      !agreement ||
+      closure?.action !== "achieved" ||
+      closure.agreementId !== agreement.id
+    )
+      continue;
+    const later = matches.filter((m) => m.game_start_timestamp > closure.at);
+    const [report] = await personalReports(
+      repo,
+      [{ ...goal, status: "active" }],
+      later,
+    );
+    const { observations, summary } = report.reading;
+    if (!observations.length) continue;
+    const m = agreement.terms.measure;
+    const valid = observations.filter((o) => o.state === "observed");
+    const examples = observations.flatMap((o) => {
+      const note = notes.find(
+        (n) =>
+          n.goal_id === goal.id &&
+          n.match_id === o.matchId &&
+          n.exercise_applied === false &&
+          n.body.trim() &&
+          (n.event_id || n.timestamp_seconds != null),
+      );
+      return note
+        ? [
+            {
+              matchId: o.matchId,
+              event: note.event_id,
+              seconds: note.timestamp_seconds,
+              reflection: note.body.slice(0, 400),
+            },
+          ]
+        : [];
+    });
+    let repeated = false;
+    if (m && summary && summary.value !== null) {
+      const misses = (value: number) =>
+        m.target.direction === "range"
+          ? value < m.target.min || value > m.target.max
+          : (m.target.direction === "up" ? 1 : -1) * (value - m.reference) <
+            m.target.threshold;
+      repeated =
+        valid.length >= m.minimumGames &&
+        (!m.windowGames || m.windowGames === observations.length) &&
+        valid.length === observations.length &&
+        misses(summary.value) &&
+        valid.filter((o) => {
+          if (m.rule.aggregate !== "count")
+            return o.value !== null && misses(o.value);
+          const low =
+            m.target.direction === "up" ||
+            (m.target.direction === "range" && summary.value! < m.target.min);
+          return (
+            "numerator" in o && (low ? o.numerator === 0 : o.numerator > 0)
+          );
+        }).length >= 2;
+    }
+    if (!m)
+      repeated =
+        examples.length >= Math.max(2, agreement.terms.reviewAfterGames ?? 0);
+    comparisons.push({
+      goalId: goal.id,
+      terms: agreement.terms,
+      closedAt: closure.at,
+      reason: closure.reason,
+      closureEvidence: closure.evidence.map((e) => e.matchId),
+      repeated,
+      observations: m ? observations : undefined,
+      examples,
+      limit: repeated
+        ? "Son candidatos. Contrasta cada ejemplo con la situación y el criterio de cierre acordados. Si no se acredita la repetición, pregunta antes de proponer retomar."
+        : "Evidencia insuficiente. No afirmes repetición ni propongas reactivar.",
+    });
+  }
+  return comparisons;
+}

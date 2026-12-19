@@ -1,4 +1,5 @@
 "use client";
+import { responses } from "./personal-home";
 import { useState } from "react";
 import { api } from "@/lib/client/api";
 import { roleLabel, trainingRole } from "@/lib/domain/profiles";
@@ -169,6 +170,18 @@ function PersonalProgress({ data, goal, openMatch }: Props) {
               {o.champion} · {date(o.started)}
             </button>
             {" · "}
+            {data.annotations
+              .filter(
+                (n) =>
+                  n.match_id === o.matchId &&
+                  n.goal_id === goal.id &&
+                  n.practice?.agreementId === report.agreement.id,
+              )
+              .map((n) => (
+                <span key={n.id}>
+                  {responses[n.practice!.response]} · {n.body}{" "}
+                </span>
+              ))}
             {o.state === "missing"
               ? o.reason
               : o.state === "no-opportunity"

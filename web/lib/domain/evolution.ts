@@ -68,7 +68,11 @@ export function practiceEvidence(
     (a, b) =>
       a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id),
   ))
-    if (note.goal_id === goal.id && known.has(note.match_id)) {
+    if (
+      note.goal_id === goal.id &&
+      known.has(note.match_id) &&
+      (!goal.agreement || note.practice?.agreementId === goal.agreement.id)
+    ) {
       const old = latest.get(note.match_id);
       // An unevaluated new note does not erase a previous explicit declaration.
       if (

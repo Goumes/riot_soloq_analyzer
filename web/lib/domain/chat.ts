@@ -1,3 +1,4 @@
+import { agreementInputSchema } from "./training-agreement.ts";
 import {
   coachAssessmentInputSchema,
   reviewDefinitionSchema,
@@ -81,6 +82,12 @@ export const chatMessageInputSchema = chatSelectionSchema
     content: z.string().trim().min(1).max(20000),
     client_request_id: z.string().min(8).max(150),
     evolution_scope: evolutionScopeSchema.optional(),
+    training_turn: z
+      .strictObject({
+        mode: z.enum(["discover", "brief", "session"]),
+        agreementId: identifier.optional(),
+      })
+      .optional(),
     inference: coachChoiceSchema.optional(),
   })
   .strict();
@@ -149,7 +156,8 @@ export const proposedGoalSchema = z
     focus: z.string().trim().min(3).max(300),
     exercise: z.string().trim().min(3).max(2000),
     champion: z.string().trim().min(1).max(60).optional(),
-    review_after_games: z.number().int().min(1).max(30).default(5),
+    terms: agreementInputSchema.optional(),
+    review_after_games: z.number().int().min(1).max(30).optional(),
     reason: z.string().trim().max(2000).optional(),
     skill: z
       .string()

@@ -28,6 +28,16 @@ export const workspaceSchema = z
     "evolution.filtersByView": z
       .record(z.string().min(1).max(150), evolutionFiltersSchema)
       .refine((value) => Object.keys(value).length <= 100),
+    "training.attempts": z.record(
+      z.string().max(350),
+      z.strictObject({ key: z.string().max(10000), id: z.string().max(150) }),
+    ),
+    "training.last": z.record(z.string().max(150), ids),
+    "training.thread": z.string().min(1).max(150).nullable(),
+    "training.reviewed": z.record(
+      z.string().max(150),
+      z.array(z.string().max(150)).max(1500),
+    ),
     "training.omitted": z.record(
       z.string().max(320),
       z.array(z.string().min(1).max(150)).max(1500),
@@ -61,7 +71,7 @@ export const workspaceSchema = z
     "goals.showOtherRoles": z.boolean(),
     "forms.drafts": z
       .record(
-        z.string().max(180),
+        z.string().max(320),
         z.record(z.string().max(50), z.string().max(10000)),
       )
       .refine((value) => Object.keys(value).length <= 100),

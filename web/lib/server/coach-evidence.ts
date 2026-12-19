@@ -912,6 +912,38 @@ export function collectCoachSourceDrafts(
       }
     });
   }
+  if (!tool)
+    rows(packet.closed_comparisons).forEach((value, i) => {
+      const c = object(value),
+        path = ["packet", "closed_comparisons", i];
+      drafts.push({
+        type: "player",
+        label: "Cierre por logro",
+        path: [...path, "reason"],
+        record: text(c.reason),
+        context: { goal_id: c.goalId, closed_at: c.closedAt },
+        match_ids: rows(c.closureEvidence).filter(
+          (v): v is string => typeof v === "string" && history.has(v),
+        ),
+      });
+      for (const key of ["examples", "observations"])
+        rows(c[key]).forEach((item, j) => {
+          const row = object(item),
+            id = text(row.matchId);
+          if (!id || !history.has(id)) return;
+          drafts.push({
+            type: key === "examples" ? "player" : "riot",
+            label:
+              key === "examples"
+                ? "Reflexión posterior al cierre"
+                : "Observación posterior al cierre",
+            path: [...path, key, j],
+            record: JSON.stringify(row),
+            match_ids: [id],
+            match_versions: { [id]: history.get(id)?.evidence_version ?? null },
+          });
+        });
+    });
   if (tool === "list_matches")
     rows(value).forEach((entry, index) =>
       matchRecordAt(entry, ["records", index]),

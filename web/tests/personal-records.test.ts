@@ -244,3 +244,136 @@ test("una corrección concurrente invalida el cierre y el reintento conserva la 
     "skipped",
   );
 });
+
+test("una sesión distingue recuentos de bloque, jugadas únicas, abandono y cierre", async (t) => {
+  const { closedComparisons } =
+    await import("../lib/server/personal-training.ts");
+  const { repo } = store(t);
+  const { matches } = await seedCoachScenario(repo, 4);
+  const start = matches[0].game_start_timestamp;
+  const base = {
+    profile: repo.profileId,
+    goalId: "closed",
+    agreementId: "closed",
+  };
+  await savePersonalRecord(
+    repo,
+    {
+      profile: repo.profileId,
+      action: "start",
+      confirmed: true,
+      request: "closed",
+      terms,
+    },
+    start - 1,
+  );
+  await savePersonalRecord(
+    repo,
+    {
+      ...base,
+      action: "achieved",
+      request: "done",
+      matchIds: [matches[0].match_id],
+      confirmed: true,
+      reason: "Aviso habitual",
+    },
+    start + 1,
+  );
+  const goal = (await repo.context())!.active_goals.at(-1)!;
+  const notes = matches.map((m, i) => ({
+    match_id: m.match_id,
+    goal_id: goal.id,
+    exercise_applied: false,
+    body: "Entré sin avisar",
+    event_id: null,
+    timestamp_seconds: 15,
+    id: String(i),
+    kind: "reflection" as const,
+    vod_url: null,
+    vod_offset_seconds: 0,
+    created_at: "",
+    updated_at: "",
+  }));
+  const check = async (rows = matches, examples = notes) =>
+    (await closedComparisons(repo, [goal], rows, examples))[0]?.repeated;
+  assert.equal(await check(), true);
+  assert.equal(await check(matches, [notes[0], notes[1], notes[1]]), false);
+  assert.equal(await check(matches, []), false);
+  assert.equal(await check([matches[0]]), undefined);
+  assert.equal(
+    (
+      await closedComparisons(
+        repo,
+        [{ ...goal, status: "retired" }],
+        matches,
+        notes,
+      )
+    ).length,
+    0,
+  );
+  const measure = {
+    unit: "partidas",
+    reference: 0,
+    minimumGames: 3,
+    rule: {
+      source: "metric" as const,
+      metric: "deaths",
+      aggregate: "count" as const,
+      condition: { unit: "muertes", operator: "lte" as const, value: 5 },
+    },
+    target: { direction: "up" as const, threshold: 3 },
+  };
+  goal.agreement!.terms.measure = measure;
+  const rows = matches.map((m, i) => ({
+    ...m,
+    metrics: { ...m.metrics, deaths: i === 1 ? 8 : 3 },
+    deaths: i === 1 ? 8 : 3,
+  }));
+  assert.equal(await check(rows), false);
+  assert.equal(
+    await check(
+      rows.map((m) => ({
+        ...m,
+        metrics: { ...m.metrics, deaths: 8 },
+        deaths: 8,
+      })),
+    ),
+    true,
+  );
+  goal.agreement!.terms.measure = {
+    ...measure,
+    reference: 2,
+    target: { direction: "down", threshold: 1 },
+    rule: {
+      ...measure.rule,
+      condition: { ...measure.rule.condition, operator: "gt" },
+    },
+  };
+  assert.equal(
+    await check(
+      rows.map((m) => ({
+        ...m,
+        metrics: { ...m.metrics, deaths: 8 },
+        deaths: 8,
+      })),
+    ),
+    true,
+  );
+  const resume = {
+    ...base,
+    request: "resume",
+    action: "resume",
+    reason: "Recuperar coordinación",
+    confirmed: true,
+    terms,
+    matchIds: [matches[1].match_id],
+  };
+  await assert.rejects(
+    savePersonalRecord(repo, { ...resume, matchIds: [matches[0].match_id] }),
+  );
+  await savePersonalRecord(repo, resume);
+  await savePersonalRecord(repo, resume);
+  const updated = (await repo.context())!.active_goals.at(-1)!;
+  assert.equal(updated.personal_history?.decisions.length, 2);
+  assert.equal(updated.agreement?.previous, "closed");
+});

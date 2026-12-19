@@ -597,7 +597,13 @@ export function validatePersonalReferences(
       if (
         d.evidence.some(
           (e) =>
-            !inPracticePeriod(g, d.agreementId, matches.get(e.matchId), d.at),
+            !inPracticePeriod(
+              g,
+              d.agreementId,
+              matches.get(e.matchId),
+              d.at,
+              d.action === "resume",
+            ),
         )
       )
         throw new ValidationError(

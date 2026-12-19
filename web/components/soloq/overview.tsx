@@ -1,4 +1,6 @@
 "use client";
+import { Discovery, QuickPractice, TrainingTurn } from "./personal-home";
+import { AgreementSummary } from "./agreement-summary";
 import {
   ArrowRight,
   MessageSquareText,
@@ -42,12 +44,18 @@ export function Dashboard({
   addAccount,
   refreshHistory,
   historyLoading,
+  reload,
 }: ViewProps) {
   const [, setEvolutionGoal] = useWorkspaceState("evolution.goalId", "auto");
   const goals = activeTrainingGoals(data);
+  const home = { data, navigate, reload, openMatch };
+  const [selected, choose] = useWorkspaceState(
+    "evolution.trainingGoalId",
+    "auto",
+  );
+  const [reviewedSessions] = useWorkspaceState("training.reviewed", {});
   const priority =
-    goals.find((goal) => goalProgress(goal, data.matches).review_due) ||
-    goals[0];
+    goals.length === 1 ? goals[0] : goals.find((g) => g.id === selected);
   const model = evolutionModel(data, DEFAULT_EVOLUTION_FILTERS, priority?.id);
   const recent = model.all.slice(0, 10);
   const reviewed = new Set(
@@ -72,6 +80,8 @@ export function Dashboard({
   const reviewedIds = data.sessions
     .filter((s) => priority && s.goal_ids.includes(priority.id))
     .flatMap((s) => s.match_ids);
+  if (report)
+    reviewedIds.push(...(reviewedSessions[report.agreement.id] ?? []));
   const pending = report
     ? reviewSelection(report.reading, reviewedIds, [])
     : [];
@@ -136,11 +146,45 @@ export function Dashboard({
                     : "ELIGE QUÉ QUIERES ENTRENAR"}
               </span>
             </div>
+            {goals.length > 1 && (
+              <label>
+                Próxima partida
+                <select
+                  value={priority?.id ?? ""}
+                  onChange={(e) => choose(e.target.value)}
+                >
+                  <option value="" disabled>
+                    Elige tu ejercicio principal
+                  </option>
+                  {goals.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.focus} · {g.exercise}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <h2>{priority?.focus || "Empieza con una decisión concreta"}</h2>
             <p>
               {priority?.exercise ||
                 "Define qué practicarás y cuándo lo revisarás. Las estadísticas te darán contexto; tus notas permitirán valorar la decisión."}
             </p>
+            {!goals.length && <Discovery {...home} />}
+            {report && (
+              <>
+                <details>
+                  <summary>
+                    Mi acuerdo · {report.agreement.terms.reason}
+                  </summary>
+                  <AgreementSummary terms={report.agreement.terms} />
+                </details>
+                <QuickPractice
+                  key={report.agreement.id}
+                  {...home}
+                  report={report}
+                />
+              </>
+            )}
             {report && pending.length > 0 && (
               <details>
                 <summary>
@@ -188,7 +232,17 @@ export function Dashboard({
               </details>
             )}
             <div className="evolution-next-actions">
-              {priority && reviewIds.length > 0 ? (
+              {report ? (
+                <TrainingTurn
+                  key={scope}
+                  {...home}
+                  mode="session"
+                  report={report}
+                  ids={reviewIds}
+                  label="Revisar sesión"
+                  content="Revisa solo las partidas elegidas y mi ejercicio. Separa variación, ejecución declarada e incertidumbre. Razona si mantener, ajustar o cerrar y qué practicar primero. Compara los logros anteriores solo si hay evidencia posterior suficiente y enlaza las jugadas. Espera mi confirmación."
+                />
+              ) : priority && reviewIds.length > 0 ? (
                 <CoachReviewAction
                   goal={priority}
                   matchIds={reviewIds}
@@ -206,7 +260,14 @@ export function Dashboard({
                     ? currentProgress?.count === null
                       ? "Fijar el inicio del ejercicio"
                       : "Ver mi plan"
-                    : "Definir mi primer objetivo"}
+                    : goals.length
+                      ? "Ver mi plan"
+                      : "Definir mi primer objetivo"}
+                </Button>
+              )}
+              {report && (
+                <Button variant="ghost" onClick={() => navigate("plan")}>
+                  Ver mi plan
                 </Button>
               )}
               <Button variant="ghost" onClick={showEvolution}>

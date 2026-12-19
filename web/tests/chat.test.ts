@@ -1963,3 +1963,144 @@ test("a topic can change once later in a conversation, while legacy names need a
     "Preparar las siguientes peleas",
   );
 });
+
+test("el Coach confirma una única versión personal sin inventar un plazo", async (t) => {
+  const { deps, chats, repository } = await setup(t);
+  const thread = await createChatThread(deps, {});
+  await chats.beginTurn(
+    thread,
+    { ...question, match_ids: [], goal_ids: [] },
+    {},
+  );
+  const { readFileSync } = await import("node:fs");
+  const input = JSON.parse(
+    readFileSync(
+      new URL("./fixtures/personal-proposal.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const measure = {
+    unit: "muertes",
+    reference: 3,
+    minimumGames: 2,
+    target: { direction: "down", threshold: 1 },
+    rule: { source: "metric", metric: "deaths", aggregate: "mean" },
+  };
+  const { proposedGoalSchema } = await import("../lib/domain/chat.ts");
+  for (const question of [input.terms.question, undefined]) {
+    const mixed = { ...input, terms: { ...input.terms, measure, question } };
+    assert.ok(proposedGoalSchema.safeParse(mixed).success);
+    await assert.rejects(
+      stage(deps, thread.id, "propose_goal", {
+        ...mixed,
+        terms: { ...mixed.terms, measure: { ...measure, unit: "oro" } },
+      }),
+    );
+  }
+  const draft = (await stage(deps, thread.id, "propose_goal", input)).proposal!;
+  await decide(deps, draft.id);
+  await decide(deps, draft.id);
+  const goals = (await repository.context())!.active_goals.filter(
+    (g) => g.agreement,
+  );
+  assert.equal(goals.length, 1);
+  assert.equal(goals[0].review_after_games, undefined);
+  assert.deepEqual(goals[0].agreement?.terms, input.terms);
+});
+
+test("descubrir una prioridad conserva la elección del jugador y recupera el turno solicitado una vez", async (t) => {
+  const { deps, bridge, work, repository } = await setup(t);
+  const thread = await createChatThread(deps, { match_ids: [], goal_ids: [] });
+  const before = await repository.context();
+  assert.equal(bridge.calls.length, 0);
+  for (const [index, content] of [
+    "No sé qué entrenar",
+    "Creo que muero demasiado, ¿lo contradicen mis datos?",
+    "Prefiero trabajar comunicación. Aplazar el cambio.",
+  ].entries()) {
+    const input = {
+      content,
+      goal_ids: [],
+      match_ids: [],
+      client_request_id: "discover-" + index,
+      training_turn: { mode: "discover" as const },
+    };
+    await (await sendChatMessage(deps, thread.id, input)).text();
+    await Promise.all(work);
+    await (await sendChatMessage(deps, thread.id, input)).text();
+    assert.equal(bridge.calls.length, index + 1);
+    assert.doesNotMatch(
+      String(bridge.calls[index].prompt),
+      /"pattern_examples":/,
+    );
+    assert.match(String(bridge.calls[index].prompt), /"training_options":/);
+    await assert.rejects(
+      sendChatMessage(deps, thread.id, {
+        ...input,
+        training_turn: { mode: "session" },
+      }),
+    );
+  }
+  assert.deepEqual(await repository.context(), before);
+});
+
+test("consejo y sesión usan la versión elegida y el reintento no lanza otra inferencia", async (t) => {
+  const { deps, bridge, work, repository } = await setup(t);
+  const { savePersonalRecord } =
+    await import("../lib/server/personal-records.ts");
+  const { readFileSync } = await import("node:fs");
+  const { terms } = JSON.parse(
+    readFileSync(
+      new URL("./fixtures/personal-proposal.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const document = parseDocument({
+    schema_version: 3,
+    player,
+    matches: [{ ...sample, match_id: "EUW1_32", queue_id: 420 }],
+    coaching_context: defaultContext(player),
+  });
+  await repository.importDocument(document);
+  const profile = repository.profileId;
+  await savePersonalRecord(
+    repository,
+    { profile, request: "plan", action: "start", confirmed: true, terms },
+    sample.game_start_timestamp - 1,
+  );
+  const selection = { goal_ids: ["plan"], match_ids: ["EUW1_32"] };
+  const thread = await createChatThread(deps, selection);
+  const before = await repository.context();
+  for (const mode of ["brief", "session"] as const) {
+    if (mode === "session")
+      await savePersonalRecord(repository, {
+        profile,
+        action: "practice",
+        goalId: "plan",
+        agreementId: "plan",
+        matchId: "EUW1_32",
+        previousRequest: null,
+        response: "tried",
+        note: "Aviso desde el río",
+        request: "reflexion",
+      });
+    const input = {
+      ...selection,
+      client_request_id: "request-personal-" + mode,
+      content: "Mi ejercicio",
+      training_turn: { mode, agreementId: "plan" },
+    };
+    await (await sendChatMessage(deps, thread.id, input)).text();
+    await Promise.all(work);
+    await (await sendChatMessage(deps, thread.id, input)).text();
+    const prompt = String(bridge.calls.at(-1)?.prompt);
+    assert.match(prompt, /Avisar antes de iniciar/);
+    assert.equal(prompt.includes("Aviso desde el río"), mode === "session");
+    assert.equal(prompt.includes("closed_comparisons"), mode === "session");
+    await assert.rejects(
+      sendChatMessage(deps, thread.id, { ...input, match_ids: [] }),
+    );
+  }
+  assert.equal(bridge.calls.length, 2);
+  assert.deepEqual(await repository.context(), before);
+});

@@ -176,7 +176,13 @@ export async function savePersonalRecord(
     );
     const evidence = cmd.matchIds.map((matchId) => {
       const o = report.reading.observations.find((o) => o.matchId === matchId);
-      if (!o || o.started > now) stale();
+      if (
+        !o ||
+        o.started > now ||
+        (cmd.action === "resume" &&
+          o.started <= (history.decisions.at(-1)?.at ?? Infinity))
+      )
+        stale();
       return {
         matchId,
         source: o.source,

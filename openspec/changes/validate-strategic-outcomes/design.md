@@ -2,16 +2,21 @@
 
 ## Context
 
-La integración continua y el archivo de cambios comprueban entregas individuales. La visión exige verificar el efecto agregado en recorridos, datos y resultados para el jugador.
+RC.6 y las pruebas posteriores acreditan sus propios paquetes. El responsable probará primero el producto en Windows y comunicará sus impresiones en conversación. La distribución a otros jugadores queda a su iniciativa.
 
 ## Goals / Non-Goals
 
-La entrega se limita a los recorridos y requisitos de esta propuesta. Se conservan los contratos vigentes y el núcleo TypeScript acordado en el ADR 0002.
+Decidir qué versión personal resulta utilizable y qué corregir en la siguiente. Conservar la revisión técnica independiente. Quedan fuera la captación de participantes, la telemetría y la construcción de otro canal de distribución o de comentarios.
 
 ## Decisions
 
-Contrastar cada resultado con las tareas y presupuestos fijados antes de medir en `stabilize-profile-core`. Usar el [acta de RC.6](../archive/2026-12-18-streamline-desktop-delivery/tasks.md#4-publicar-por-hitos) y su código `90cda8f` para contrastar la experiencia instalada. Para regresiones de código, fijar también el SHA inmediatamente anterior a cada cambio. La web `937e895` y Electron `v1.9.0` son comparaciones históricas solo para guiones equivalentes. Registrar las excepciones del hito original con su alcance. Emitir un dictamen por hito con el SHA candidato y mantener abierto el cierre de la visión mientras falten criterios imprescindibles. Reutilizar pruebas, líneas base y la matriz de visión, y agregar evaluaciones en los ámbitos que aún carezcan de evidencia. Usar revisores que no hayan implementado los recorridos que evalúan.
+1. **Identificar el candidato.** Vincular versión, SHA, huella del paquete y entorno Windows con las pruebas aplicables de instalación, recuperación, integridad, seguridad, accesibilidad y rendimiento. Reutilizar la [matriz](../../../docs/audit/strategic-evidence.md) y los controles vigentes de CI. Repetir mediciones afectadas por cambios de superficie o por un hito publicable. Las excepciones de [RC.6](../archive/2026-12-18-streamline-desktop-delivery/tasks.md#4-publicar-por-hitos) se limitan a ese paquete.
+2. **Recorrer el producto.** Desde Inicio, partir de una inquietud o pedir orientación, contrastar un ejemplo, acordar un ejercicio, comprobar qué toca practicar, registrar una partida, leer el progreso, abrir su evidencia y volver al Coach para mantener, ajustar o cerrar. Documentar la ruta efectivamente seguida. Cubrir las variantes restantes con las pruebas de `personalize-training-loop`. La revisión técnica mantiene teclado, foco, lector y zoom al 200 % en el recorrido crítico.
+3. **Recoger la experiencia.** Aceptar comentarios en lenguaje natural. Registrar versión, paso, expectativa, resultado y decisión sin incorporar conversaciones privadas ni datos del perfil. Preguntar solo por información que cambie el diagnóstico. Reutilizar el requisito o incidencia existente antes de proponer otra tarea. Una mejora opcional puede esperar. Un impedimento para completar el recorrido requiere corrección y nueva prueba dirigida.
+4. **Resolver el hito.** Documentar aceptación explícita del responsable o cambios pendientes y el resultado de la revisión técnica. Los ensayos sintéticos y las versiones anteriores no sustituyen esa decisión. Medir tiempos y errores comparables si se quiere afirmar una mejora frente a RC.6. La aceptación funcional individual no precisa demostrar superioridad estadística.
+5. **Más adelante.** Cuando el responsable comparta una versión, incorporar los comentarios que transmita con el mismo método. Solo evaluar utilidad sostenida con observaciones voluntarias de varias sesiones, condiciones de selección, cobertura, abandono e incertidumbre. Mantener ese criterio abierto en la matriz estratégica hasta disponer de evidencia.
 
 ## Risks / Trade-offs
 
-Medir recorridos integrados y escalas 100/1.000/10.000/100.000 con fixtures sintéticos de huella conocida y resultados por fase. Verificar p95, CPU, RAM pico, bytes, red, arranque y uso del Coach cuando corresponda. Si el destino rechaza una escala, registrar el límite medido. Comparar utilidad del Coach y tareas de UX con fixtures y jugadores que participen voluntariamente.
+- Una experiencia individual oculta necesidades de otros perfiles → limitar el dictamen al uso personal y comprobar técnicamente el aislamiento con perfiles sintéticos.
+- Repetir todo el programa de ensayos ante cada comentario → vincular la regresión al paso afectado y conservar las verificaciones obligatorias del candidato.

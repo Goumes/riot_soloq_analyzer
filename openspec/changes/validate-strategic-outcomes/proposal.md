@@ -2,18 +2,18 @@
 
 ## Why
 
-La integración continua y el archivo de cambios comprueban entregas individuales. La visión exige verificar el efecto agregado en recorridos, datos y resultados para el jugador.
+La distribución privada ya tiene un circuito de verificación. Ahora hace falta comprobar si el responsable puede descubrir una prioridad, practicarla y revisarla cómodamente en la versión Windows que está probando.
 
 ## What Changes
 
-- Comparar la revisión candidata con una línea base recuperable usando las mismas tareas, fixtures y presupuestos.
-- Separar resultados locales, sintéticos, alojados y de usuarios. Conservar bloqueos y emitir un dictamen independiente por criterio.
+- Probar el recorrido personal en Windows, registrar las dificultades que comunique el responsable y contrastar las regresiones con una referencia recuperable.
+- Resolver la aceptación individual por versión. Reservar la evaluación longitudinal y los comentarios de otros jugadores para cuando el responsable decida compartirla.
 
 ### Dependencies
 
 `streamline-development-loop` aporta los controles de desarrollo y `stabilize-profile-core` fija el protocolo de comparación antes de medir. La referencia Windows procede de `integrate-tauri-desktop` y `streamline-desktop-delivery`. Reutilizar la evidencia archivada de `restore-large-profile-histories`, `redesign-ai-coaching` y `version-analysis-provenance`.
 
-Solo el dictamen global depende de las entregas. Reúne los resultados de `stabilize-profile-core`, `redesign-frontend`, `track-training-outcomes` y `deepen-match-diagnostics`. Identificar los criterios diferidos de la visión y la evidencia externa que requerirán si se activan.
+La aceptación de la versión personalizada depende de [`personalize-training-loop`](../personalize-training-loop/tasks.md). Reutilizar los resultados de `stabilize-profile-core`, `redesign-frontend` y `track-training-outcomes` dentro del alcance demostrado. Identificar los criterios diferidos de la visión y la evidencia externa que requerirán si se activan.
 
 ## Capabilities
 
@@ -21,7 +21,7 @@ Solo el dictamen global depende de las entregas. Reúne los resultados de `stabi
 
 ### Modified Capabilities
 
-- [`spec-driven-development`](../../specs/spec-driven-development/spec.md) incorpora criterios de evidencia para el cierre de la visión.
+- [`spec-driven-development`](../../specs/spec-driven-development/spec.md) distingue la aceptación individual de la evidencia de utilidad sostenida.
 
 ## Impact
 

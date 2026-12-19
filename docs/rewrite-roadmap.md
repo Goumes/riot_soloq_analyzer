@@ -6,11 +6,14 @@ La referencia de producto es [RC.6 para Windows x64](../openspec/changes/archive
 
 La primera prioridad activa tiene precedencia durante la integración. El resumen local lee la tabla y los bloqueos registrados en cada cambio.
 
+La [revisión de las 16 especificaciones](audit/openspec-inventory.md#revisión-del-backlog-por-especificación) asigna cada requisito al trabajo que lo modifica o lo protege. La sincronización entrega las partidas confirmadas y su cobertura. El entrenamiento consume ese resultado, calcula el progreso y prepara la revisión. La aceptación individual reutiliza las pruebas de ambos cambios. La revisión de repeticiones añade conversaciones por instante al mismo plan.
+
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
-| 2 | [deepen-match-diagnostics](../openspec/changes/deepen-match-diagnostics/tasks.md) | Una pregunta de revisión concreta | Validar una oportunidad con denominador, exclusiones y revisión independiente antes de ampliar indicadores o representación espacial. | — |
-| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Evidencia de los hitos para el dictamen global | Registrar evidencia y regresiones por hito. Exigir observaciones longitudinales voluntarias para concluir utilidad sostenida. | 3.1←2 |
-| Diferido | [harden-security](../openspec/changes/harden-security/tasks.md) | Autorización de la modalidad alojada y entorno aislado | Acreditar con dos identidades del proveedor el acceso, la separación y la recuperación. El backend privado de Riot tiene su propia evidencia. | — |
+| 1 | [load-match-history-on-demand](../openspec/changes/load-match-history-on-demand/tasks.md) | Perfil vinculado o historial sintético de prueba | Cargar hasta 50 al vincular y hasta 10 novedades al abrir. Ofrecer detección pospartida opcional y actualización manual. Ampliar el historial solo a petición. | — |
+| 2 | [personalize-training-loop](../openspec/changes/personalize-training-loop/tasks.md) | Acuerdo de personalización con el responsable | Descubrir una prioridad, acordar cómo practicarla y revisar el progreso por partida hasta ajustar o cerrar, con evidencia cuantitativa o cualitativa. | 1.3←1:2.2 |
+| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Candidato personalizado para Windows | Probar el recorrido con el responsable y resolver la aceptación individual con sus comentarios y los controles técnicos del paquete. | 2 |
+| 4 | [review-replays-with-coach](../openspec/changes/review-replays-with-coach/tasks.md) | Recorrido personal aceptado en Windows | Revisar la repetición oficial con el Coach por texto, con capturas opcionales por pregunta. Recuperar cada jugada y lo aprendido desde la partida o el ejercicio. | 3 |
 
 ### Cómo seleccionar trabajo
 
@@ -28,15 +31,20 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 
 ## Trabajo fuera de la cola
 
-Los planes retirados se recuperan en [Git, revisión b766d85](https://github.com/Goumes/riot_soloq_analyzer/tree/b766d855a8efd4d0838bc7e8e7774e55c78b375a/openspec/changes). Al cumplirse la condición, volver a contrastar el alcance con las specs vigentes y proponer el incremento mínimo.
+**Perfiles alojados.** Reactivar la antigua 2.1 de [seguridad](../openspec/changes/archive/2026-12-19-harden-security/tasks.md) únicamente si se decide ofrecer perfiles alojados. Antes de habilitarlos, abrir un cambio para verificar acceso, invitación, aislamiento y recuperación con dos identidades sintéticas de un proveedor autorizado en un Worker y una D1 de prueba aislados. Conservar evidencia anonimizada. Distribuir Windows o autorizar instalaciones para sincronizar con Riot no activa este ensayo.
+
+**Pruebas con otros jugadores.** Cuando el responsable decida compartir una versión por el canal privado existente, recoger sus comentarios por versión y recorrido. Contrastar problemas repetidos con los requisitos antes de abrir nuevas tareas. Para evaluar utilidad sostenida se necesitan observaciones voluntarias de varias sesiones, selección, cobertura, abandono e incertidumbre. Esta evaluación se retira de la cola individual sin darla por realizada.
+
+Los planes retirados se recuperan en [Git, revisión b766d85](https://github.com/Goumes/riot_soloq_analyzer/tree/b766d855a8efd4d0838bc7e8e7774e55c78b375a/openspec/changes) o en la revisión indicada en la fila. Al cumplirse la condición, volver a contrastar el alcance con las specs vigentes y proponer el incremento mínimo.
 
 | Plan retirado | Condición de reactivación y evidencia necesaria |
 |---|---|
+| [`deepen-match-diagnostics`](https://github.com/Goumes/riot_soloq_analyzer/tree/487414f409ef7d5694e8f882bcb339cbca67f869/openspec/changes/deepen-match-diagnostics) | Retomar solo la parte que resuelva una pregunta de entrenamiento que las reglas personales y la cronología no cubran. Una interpretación táctica requiere denominador, exclusiones y validación independiente sobre casos anotados. Un mapa requiere una decisión que dependa de la ubicación, cobertura de coordenadas y alternativa tabular accesible. |
 | `migrate-analytics-engine` | Dos mediciones del mismo recorrido con mejora ≥20 % del p95 incluida la transferencia, paridad de resultados, recursos dentro de presupuesto y retorno a TypeScript. [ADR 0002](adr/0002-evaluar-nucleo-analitico-rust.md). |
 | `implement-player-benchmarking` | Decisión de entrenamiento que necesite una cohorte externa y fuente autorizada. Pilotar una métrica con cola, rol, parche, campeón, región, banda oficial fechada, exclusiones, tamaños efectivos e incertidumbre por jugador o sesión. |
 | `extend-ranked-history` | Necesidad de comparar periodos con calendario verificable por plataforma. Probar dos transiciones, 0 LP, huecos, remakes y colas separadas. Acreditar denominadores y rachas antes de cruzarlos con habilidades. |
 
-La modalidad alojada de perfiles, móvil, PWA, VOD externos, sincronización entre equipos y automatización del cliente requieren alcance aprobado. Miniflare/D1 mantiene el prototipo y R2 solo sirve para recuperar objetos legados. Anomalías y predicción requieren una decisión de entrenamiento concreta y validación fuera de muestra.
+La modalidad alojada de perfiles, móvil, PWA, integración con plataformas externas de vídeo, sincronización entre equipos y automatización del cliente requieren alcance aprobado. Miniflare/D1 mantiene el prototipo y R2 solo sirve para recuperar objetos legados. Anomalías y predicción requieren una decisión de entrenamiento concreta y validación fuera de muestra.
 
 ## Referencias de producto
 

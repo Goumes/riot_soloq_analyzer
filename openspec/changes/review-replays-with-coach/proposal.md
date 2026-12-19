@@ -1,0 +1,30 @@
+# Proposal
+
+## Why
+
+El jugador quiere discutir una jugada mientras mira su repetición oficial y recuperar después lo aprendido en ese instante. El coste de la consulta debe estar bajo su control, incluso cuando decide prescindir por completo de imágenes.
+
+## What Changes
+
+- Revisar en Windows una repetición abierta por el jugador en League of Legends. Saltar a momentos sugeridos por el Coach o fijar un instante libre durante la reproducción.
+- Conversar junto a la repetición con texto y cronología por defecto. Permitir añadir a una pregunta una secuencia breve de capturas elegidas por el jugador.
+- Guardar preguntas, respuestas y conclusiones por jugada, incluso cuando falte la grabación. En cada revisión solicitada recuperar automáticamente solo los antecedentes pertinentes del perfil, distinguir hipótesis de acuerdos confirmados y pedir aprobación antes de modificar el plan.
+
+### Dependencies
+
+Iniciar tras la aceptación individual de la base en [`validate-strategic-outcomes`](../validate-strategic-outcomes/tasks.md). Reutilizar los acuerdos y la revisión de ejercicios de [`personalize-training-loop`](../personalize-training-loop/tasks.md). Distinguir el cierre de una repetición de la detección pospartida de [`load-match-history-on-demand`](../load-match-history-on-demand/tasks.md). Apoyarse en `implement-evidence-traceability` y `redesign-ai-coaching` para referencias y turnos.
+
+## Capabilities
+
+### New Capabilities
+
+### Modified Capabilities
+
+- [`match-analysis`](../../specs/match-analysis/spec.md) vincula el reloj de la repetición oficial con puntos de revisión.
+- [`coach-workspace`](../../specs/coach-workspace/spec.md) permite dialogar sobre cada jugada, recuperar sus conclusiones e identificar las capturas enviadas como fuente temporal.
+- [`coach-bridge`](../../specs/coach-bridge/spec.md) limita los adjuntos al turno solicitado y hace visible el consumo disponible.
+- [`private-data-persistence`](../../specs/private-data-persistence/spec.md) preserva la conversación por instante y excluye las capturas temporales.
+
+## Impact
+
+Host Windows, ficha de partida, chat, almacenamiento local, copias y puente Python. Se conservan el reproductor local y las notas existentes. Quedan fuera la observación continua, la asistencia durante partidas en curso, la descarga de repeticiones y el análisis de plataformas externas.

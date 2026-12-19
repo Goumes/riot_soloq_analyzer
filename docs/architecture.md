@@ -25,7 +25,7 @@ En la web alojada, identidad del espacio y autorización para usar la cuenta de 
 
 ## Prototipo web y PWA
 
-La implementación web React/Vite usa un Worker y D1. La API verifica tokens firmados y pertenencia, exige origen para escrituras alojadas, aplica `private, no-store` y limita recursos mediante CSP. La prueba integral con dos identidades emula Cloudflare Access. Habilitar rutas en producción requiere acreditar identidad, invitación, aislamiento y recuperación con el proveedor autorizado. El laboratorio [PWA](../experiments/desktop-pwa/README.md) acreditó la reapertura offline de contenido sintético y la recuperación tras una actualización incompleta. Web alojada, móvil y PWA quedan diferidos. [Guía histórica](releases.md) · [Seguridad alojada pendiente](../openspec/changes/harden-security/tasks.md).
+La implementación web React/Vite usa un Worker y D1. La API verifica tokens firmados y pertenencia, exige origen para escrituras alojadas, aplica `private, no-store` y limita recursos mediante CSP. La prueba integral con dos identidades emula Cloudflare Access. Habilitar rutas en producción requiere acreditar identidad, invitación, aislamiento y recuperación con el proveedor autorizado. El laboratorio [PWA](../experiments/desktop-pwa/README.md) acreditó la reapertura offline de contenido sintético y la recuperación tras una actualización incompleta. Web alojada, móvil y PWA quedan diferidos. [Guía histórica](releases.md) · [Seguridad alojada pendiente](../openspec/changes/archive/2026-12-19-harden-security/tasks.md).
 
 ## Distribución y operación
 

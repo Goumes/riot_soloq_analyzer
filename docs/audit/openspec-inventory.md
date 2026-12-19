@@ -31,7 +31,6 @@ Cada fila contrasta los grupos de requisitos de una spec con sus entradas, contr
 |---|---|
 | [personalize-training-loop](../../openspec/changes/personalize-training-loop/tasks.md) · Prioridad de producto | Extender los acuerdos del Coach y el seguimiento de supervivencia a criterios personales. Verificar orientación inicial, registro breve y evolución por partida hasta ajustar o cerrar. |
 | [validate-strategic-outcomes](../../openspec/changes/validate-strategic-outcomes/tasks.md) · Por versión | Probar el recorrido personalizado con el responsable en Windows, comprobar los controles técnicos aplicables y registrar su decisión. La evaluación con otros jugadores se retoma cuando decida compartir la versión. |
-| [harden-security](../../openspec/changes/harden-security/tasks.md) · Diferido | Los deltas de persistencia privada, puente y contrato de herramientas se incorporaron a las specs actuales. La matriz emulada, las pruebas del callback y la revisión nativa permiten distinguir el control local del ensayo pendiente con dos identidades alojadas. |
 
 ### Planes retirados
 
@@ -43,6 +42,7 @@ Se retiran las tres tareas sin iniciar de `deepen-match-diagnostics` sin incorpo
 
 | Archivo y commit | Evidencia observada y alcance |
 |---|---|
+| [Aislamiento y puente](../../openspec/changes/archive/2026-12-19-harden-security/tasks.md) · `5cf05c7`, `f5dd1d6` | Identidades emuladas en 22 patrones de ruta, 87 respuestas y 14 casos HTTP de callbacks locales. Los tres requisitos ya estaban incorporados. El ensayo del proveedor real se reserva para [perfiles alojados](../rewrite-roadmap.md#trabajo-fuera-de-la-cola). |
 | [Seguimiento de supervivencia](../../openspec/changes/archive/2026-12-19-track-training-outcomes/tasks.md) · `54f751f` | [PR #57](https://github.com/Goumes/riot_soloq_analyzer/pull/57). Referencia fija y dos bloques de diez partidas. Umbral de una muerte menos por partida de media, sesiones, citas y decisiones confirmadas. Falta evidencia longitudinal voluntaria. |
 | [Revisión de Evolución y Plan](../../openspec/changes/archive/2026-12-19-redesign-frontend/tasks.md) · `7011d34` | [PR #51](https://github.com/Goumes/riot_soloq_analyzer/pull/51) y [PR #54](https://github.com/Goumes/riot_soloq_analyzer/pull/54). Retorno con filtros y foco, perfiles aislados y distinción entre cero y ausencia. El responsable confirmó ambas pruebas de Windows del ZIP `2bfa906`. Contraste medido en Chromium. Queda abierta la comparación temporal. |
 | [Núcleo de perfiles](../../openspec/changes/archive/2026-12-18-stabilize-profile-core/tasks.md) · `43f5aee` | [PR #49](https://github.com/Goumes/riot_soloq_analyzer/pull/49). Paridad de cinco huellas, rollback, concurrencia y reapertura SQLite sin red en Windows x64. Los presupuestos de la interfaz instalada se miden por entrega. |

@@ -21,7 +21,7 @@
 La medida de interacción incluye la automatización y sirve como aproximación. La presentación del gráfico actualizado requiere instrumentación de cuadros en el recorrido comparativo.
 
 - La evidencia nativa disponible es el arranque y la prueba funcional de WebView2 del candidato `195f33d`, más la valoración cualitativa de arranque y fluidez en Windows. Los tiempos de compilación de CI tienen su propia unidad de comparación. [Registro del piloto](../2026-12-04-windows-rank-preview/tasks.md)
-- La revisión de seguridad local pasó 24 pruebas web de identidad, respaldo y contratos, y 42 pruebas Python del puente. La matriz del Worker y la concurrencia observada se documentan más abajo. [Tareas de seguridad](../../harden-security/tasks.md)
+- La revisión de seguridad local pasó 24 pruebas web de identidad, respaldo y contratos, y 42 pruebas Python del puente. La matriz del Worker y la concurrencia observada se documentan más abajo. [Tareas de seguridad](../2026-12-19-harden-security/tasks.md)
 
 ## Windows y comparación de candidatos
 

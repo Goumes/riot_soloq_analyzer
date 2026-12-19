@@ -10,7 +10,6 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 |---|---|---|---| --- |
 | 1 | [personalize-training-loop](../openspec/changes/personalize-training-loop/tasks.md) | Acuerdo de personalización con el responsable | Descubrir una prioridad, acordar cómo practicarla y revisar el progreso por partida hasta ajustar o cerrar, con evidencia cuantitativa o cualitativa. | — |
 | 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Candidato personalizado para Windows | Probar el recorrido con el responsable y resolver la aceptación individual con sus comentarios y los controles técnicos del paquete. | 1 |
-| Diferido | [harden-security](../openspec/changes/harden-security/tasks.md) | Autorización de la modalidad alojada y entorno aislado | Acreditar con dos identidades del proveedor el acceso, la separación y la recuperación. El backend privado de Riot tiene su propia evidencia. | — |
 
 ### Cómo seleccionar trabajo
 
@@ -27,6 +26,8 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 - **Entrega.** La aceptación del instalador de prueba (antiguo 2d) y la publicación de RC.6 corresponden a ese hito. Cada nuevo paquete requiere revisión de instalación, actualización, recuperación, huella y presupuestos del [ADR 0003](adr/0003-escritorio-tauri.md). La excepción de interrupción de RC.6 se limita a ese paquete.
 
 ## Trabajo fuera de la cola
+
+**Perfiles alojados.** Reactivar la antigua 2.1 de [seguridad](../openspec/changes/archive/2026-12-19-harden-security/tasks.md) únicamente si se decide ofrecer perfiles alojados. Antes de habilitarlos, abrir un cambio para verificar acceso, invitación, aislamiento y recuperación con dos identidades sintéticas de un proveedor autorizado en un Worker y una D1 de prueba aislados. Conservar evidencia anonimizada. Distribuir Windows o autorizar instalaciones para sincronizar con Riot no activa este ensayo.
 
 **Pruebas con otros jugadores.** Cuando el responsable decida compartir una versión por el canal privado existente, recoger sus comentarios por versión y recorrido. Contrastar problemas repetidos con los requisitos antes de abrir nuevas tareas. Para evaluar utilidad sostenida se necesitan observaciones voluntarias de varias sesiones, selección, cobertura, abandono e incertidumbre. Esta evaluación se retira de la cola individual sin darla por realizada.
 

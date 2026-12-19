@@ -6,7 +6,7 @@ La verificación local cubre el aislamiento del Worker con identidades emuladas.
 
 - Convertir el aislamiento de datos, la ausencia de secretos en respuestas y la confianza del puente local en pruebas integrales de las rutas afectadas.
 - Exigir identificación inequívoca del turno en el contrato de herramientas del puente.
-- Mantener la prueba de acceso alojado como puerta diferida para la modalidad servida, con identidades independientes y un entorno autorizado.
+- Trasladar la prueba con proveedor real al roadmap para una futura oferta de perfiles alojados. El archivo cubre las pruebas emuladas y locales.
 
 ### Dependencies
 
@@ -18,9 +18,9 @@ La verificación local cubre el aislamiento del Worker con identidades emuladas.
 
 ### Modified Capabilities
 
-- [`private-data-persistence`](../../specs/private-data-persistence/spec.md) aplica aislamiento y minimización de datos a rutas, cargas y errores.
-- [`coach-bridge`](../../specs/coach-bridge/spec.md) restringe las operaciones del proveedor a su contexto local autenticado.
-- [`interoperable-data-contracts`](../../specs/interoperable-data-contracts/spec.md) exige `run_id` en la llamada autenticada de herramientas.
+- [`private-data-persistence`](../../../specs/private-data-persistence/spec.md) aplica aislamiento y minimización de datos a rutas, cargas y errores.
+- [`coach-bridge`](../../../specs/coach-bridge/spec.md) restringe las operaciones del proveedor a su contexto local autenticado.
+- [`interoperable-data-contracts`](../../../specs/interoperable-data-contracts/spec.md) exige `run_id` en la llamada autenticada de herramientas.
 
 ## Impact
 

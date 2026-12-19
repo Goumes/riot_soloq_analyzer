@@ -16,11 +16,13 @@ import { roleLabel } from "@/lib/domain/profiles";
 import {
   coachTextParts,
   gameEventLabel,
+  inlineEvidenceLabel,
   matchReferenceLabel,
   momentTime,
   readableCoachText,
   referenceHref,
   unverifiedSourceId,
+  unverifiedLabel,
   type CoachReference,
   type ReferenceMap,
 } from "@/lib/domain/coach-references";
@@ -494,6 +496,8 @@ export function CoachMessageBody({
   const parts = playerText
     ? [{ text }]
     : coachTextParts(text, traceable ? [] : knownIds, streaming);
+  const unverified = (id?: string) =>
+    !!id && (id === unverifiedSourceId || refs[id]?.kind === "unverified");
   const source = parts
     .map((part, i) =>
       part.referenceId || part.sourceUrl ? `\uE000${i}\uE001` : part.text,
@@ -533,10 +537,10 @@ export function CoachMessageBody({
               Comprobando respaldo…
             </span>
           );
-        if (id === unverifiedSourceId || ref?.kind === "unverified")
+        if (unverified(id))
           return (
             <span className="coach-reference-unavailable" key={index}>
-              Respaldo sin verificar
+              {unverifiedLabel(parts[Number(marker[1]) - 1]?.text ?? "")}
             </span>
           );
         if (!ref && id.startsWith("source:"))
@@ -563,6 +567,8 @@ export function CoachMessageBody({
           <a
             key={index}
             className="coach-reference-link"
+            aria-label={ref?.label}
+            title={ref?.label}
             href={referenceHref(id)}
             onClick={(event) => {
               event.preventDefault();
@@ -570,7 +576,12 @@ export function CoachMessageBody({
             }}
           >
             <Link2 size={11} aria-hidden="true" />
-            {ref?.label || "Ver momento de partida"}
+            {ref
+              ? inlineEvidenceLabel(
+                  ref,
+                  parts[Number(marker[1]) - 1]?.text ?? "",
+                )
+              : "Ver momento de partida"}
           </a>
         );
       });
@@ -643,7 +654,17 @@ export function CoachMessageBody({
       );
     }
   }
-  return <div className="coach-chat-message-text">{nodes}</div>;
+  return (
+    <div className="coach-chat-message-text">
+      {nodes}
+      {!streaming && parts.some((p) => unverified(p.referenceId)) && (
+        <p className="coach-reference-unavailable">
+          <strong>Respaldo sin verificar</strong> · No pudimos comprobar las
+          citas marcadas en esta respuesta.
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function CopyCoachResponse({

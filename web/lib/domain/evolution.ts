@@ -84,6 +84,20 @@ export function practiceEvidence(
     }
   return {
     ...progress,
+    ...(goal.agreement && {
+      declarations: {
+        tried: [...latest.values()].filter(
+          (n) => n.practice?.response === "tried",
+        ).length,
+        skipped: [...latest.values()].filter(
+          (n) => n.practice?.response === "skipped",
+        ).length,
+        no_opportunity: [...latest.values()].filter(
+          (n) => n.practice?.response === "no-opportunity",
+        ).length,
+        unanswered: known.size - latest.size,
+      },
+    }),
     reviewed: latest.size,
     applied: [...latest.values()].filter(
       (note) => note.exercise_applied === true,

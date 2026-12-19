@@ -239,10 +239,32 @@ export function readableCoachText(
   knownIds: string[] = [],
 ) {
   return coachTextParts(text, knownIds)
-    .map((part) =>
-      part.referenceId
-        ? references[part.referenceId]?.label || "Referencia no disponible"
-        : part.text,
-    )
+    .map((part, i, parts) => {
+      if (!part.referenceId) return part.text;
+      const ref = references[part.referenceId];
+      if (part.referenceId === unverifiedSourceId || ref?.kind === "unverified")
+        return unverifiedLabel(parts[i - 1]?.text ?? "");
+      return ref
+        ? inlineEvidenceLabel(ref, parts[i - 1]?.text ?? "")
+        : "Referencia no disponible";
+    })
     .join("");
+}
+
+export function unverifiedLabel(before: string) {
+  return /\ben (tu|su|mi)\s*$/i.test(before)
+    ? "ejemplo sin verificar"
+    : "[sin fuente]";
+}
+
+// Keep the verified caption available in the detail and accessible name.
+export function inlineEvidenceLabel(ref: CoachReference, before: string) {
+  const record = ref.kind === "source" ? ref.source.record : ref;
+  if (!record || typeof record === "string" || record.kind !== "event")
+    return ref.label;
+  const event = record.event;
+  const at = momentTime(event.timestamp_seconds);
+  if (event.victim_champion && /(?:mató|eliminó|elimina) a\s*$/i.test(before))
+    return event.victim_champion + " · " + at;
+  return gameEventLabel(event, record.match) + " · " + at;
 }

@@ -20,3 +20,9 @@ Decidir qué versión personal resulta utilizable y qué corregir en la siguient
 
 - Una experiencia individual oculta necesidades de otros perfiles → limitar el dictamen al uso personal y comprobar técnicamente el aislamiento con perfiles sintéticos.
 - Repetir todo el programa de ensayos ante cada comentario → vincular la regresión al paso afectado y conservar las verificaciones obligatorias del candidato.
+
+## Corrección de 2.1 · Acuerdo desde el escritorio
+
+El responsable observó que el Coach describía el ejercicio sin presentar una tarjeta y que Inicio y Evolución no mostraban el nuevo recorrido. Se aplican [las propuestas de Coach](../../specs/coach-workspace/spec.md) y [la confirmación verificable de escritorio](../../specs/desktop-execution/spec.md). El puente puede preparar objetivos y planes personales. Solo la interfaz del perfil puede decidir sobre la versión pendiente de un turno completado. Mantener el aislamiento, el rechazo y la aplicación única. Orientar al jugador sin acuerdo personal también cuando tiene un objetivo anterior.
+
+Separar enlaces de la narración y señalar las fuentes no verificadas fuera de la frase. Antes de recomendar retirarse tras una baja, contrastar las bajas propias con muertes posteriores en 10, 15 y 30 segundos, por partida reciente del rol con cronología reconciliada. Comparar solo ventanas completas, excluir empates temporales ambiguos y declarar cobertura. Una muerte puede seguir a varias bajas. Esta frecuencia no mide la intención. Cada acuerdo usa su referencia y progreso disponibles o reflexión cualitativa si carece de medida. Repetir el alta, confirmación y lectura desde otra conversación en el candidato corregido.

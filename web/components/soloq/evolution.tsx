@@ -48,6 +48,7 @@ export function EvolutionView({
     {},
   );
   const goals = activeTrainingGoals(data);
+  const personalId = goals.find((g) => g.agreement)?.id;
   const defaultGoal =
     goals.find((goal) => goal.id === trainingGoal) ?? goals[0];
   const viewId =
@@ -153,6 +154,23 @@ export function EvolutionView({
           Visión general
         </Button>
       </div>
+      {data.player && !goal?.agreement && (
+        <p className="evolution-context-note">
+          {personalId ? (
+            <button className="text-link" onClick={() => setView(personalId)}>
+              Ver mi ejercicio personal y su progreso
+            </button>
+          ) : (
+            <>
+              Para seguir tus intentos y reflexiones, crea un objetivo personal
+              en Plan o acepta una propuesta del Coach.{" "}
+              <button className="text-link" onClick={() => navigate("plan")}>
+                Abrir Plan
+              </button>
+            </>
+          )}
+        </p>
+      )}
       <Panel className="evolution-focus">
         <div className="evolution-focus-heading">
           <Target size={20} />

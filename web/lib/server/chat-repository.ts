@@ -507,7 +507,7 @@ export class ChatRepository {
         : [
             this.query(
               `DELETE FROM chat_proposals WHERE profile_id=(SELECT profile_id FROM current_profile)
-         AND thread_id=? AND run_id=? AND json_extract(payload,'$.kind')='followup'
+         AND thread_id=? AND run_id=? AND json_extract(payload,'$.kind') IN ('followup','goal','plan')
          AND json_extract(payload,'$.status')='pending'
          AND EXISTS (SELECT 1 FROM chat_messages WHERE profile_id=(SELECT profile_id FROM current_profile)
            AND id=? AND json_extract(payload,'$.status')=?)`,

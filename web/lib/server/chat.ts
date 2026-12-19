@@ -59,7 +59,7 @@ export interface ChatDependencies {
   appUrl: string;
   token: string;
   keepAlive?: (promise: Promise<unknown>) => void;
-  consultationOnly?: boolean;
+  desktop?: boolean;
 }
 function parse<S extends z.ZodTypeAny>(schema: S, input: unknown): z.output<S> {
   const result = schema.safeParse(input);
@@ -314,7 +314,9 @@ async function contextSnapshot(
         : []),
     COACH_GUIDANCE,
     "Para respaldar una afirmación concreta, usa el href de source_inventory como enlace Markdown junto a la observación. Cada entrada indica con path el campo exacto que recibiste. Las herramientas de consulta pueden añadir fuentes. Cita sólo enlaces entregados en este turno; no reutilices enlaces de conversaciones anteriores ni inventes identificadores.",
-    "Dentro de este mismo turno, cuando el tema esté claro, propón un título natural de 3 a 8 palabras con update_coaching_workspace o conversation_title de save_training_plan. Nunca copies la pregunta ni cambies títulos manuales. Como máximo hay dos cambios automáticos; reserva el segundo para un cambio importante de tema tras al menos dos mensajes nuevos. No hagas un turno aparte para titular. Al crear un entrenamiento personal incluye terms. Para un objetivo ya activo usa update_coaching_workspace si falta definición, cambió el ejercicio o la revisión necesita otro enfoque. Sólo hay secciones metrics (metric_ids del catálogo), reflections (questions ligadas al ejercicio) y moments (sources: player_deaths, late_player_deaths desde el minuto 20, advantage_followups, objective_events). Ordénalas por utilidad, máximo tres. Elige sólo métricas pertinentes; monitor_metrics puede ser vacío y no necesitas incluir metrics. Las muertes y eventos son candidatos para revisar, no errores demostrados: no se mide automáticamente visión disponible, estado de recursos, oleadas ni calidad de una pelea. Explica este límite sin sustituirlo por indicadores inventados. Al revisar progreso, propón una assessment breve con source_version actual de evolution_reviews, partidas de apoyo y recomendación. Es una interpretación fechada; nunca certifiques progreso sin evidencia. No consultes de nuevo contexto ya presente. Esta herramienta prepara cambios de presentación y lecturas para la confirmación del jugador. Los ejercicios se mantienen.",
+    deps.desktop
+      ? "En escritorio solo puedes preparar objetivos y planes personales para confirmación. Omite las indicaciones sobre herramientas no anunciadas. Si falta evidencia, consúltala con las herramientas del perfil."
+      : "Dentro de este mismo turno, cuando el tema esté claro, propón un título natural de 3 a 8 palabras con update_coaching_workspace o conversation_title de save_training_plan. Nunca copies la pregunta ni cambies títulos manuales. Como máximo hay dos cambios automáticos; reserva el segundo para un cambio importante de tema tras al menos dos mensajes nuevos. No hagas un turno aparte para titular. Al crear un entrenamiento personal incluye terms. Para un objetivo ya activo usa update_coaching_workspace si falta definición, cambió el ejercicio o la revisión necesita otro enfoque. Sólo hay secciones metrics (metric_ids del catálogo), reflections (questions ligadas al ejercicio) y moments (sources: player_deaths, late_player_deaths desde el minuto 20, advantage_followups, objective_events). Ordénalas por utilidad, máximo tres. Elige sólo métricas pertinentes; monitor_metrics puede ser vacío y no necesitas incluir metrics. Las muertes y eventos son candidatos para revisar, no errores demostrados: no se mide automáticamente visión disponible, estado de recursos, oleadas ni calidad de una pelea. Explica este límite sin sustituirlo por indicadores inventados. Al revisar progreso, propón una assessment breve con source_version actual de evolution_reviews, partidas de apoyo y recomendación. Es una interpretación fechada; nunca certifiques progreso sin evidencia. No consultes de nuevo contexto ya presente. Esta herramienta prepara cambios de presentación y lecturas para la confirmación del jugador. Los ejercicios se mantienen.",
     "Consulta herramientas sólo para datos que falten o hayan cambiado. Los bloques ya presentes son actuales: no repitas una consulta completa por rutina. get_coaching_context recupera entrenamiento; get_match_evidence amplía jugadas y get_conversation_memory recupera mensajes antiguos. No deduzcas progreso si no hay partidas nuevas. Las comparaciones se calculan en código con selección y muestra explícitas.",
     ...(input.evolution_scope
       ? [
@@ -698,7 +700,7 @@ export async function runCoachTool(
   expectedRunId?: string,
 ) {
   if (
-    deps.consultationOnly &&
+    deps.desktop &&
     ![
       "compare_recent_matches",
       "get_coaching_context",
@@ -707,9 +709,11 @@ export async function runCoachTool(
       "get_match_evidence",
       "get_pattern_examples",
       "list_matches",
+      "propose_goal",
+      "save_training_plan",
     ].includes(name)
   )
-    throw new HttpError(403, "El Coach de escritorio sólo admite consultas.");
+    throw new HttpError(403, "Herramienta no disponible en escritorio.");
   const thread = await deps.chats.thread(threadId);
   if (expectedRunId && thread?.active_run_id !== expectedRunId)
     throw new HttpError(
@@ -723,7 +727,7 @@ export async function runCoachTool(
     thread.active_run_id,
   );
   if (
-    expectedRunId &&
+    (expectedRunId || deps.desktop) &&
     (name === "propose_goal" || name === "save_training_plan")
   ) {
     const goal = z.object({ terms: z.object({}).passthrough() });

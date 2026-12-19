@@ -288,3 +288,30 @@ test("a corrected timeline invalidates a saved reading even when its scoreboard 
   assert.notEqual(before[0].evidence_version, after[0].evidence_version);
   assert.notEqual(version, await evolutionSourceVersion(goal, after, []));
 });
+
+test("una cita de evento no repite al atacante y una fuente ausente no aporta un nombre", async () => {
+  const match = await base;
+  const id = "example";
+  const event = {
+    event_id: id,
+    type: "CHAMPION_KILL",
+    killer_champion: "Zed",
+    victim_champion: "Zoe",
+    timestamp_seconds: 855,
+  };
+  assert.equal(
+    readableCoachText("Zed mató a [otro nombre](" + referenceHref(id) + ")", {
+      [id]: { id, kind: "event", label: "Zed elimina a Zoe", match, event },
+    }),
+    "Zed mató a Zoe · 14:15",
+  );
+  assert.equal(
+    readableCoachText(
+      "En tu [nombre inventado](" +
+        referenceHref("unverified-source") +
+        ") conseguiste una baja",
+      {},
+    ),
+    "En tu ejemplo sin verificar conseguiste una baja",
+  );
+});

@@ -1,4 +1,5 @@
 "use client";
+import { practiceEvidence } from "@/lib/domain/evolution";
 import { responses } from "./personal-home";
 import { useState } from "react";
 import { api } from "@/lib/client/api";
@@ -119,8 +120,11 @@ function PersonalProgress({ data, goal, openMatch }: Props) {
       )
       .map((n) => [n.match_id, n]),
   );
-  const counts = { tried: 0, skipped: 0, "no-opportunity": 0 };
-  for (const note of declarations.values()) counts[note.practice!.response]++;
+  const counts = practiceEvidence(
+    goal,
+    data.matches,
+    data.annotations,
+  ).declarations!;
   const status = {
     insufficient:
       "Faltan partidas válidas o tiempo de exposición para comparar.",
@@ -135,10 +139,19 @@ function PersonalProgress({ data, goal, openMatch }: Props) {
         {report.agreement.terms.situation} · {report.agreement.terms.exercise}
       </p>
       {reading.question && <p>{reading.question}</p>}
+      {report.agreement.terms.measure ? (
+        <p>
+          Referencia acordada ·{" "}
+          {number(report.agreement.terms.measure.reference)}{" "}
+          {report.agreement.terms.measure.unit}
+        </p>
+      ) : (
+        <p>Revisión por reflexión · {report.agreement.terms.success}</p>
+      )}
       <p>
         Práctica declarada · {counts.tried} intentos · {counts.skipped} sin
-        intentar · {counts["no-opportunity"]} sin ocasión ·{" "}
-        {reading.total - declarations.size} sin responder
+        intentar · {counts.no_opportunity} sin ocasión · {counts.unanswered} sin
+        responder
       </p>
       {summary && (
         <p>

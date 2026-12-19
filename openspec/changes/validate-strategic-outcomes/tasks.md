@@ -12,7 +12,7 @@
 - [x] 2.3 Verificar dos compilaciones limpias, su procedencia y diferencias. Probar instalación, actualización y recuperación en Windows sobre el paquete identificado por SHA-256. Documentar resultados y excepciones específicas del hito.
 - [ ] 2.4 Tras `track-training-outcomes`, evaluar sesiones y objetivos de participantes voluntarios. Informar cobertura, selección, abandono e incertidumbre con datos agregados y conservar abierto el criterio cuando falte evidencia.
 
-- **Bloqueo.** 2.1 Requiere acceso interactivo a RC.6 y al candidato Windows con WebView2 y lector de pantalla para comparar las tres tareas. La ejecución de Chromium en WSL2 solo cubre la regresión funcional.
+- **Bloqueo.** 2.1 El responsable confirmó el funcionamiento de ambas versiones del ZIP `2bfa906` el 19 de diciembre de 2026. La [aceptación funcional](../archive/2026-12-19-redesign-frontend/tasks.md) cubre el recorrido de revisión. Para comparar progreso, apertura de evidencia y elección de entrenamiento faltan registros por tarea y versión de éxito, tiempo y errores, con las ventanas y el entorno de la sesión. No se asignan tiempos ni tasas a la confirmación global.
 - **Bloqueo.** 2.4 Requiere completar `track-training-outcomes` y disponer de observaciones longitudinales voluntarias. Las partidas sintéticas no acreditan el resultado del jugador.
 
 ## 3. Dictamen

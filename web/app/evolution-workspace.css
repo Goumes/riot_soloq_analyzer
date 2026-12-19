@@ -239,3 +239,39 @@
     text-align: left;
   }
 }
+
+.training-outcome {
+  margin-block: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.training-outcome p,
+.training-outcome summary {
+  font-size: 0.875rem;
+  margin-block: 0.5rem;
+  color: var(--muted);
+}
+.training-outcome summary {
+  cursor: pointer;
+  color: var(--foreground);
+}
+.training-outcome summary span {
+  display: block;
+}
+.outcome-blocks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+.outcome-blocks details {
+  padding: 0.6rem;
+  border-left: 2px solid var(--gold);
+  background: var(--background);
+}
+.training-outcome .goal-actions {
+  flex-wrap: wrap;
+}

@@ -167,6 +167,11 @@ async function prepareCoachTrainingPlan(
   }
   const role = trainingRole(context),
     replace = new Set(parsed.data.replace_goal_ids);
+  if (context.active_goals.some((g) => g.outcome && replace.has(g.id)))
+    throw new HttpError(
+      409,
+      "Cierra primero el seguimiento del objetivo en Plan para conservar su revisión.",
+    );
   if (
     replace.size !== parsed.data.replace_goal_ids.length ||
     [...replace].some(

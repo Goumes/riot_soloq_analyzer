@@ -1,4 +1,5 @@
 "use client";
+import { TrainingOutcome } from "./training-outcome";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/client/api";
 import {
@@ -154,6 +155,7 @@ export function TrainingEvolution({
     !model.champions.includes(goal.champion);
   return (
     <div className="training-evolution">
+      <TrainingOutcome goal={goal} data={data} openMatch={openMatch} />
       {!model.matches.length && (
         <Panel>
           <PanelTitle

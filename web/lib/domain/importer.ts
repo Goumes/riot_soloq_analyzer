@@ -1,3 +1,4 @@
+import { validOutcomeGoal } from "./training-outcomes.ts";
 import {
   playerEventReconciliation,
   timelineCoversMatch,
@@ -23,6 +24,7 @@ import type {
   Annotation,
   CoachSession,
   CoachingContext,
+  Goal,
   JsonRecord,
   MatchDetail,
   MatchSummary,
@@ -150,6 +152,7 @@ export function validateContext(
   }
   for (const g of c.active_goals as JsonRecord[]) {
     if (
+      (g.outcome !== undefined && !validOutcomeGoal(g as unknown as Goal)) ||
       (g.evolution_definition !== undefined &&
         !reviewDefinitionSchema.safeParse(g.evolution_definition).success) ||
       (g.coach_assessment !== undefined &&
@@ -546,12 +549,13 @@ export function preserveMatchEvidence(
   )
     return incoming;
   const normalization = previous.normalization_provenance;
-  const timelineSource = previous.timeline_provenance ?? (
-    normalization && typeof normalization === "object" &&
+  const timelineSource =
+    previous.timeline_provenance ??
+    (normalization &&
+    typeof normalization === "object" &&
     typeof previous.extractor_version === "string"
       ? { ...normalization, extractor_version: previous.extractor_version }
-      : normalization
-  );
+      : normalization);
   const { timeline_provenance: _, ...current } = incoming;
   const merged = {
     ...current,
@@ -591,9 +595,13 @@ export function parseDocument(value: unknown): ImportDocument {
     rows = entries.map((v) => record(v).data);
   }
   const maxMatches =
-    input.export_kind === "full_analysis" ? MAX_BACKUP_MATCHES : MAX_HISTORY_MATCHES;
+    input.export_kind === "full_analysis"
+      ? MAX_BACKUP_MATCHES
+      : MAX_HISTORY_MATCHES;
   if (rows.length > maxMatches)
-    throw new ValidationError(`Importa como máximo ${maxMatches} partidas por archivo.`);
+    throw new ValidationError(
+      `Importa como máximo ${maxMatches} partidas por archivo.`,
+    );
   const unique = new Map<string, MatchDetail>();
   for (const row of rows) {
     // The full document already passed the finite-number and depth checks.

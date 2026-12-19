@@ -1191,3 +1191,75 @@ test("los textos secundarios de Evolución mantienen el contraste sobre su fondo
     expect(contrast, selector).toBeGreaterThanOrEqual(4.5);
   }
 });
+
+test("el seguimiento confirmado conserva la referencia en Plan y Evolución y aísla los perfiles", async ({
+  page,
+  request,
+}) => {
+  const risk = await training(request, "BOTTOM", "survival");
+  const other = await training(request, "BOTTOM", "survival");
+  await selectProfile(request, risk.id);
+  await page.goto("/#plan");
+  const panel = page.getByRole("region", {
+    name: "Seguimiento de muertes por partida",
+  });
+  const start = panel.getByRole("button", { name: "Iniciar seguimiento" });
+  const confirm = page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Confirmar" });
+  await start.click();
+  await page.getByRole("button", { name: "Cancelar" }).click();
+  await expect(start).toBeVisible();
+  await start.click();
+  await confirm.click();
+  await expect(panel).toContainText("10/10 con datos");
+  await expect(panel).toContainText("Faltan datos");
+  const headers = { [PROFILE_HEADER]: risk.id };
+  const previous = await (
+    await request.get("/api/context", { headers })
+  ).json();
+  const tracked = previous.active_goals.find(
+    (g: { id: string }) => g.id === risk.goalId,
+  );
+  expect(tracked.outcome.baseline.points).toHaveLength(10);
+  const closeWithoutReview = await request.patch("/api/goals/" + risk.goalId, {
+    headers,
+    data: { status: "completed" },
+  });
+  expect([400, 409]).toContain(closeWithoutReview.status());
+  delete tracked.outcome;
+  expect(
+    (await request.put("/api/context", { headers, data: previous })).status(),
+  ).toBe(409);
+  await panel.getByRole("button", { name: "Guardar revisión" }).click();
+  await confirm.click();
+  await expect(panel).toContainText("Revisión 1");
+  const plan = await panel.locator(".outcome-blocks").first().innerText();
+  await page
+    .getByRole("button", { name: "Ver evolución", exact: true })
+    .click();
+  await page.reload();
+  await expect(panel).toContainText("Revisión 1");
+  expect(await panel.locator(".outcome-blocks").first().innerText()).toBe(plan);
+  await switchTo(page, other.label);
+  await expect(panel).toHaveCount(0);
+  await switchTo(page, risk.label);
+  await expect(panel).toContainText("Revisión 1");
+
+  await page.goto("/#plan");
+  await panel.getByRole("button", { name: "Ajustar ejercicio" }).click();
+  const adjustment = "Decidir una salida antes de atacar";
+  await page.getByLabel("Nuevo ejercicio").fill(adjustment);
+  await confirm.click();
+  await expect(panel).toContainText("Revisión 2");
+  await page.reload();
+  await expect(page.getByText(adjustment, { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Cerrar objetivo" }).click();
+  await confirm.click();
+  await expect(panel).toHaveCount(0);
+  await page.getByLabel("Mostrar completados y retirados").check();
+  await expect(panel).toContainText("Revisión 3");
+  await expect(
+    panel.getByRole("button", { name: "Iniciar seguimiento" }),
+  ).toHaveCount(0);
+});

@@ -121,7 +121,6 @@ export function MatchesView({
   addAccount,
   refreshHistory,
   historyLoading,
-  detectorAvailable,
   historyAction,
   historyJob,
 }: ViewProps) {
@@ -166,10 +165,7 @@ export function MatchesView({
           .includes(query.toLowerCase())),
   );
   const visible = filtered.slice(0, page * 15);
-  const [afterGame, setAfterGame] = useWorkspaceState(
-    "matches.afterGame",
-    false,
-  );
+  const [onReturn, setOnReturn] = useWorkspaceState("matches.onReturn", false);
   const coverage = data.history;
   const added =
     historyJob?.added_ids?.filter((id) =>
@@ -244,20 +240,17 @@ export function MatchesView({
           )}
         </>
       )}
-      {detectorAvailable ? (
+      {data.player && data.settings.riot_key_configured && (
         <label>
           <input
             type="checkbox"
-            checked={afterGame}
-            onChange={(event) => setAfterGame(event.target.checked)}
+            checked={onReturn}
+            onChange={(event) => setOnReturn(event.target.checked)}
           />{" "}
-          Actualizar al terminar una partida. Solo mientras este perfil esté
-          abierto. La comprobación al abrir es independiente.
+          Actualizar al volver a SoloQ Lab tras un minuto fuera. Se comprueban
+          hasta diez partidas recientes de este perfil. La comprobación al abrir
+          y la actualización manual son independientes.
         </label>
-      ) : (
-        <p>
-          Detección pospartida no disponible. Puedes actualizar manualmente.
-        </p>
       )}
     </Panel>
   );

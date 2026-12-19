@@ -9,6 +9,8 @@ const ids = z.array(z.string().min(1).max(150)).max(30);
 const filter = z.string().max(100);
 export const workspaceSchema = z
   .object({
+    "matches.onReturn": z.boolean(),
+    // Legacy setting does not opt a profile into checks on return.
     "matches.afterGame": z.boolean(),
     "matches.filters": z
       .object({

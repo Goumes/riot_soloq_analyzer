@@ -11,11 +11,10 @@
 
 - [x] 2.1 Enlazar alta Riot y apertura al servicio de actualización. Probar un único lote por alta, inicio local sin esperar a la red, reconexión manual, doble montaje, restauración y cambio de perfil durante la descarga. Verificar que la descarga nunca inicia un turno del Coach.
 - [x] 2.2 Separar en la interfaz la navegación local, actualización, continuación y carga anterior. Probar con teclado filtros sin coincidencias, indicadores de cobertura y errores recuperables. Comprobar que se identifican solo las altas confirmadas del perfil, se abren sin red y se conservan selección, posición y filtros al volver al historial.
-- [ ] 2.3 Verificar la señal local y la conformidad con Riot según el diseño. Registrar fuentes, estado de la revisión del producto y ensayo Windows con cuenta estándar, cierre normal, caída, otra cola y coste en reposo. Si falta evidencia, registrar la condición de reanudación antes de habilitar la opción.
-- [ ] 2.4 Integrar la preferencia por perfil y el aviso con el servicio existente. Probar con reloj y proveedor simulados detección desactivada, señal duplicada, resultado tardío, 429, actualización concurrente, cambio de perfil, cierre y fallo del detector. Verificar límites, disponibilidad manual y cero turnos automáticos del Coach.
+- [x] 2.3 Sustituir la señal de procesos por el regreso a la ventana propia. Registrar la decisión, el ensayo WMI, el alcance declarado a Riot y las pruebas de foco inicial, visibilidad, ausencia mínima y cancelación sin privilegios.
+- [x] 2.4 Integrar la opción por perfil en Mis partidas y comprobar con reloj simulado, dos perfiles y navegador el inicio desactivado, persistencia, duplicados, resultado tardío, 429, actualización concurrente, cambio de perfil, cierre y recuperación manual. Verificar límites y cero turnos automáticos del Coach.
 - [x] 2.5 Ejecutar el recorrido integrado con dos perfiles y Riot simulado. Registrar SHA, entorno y recuentos por operación, comprobar la revisión independiente de persistencia y permisos, ejecutar typecheck, lint, pruebas web, build antes de E2E y `npm run spec:check`. Documentar límites y recuperación para la aceptación Windows.
 
 ## Continuidad
 
-- **Bloqueo.** 2.3 Falta acreditar la revisión de la función en el portal de Riot y realizar el ensayo con usuario estándar en Windows x64. Véase [aceptación y recuperación](verification.md).
-- **Bloqueo.** 2.4 La aplicación conserva el proveedor nativo desconectado hasta verificar 2.3. La preferencia y la lógica de reintento se prueban con un proveedor simulado.
+El responsable eligió la actualización al volver a SoloQ Lab. Se conserva el [resultado de la prueba de Windows](verification.md) como evidencia del mecanismo descartado. La verificación de escritorio del paquete corresponde al hito de aceptación.

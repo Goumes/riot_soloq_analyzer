@@ -24,7 +24,7 @@ El jugador abre la repetición en League of Legends y la vincula desde SoloQ Lab
 
 El host Tauri limita la conexión a la dirección local de Replay API con certificado validado. Admitir únicamente lectura y control de reproducción mediante GET y POST de `/replay/playback`, con parámetros validados. Consultar el reloj solo durante la revisión activa. El puerto abierto por sí solo resulta insuficiente para acreditar una repetición. Verificar el modo y contrastar la partida si hay identificador. Si falta el identificador, pedir al jugador confirmar la correspondencia y mostrar el origen manual. Bloquear control y captura ante discrepancia, sesión ambigua, juego en curso o pérdida de vínculo. Conservar la revisión manual del historial.
 
-Distinguir el cierre de la repetición vinculada de la señal pospartida de [sincronización](../load-match-history-on-demand/design.md). Invalidar la asociación al cerrar o cambiar de perfil. El acceso directo a la memoria y la automatización del cliente quedan excluidos.
+Excluir el regreso asociado al cierre de la repetición vinculada de la comprobación opcional de [sincronización](../archive/2026-12-19-load-match-history-on-demand/design.md). Invalidar la asociación al cerrar o cambiar de perfil. El acceso directo a la memoria y la automatización del cliente quedan excluidos.
 
 ### Contexto y coste por pregunta
 

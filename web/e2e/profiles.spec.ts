@@ -887,6 +887,109 @@ test("alta Riot única, acceso a las incorporaciones y reconexión manual", asyn
   expect(actions).toEqual(["open", "link"]);
   await page.reload();
   await expect.poll(() => actions).toEqual(["open", "link", "open"]);
-  await page.getByRole("button", { name: "Refrescar partidas" }).click();
+  const manual = page.getByRole("button", { name: "Refrescar partidas" });
+  await manual.click();
   await expect.poll(() => actions).toEqual(["open", "link", "open", "update"]);
+  await expect(manual).toBeEnabled();
+});
+
+test("al volver solo consulta el perfil que lo pidió y respeta una pausa entre pasos", async ({
+  page,
+  request,
+}) => {
+  const { primary, mid } = await createProfilePair(request);
+  await page.clock.install();
+  const actions: string[] = [];
+  let steps = 0,
+    turns = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/api/chat")) turns++;
+  });
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.settings.riot_key_configured = true;
+    if (steps) data.active_refresh = { action: "signal" };
+    await route.fulfill({ json: data });
+  });
+  const job = {
+    id: "synthetic",
+    profile_id: primary.id,
+    added: 0,
+    total: 0,
+    errors: [],
+    status: "completed",
+  };
+  await page.route("**/api/refresh", async (route) => {
+    const action = route.request().postDataJSON().action;
+    actions.push(action);
+    await route.fulfill({
+      json: {
+        ...job,
+        action,
+        ...(action === "signal" && actions.includes("update")
+          ? { status: "pending", total: 2 }
+          : {}),
+      },
+    });
+  });
+  await page.route("**/api/refresh/synthetic/step", async (route) => {
+    steps++;
+    await route.fulfill({
+      json: {
+        ...job,
+        action: "signal",
+        total: 2,
+        status: "pending",
+        retry_after_seconds: 12,
+      },
+    });
+  });
+  const away = async (ms: number) => {
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await page.clock.fastForward(ms);
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("focus"));
+      window.dispatchEvent(new Event("focus"));
+    });
+  };
+  const option = page.getByRole("checkbox", { name: /Actualizar al volver/ });
+  const manual = page.getByRole("button", { name: "Refrescar partidas" });
+  await page.goto("/#matches");
+  await expect(option).not.toBeChecked();
+  await expect.poll(() => actions).toEqual(["open"]);
+  await expect(manual).toBeEnabled();
+  await away(61000);
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/workspace") &&
+      r.request().postDataJSON()?.key === "matches.onReturn",
+  );
+  await option.check();
+  expect((await saved).ok()).toBe(true);
+  await chooseAccount(page, mid.label);
+  await expect(option).not.toBeChecked();
+  await away(61000);
+  await chooseAccount(page, primary.label);
+  await expect(option).toBeChecked();
+  await away(1000);
+  expect(actions).toEqual(["open"]);
+  await away(61000);
+  await expect.poll(() => actions).toEqual(["open", "signal"]);
+  await expect(manual).toBeEnabled();
+  await manual.click();
+  await expect.poll(() => actions).toEqual(["open", "signal", "update"]);
+  await expect(manual).toBeEnabled();
+  await page.clock.fastForward(65000);
+  await away(61000);
+  await expect.poll(() => steps).toBe(1);
+  await expect(page.getByText(/Descarga en pausa/)).toBeVisible();
+  await page.clock.fastForward(125000);
+  await page.getByRole("button", { name: "Continuar", exact: true }).click();
+  await expect
+    .poll(() => actions)
+    .toEqual(["open", "signal", "update", "signal", "continue"]);
+  await expect(manual).toBeEnabled();
+  expect(steps).toBe(1);
+  expect(turns).toBe(0);
 });

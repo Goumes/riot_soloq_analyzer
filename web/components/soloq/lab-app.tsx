@@ -3,11 +3,7 @@ import {
   ProfileSwitcher,
   type ProfileSwitcherHandle,
 } from "./profile-switcher";
-import {
-  listenAfterGame,
-  type StopSource,
-  type CheckResult,
-} from "@/lib/client/post-game";
+import { listenOnReturn, type CheckResult } from "@/lib/client/history-return";
 import {
   WorkspaceProvider,
   WorkspaceStatus,
@@ -124,34 +120,30 @@ function ReviewFocus({ profileId }: { profileId: string }) {
   return null;
 }
 
-function PostGameListener({
-  source,
+function HistoryReturnListener({
   check,
   notice,
   controllerRef,
 }: {
-  source?: StopSource;
-  check: () => Promise<CheckResult>;
+  check: (isActive: () => boolean) => Promise<CheckResult>;
   notice: (message: string) => void;
-  controllerRef: React.RefObject<ReturnType<typeof listenAfterGame> | null>;
+  controllerRef: React.RefObject<ReturnType<typeof listenOnReturn> | null>;
 }) {
-  const [enabled] = useWorkspaceState("matches.afterGame", false);
+  const [enabled] = useWorkspaceState("matches.onReturn", false);
   const run = useEffectEvent(check);
   useEffect(() => {
-    if (!source || !enabled) return;
-    const listener = listenAfterGame(source, enabled, () => run(), notice);
+    if (!enabled) return;
+    const listener = listenOnReturn((isActive) => run(isActive), notice);
     controllerRef.current = listener;
-    window.addEventListener("pagehide", listener.close);
     return () => {
-      window.removeEventListener("pagehide", listener.close);
       listener.close();
       controllerRef.current = null;
     };
-  }, [controllerRef, enabled, notice, source]);
+  }, [controllerRef, enabled, notice]);
   return null;
 }
-export function LabApp({ stopSource }: { stopSource?: StopSource } = {}) {
-  const detector = useRef<ReturnType<typeof listenAfterGame> | null>(null);
+export function LabApp() {
+  const returnListener = useRef<ReturnType<typeof listenOnReturn> | null>(null);
   const [data, setData] = useState<AppBootstrap | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -343,7 +335,11 @@ export function LabApp({ stopSource }: { stopSource?: StopSource } = {}) {
     return () => window.removeEventListener("keydown", handle);
   }, []);
   const processJob = useCallback(
-    async (initial: RefreshJob, profileId: string) => {
+    async (
+      initial: RefreshJob,
+      profileId: string,
+      isActive?: () => boolean,
+    ) => {
       if (refreshLock.current) return;
       const isCurrent = () =>
         mounted.current && currentProfileId() === profileId;
@@ -358,6 +354,17 @@ export function LabApp({ stopSource }: { stopSource?: StopSource } = {}) {
           isCurrent() &&
           ["pending", "processing"].includes(current.status)
         ) {
+          // A paused detail batch stays resumable without repeating discovery.
+          if (isActive && current.retry_after_seconds != null) {
+            setRefreshRetryUntil(
+              Date.now() + current.retry_after_seconds * 1000,
+            );
+            notify(
+              "Descarga en pausa. Usa Continuar para reanudarla cuando termine la espera.",
+            );
+            break;
+          }
+          if (isActive && !isActive()) break;
           await new Promise((r) =>
             setTimeout(
               r,
@@ -367,7 +374,7 @@ export function LabApp({ stopSource }: { stopSource?: StopSource } = {}) {
               ),
             ),
           );
-          if (!isCurrent()) break;
+          if (!isCurrent() || (isActive && !isActive())) break;
           current = await api<RefreshJob>(
             `/api/refresh/${current.id}/step`,
             { method: "POST", body: "{}" },
@@ -414,14 +421,17 @@ export function LabApp({ stopSource }: { stopSource?: StopSource } = {}) {
     [notify, reload],
   );
   const refresh = useCallback(
-    async (action: RefreshAction = "update"): Promise<CheckResult> => {
+    async (
+      action: RefreshAction = "update",
+      isActive?: () => boolean,
+    ): Promise<CheckResult> => {
       if (refreshRetryUntil > Date.now())
         return { pause: Math.ceil((refreshRetryUntil - Date.now()) / 1000) };
       if (
         refreshLock.current ||
         refreshing ||
-        refreshRetryUntil ||
-        !data?.player
+        !data?.player ||
+        currentProfileId() !== data.active_profile_id
       )
         return "busy";
       if (!data?.settings.riot_key_configured) {
@@ -442,9 +452,9 @@ export function LabApp({ stopSource }: { stopSource?: StopSource } = {}) {
           profileId,
         );
         refreshLock.current = false;
-        const completed = await processJob(next, profileId);
+        const completed = await processJob(next, profileId, isActive);
         if (completed?.status !== "completed") return "failed";
-        if (action === "update") detector.current?.manualSuccess();
+        if (action === "update") returnListener.current?.manualSuccess();
         if (completed.added) return "new";
         return completed.total ? "failed" : "empty";
       } catch (e) {
@@ -483,11 +493,10 @@ export function LabApp({ stopSource }: { stopSource?: StopSource } = {}) {
       initial={data?.workspace}
     >
       {data?.player && data.settings.riot_key_configured && (
-        <PostGameListener
-          source={stopSource}
-          check={() => refresh("signal")}
+        <HistoryReturnListener
+          check={(isActive) => refresh("signal", isActive)}
           notice={notify}
-          controllerRef={detector}
+          controllerRef={returnListener}
         />
       )}
       <AssetProvider patch={data?.matches[0]?.patch}>
@@ -697,9 +706,6 @@ export function LabApp({ stopSource }: { stopSource?: StopSource } = {}) {
                       openMatch={openMatch}
                       addAccount={() => accountActions.current?.create()}
                       refreshHistory={() => refresh()}
-                      detectorAvailable={
-                        !!stopSource && data.settings.riot_key_configured
-                      }
                       historyAction={refresh}
                       historyJob={
                         job?.profile_id === data.active_profile_id ? job : null

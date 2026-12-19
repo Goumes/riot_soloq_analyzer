@@ -15,7 +15,7 @@ Hoy Inicio pide elegir un objetivo y el seguimiento avanzado presupone que el ju
 
 ### Dependencies
 
-Usa las partidas guardadas y la cobertura de [`load-match-history-on-demand`](../load-match-history-on-demand/tasks.md). Cuando falte historial, el Coach puede sugerir ampliarlo sin iniciar descargas. Reutiliza propuestas confirmadas de `redesign-ai-coaching`, navegación de `redesign-frontend`, procedencia de `version-analysis-provenance` y revisiones de `track-training-outcomes`, ya archivados. Entrega el recorrido a `validate-strategic-outcomes` para su aceptación individual en Windows. Los mapas y diagnósticos tácticos específicos quedan [fuera de la cola](../../../docs/rewrite-roadmap.md#trabajo-fuera-de-la-cola).
+Usa las partidas guardadas y la cobertura de [`load-match-history-on-demand`](../archive/2026-12-19-load-match-history-on-demand/tasks.md). Cuando falte historial, el Coach puede sugerir ampliarlo sin iniciar descargas. Reutiliza propuestas confirmadas de `redesign-ai-coaching`, navegación de `redesign-frontend`, procedencia de `version-analysis-provenance` y revisiones de `track-training-outcomes`, ya archivados. Entrega el recorrido a `validate-strategic-outcomes` para su aceptación individual en Windows. Los mapas y diagnósticos tácticos específicos quedan [fuera de la cola](../../../docs/rewrite-roadmap.md#trabajo-fuera-de-la-cola).
 
 ## Capabilities
 

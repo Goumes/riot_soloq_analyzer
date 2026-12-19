@@ -239,7 +239,26 @@ export interface RefreshCoverage {
     discarded: number;
   };
 }
+export const refreshActions = [
+  "link",
+  "open",
+  "signal",
+  "update",
+  "continue",
+  "older",
+  "repair",
+] as const;
+export type RefreshAction = (typeof refreshActions)[number];
+export interface HistorySummary {
+  pending: number;
+  gaps: number;
+  confirmed?: string;
+  end?: "exhausted" | "limit";
+}
 export interface RefreshJob {
+  action?: RefreshAction;
+  profile_id?: string;
+  added_ids?: string[];
   id: string;
   status: "pending" | "processing" | "completed" | "failed";
   total: number;
@@ -271,6 +290,7 @@ export interface AppBootstrap {
     hosted?: boolean;
     segmented_backup?: boolean;
   };
+  history?: HistorySummary;
   active_refresh: RefreshJob | null;
   updated_at: string | null;
 }

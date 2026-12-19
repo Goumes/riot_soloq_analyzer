@@ -17,6 +17,7 @@ import {
   validateContext,
   ValidationError,
 } from "../domain/importer.ts";
+import { refreshActions } from "../domain/types.ts";
 import { body, HttpError, json, route } from "./http.ts";
 import {
   repository,
@@ -409,8 +410,13 @@ export const handler = route(
       await resolveProfilePlayer(repo, player.riot_id, player.platform);
       return json({ ok: true, checked_at: new Date().toISOString() });
     }
-    if (resource === "refresh" && method === "POST" && !identifier)
-      return json(publicJob(await startRefresh(repo)));
+    if (resource === "refresh" && method === "POST" && !identifier) {
+      const { action } = parse(
+        z.object({ action: z.enum(refreshActions).optional() }).strict(),
+        await body(request),
+      );
+      return json(publicJob(await startRefresh(repo, action)));
+    }
     if (
       resource === "rank" &&
       identifier === "refresh" &&

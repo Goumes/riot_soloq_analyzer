@@ -1,5 +1,6 @@
 import type { AppBootstrap, JsonRecord } from "../domain/types.ts";
 import type { ProfilesRepository } from "./profiles.ts";
+import { readHistory } from "./history.ts";
 import { publicJob } from "./refresh.ts";
 import type { Repository } from "./repository.ts";
 import { keyStatus } from "./riot-credentials.ts";
@@ -39,6 +40,8 @@ export async function buildBootstrap(
     profiles.list(),
     repo.workspace(),
   ]);
+  const history = player ? await readHistory(repo, player) : null;
+  const saved = new Set(matches.map((m) => m.match_id));
   const counts = new Map<string, number>();
   annotations.forEach((n) =>
     counts.set(n.match_id, (counts.get(n.match_id) || 0) + 1),
@@ -63,6 +66,14 @@ export async function buildBootstrap(
       ...(riotSync && { riot_group_sync: true }),
       ...(segmentedBackup && { segmented_backup: true }),
     },
+    ...(history && {
+      history: {
+        pending: history.pending.filter((id) => !saved.has(id)).length,
+        gaps: Math.max(0, history.runs.length - 1),
+        confirmed: history.confirmed,
+        end: history.end,
+      },
+    }),
     active_refresh: active ? publicJob(active) : null,
     updated_at: updated,
   };

@@ -751,3 +751,142 @@ test("Adelante descarta un enlace de otra cuenta aunque coincida la partida", as
   await page.keyboard.press("Escape");
   await expect(origin).toBeFocused();
 });
+
+test("historial local durante una apertura lenta, filtros, continuación y cambio de cuenta", async ({
+  page,
+  request,
+}) => {
+  const { primary, mid } = await createProfilePair(request);
+  const actions: string[] = [];
+  let steps = 0,
+    turns = 0;
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({
+      json: {
+        ...data,
+        settings: { ...data.settings, riot_key_configured: true },
+        history: {
+          pending: data.active_profile_id === primary.id ? 4 : 0,
+          gaps: 0,
+        },
+      },
+    });
+  });
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().includes("/api/chat")) turns++;
+    if (r.url().includes("/step")) steps++;
+  });
+  await page.route("**/api/refresh", async (route) => {
+    const action = route.request().postDataJSON().action;
+    actions.push(action);
+    if (action === "open") await release.promise;
+    await route.fulfill({
+      json: {
+        id: "synthetic",
+        profile_id: primary.id,
+        status: action === "continue" ? "pending" : "completed",
+        action,
+        added: 0,
+        total: action === "continue" ? 4 : 0,
+        errors: [],
+      },
+    });
+  });
+  await page.goto("/#matches");
+  const search = page.getByLabel("Buscar partida");
+  await expect(search).toBeVisible();
+  await expect.poll(() => actions).toEqual(["open"]);
+  await search.fill("sincoincidencias");
+  await expect(
+    page.getByText("No hay partidas con estos filtros"),
+  ).toBeVisible();
+  await expect(page.getByText(/Pendientes: 4/)).toBeVisible();
+  release.resolve();
+  const more = page.getByRole("button", { name: /Cargar anteriores/ });
+  await expect(more).toBeEnabled();
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => actions).toEqual(["open", "older"]);
+  await expect(search).toHaveValue("sincoincidencias");
+  await page.getByRole("button", { name: "Continuar", exact: true }).click();
+  await expect.poll(() => actions).toEqual(["open", "older", "continue"]);
+  await chooseAccount(page, mid.label);
+  await expect(page.getByText(/Pendientes: 4/)).toHaveCount(0);
+  await expect(search).toHaveValue("");
+  expect(actions).toEqual(["open", "older", "continue"]);
+  expect(steps).toBe(0);
+  expect(turns).toBe(0);
+});
+
+test("alta Riot única, acceso a las incorporaciones y reconexión manual", async ({
+  page,
+  request,
+}) => {
+  const created = await createProfile(request, "BOTTOM", "New#TEST", "Alta");
+  const actions: string[] = [];
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    await route.fulfill({
+      json: {
+        ...data,
+        settings: { ...data.settings, riot_key_configured: true },
+      },
+    });
+  });
+  await page.route("**/api/profiles", (route) =>
+    route.fulfill({ status: 201, json: created }),
+  );
+  await page.route("**/api/refresh", async (route) => {
+    const action = route.request().postDataJSON().action;
+    actions.push(action);
+    if (action === "open") return route.abort();
+    await route.fulfill({
+      json: {
+        id: "synthetic",
+        profile_id: created.id,
+        status: "completed",
+        action,
+        added: 1,
+        added_ids: ["EUW1_9000001"],
+        total: 1,
+        errors: [],
+      },
+    });
+  });
+  await page.goto("/");
+  await openAccounts(page);
+  await page
+    .getByRole("menuitem", { name: "Añadir cuenta", exact: true })
+    .click();
+  const modal = page.getByRole("dialog", {
+    name: "Añadir cuenta de entrenamiento",
+  });
+  await modal.getByLabel("Nombre del entrenamiento").fill("Alta");
+  await modal.getByPlaceholder("Nombre#TAG").fill("New#TEST");
+  await modal
+    .getByRole("button", { name: "Crear entrenamiento", exact: true })
+    .click();
+  await expect.poll(() => actions).toEqual(["open", "link"]);
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Mis partidas" })
+    .click();
+  const search = page.getByLabel("Buscar partida");
+  await search.fill("Xayah");
+  await page.getByText(/1 partida incorporada/).click();
+  await page.getByRole("button", { name: "EUW1_9000001", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Detalle de partida" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(search).toHaveValue("Xayah");
+  expect(actions).toEqual(["open", "link"]);
+  await page.reload();
+  await expect.poll(() => actions).toEqual(["open", "link", "open"]);
+  await page.getByRole("button", { name: "Refrescar partidas" }).click();
+  await expect.poll(() => actions).toEqual(["open", "link", "open", "update"]);
+});

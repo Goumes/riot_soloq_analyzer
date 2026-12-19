@@ -1,3 +1,4 @@
+import { readHistory } from "../lib/server/history.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -201,83 +202,198 @@ test("gateway safely handles network/auth/malformed responses and validates pagi
     );
 });
 
-test("refresh scans beyond forty IDs to a known boundary and repairs missing ADC timelines in that page", async (t) => {
-  const { repository } = storage(t);
-  await repository.setMeta("player", player);
-  await known(repository, "EUW1_899");
-  await known(repository, "EUW1_897", false);
-  const pages: number[] = [];
+function simulatedHistory(ids: string[]) {
+  let time = Date.now();
+  const calls = {
+    pages: [] as number[],
+    details: [] as string[],
+    timelines: [] as string[],
+    ranks: 0,
+  };
   const core = service(
     fetcher((url) => {
-      const start = Number(url.searchParams.get("start"));
-      pages.push(start);
-      return json(
-        start === 0
-          ? Array.from(
-              { length: 100 },
-              (_, index) => `EUW1_${1000 - (index % 99)}`,
-            )
-          : ["EUW1_900", "EUW1_899", "EUW1_898", "EUW1_897"],
-      );
+      if (url.pathname.includes("/league/v4/")) {
+        calls.ranks++;
+        return json([]);
+      }
+      if (url.pathname.endsWith("/ids")) {
+        const start = Number(url.searchParams.get("start")),
+          count = Number(url.searchParams.get("count"));
+        calls.pages.push(start);
+        assert.ok(count <= 50 && start + count <= 1000);
+        return json(ids.slice(start, start + count));
+      }
+      const id = url.pathname.split("/")[5];
+      if (url.pathname.endsWith("/timeline")) {
+        calls.timelines.push(id);
+        return json(raw(id).timeline);
+      }
+      calls.details.push(id);
+      return json(raw(id).match);
     }),
+    { uuid: () => crypto.randomUUID(), now: () => time },
   );
-  const job = (await core.startRefresh(repository)) as StoredJob & {
-    coverage: Record<string, unknown>;
+  async function run(
+    repo: Repository,
+    action: Parameters<typeof core.startRefresh>[1],
+  ) {
+    let job = await core.startRefresh(repo, action);
+    while (job.status === "pending") job = await core.stepRefresh(repo, job.id);
+    assert.equal(job.status, "completed");
+    return job;
+  }
+  return {
+    calls,
+    run,
+    core,
+    interrupt: () => {
+      time += 30000;
+    },
   };
-  assert.deepEqual(pages, [0, 100]);
-  assert.equal(job.total, 101);
-  assert.ok(job.ids.includes("EUW1_900"));
-  assert.ok(job.ids.includes("EUW1_897"));
-  assert.ok(
-    !job.ids.includes("EUW1_898"),
-    "an unknown older match behind the known boundary is not new",
-  );
-  assert.equal(job.coverage.boundary_found, true);
-  assert.equal(job.coverage.scanned, 104);
-  const publicValue = publicJob(job) as unknown as Record<string, unknown>;
-  assert.equal("ids" in publicValue, false);
-  assert.equal("player" in publicValue, false);
-  assert.deepEqual(publicValue.coverage, job.coverage);
-});
+}
+const historyIds = (size: number, top = 10000) =>
+  Array.from({ length: size }, (_, i) => "EUW1_" + (top - i));
 
-test("discovery stops at 1000 IDs and explicitly records partial coverage without overlap", async (t) => {
+test("600 matches: link once, open with 0, 3 and 14 new, continue four without rediscovery", async (t) => {
   const { repository } = storage(t);
   await repository.setMeta("player", player);
-  let requests = 0;
-  const core = service(
-    fetcher((url) => {
-      requests++;
-      const start = Number(url.searchParams.get("start"));
-      return json(
-        Array.from(
-          { length: 100 },
-          (_, index) => `EUW1_${10000 - start - index}`,
-        ),
-      );
-    }),
+  const ids = historyIds(600);
+  const { run, calls } = simulatedHistory(ids);
+  const linked = await run(repository, "link");
+  assert.deepEqual(linked.added_ids, ids.slice(0, 50));
+  assert.equal("ids" in publicJob(linked), false);
+  assert.equal("player" in publicJob(linked), false);
+  assert.deepEqual(calls, {
+    pages: [0],
+    details: linked.added_ids,
+    timelines: linked.added_ids,
+    ranks: 0,
+  });
+  for (const n of [0, 3, 14, 0]) {
+    ids.unshift(...historyIds(n, ids.length + 10000 + n));
+    calls.details = [];
+    calls.timelines = [];
+    calls.pages = [];
+    const opened = await run(repository, "open");
+    const expected = ids.slice(0, Math.min(n, 10));
+    assert.deepEqual(opened.added_ids, expected);
+    assert.deepEqual(calls, {
+      pages: [0],
+      details: expected,
+      timelines: expected,
+      ranks: 0,
+    });
+  }
+  assert.deepEqual(
+    (await run(repository, "continue")).added_ids,
+    ids.slice(10, 14),
   );
-  const job = (await core.startRefresh(repository)) as StoredJob & {
-    coverage: Record<string, unknown>;
-  };
-  assert.equal(requests, 10);
-  assert.equal(job.total, 1000);
-  assert.equal(job.coverage.limit_reached, true);
-  assert.equal(job.coverage.boundary_found, false);
-  assert.match(job.message!, /Cobertura parcial/);
+  assert.deepEqual(calls.pages, [0]);
+  assert.equal((await repository.listMatches()).length, 67);
 });
 
-test("refresh repairs saved timelines of the training role outside the latest Riot page", async (t) => {
+test("voluntary overlapping pages stop at position 1000", async (t) => {
   const { repository } = storage(t);
   await repository.setMeta("player", player);
-  await known(repository, "EUW1_899");
-  await known(repository, "EUW1_700", false);
-  const core = service(
-    fetcher(() => json(["EUW1_900", "EUW1_899", "EUW1_898"])),
+  const { core, calls, interrupt } = simulatedHistory(historyIds(1100));
+  let job = await core.startRefresh(repository, "link");
+  for (let i = 1; i <= 20; i++) {
+    assert.equal(calls.pages.length, i);
+    assert.equal(job.coverage?.limit_reached, false);
+    interrupt();
+    job = await core.startRefresh(repository, "older");
+  }
+  assert.equal(calls.pages.at(-1), 980);
+  assert.equal(job.coverage?.limit_reached, true);
+  assert.equal(job.coverage?.exhausted, false);
+  assert.equal((await readHistory(repository, player)).pending.length, 1000);
+  interrupt();
+  await assert.rejects(
+    core.startRefresh(repository, "older"),
+    /final disponible/,
   );
-  const job = await core.startRefresh(repository);
-  assert.deepEqual(job.ids, ["EUW1_900", "EUW1_700"]);
 });
 
+test("eleven old timelines are never implicitly repaired, explicit recovery takes ten", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  const ids = historyIds(11);
+  for (const id of ids) await known(repository, id, false);
+  const { run, calls } = simulatedHistory([]);
+  await run(repository, "open");
+  assert.deepEqual(calls.details, []);
+  const job = await run(repository, "repair");
+  assert.equal(job.added, 0);
+  assert.equal(calls.timelines.length, 10);
+  assert.equal(calls.details.length, 10);
+  assert.deepEqual(calls.pages, [0]);
+  assert.equal((await run(repository, "repair")).total, 1);
+});
+
+test("legacy cursor, sparse import and interrupted batch survive reopening", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  const ids = historyIds(600);
+  await known(repository, ids[0]);
+  await known(repository, ids[4]);
+  await repository.createJob({
+    ...refreshJob(ids),
+    cursor: 1,
+    processed: 1,
+    remaining: 599,
+    added: 1,
+  });
+  const { core, run, calls, interrupt } = simulatedHistory(ids);
+  await assert.rejects(core.stepRefresh(repository, "job-1"), /Continuar/);
+  assert.equal((await run(repository, "open")).total, 0);
+  const batch = await core.startRefresh(repository, "continue");
+  assert.equal(batch.total, 50);
+  await core.stepRefresh(repository, batch.id);
+  await assert.rejects(core.startRefresh(repository, "open"), /en curso/);
+  assert.equal((await repository.activeJob())?.id, batch.id);
+  interrupt();
+  assert.equal((await run(repository, "open")).total, 0);
+  const next = await run(repository, "continue");
+  assert.equal(next.total, 50);
+  assert.equal(new Set(calls.details).size, 52);
+  assert.ok(!calls.details.includes(ids[4]));
+  assert.equal((await readHistory(repository, player)).pending.length, 546);
+});
+
+test("more than one page of new IDs and a moving anchor preserve the gap until overlap", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  const ids = historyIds(54);
+  const { run, calls } = simulatedHistory(ids);
+  await run(repository, "link");
+  ids.unshift(...historyIds(64, 10064));
+  await run(repository, "open");
+  assert.equal((await readHistory(repository, player)).runs.length, 2);
+  await run(repository, "continue");
+  ids.unshift("EUW1_10065");
+  await run(repository, "continue");
+  assert.equal((await readHistory(repository, player)).runs.length, 1);
+  await run(repository, "older");
+  await run(repository, "open");
+  assert.equal(new Set(calls.details).size, ids.length);
+  assert.equal(calls.details.length, ids.length);
+  assert.equal((await readHistory(repository, player)).end, "exhausted");
+});
+
+test("sparse local results and duplicate IDs do not prove continuity", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  const ids = historyIds(6);
+  await known(repository, ids[1]);
+  await known(repository, ids[4]);
+  const { run } = simulatedHistory([ids[0], ...ids]);
+  assert.deepEqual((await run(repository, "open")).ids, [ids[0]]);
+  assert.deepEqual((await run(repository, "continue")).ids, [
+    ids[2],
+    ids[3],
+    ids[5],
+  ]);
+});
 test("exhausted available history is distinguished from a 1000-row cutoff", async (t) => {
   const { repository } = storage(t);
   await repository.setMeta("player", player);
@@ -576,18 +692,24 @@ test("revocation pauses the cursor until manual retry", async (t) => {
   const { repository } = storage(t);
   await repository.createJob(refreshJob(["EUW1_10", "EUW1_11"]));
   let expired = true;
-  const core = service(fetcher(() => json([])), {
-    gateway: (_, options) => new RiotGateway(undefined, {
-      ...options,
-      requestOperation: async (operation) => {
-        if (!("matchId" in operation)) return json([]);
-        if (operation.matchId === "EUW1_11" && expired)
-          return new Response(null, { status: 401 });
-        const data = raw(operation.matchId);
-        return json(operation.kind === "timeline" ? data.timeline : data.match);
-      },
-    }),
-  });
+  const core = service(
+    fetcher(() => json([])),
+    {
+      gateway: (_, options) =>
+        new RiotGateway(undefined, {
+          ...options,
+          requestOperation: async (operation) => {
+            if (!("matchId" in operation)) return json([]);
+            if (operation.matchId === "EUW1_11" && expired)
+              return new Response(null, { status: 401 });
+            const data = raw(operation.matchId);
+            return json(
+              operation.kind === "timeline" ? data.timeline : data.match,
+            );
+          },
+        }),
+    },
+  );
   await assert.rejects(core.stepRefresh(repository, "job-1"), { status: 401 });
   const interrupted = await repository.activeJob();
   assert.equal(interrupted?.status, "pending");
@@ -726,7 +848,7 @@ test("an interrupted D1 match batch keeps the previous cursor, then resumes only
   const details: string[] = [];
   const core = service(
     fetcher((url) => {
-      if (url.pathname.endsWith("/ids")) return json(["EUW1_11", "EUW1_10"]);
+      if (url.pathname.endsWith("/ids")) return json(["EUW1_10", "EUW1_11"]);
       if (url.pathname.includes("/league/v4/")) return json([]);
       const id = url.pathname.split("/")[5],
         data = raw(id);
@@ -983,7 +1105,7 @@ test("temporarily unavailable Riot detail pauses at its cursor and stops after t
   assert.equal(await repository.meta("refresh_coverage"), null);
 });
 
-test("empty discovery confirms coverage only after re-reading an overlapping import", async (t) => {
+test("an overlapping import rejects stale discovery and requires a new action", async (t) => {
   const { db, bucket, repository } = storage(t);
   const importer = new Repository(db.asD1(), bucket.asR2());
   await repository.setMeta("player", player);
@@ -1020,7 +1142,9 @@ test("empty discovery confirms coverage only after re-reading an overlapping imp
   } finally {
     resume.resolve();
   }
-  const completed = await refreshing;
+  await assert.rejects(refreshing, /perfil cambió/);
+  assert.equal(discoveries, 1);
+  const completed = await core.startRefresh(repository);
   assert.equal(completed.status, "completed");
   assert.equal(completed.total, 0);
   assert.equal(completed.coverage?.boundary_found, true);
@@ -1093,4 +1217,98 @@ test("repeated revision conflicts pause refresh at its cursor and leave imports 
 
   assert.equal((await core.stepRefresh(repository, "job-1")).added, 1);
   assert.equal((await repository.importDocument(document)).updated, 1);
+});
+
+test("428 renewal is shared across repair steps, cannot grant a foreign match, preserves scoreboards", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  const ids = historyIds(4);
+  for (const id of ids) await known(repository, id, false);
+  let pages = 0,
+    reads = 0;
+  const core = createRefreshService({
+    readKey: async () => "test",
+    synchronizeIdentity: async () => {},
+    gateway: (_, options) =>
+      new RiotGateway(undefined, {
+        ...options,
+        requestOperation: async (op) => {
+          if (op.kind === "history") {
+            pages++;
+            assert.equal(op.count, 10);
+            return json(["EUW1_12"]);
+          }
+          reads++;
+          return json({}, 428);
+        },
+      }),
+  });
+  const job = await core.startRefresh(repository, "repair");
+  await core.stepRefresh(repository, job.id);
+  const done = await core.stepRefresh(repository, job.id);
+  assert.equal(pages, 1);
+  assert.equal(reads, 4);
+  assert.equal(done.coverage?.results?.discarded, 4);
+  assert.equal((await repository.listMatches()).length, 4);
+  assert.ok(
+    (await repository.listMatches()).every((m) => !m.timeline_valid_for_events),
+  );
+});
+
+test("a training role change cancels pending timeline repairs", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  await known(repository, "EUW1_42", false);
+  const { core, calls } = simulatedHistory([]);
+  const job = await core.startRefresh(repository, "repair");
+  t.mock.method(repository, "context", async () => ({
+    player_profile: { main_role: "MIDDLE" },
+  }));
+  const done = await core.stepRefresh(repository, job.id);
+  assert.equal(done.status, "completed");
+  assert.deepEqual(calls.details, []);
+});
+
+test("opening a wider page after a signal does not download older matches", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  const ids = historyIds(60);
+  const { run, calls } = simulatedHistory(ids);
+  assert.equal((await run(repository, "signal")).total, 10);
+  assert.equal((await run(repository, "open")).total, 0);
+  assert.deepEqual(calls.details, ids.slice(0, 10));
+  assert.equal((await readHistory(repository, player)).pending.length, 40);
+  assert.equal((await run(repository, "continue")).total, 40);
+});
+
+test("unsuccessful timeline requests rotate so match eleven is reachable", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  for (const id of historyIds(11)) await known(repository, id, false);
+  const core = service(
+    fetcher(() => json({}, 404)),
+    { uuid: () => crypto.randomUUID() },
+  );
+  let job = await core.startRefresh(repository, "repair");
+  while (job.status === "pending")
+    job = await core.stepRefresh(repository, job.id);
+  const second = await core.startRefresh(repository, "repair");
+  assert.equal(new Set([...job.ids, ...second.ids]).size, 11);
+});
+
+test("an anchor outside the shifted page requires manual relinking", async (t) => {
+  const { repository } = storage(t);
+  await repository.setMeta("player", player);
+  const ids = historyIds(60);
+  const { run } = simulatedHistory(ids);
+  await run(repository, "link");
+  ids.unshift(...historyIds(60, 10060));
+  const shifted = await run(repository, "older");
+  assert.match(shifted.message!, /Continuar/);
+  assert.equal(shifted.total, 0);
+  await run(repository, "continue");
+  await run(repository, "continue");
+  await run(repository, "older");
+  assert.equal((await repository.listMatches()).length, 120);
+  assert.equal((await readHistory(repository, player)).end, "exhausted");
 });

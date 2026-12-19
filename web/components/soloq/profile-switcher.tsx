@@ -1,4 +1,5 @@
 "use client";
+import { profileNavigation } from "@/lib/client/history-start";
 import {
   useEffect,
   useImperativeHandle,
@@ -106,6 +107,10 @@ export function ProfileSwitcher({
           method: "PATCH",
           body: JSON.stringify(input),
         });
+        window.history.replaceState(
+          profileNavigation(data.active_profile_id),
+          "",
+        );
         window.location.reload();
         return;
       }

@@ -12,7 +12,13 @@ export class RiotUnavailableError extends HttpError {
 
 export interface RiotGatewayOptions {
   fetcher?: typeof fetch;
-  requestOperation?: (operation: RiotSyncOperation, signal: AbortSignal) => Promise<Response>;
+  renewalPage?: (
+    id: string,
+  ) => Promise<{ start: number; count: number } | null>;
+  requestOperation?: (
+    operation: RiotSyncOperation,
+    signal: AbortSignal,
+  ) => Promise<Response>;
   now?: () => number;
   beforeRequest?: () => Promise<void>;
   rateLimited?: (notBefore: number) => Promise<void>;
@@ -34,6 +40,7 @@ export function retryAfterSeconds(
 }
 
 export class RiotGateway {
+  private renewed = false;
   private readonly key: string | undefined;
   private readonly options: RiotGatewayOptions;
   constructor(key: string | undefined, options: RiotGatewayOptions = {}) {
@@ -55,7 +62,10 @@ export class RiotGateway {
         response = await (this.options.fetcher ?? fetch)(
           `https://${host}.api.riotgames.com${path}`,
           {
-            headers: { "X-Riot-Token": this.key ?? "", Accept: "application/json" },
+            headers: {
+              "X-Riot-Token": this.key ?? "",
+              Accept: "application/json",
+            },
             redirect: "manual",
             signal,
           },
@@ -79,7 +89,10 @@ export class RiotGateway {
     }
     if (response.status === 401 || response.status === 403) {
       if (this.options.requestOperation)
-        throw new HttpError(response.status, "La instalación o la cuenta no está autorizada para sincronizar.");
+        throw new HttpError(
+          response.status,
+          "La instalación o la cuenta no está autorizada para sincronizar.",
+        );
       if (response.status === 403) {
         const error = (await response.json().catch(() => null)) as {
           detail?: unknown;
@@ -100,7 +113,10 @@ export class RiotGateway {
     if (response.status === 404)
       throw new HttpError(404, "Riot no dispone de esta partida o cuenta.");
     if (this.options.requestOperation && response.status === 428)
-      throw new HttpError(428, "La partida requiere acreditar que figura en el historial autorizado.");
+      throw new HttpError(
+        428,
+        "La partida requiere acreditar que figura en el historial autorizado.",
+      );
     if (!response.ok)
       throw new RiotUnavailableError(
         "Riot no ha podido completar la consulta.",
@@ -161,7 +177,13 @@ export class RiotGateway {
         "La página del historial solicitada no es válida.",
       );
     }
-    const data = await this.get({ kind: "history", platform: player.platform, puuid: player.puuid, start, count });
+    const data = await this.get({
+      kind: "history",
+      platform: player.platform,
+      puuid: player.puuid,
+      start,
+      count,
+    });
     if (
       !Array.isArray(data) ||
       data.length > count ||
@@ -178,7 +200,10 @@ export class RiotGateway {
     timeline: boolean,
   ): Promise<unknown> {
     const operation = {
-      kind: timeline ? "timeline" : "match", platform: player.platform, puuid: player.puuid, matchId: id,
+      kind: timeline ? "timeline" : "match",
+      platform: player.platform,
+      puuid: player.puuid,
+      matchId: id,
     } as const;
     let data: unknown;
     try {
@@ -186,17 +211,22 @@ export class RiotGateway {
     } catch (error) {
       if (!(error instanceof HttpError) || error.status !== 428) throw error;
       // Jobs and backups may predate the hosted service's match grants.
-      const pageSize = 100;
-      for (let start = 0; start < 1000; start += pageSize) {
-        const ids = await this.recent(player, pageSize, start);
-        if (ids.includes(id)) {
+      if (!this.renewed) {
+        this.renewed = true;
+        const page = this.options.renewalPage
+          ? await this.options.renewalPage(id)
+          : { start: 0, count: 10 };
+        if (
+          page &&
+          (await this.recent(player, page.count, page.start)).includes(id)
+        )
           data = await this.get(operation);
-          break;
-        }
-        if (ids.length < pageSize) break;
       }
       if (data === undefined)
-        throw new HttpError(409, "La partida no figura en el historial autorizado disponible para comprobarla.");
+        throw new HttpError(
+          409,
+          "No se pudo confirmar la partida. Continúa manualmente o recupera su cronología.",
+        );
     }
     const metadata =
       data && typeof data === "object" && !Array.isArray(data)
@@ -218,7 +248,11 @@ export class RiotGateway {
     return this.matchResource(player, id, true);
   }
   async rank(player: Player) {
-    const data = await this.get({ kind: "rank", platform: player.platform, puuid: player.puuid });
+    const data = await this.get({
+      kind: "rank",
+      platform: player.platform,
+      puuid: player.puuid,
+    });
     if (
       !Array.isArray(data) ||
       data.some(

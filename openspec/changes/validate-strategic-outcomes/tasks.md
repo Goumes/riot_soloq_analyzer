@@ -9,7 +9,7 @@
 - [ ] 2.1 Comparar tres tareas con el mismo guion (identificar el progreso, abrir su evidencia y escoger qué entrenar) en ventanas representativas de Windows, incluido escritorio amplio, con 200 % de zoom, teclado y lector de pantalla en el recorrido crítico. Aplicar 360/768 px y la matriz web/móvil cuando se apruebe esa fase. Registrar éxito de tareas, tiempo y errores frente a la referencia.
 - [x] 2.2 Comparar rendimiento, integridad de copias y migraciones, CI, dependencias/licencias y Coach con fixtures comunes. Enlazar los informes de CI y licencias producidos por `streamline-development-loop` y comprobar su aplicabilidad al paquete.
   - [Estado de las seis subtareas, resultados y condiciones de reanudación](evidence/comparison.md).
-- [ ] 2.3 Verificar dos compilaciones limpias, su procedencia y diferencias. Probar instalación, actualización y recuperación en Windows sobre el paquete identificado por SHA-256. Documentar resultados y excepciones específicas del hito.
+- [x] 2.3 Verificar dos compilaciones limpias, su procedencia y diferencias. Probar instalación, actualización y recuperación en Windows sobre el paquete identificado por SHA-256. Documentar resultados y excepciones específicas del hito.
 - [ ] 2.4 Tras `track-training-outcomes`, evaluar sesiones y objetivos de participantes voluntarios. Informar cobertura, selección, abandono e incertidumbre con datos agregados y conservar abierto el criterio cuando falte evidencia.
 
 - **Bloqueo.** 2.1 Requiere acceso interactivo a RC.6 y al candidato Windows con WebView2 y lector de pantalla para comparar las tres tareas. La ejecución de Chromium en WSL2 solo cubre la regresión funcional.
@@ -23,6 +23,6 @@
 
 - A. Protocolo fijado. Dos runners Windows 2025 desechables sin caché de compilación. Configuración de Riot sintética y versión interna 2.0.0-rc.7 sobre `0e5aed0`. La prueba portátil de interfaz queda fuera de esta medición.
 - B. [Compilaciones verificadas y comparadas](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50477633807) con el guion de `e100de2` en la rama `test/windows-recovery-0e5aed0`. Coinciden 2.878 de 2.986 archivos. Las huellas de los instaladores difieren. [Resultado](evidence/windows-builds.json).
-- C. Instalación de la referencia y apertura del candidato tras actualizar verificadas en ambas máquinas. [Ensayo adicional en limpio](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50479070904) en curso para el mismo código con el empaquetado estándar de prueba.
+- C. Instalación de la referencia y apertura del candidato tras actualizar verificadas en ambas máquinas. [Ensayo adicional en limpio](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50479070904) superado para el mismo código en el paquete estándar de prueba.
 - D. Actualización normal verificada con marcador SQLite y 2.986 archivos. Interrupción y recuperación verificadas en el segundo runner.
-- E. En curso. Contrastar el acta con los dos logs, los informes y los límites del ensayo.
+- E. [Acta y límites verificados](evidence/windows.md) con los tres jobs y los inventarios. Las compilaciones difieren en 108 archivos. La entrega privada requiere la validación del paquete concreto.

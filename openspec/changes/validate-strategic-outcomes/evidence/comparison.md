@@ -11,7 +11,7 @@ Corte del 18 de diciembre de 2026. La [matriz previa](../../../../docs/audit/str
 | E · Dependencias y licencias | Contrastada con RC.6 | Comprobar cambios y cobertura del inventario frente al paquete Windows. |
 | F · Coach | Evaluada con el puente | Comparar los cinco casos del corpus y el contrato del puente. Distinguir resultados de modelo y controles automatizados. |
 
-La tarea 1.1 está completada. 2.1 espera una sesión interactiva Windows. 2.2 queda completada para el alcance técnico de A a F. 2.3 sigue pendiente de dos compilaciones y prueba del instalador. 2.4 espera seguimiento voluntario tras track-training-outcomes. 3.1 espera el cierre de los cambios indicados por el roadmap.
+La tarea 1.1 está completada. 2.1 espera una sesión interactiva Windows. 2.2 queda completada para el alcance técnico de A a F. [2.3](windows.md) se verificó posteriormente con dos compilaciones y una instalación adicional en limpio. 2.4 espera seguimiento voluntario tras track-training-outcomes. 3.1 espera el cierre de los cambios indicados por el roadmap.
 
 ## A · Rendimiento
 

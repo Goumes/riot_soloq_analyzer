@@ -100,12 +100,7 @@ test("new players get a usable first plan context without invented match observa
     hypotheses: [],
     coaching_history: [],
   });
-  const value = await buildPlayerContext(
-    repo,
-    thread,
-    prompt,
-    [],
-  );
+  const value = await buildPlayerContext(repo, thread, prompt, []);
   assert.equal(value.intent, "training");
   assert.deepEqual(value.focus_match_ids, []);
   assert.deepEqual(value.packet.active_goals, []);
@@ -714,7 +709,7 @@ test("the turn keeps only delivered sources, retains corrected evidence, and res
     unverifiedSourceId,
   );
 
-  await seedExchange(
+  const legacyId = await seedExchange(
     chats,
     thread,
     "Una cita anterior",
@@ -735,9 +730,11 @@ test("the turn keeps only delivered sources, retains corrected evidence, and res
     restoredHistory.find((message) => message.id === answer.id)?.content,
     answer.content,
   );
-  assert.equal(restoredHistory.at(-1)?.source_inventory_version, undefined);
+  const legacy = restoredHistory.find((message) => message.id === legacyId);
+  assert.ok(legacy);
+  assert.equal(legacy.source_inventory_version, undefined);
   assert.equal(
-    coachTextParts(restoredHistory.at(-1)!.content)[0].referenceId,
+    coachTextParts(legacy.content)[0].referenceId,
     original.match_id,
   );
   assert.deepEqual(await resolve(restored.deps, [historical]), [updated]);
@@ -1003,12 +1000,7 @@ test("a missing or invalid timeline stays explicitly unavailable instead of supp
     timeline,
     timeline_available: false,
   });
-  const value = await buildPlayerContext(
-    repo,
-    thread,
-    prompt,
-    [],
-  );
+  const value = await buildPlayerContext(repo, thread, prompt, []);
   assert.match(
     JSON.stringify(value.packet.match_evidence),
     /timeline_unavailable/,

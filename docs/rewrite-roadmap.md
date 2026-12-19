@@ -8,9 +8,9 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
-| 0 | [load-match-history-on-demand](../openspec/changes/load-match-history-on-demand/tasks.md) | Perfil vinculado o historial sintético de prueba | Cargar hasta 50 al vincular y hasta 10 novedades al abrir. Ampliar el historial solo a petición y conservar los datos locales. | — |
-| 1 | [personalize-training-loop](../openspec/changes/personalize-training-loop/tasks.md) | Acuerdo de personalización con el responsable | Descubrir una prioridad, acordar cómo practicarla y revisar el progreso por partida hasta ajustar o cerrar, con evidencia cuantitativa o cualitativa. | 0 |
-| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Candidato personalizado para Windows | Probar el recorrido con el responsable y resolver la aceptación individual con sus comentarios y los controles técnicos del paquete. | 1 |
+| 1 | [load-match-history-on-demand](../openspec/changes/load-match-history-on-demand/tasks.md) | Perfil vinculado o historial sintético de prueba | Cargar hasta 50 al vincular y hasta 10 novedades al abrir. Ofrecer detección pospartida opcional y actualización manual. Ampliar el historial solo a petición. | — |
+| 2 | [personalize-training-loop](../openspec/changes/personalize-training-loop/tasks.md) | Acuerdo de personalización con el responsable | Descubrir una prioridad, acordar cómo practicarla y revisar el progreso por partida hasta ajustar o cerrar, con evidencia cuantitativa o cualitativa. | 1.3←1:2.2 |
+| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Candidato personalizado para Windows | Probar el recorrido con el responsable y resolver la aceptación individual con sus comentarios y los controles técnicos del paquete. | 2 |
 
 ### Cómo seleccionar trabajo
 

@@ -46,3 +46,15 @@ La aplicación SHALL descubrir partidas de Solo/Dúo por páginas de hasta 50 id
 
 - **WHEN** el servicio no puede acreditar una partida en el lote permitido o solicita una pausa
 - **THEN** se conserva el avance, se respeta la pausa compartida y se indica cómo reintentar sin explorar páginas ajenas al lote ni omitir la autorización
+
+#### Scenario: Confirmar novedades tras un aviso local
+
+- **WHEN** la detección está activa y se reciben varios avisos del mismo cierre de juego
+- **THEN** el servicio agrupa los avisos y consulta hasta diez identificadores recientes del perfil autorizado, sin duplicar una actualización concurrente
+- **AND** solo guarda partidas nuevas de Solo/Dúo verificadas y prepara la revisión sin iniciar inferencia
+
+#### Scenario: Resultado retrasado o cierre sin partida de Solo/Dúo
+
+- **WHEN** el primer intento no encuentra novedades tras el aviso
+- **THEN** se permite como máximo otra consulta después de al menos 60 segundos y de cualquier pausa de Riot, sin superar diez partidas nuevas en total
+- **AND** si siguen sin aparecer novedades no se infiere un resultado, no se modifica el progreso y quedan disponibles las consultas manuales

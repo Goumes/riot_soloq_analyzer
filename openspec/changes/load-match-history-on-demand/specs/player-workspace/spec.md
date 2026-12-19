@@ -25,3 +25,22 @@ La aplicación SHALL presentar los datos locales sin esperar a Riot y mostrar el
 
 - **WHEN** una actualización termina tras cambiar de perfil
 - **THEN** sus partidas, contadores y propuesta de revisión solo aparecen en el perfil de origen y el cambio de perfil no inicia otra descarga
+
+### Requirement: Elección de detección pospartida en Windows
+
+El jugador SHALL poder activar o desactivar por perfil la detección pospartida mientras SoloQ Lab está abierto. La opción SHALL empezar desactivada y ser independiente de la comprobación al abrir. La actualización manual SHALL seguir disponible cuando el detector no esté activo o falle.
+
+#### Scenario: Elegir el modo de actualización
+
+- **WHEN** el jugador activa la detección y vuelve a abrir el perfil
+- **THEN** se conserva la preferencia solo para ese perfil y puede consultar su estado y actualizar manualmente sin activar otro servicio
+
+#### Scenario: Dejar de escuchar
+
+- **WHEN** el jugador desactiva la opción, cambia de perfil o cierra la aplicación antes de un reintento
+- **THEN** cesan la escucha y los intentos pendientes del perfil anterior sin transferir el aviso al nuevo perfil
+
+#### Scenario: Señal no disponible
+
+- **WHEN** el equipo no admite la detección o la escucha falla
+- **THEN** se explica que no se está detectando el fin de partida y se ofrece actualizar manualmente sin exigir permisos elevados

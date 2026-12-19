@@ -8,6 +8,7 @@ Una cuenta con cientos de partidas puede iniciar trabajos que continúan al reab
 
 - Traer hasta 50 partidas de Solo/Dúo al vincular una cuenta nueva con Riot. Mantener la importación de copias disponible sin conexión.
 - Al abrir la aplicación, mostrar el perfil local y comprobar en segundo plano si hay partidas posteriores. Descargar hasta 10 nuevas y ofrecer continuar si quedan más. Nunca iniciar una consulta al Coach.
+- Ofrecer detección pospartida opcional por perfil mientras SoloQ Lab está abierto en Windows. Confirmar las novedades en Riot y mantener la actualización manual disponible incluso si falla el detector.
 - Separar la actualización de novedades de la búsqueda hacia atrás. Por acción manual, consultar un lote de hasta 50 y aprovechar las partidas ya guardadas. Mostrar antigüedad, huecos, límites y reintentos.
 - Impedir que trabajos heredados, reparaciones o renovaciones de permisos conviertan una consulta reciente en una descarga de todo el historial.
 
@@ -26,4 +27,4 @@ Reutilizar el arbitraje de `redesign-data-pipeline`, el aislamiento de `stabiliz
 
 ## Impact
 
-Alta de perfiles, arranque de escritorio, historial, servicio de sincronización, trabajos persistidos y pruebas con Riot simulado. Se conservan las copias, cuotas, autorizaciones y contratos de identidad. Sin sondeo periódico, nueva infraestructura ni cambios en el canal de distribución.
+Alta de perfiles, señal local de Windows, arranque de escritorio, historial, servicio de sincronización, trabajos persistidos y pruebas con Riot simulado. Se conservan las copias, cuotas, autorizaciones y contratos de identidad. Sin sondeo periódico, nueva infraestructura ni cambios en el canal de distribución.

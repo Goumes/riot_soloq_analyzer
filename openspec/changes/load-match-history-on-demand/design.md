@@ -14,6 +14,7 @@ Acotar el trabajo remoto por acción y preservar el historial ya almacenado. La 
 |---|---|---|
 | Alta Riot confirmada | Una página reciente de 50 | 50 partidas |
 | Apertura con cuenta activa autorizada | Una página reciente de 50 | 10 nuevas |
+| Posible fin de partida con detección activa | Una página reciente de 10 y un único reintento si aún no hay novedades | 10 nuevas en total por señal agrupada |
 | Actualizar o cargar anteriores | Una página de 50 o reutilizar IDs pendientes | 50 partidas por acción |
 | Recuperar cronologías expresamente | Selección local del rol, autorización acotada al lote | 10 reparaciones |
 | Ver más, filtrar, importar o cambiar de perfil | Local | Cero consultas de historial |
@@ -23,6 +24,16 @@ Una página de 50 permite detectar una sesión y advertir pendientes con una sol
 ### Inicio y concurrencia
 
 Mostrar los datos locales primero. Iniciar el alta una vez tras guardar la vinculación, sin duplicarla al seleccionar el perfil. Si falla, conservar la cuenta y ofrecer reintento. En aperturas posteriores, deduplicar por arranque y perfil inicial, incluso al remontar la interfaz. Respetar pausa, permisos y trabajo en curso. Sin historial previo ni referencia confirmada, usar el límite de diez en reapertura y ofrecer ampliar. Nunca reactivar por sí solo un trabajo antiguo. Gestionar carreras con la revisión de ingesta y la exclusión de trabajos existentes. El cambio de perfil detiene el avance de nuevos pasos del anterior.
+
+### Detección opcional en Windows
+
+Ofrecer «Actualizar al terminar una partida» por perfil, inicialmente desactivado. Explicar el alcance y distinguirlo de la comprobación al abrir. Escuchar solo mientras el perfil esté activo y la aplicación abierta. Cancelar la escucha y los reintentos al desactivar, cambiar de perfil o cerrar. Conservar «Actualizar» en todos los modos, sujeto a las pausas de Riot.
+
+Evaluar en el host Tauri la [señal de terminación de procesos de Windows](https://learn.microsoft.com/en-us/previous-versions/windows/desktop/krnlprov/win32-processstoptrace) filtrada al ejecutable de juego y sesión local, sin privilegios elevados. Enviar al servicio solo el aviso. Evitar inventarios de procesos, lectura de memoria, interacción con el juego, consultas periódicas y análisis en directo. La terminación puede ser un cierre inesperado o una partida de otra cola. Únicamente Match-V5 confirma novedades de Solo/Dúo para la cuenta autorizada. No atribuir una partida al aviso por mera proximidad temporal.
+
+Agrupar avisos duplicados del mismo cierre y compartir cualquier comprobación reciente en curso para el perfil. Tras el aviso, comprobar una vez los diez IDs recientes. Si todavía no hay novedades, permitir un único reintento a los 60 segundos como mínimo, respetando la pausa compartida. Una actualización manual satisfactoria sustituye al reintento. Agotado el presupuesto, indicar que se puede actualizar manualmente. Nunca descargar partidas pendientes de lotes anteriores ni enviar mensajes al Coach. Reutilizar la lectura local y la propuesta de revisión entre partidas.
+
+Antes de habilitar la opción, contrastar las [políticas de Riot](https://developer.riotgames.com/policies/general), la revisión del producto en el portal y la [documentación de League](https://developer.riotgames.com/docs/lol#league-client-api). La League Client API carece de soporte oficial para terceros y queda fuera de esta solución. Verificar en Windows con cuenta estándar el funcionamiento, coste en reposo y cancelación de la escucha. Si no se acredita la viabilidad o la conformidad, dejar disponible el flujo manual y documentar el bloqueo de la detección sin darla por terminada.
 
 ### Cobertura y huecos
 

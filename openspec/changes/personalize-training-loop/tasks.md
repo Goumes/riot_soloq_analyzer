@@ -4,7 +4,7 @@
 
 - [ ] 1.1 Extender el objetivo y la revisión con el acuerdo versionado del diseño. Documentar el contrato y probar en `training-outcomes.test.ts` dos objetivos distintos para el mismo historial, uno sin métrica, más una serie v1 sin cambios.
 - [ ] 1.2 Implementar la composición validada de medidas sobre datos y eventos disponibles. Probar los dos ejemplos de `competitive-analytics`, los extremos temporales, duplicados, cero, ausencia, denominador vacío, unidades incompatibles y rechazo de expresiones arbitrarias.
-- [ ] 1.3 Actualizar localmente la lectura común por partida y por periodo al sincronizar, incluso con el Coach desconectado. Verificar con entradas idénticas la paridad de Plan, Evolución y contexto del Coach, filtros, correcciones, referencias y límites de inferencia antes y después de cumplir la cobertura.
+- [ ] 1.3 Actualizar localmente la lectura común por partida y por periodo al sincronizar, incluso con el Coach desconectado. Comprobar que la cobertura parcial se comunica sin solicitar partidas anteriores a Riot. Verificar con entradas idénticas la paridad de Plan, Evolución y contexto del Coach, filtros, correcciones, referencias y límites de inferencia antes y después de cumplir la cobertura.
 - [ ] 1.4 Guardar versiones, declaraciones y decisiones en el perfil. Documentar compatibilidad de copias y probar en SQLite recarga, ida y vuelta completa y segmentada, referencias cruzadas, versiones inválidas y reintentos sin perder el estado anterior.
 
 ## 2. Descubrimiento y plan

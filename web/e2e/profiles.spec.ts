@@ -887,8 +887,10 @@ test("alta Riot única, acceso a las incorporaciones y reconexión manual", asyn
   expect(actions).toEqual(["open", "link"]);
   await page.reload();
   await expect.poll(() => actions).toEqual(["open", "link", "open"]);
-  await page.getByRole("button", { name: "Refrescar partidas" }).click();
+  const manual = page.getByRole("button", { name: "Refrescar partidas" });
+  await manual.click();
   await expect.poll(() => actions).toEqual(["open", "link", "open", "update"]);
+  await expect(manual).toBeEnabled();
 });
 
 test("al volver solo consulta el perfil que lo pidió y respeta una pausa entre pasos", async ({

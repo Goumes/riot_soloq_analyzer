@@ -98,4 +98,5 @@ export async function seedExchange(
     { synthetic: true },
   );
   await chats.finish(start.message, "completed", { content: answer });
+  return start.message.id;
 }

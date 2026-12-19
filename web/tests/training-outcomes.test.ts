@@ -224,3 +224,269 @@ test("excluye partidas ajenas al rol y campeón, colas desconocidas, remakes y d
   assert.equal(result.blocks[2].valid, 4);
   assert.deepEqual(result.blocks[1].champions, ["Xayah"]);
 });
+
+import {
+  agreementSchema,
+  personalGoal,
+  type Agreement,
+} from "../lib/domain/training-agreement.ts";
+import { personalReading } from "../lib/domain/training-reading.ts";
+import { reviewDefinition } from "../lib/domain/training-review.ts";
+import { goalMetrics } from "../lib/domain/training-metrics.ts";
+import type { MatchDetail, TimelineEvent } from "../lib/domain/types.ts";
+
+const personal: Agreement = {
+  version: 2,
+  id: "decision",
+  previous: null,
+  effective: activation,
+  terms: {
+    priority: "Supervivencia sin muertes evitables",
+    reason: "Reconocer el riesgo",
+    situation: "Antes de pelear",
+    exercise: "Avisar de la salida",
+    success: "Indicar la ruta",
+    reviewWhen: "Cuando haya una pelea",
+    adjustWhen: "Si no hay ruta",
+    closeWhen: "Cuando anticipe la salida",
+    population: { queue: 420, role: "BOTTOM" },
+    question: "¿Qué salida comuniqué?",
+  },
+};
+const gold: Agreement = {
+  ...personal,
+  id: "gold",
+  terms: {
+    ...personal.terms,
+    priority: "Mantener la ventaja",
+    question: undefined,
+    measure: {
+      rule: {
+        source: "metric",
+        metric: "gold_delta_at_10",
+        aggregate: "proportion",
+        condition: { operator: "gte", value: 0, unit: "oro" },
+      },
+      reference: 40,
+      unit: "%",
+      target: { direction: "up", threshold: 5 },
+      minimumGames: 2,
+    },
+  },
+};
+test("misma muestra, acuerdo cualitativo de supervivencia, medida propia y serie v1 independientes", () => {
+  const rows = series(45, 35);
+  const old = outcomeSchema.parse(JSON.parse(JSON.stringify(begin(rows))));
+  const fresh = {
+    ...personalGoal("communication", personal),
+    skill: "survival",
+  };
+  assert.equal(startOutcome(fresh, rows, "BOTTOM", activation, "new"), null);
+  assert.deepEqual(goalMetrics(fresh).metrics, []);
+  assert.equal(fresh.review_after_games, undefined);
+  assert.deepEqual(reviewDefinition(fresh).sections, [
+    {
+      kind: "reflections",
+      title: personal.terms.situation,
+      questions: [personal.terms.question],
+    },
+  ]);
+  const a = personalReading(fresh.agreement!, rows);
+  const b = personalReading(personalGoal("lane", gold).agreement!, rows);
+  assert.equal(a.total, 20);
+  assert.equal(a.summary, null);
+  assert.equal(b.summary?.covered, 0);
+  assert.equal(b.summary?.value, null);
+  assert.equal(old.threshold, 1);
+  assert.deepEqual(
+    currentSamples(old, rows).map((s) =>
+      s.points.reduce((n, p) => n + p.deaths!, 0),
+    ),
+    [50, 45, 35],
+  );
+  assert.equal(
+    agreementSchema.safeParse({ ...personal, version: 3 }).success,
+    false,
+  );
+  assert.equal(
+    agreementSchema.safeParse({ ...personal, previous: personal.id }).success,
+    false,
+  );
+});
+test("oro al minuto diez distingue cero, tolerancia, duplicados y partida corta", () => {
+  const rows = series()
+    .slice(10, 14)
+    .map((m, i) => ({
+      ...m,
+      timeline_available: true,
+      timeline_valid_for_events: true,
+      checkpoint_deltas: {
+        10: {
+          gold: [0, -200, 300, 0][i],
+          cs: null,
+          xp: null,
+          status: "ok",
+          offset_seconds: [15, -15, 16, 0][i],
+        },
+      },
+    }));
+  const r = personalReading(gold, [...rows.slice(0, 3), rows[0]]);
+  assert.equal(r.total, 3);
+  assert.deepEqual(r.summary, {
+    numerator: 1,
+    denominator: 2,
+    covered: 2,
+    value: 50,
+    unit: "%",
+  });
+  assert.equal(r.observations[2].state, "missing");
+  assert.match(r.observations[2].reason, /tolerancia/);
+  assert.equal(
+    personalReading(gold, [{ ...rows[3], game_duration_seconds: 599 }]).summary
+      ?.value,
+    null,
+  );
+  assert.equal(personalReading(gold, [rows[1]]).summary?.value, 0);
+});
+const dragon: Agreement = {
+  ...gold,
+  terms: {
+    ...gold.terms,
+    measure: {
+      ...gold.terms.measure!,
+      rule: {
+        source: "events",
+        aggregate: "proportion",
+        reference: {
+          type: "ELITE_MONSTER_KILL",
+          team: "ally",
+          monster: "DRAGON",
+        },
+        exists: {
+          event: { type: "CHAMPION_KILL", team: "ally" },
+          from: -60,
+          through: 0,
+          includeFrom: true,
+          includeThrough: false,
+        },
+      },
+    },
+  },
+};
+function detail(events: TimelineEvent[]): MatchDetail {
+  return {
+    ...series()[10],
+    kills: 0,
+    deaths: 0,
+    assists: 0,
+    timeline_available: true,
+    timeline_valid_for_events: true,
+    timeline: {
+      events,
+      derived: {},
+      checkpoints: {},
+      player_deaths: [],
+      review_sequences: [],
+      data_quality: { valid_for_event_metrics: true },
+      snapshots: [0, 1200].map((timestamp_seconds) => ({
+        timestamp_seconds,
+        snapshot_id: String(timestamp_seconds),
+        player: null,
+        deltas_vs_lane_opponent: null,
+        team_state: { gold_diff: null },
+      })),
+    },
+  };
+}
+test("cada dragón cuenta una vez con al menos una baja aliada en [−60, 0)", () => {
+  const capture: TimelineEvent = {
+    event_id: "d",
+    type: "ELITE_MONSTER_KILL",
+    monster_type: "DRAGON",
+    timestamp_seconds: 400,
+    killer_team_id: 100,
+  };
+  const kill: TimelineEvent = {
+    event_id: "k",
+    type: "CHAMPION_KILL",
+    timestamp_seconds: 340,
+    killer_team_id: 100,
+    victim_team_id: 200,
+  };
+  const m = detail([
+    capture,
+    capture,
+    kill,
+    kill,
+    { ...kill, event_id: "k2", timestamp_seconds: 390 },
+    { ...capture, event_id: "d2", timestamp_seconds: 900 },
+  ]);
+  const r = personalReading(dragon, [m, m]);
+  assert.deepEqual(r.summary, {
+    numerator: 1,
+    denominator: 2,
+    covered: 1,
+    value: 50,
+    unit: "%",
+  });
+  assert.equal(r.observations[0].state, "observed");
+  assert.deepEqual(r.observations[0].references, ["d", "d2"]);
+  for (const [t, value] of [
+    [339, 0],
+    [340, 100],
+    [399, 100],
+    [400, 0],
+  ]) {
+    assert.equal(
+      personalReading(dragon, [
+        detail([capture, { ...kill, timestamp_seconds: t }]),
+      ]).summary?.value,
+      value,
+    );
+  }
+  const review = reviewDefinition(personalGoal("captures", dragon));
+  assert.equal(review.version, 2);
+  assert.deepEqual(review.agreement.terms.measure, dragon.terms.measure);
+  for (const events of [
+    [capture, { ...kill, victim_team_id: undefined }],
+    [{ ...capture, monster_type: undefined }],
+    [{ ...capture, killer_team_id: undefined }],
+  ]) {
+    assert.equal(personalReading(dragon, [detail(events)]).summary?.covered, 0);
+  }
+  assert.equal(
+    personalReading(dragon, [
+      detail([
+        capture,
+        { ...kill, killer_team_id: undefined, killer_participant_id: 0 },
+      ]),
+    ]).summary?.value,
+    0,
+  );
+  const empty = personalReading(dragon, [detail([])]);
+  assert.equal(empty.summary?.value, null);
+  assert.equal(empty.observations[0].state, "no-opportunity");
+  const invalid = detail([]);
+  invalid.timeline!.data_quality.valid_for_event_metrics = false;
+  assert.equal(
+    personalReading(dragon, [invalid]).observations[0].state,
+    "missing",
+  );
+});
+test("validación estricta de criterios, unidades y operaciones", () => {
+  const m = gold.terms.measure!;
+  for (const rule of [
+    { ...m.rule, metric: "unknown" },
+    { ...m.rule, expression: "eval()" },
+    { ...m.rule, condition: { operator: "gte", value: 0, unit: "CS" } },
+    { ...m.rule, aggregate: "script" },
+  ]) {
+    assert.equal(
+      agreementSchema.safeParse({
+        ...gold,
+        terms: { ...gold.terms, measure: { ...m, rule } },
+      }).success,
+      false,
+    );
+  }
+});

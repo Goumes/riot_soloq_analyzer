@@ -1,0 +1,52 @@
+# Design
+
+## Context
+
+La [propuesta](proposal.md) amplía la revisión de una partida terminada. `replay.tsx` ya maneja vídeo local y desfase. Las anotaciones admiten partida, segundo, evento y objetivo. `coach-context.ts` delimita la evidencia alrededor de un instante y `coach-evidence.ts` resuelve sus referencias. El puente actual envía texto. La capacidad de adjuntar imágenes debe comprobarse de extremo a extremo.
+
+## Goals / Non-Goals
+
+**Objetivos.** Poder completar la revisión por texto con independencia del soporte visual. Conservar un único historial consultable por jugada. Separar el coste de navegar del de consultar al Coach.
+
+**Fuera de alcance.** Grabación continua, análisis durante la partida, lanzamiento o descarga automática de repeticiones, cambios automáticos de configuración y un segundo sistema de objetivos.
+
+## Decisions
+
+### Un punto estable para cada conversación
+
+Desde la partida o el ejercicio, pedir al Coach sugerencias justificadas por el contexto disponible o marcar directamente un momento. Validar las sugerencias contra la cronología reconciliada y la duración. Si faltan eventos válidos, conservar el marcado manual. Al fijar una jugada, guardar perfil, partida, segundo de juego y conversación. Evento y versión del ejercicio son opcionales. Mantener el borrador en ese punto aunque siga la reproducción. Cambiar de jugada exige una selección explícita.
+
+Reutilizar la anotación y los turnos existentes para abrir el intercambio desde cada referencia. El desfase del vídeo aportado por el usuario se aplica solo al reproducir ese vídeo. Guardar segundos de juego permite volver al punto desde otra fuente.
+
+### Repetición oficial en Windows
+
+El jugador abre la repetición en League of Legends y la vincula desde SoloQ Lab. Ofrecer instrucciones para habilitar manualmente la [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) mediante `EnableReplayApi=1` en `game.cfg` si hace falta. Verificar las [políticas de Riot](https://developer.riotgames.com/policies/general), el estado de revisión del producto y la compatibilidad de la versión antes de habilitar la integración.
+
+El host Tauri limita la conexión a la dirección local de Replay API con certificado validado. Admitir únicamente lectura y control de reproducción mediante GET y POST de `/replay/playback`, con parámetros validados. Consultar el reloj solo durante la revisión activa. El puerto abierto por sí solo resulta insuficiente para acreditar una repetición. Verificar el modo y contrastar la partida si hay identificador. Si falta el identificador, pedir al jugador confirmar la correspondencia y mostrar el origen manual. Bloquear control y captura ante discrepancia, sesión ambigua, juego en curso o pérdida de vínculo. Conservar la revisión manual del historial.
+
+Distinguir el cierre de la repetición vinculada de la señal pospartida de [sincronización](../load-match-history-on-demand/design.md). Invalidar la asociación al cerrar o cambiar de perfil. El acceso directo a la memoria y la automatización del cliente quedan excluidos.
+
+### Contexto y coste por pregunta
+
+Resolver en el servidor las referencias autorizadas del perfil. Incluir la pregunta, el ejercicio pertinente, los mensajes necesarios del punto y las muestras y eventos disponibles en la ventana actual de ±90 segundos. Distinguir cobertura, hechos, declaraciones, hipótesis y acuerdos. Permitir consultar conclusiones pertinentes con enlace al turno original. Reutilizar el texto ya producido y la confirmación versionada del plan. Evitar cargar todo el historial o generar resúmenes mediante llamadas adicionales.
+
+Cada solicitud explícita de sugerencias o respuesta abre como máximo un turno. Navegar, marcar, preparar imágenes y reabrir el historial requieren cero turnos. Correlacionar por perfil, conversación y solicitud. Al reconectar consultar el resultado original. Ante un fallo definitivo, permitir formular una nueva pregunta por decisión del jugador.
+
+### Capturas puntuales y opcionales
+
+Empezar cada pregunta solo con texto. Comprobar soporte visual en el modelo y el transporte seleccionados. Si es desconocido, mantener el texto disponible. A petición del jugador, permitir seleccionar hasta tres instantes de la ventana de repetición verificada. El límite inicial permite ver el antes, el momento y el después de una decisión. Medir su coste antes de ampliarlo. La API de reproducción aporta el reloj. La captura de ventana requiere soporte independiente en Windows.
+
+Pausar para los saltos necesarios, comprobar el tiempo obtenido y restaurar posición, velocidad y estado si el vínculo sigue vigente. Descartar capturas dudosas. Mostrar miniaturas, tiempos y aviso de posible consumo adicional. Permitir quitar imágenes, cancelar o confirmar el envío de la selección. Validar formato, dimensiones y peso en host y puente. Nunca capturar el escritorio completo ni aceptar rutas o URL arbitrarias.
+
+Mantener las imágenes en memoria solo durante la preparación y el envío. Liberarlas al descartar, fallar, cancelar, enviar, cerrar o cambiar de perfil. Excluirlas de registros, caché persistente y copias. Informar antes del envío de que el proveedor recibirá las imágenes seleccionadas. La eliminación local solo cubre SoloQ Lab. Guardar origen visual y tiempos junto al texto. En réplicas usar contexto textual reconstruido para evitar que un hilo remoto arrastre imágenes anteriores. Mostrar el consumo informado por el proveedor y marcar como desconocido el que falte.
+
+## Risks / Trade-offs
+
+- [Pantalla negra o ventana distinta] → Verificar la fuente antes de cada captura, interrumpir la secuencia y ofrecer continuar por texto.
+- [Información visible solo para el espectador] → Pedir la perspectiva del jugador y separar lo visible en la repetición de lo que podía conocer al decidir.
+- [Respuesta tardía o referencia corregida] → Validar perfil y turno originales, preservar la versión consultada y señalar fuentes que hayan cambiado.
+- [Consumo variable] → Comparar la misma pregunta sintética con cero, una y tres imágenes en el mismo modelo. Registrar solicitudes, bytes y uso disponible. Un contador ausente queda sin estimación.
+
+## Migration Plan
+
+Añadir enlaces opcionales versionados entre anotación y conversación. Leer registros anteriores sin inventar vínculos. Probar restauración de copias completas y segmentadas antes de activar la revisión por texto. Habilitar por separado control y capturas tras verificar Windows. Si falla una integración, desactivarla y conservar las anotaciones, el historial textual y el reproductor existente. Evitar escrituras con versiones que descarten vínculos desconocidos.

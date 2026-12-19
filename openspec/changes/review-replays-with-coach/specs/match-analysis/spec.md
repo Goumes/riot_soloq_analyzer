@@ -1,0 +1,20 @@
+## ADDED Requirements
+
+### Requirement: Revisión sincronizada de una repetición oficial
+
+El jugador SHALL poder asociar explícitamente una repetición oficial abierta en Windows a una partida terminada de su perfil, consultar el tiempo de juego, pausar, reanudar, saltar a un punto sugerido y marcar cualquier instante válido en segundos. Navegar por la repetición SHALL funcionar sin capturas ni turnos de inferencia.
+
+#### Scenario: Seleccionar y fijar un punto
+
+- **WHEN** el jugador salta a una jugada sugerida o elige manualmente el instante 12:34
+- **THEN** la revisión identifica partida y segundo 754, admite que no haya evento asociado y mantiene ese punto en la pregunta aunque avance el reloj
+
+#### Scenario: Repetición no vinculada o cliente incompatible
+
+- **WHEN** falta la conexión, hay una discrepancia de partida o la sesión corresponde a juego en curso
+- **THEN** se desactivan control y captura, se explica la limitación y se conserva la consulta manual del historial de partidas terminadas
+
+#### Scenario: Cerrar la repetición con detección pospartida activa
+
+- **WHEN** se cierra una repetición vinculada con la detección pospartida activada
+- **THEN** se desvincula la sesión y ese cierre no inicia consultas a Riot ni turnos del Coach

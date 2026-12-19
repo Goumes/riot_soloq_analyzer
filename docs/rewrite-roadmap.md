@@ -11,6 +11,7 @@ La primera prioridad activa tiene precedencia durante la integración. El resume
 | 1 | [load-match-history-on-demand](../openspec/changes/load-match-history-on-demand/tasks.md) | Perfil vinculado o historial sintético de prueba | Cargar hasta 50 al vincular y hasta 10 novedades al abrir. Ofrecer detección pospartida opcional y actualización manual. Ampliar el historial solo a petición. | — |
 | 2 | [personalize-training-loop](../openspec/changes/personalize-training-loop/tasks.md) | Acuerdo de personalización con el responsable | Descubrir una prioridad, acordar cómo practicarla y revisar el progreso por partida hasta ajustar o cerrar, con evidencia cuantitativa o cualitativa. | 1.3←1:2.2 |
 | 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Candidato personalizado para Windows | Probar el recorrido con el responsable y resolver la aceptación individual con sus comentarios y los controles técnicos del paquete. | 2 |
+| 4 | [review-replays-with-coach](../openspec/changes/review-replays-with-coach/tasks.md) | Recorrido personal aceptado en Windows | Revisar la repetición oficial con el Coach por texto, con capturas opcionales por pregunta. Recuperar cada jugada y lo aprendido desde la partida o el ejercicio. | 3 |
 
 ### Cómo seleccionar trabajo
 
@@ -41,7 +42,7 @@ Los planes retirados se recuperan en [Git, revisión b766d85](https://github.com
 | `implement-player-benchmarking` | Decisión de entrenamiento que necesite una cohorte externa y fuente autorizada. Pilotar una métrica con cola, rol, parche, campeón, región, banda oficial fechada, exclusiones, tamaños efectivos e incertidumbre por jugador o sesión. |
 | `extend-ranked-history` | Necesidad de comparar periodos con calendario verificable por plataforma. Probar dos transiciones, 0 LP, huecos, remakes y colas separadas. Acreditar denominadores y rachas antes de cruzarlos con habilidades. |
 
-La modalidad alojada de perfiles, móvil, PWA, VOD externos, sincronización entre equipos y automatización del cliente requieren alcance aprobado. Miniflare/D1 mantiene el prototipo y R2 solo sirve para recuperar objetos legados. Anomalías y predicción requieren una decisión de entrenamiento concreta y validación fuera de muestra.
+La modalidad alojada de perfiles, móvil, PWA, integración con plataformas externas de vídeo, sincronización entre equipos y automatización del cliente requieren alcance aprobado. Miniflare/D1 mantiene el prototipo y R2 solo sirve para recuperar objetos legados. Anomalías y predicción requieren una decisión de entrenamiento concreta y validación fuera de muestra.
 
 ## Referencias de producto
 

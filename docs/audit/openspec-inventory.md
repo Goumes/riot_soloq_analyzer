@@ -32,6 +32,7 @@ Cada fila contrasta los grupos de requisitos de una spec con sus entradas, contr
 | [load-match-history-on-demand](../../openspec/changes/load-match-history-on-demand/tasks.md) · Sincronización | Acotar la exploración actual de hasta 1.000 identificadores. Verificar el coste al vincular, abrir y ampliar, incluidos trabajos heredados y permisos. |
 | [personalize-training-loop](../../openspec/changes/personalize-training-loop/tasks.md) · Prioridad de producto | Extender los acuerdos del Coach y el seguimiento de supervivencia a criterios personales. Verificar orientación inicial, registro breve y evolución por partida hasta ajustar o cerrar. |
 | [validate-strategic-outcomes](../../openspec/changes/validate-strategic-outcomes/tasks.md) · Por versión | Probar el recorrido personalizado con el responsable en Windows, comprobar los controles técnicos aplicables y registrar su decisión. La evaluación con otros jugadores se retoma cuando decida compartir la versión. |
+| [review-replays-with-coach](../../openspec/changes/review-replays-with-coach/tasks.md) · Repeticiones | Tras la aceptación individual, vincular conversaciones a jugadas. Verificar control de la repetición en Windows, recuperación sin vídeo y consumo con y sin capturas. |
 
 ### Planes retirados
 

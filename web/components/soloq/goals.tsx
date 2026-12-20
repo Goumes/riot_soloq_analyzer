@@ -225,7 +225,7 @@ export function GoalsView({
             return (
               <PersonalPlan
                 key={goal.agreement.id}
-                {...{ data, reload, notify, openMatch, goal }}
+                {...{ data, reload, notify, openMatch, navigate, goal }}
               />
             );
           const progress = practiceEvidence(

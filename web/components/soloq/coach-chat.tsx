@@ -1,5 +1,5 @@
 "use client";
-import { AgreementSummary } from "./agreement-summary";
+import { AgreementSummary, agreementTexts } from "./agreement-summary";
 import { useWorkspaceHas, useWorkspaceState } from "@/lib/client/workspace";
 import { trainingRole } from "@/lib/domain/profiles";
 import { activeTrainingGoals } from "@/lib/domain/evolution";
@@ -1053,7 +1053,7 @@ export function CoachChat({
           [
             ...proposalGoals(proposal).flatMap((goal) => [
               goal.focus,
-              goal.exercise,
+              ...(goal.terms ? agreementTexts(goal.terms) : [goal.exercise]),
               goal.success_criterion ?? "",
             ]),
             ...proposalReviews(proposal).flatMap(({ assessment }) =>
@@ -1697,7 +1697,9 @@ export function CoachChat({
                           <div className="coach-chat-proposal-focus">
                             <CoachMessageBody text={goal.focus} />
                           </div>
-                          <CoachMessageBody text={goal.exercise} />
+                          {!goal.terms && (
+                            <CoachMessageBody text={goal.exercise} />
+                          )}
                           {goal.success_criterion && (
                             <div>
                               <strong>Qué revisar </strong>
@@ -1803,11 +1805,14 @@ export function CoachChat({
                             {proposal.previous_followup?.topic}
                           </p>
                         ))}
-                      {proposal.kind === "goal" && proposal.reason && (
-                        <div className="coach-chat-proposal-reason">
-                          <CoachMessageBody text={proposal.reason} />
-                        </div>
-                      )}
+                      {proposal.kind === "goal" &&
+                        proposal.reason &&
+                        proposal.reason.trim() !==
+                          proposal.goal.terms?.reason.trim() && (
+                          <div className="coach-chat-proposal-reason">
+                            <CoachMessageBody text={proposal.reason} />
+                          </div>
+                        )}
                     </div>
                     {proposal.status === "applied" ? (
                       <Badge tone="mint">

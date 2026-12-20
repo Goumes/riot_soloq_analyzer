@@ -149,6 +149,24 @@ body {
 }
 
 /* Home: the current exercise precedes background statistics. */
+.training-next-step,
+.dashboard-goal,
+.goal-card,
+.evolution-focus,
+.coach-chat-proposal {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.training-next-step .btn,
+.goal-card .btn,
+.coach-chat-proposal .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+.training-next-step > .field {
+  max-width: 850px;
+  margin-top: 16px;
+}
 .training-next-step {
   padding: 26px 28px;
   border: 1px solid #65745a;
@@ -556,6 +574,15 @@ body {
   font-size: 13px;
 }
 @media (max-width: 980px) {
+  .page-heading:has(+ .plan-summary) {
+    flex-direction: column;
+  }
+  .page-heading:has(+ .plan-summary) .heading-action > .btn {
+    font-size: 13px;
+  }
+  .page-heading:has(+ .plan-summary) .heading-action > .btn svg {
+    display: block;
+  }
   .evolution-reading {
     flex-direction: column;
     gap: 14px;
@@ -607,6 +634,9 @@ body {
   }
   .badge {
     font-size: 10px;
+  }
+  .rank-trajectory .panel-title {
+    flex-direction: column;
   }
   .training-next-step {
     padding: 20px;

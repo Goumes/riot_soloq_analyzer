@@ -57,9 +57,25 @@ En Linux x64 con Node 22.23.4, Playwright 1.64.1 y Chromium 156.0.8078.4 se expl
 
 El ZIP privado `SoloQ-c81acf1-r4.zip` tiene SHA-256 `7be65461267f1aad0bc79db57181abdc9eacd423ccbabf1422855cce21131d61`. Conserva el host Windows x64 de `24c96a7` y la configuración del servicio de grupo de r3. Se comprobaron las 2702 entradas del manifiesto. En Linux se inició dos veces el servicio extraído con SQLite temporal y Node local. Tanto `/` como `/api/health` respondieron 200 en ambos arranques. Falta la comprobación en Windows con WebView2.
 
+## Prueba parcial del responsable
+
+El 20 de diciembre de 2026, tras la entrega de r4, el responsable confirmó cuatro de los cinco puntos propuestos. La versión de referencia es el ZIP de la sección anterior. Queda por confirmar la versión ejecutada y el entorno exacto.
+
+| Punto | Resultado comunicado |
+| --- | --- |
+| 1. Inicio | Correcto. El ejercicio se lee dentro de la tarjeta y queda claro el siguiente paso. |
+| 2. Plan de mejora | Correcto. El objetivo acordado y el acceso a su evidencia funcionan. |
+| 3. Evolución | Correcto. Se puede seleccionar el objetivo e interpretar su seguimiento y revisión. |
+| 4. Conversación nueva | Sin probar por falta de cuota del Coach. |
+| 5. Persistencia | Correcto. El objetivo y las conversaciones se conservan tras cerrar y volver a abrir la aplicación. |
+
+La prueba cubre la consulta del acuerdo y la persistencia tras reiniciar. Siguen pendientes el registro de práctica en una partida nueva, la revisión posterior y la respuesta real del Coach.
+
+En Linux x64 con Node 22.23.4, las 309 pruebas web de `7a255a75fcbce3ea2f47acd78a7ee95a1ac52f33` pasaron con datos sintéticos. `web/tests/chat.test.ts` verificó que el contexto de otra conversación incluye el objetivo confirmado y su seguimiento. `web/tests/training-outcomes.test.ts` contrastó la lectura del Coach con la de la aplicación y sus fuentes locales. La calidad de la respuesta generada requiere el punto 4.
+
 ## Para reanudar
 
-Cerrar la versión anterior, conservar una copia v3, extraer r4 en una carpeta nueva y abrir `soloq-lab-desktop.exe`. Conservar el objetivo existente. Si la propuesta sigue pendiente, revisar el enlace y confirmar una sola vez. Comprobar el mismo ejercicio en Inicio, Plan, Evolución y otra conversación, también al estrechar la ventana.
+Cuando haya cuota, abrir otra conversación en el mismo perfil sin adjuntar el acuerdo. Preguntar qué se está entrenando, por qué y con qué evidencia. Pedir después una sola indicación breve para la siguiente partida. Contrastar las respuestas con el acuerdo guardado.
 
 - Registrar Windows, WebView2 y el paquete probado. Comprobar la actualización manual con Riot configurado y el regreso opcional tras minimizar al menos un minuto. Si solo se dispone de una copia importada, dejar sin acreditar la sincronización.
 - Recoger en conversación el recorrido efectivo desde Inicio y partidas recientes hasta elegir una prioridad, contrastar un ejemplo, acordar un ejercicio, practicar, registrar la partida, consultar progreso y evidencia y volver al Coach para decidir. Omitir datos de perfil, claves y conversaciones privadas.

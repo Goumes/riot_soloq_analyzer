@@ -47,9 +47,19 @@ En Chromium la primera pasada local agotó la espera de Inicio en el último esc
 
 El ZIP local `.tools/SoloQ-e79ca22-r3.zip` tiene SHA-256 `a33f7718f172d406d2be47e319b10a927d3a2b7e9f3c42b29ef737c35efab39b`. La interfaz, el servicio y el puente proceden de `e79ca22`. Reutiliza el host nativo verificado de `24c96a7` sin cambios de código nativo, las dependencias de r2 y el origen HTTPS del servicio de grupo extraído del instalador RC.6 verificado. El ejecutable encuentra la carpeta runtime y usa el modo instalado. El ZIP no incluye la clave de Riot. Se contrastaron 2.702 archivos y se probó la apertura del servicio extraído en dos ocasiones con SQLite temporal en Linux. Pendientes WebView2, el proveedor real, la autorización del equipo y la valoración del responsable.
 
+## Tarjetas y referencias en r4
+
+El responsable mostró una propuesta con evidencia cuantificada y confirmación pendiente. La tarjeta repetía el ejercicio y el motivo, mostraba un enlace interno en bruto y, en Inicio, el texto largo rebasaba el contenedor. Esto acredita la presentación de una propuesta. La activación y la aceptación siguen pendientes de evidencia.
+
+Con dos objetivos sintéticos y una ventana de 1024 px, el documento llegó a medir 3634 px. El selector de Inicio incluía el ejercicio entero. Ahora usa el título, conserva el ejercicio para distinguir títulos iguales y deja el texto completo debajo. La prueba incluye un título sin espacios. También se recuperó la etiqueta de «Nuevo objetivo» y se ajustaron la acción de consejo y la cabecera de «Rango y LP» en ventanas estrechas.
+
+En Linux x64 con Node 22.23.4, Playwright 1.64.1 y Chromium 156.0.8078.4 se exploraron 23 anchos entre 320 y 1920 px en Inicio, Plan, Evolución y Coach durante el ajuste. Las regresiones de `web/e2e/ux.spec.ts` y `web/e2e/coach-chat.spec.ts` en `c81acf1ccfe1b8e812583c18fa1814fa15dee4c2` comprueban 320, 390, 768, 1024 y 1440 px, la apertura de referencias y la ausencia de repeticiones. La revisión independiente detectó que un identificador de evento antiguo podía quedar visible en el ejercicio. Se recuperó su enlace y se verificó con una propuesta personal.
+
+El ZIP privado `SoloQ-c81acf1-r4.zip` tiene SHA-256 `7be65461267f1aad0bc79db57181abdc9eacd423ccbabf1422855cce21131d61`. Conserva el host Windows x64 de `24c96a7` y la configuración del servicio de grupo de r3. Se comprobaron las 2702 entradas del manifiesto. En Linux se inició dos veces el servicio extraído con SQLite temporal y Node local. Tanto `/` como `/api/health` respondieron 200 en ambos arranques. Falta la comprobación en Windows con WebView2.
+
 ## Para reanudar
 
-Extraer r3 en una carpeta nueva y abrir `soloq-lab-desktop.exe` con la versión anterior cerrada. Solicitar un ejercicio en una conversación nueva, comprobar la tarjeta pendiente, confirmar y revisar el mismo ejercicio en Inicio, Plan, Evolución y una segunda conversación.
+Cerrar la versión anterior, conservar una copia v3, extraer r4 en una carpeta nueva y abrir `soloq-lab-desktop.exe`. Conservar el objetivo existente. Si la propuesta sigue pendiente, revisar el enlace y confirmar una sola vez. Comprobar el mismo ejercicio en Inicio, Plan, Evolución y otra conversación, también al estrechar la ventana.
 
 - Registrar Windows, WebView2 y el paquete probado. Comprobar la actualización manual con Riot configurado y el regreso opcional tras minimizar al menos un minuto. Si solo se dispone de una copia importada, dejar sin acreditar la sincronización.
 - Recoger en conversación el recorrido efectivo desde Inicio y partidas recientes hasta elegir una prioridad, contrastar un ejemplo, acordar un ejercicio, practicar, registrar la partida, consultar progreso y evidencia y volver al Coach para decidir. Omitir datos de perfil, claves y conversaciones privadas.

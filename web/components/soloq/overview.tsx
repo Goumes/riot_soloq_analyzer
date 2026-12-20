@@ -27,6 +27,7 @@ import {
   Badge,
   Button,
   Empty,
+  Field,
   Heading,
   MatchRow,
   number,
@@ -147,8 +148,7 @@ export function Dashboard({
               </span>
             </div>
             {goals.length > 1 && (
-              <label>
-                Próxima partida
+              <Field label="Próxima partida">
                 <select
                   value={priority?.id ?? ""}
                   onChange={(e) => choose(e.target.value)}
@@ -158,11 +158,17 @@ export function Dashboard({
                   </option>
                   {goals.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.focus} · {g.exercise}
+                      {g.focus}
+                      {g.exercise &&
+                      goals.some(
+                        (other) => other !== g && other.focus === g.focus,
+                      )
+                        ? " · " + g.exercise
+                        : ""}
                     </option>
                   ))}
                 </select>
-              </label>
+              </Field>
             )}
             <h2>{priority?.focus || "Empieza con una decisión concreta"}</h2>
             <p>
@@ -187,10 +193,12 @@ export function Dashboard({
                   {report.agreement.terms.success}
                 </p>
                 <details>
-                  <summary>
-                    Mi acuerdo · {report.agreement.terms.reason}
-                  </summary>
-                  <AgreementSummary terms={report.agreement.terms} />
+                  <summary>Mi acuerdo</summary>
+                  <AgreementSummary
+                    terms={report.agreement.terms}
+                    view={home}
+                    compact
+                  />
                 </details>
                 <QuickPractice
                   key={report.agreement.id}

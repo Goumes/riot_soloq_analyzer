@@ -234,7 +234,7 @@ export function AgreementEditor({
               </select>
             </Field>
             {metric === "keep" && original && (
-              <AgreementSummary terms={original} />
+              <AgreementSummary terms={original} measureOnly />
             )}
             {trainingMetric(metric) && (
               <div className="form-columns" key={metric}>
@@ -333,7 +333,9 @@ export function AgreementEditor({
     </Modal>
   );
 }
-export function PersonalPlan(props: Props & { goal: Goal }) {
+export function PersonalPlan(
+  props: Props & Pick<ViewProps, "navigate"> & { goal: Goal },
+) {
   const { goal, openMatch } = props;
   const [action, setAction] = useState<Action>();
   const options: Action[] =
@@ -345,8 +347,8 @@ export function PersonalPlan(props: Props & { goal: Goal }) {
       <h2 id={`review-goal-${goal.id}`} tabIndex={-1}>
         {goal.focus}
       </h2>
-      <AgreementSummary terms={goal.agreement!.terms} />
-      <TrainingOutcome {...props} />
+      <AgreementSummary terms={goal.agreement!.terms} view={props} />
+      <TrainingOutcome {...props} agreementShown />
       <div className="evolution-next-actions">
         {options.map((a) => (
           <Button variant="secondary" key={a} onClick={() => setAction(a)}>

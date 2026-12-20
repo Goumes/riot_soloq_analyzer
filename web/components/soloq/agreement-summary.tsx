@@ -1,6 +1,23 @@
+import { coachTextParts } from "@/lib/domain/coach-references";
 import type { AgreementInput, Rule } from "@/lib/domain/training-agreement";
 import { trainingMetric } from "@/lib/domain/training-metrics";
 import { roleLabel } from "@/lib/domain/profiles";
+import { CoachMessageBody, CoachReferences } from "./coach-references";
+import type { ViewProps } from "./shared";
+
+export function agreementTexts(t: AgreementInput) {
+  return [
+    t.reason,
+    t.situation,
+    t.exercise,
+    t.success,
+    t.question ?? "",
+    t.reviewWhen,
+    t.adjustWhen,
+    t.closeWhen,
+  ];
+}
+
 function describe(rule: Rule) {
   const operation = {
     mean: "Media",
@@ -29,22 +46,50 @@ function describe(rule: Rule) {
   const w = rule.exists;
   return `${operation} · ${event(rule.reference)}${w ? ` con ${event(w.event)} en ${w.includeFrom ? "[" : "("}${w.from}, ${w.through}${w.includeThrough ? "]" : ")"} s` : ""}`;
 }
-export function AgreementSummary({ terms: t }: { terms: AgreementInput }) {
+type SummaryProps = {
+  terms: AgreementInput;
+  view?: Pick<ViewProps, "data" | "openMatch" | "navigate">;
+  compact?: boolean;
+  measureOnly?: boolean;
+};
+
+export function AgreementSummary({
+  terms: t,
+  view,
+  compact,
+  measureOnly,
+}: SummaryProps) {
   const m = t.measure,
     p = t.population;
-  return (
+  const hasReference = (text: string) =>
+    coachTextParts(text).some((part) => part.referenceId || part.sourceUrl);
+  const texts = view ? agreementTexts(t).filter(hasReference) : [];
+  const line = (text: string) =>
+    !view || hasReference(text) ? (
+      <CoachMessageBody text={text} traceable={!!view} />
+    ) : (
+      <p>{text}</p>
+    );
+  const content = (
     <div className="stack-sm">
-      <p>{t.reason}</p>
-      <p>
-        <strong>{t.situation}</strong> · {t.exercise}
-      </p>
-      <p>Éxito · {t.success}</p>
-      <p>
-        {["Solo/Dúo", p.role && roleLabel(p.role), p.champion, p.patch]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
-      {t.question && <p>{t.question}</p>}
+      {!measureOnly && (
+        <>
+          {line(t.reason)}
+          {!compact && (
+            <>
+              {line("Situación · " + t.situation)}
+              {line("Ejercicio · " + t.exercise)}
+              {line("Éxito · " + t.success)}
+            </>
+          )}
+          <p>
+            {["Solo/Dúo", p.role && roleLabel(p.role), p.champion, p.patch]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          {t.question && line(t.question)}
+        </>
+      )}
       {m && (
         <>
           <p>
@@ -61,12 +106,31 @@ export function AgreementSummary({ terms: t }: { terms: AgreementInput }) {
           </p>
         </>
       )}
-      <p>
-        Revisar · {t.reviewWhen}
-        {t.reviewAfterGames && ` · ${t.reviewAfterGames} partidas`}
-      </p>
-      <p>Ajustar · {t.adjustWhen}</p>
-      <p>Cerrar · {t.closeWhen}</p>
+      {!measureOnly && (
+        <>
+          {line("Revisar · " + t.reviewWhen)}
+          {t.reviewAfterGames && (
+            <p>
+              Revisión tras {t.reviewAfterGames}{" "}
+              {t.reviewAfterGames === 1 ? "partida" : "partidas"}. Marca «No
+              hubo ocasión» cuando no puedas practicar.
+            </p>
+          )}
+          {line("Ajustar · " + t.adjustWhen)}
+          {line("Cerrar · " + t.closeWhen)}
+        </>
+      )}
     </div>
+  );
+  return view && texts.length ? (
+    <CoachReferences
+      key={view.data.active_profile_id}
+      {...view}
+      texts={texts.map((text) => ({ text, traceable: true }))}
+    >
+      {content}
+    </CoachReferences>
+  ) : (
+    content
   );
 }

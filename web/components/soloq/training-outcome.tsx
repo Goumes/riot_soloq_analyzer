@@ -100,9 +100,10 @@ function Blocks({
 
 type Props = Pick<ViewProps, "data" | "openMatch"> & {
   goal: Goal;
+  agreementShown?: boolean;
   controls?: Pick<ViewProps, "reload" | "notify">;
 };
-function PersonalProgress({ data, goal, openMatch }: Props) {
+function PersonalProgress({ data, goal, openMatch, agreementShown }: Props) {
   const report = data.personal_training?.find(
     (r) => r.goalId === goal.id && r.agreement.id === goal.agreement?.id,
   );
@@ -135,18 +136,23 @@ function PersonalProgress({ data, goal, openMatch }: Props) {
   };
   return (
     <section className="training-outcome" aria-label="Progreso del ejercicio">
-      <p>
-        {report.agreement.terms.situation} · {report.agreement.terms.exercise}
-      </p>
-      {reading.question && <p>{reading.question}</p>}
-      {report.agreement.terms.measure ? (
-        <p>
-          Referencia acordada ·{" "}
-          {number(report.agreement.terms.measure.reference)}{" "}
-          {report.agreement.terms.measure.unit}
-        </p>
-      ) : (
-        <p>Revisión por reflexión · {report.agreement.terms.success}</p>
+      {!agreementShown && (
+        <>
+          <p>
+            {report.agreement.terms.situation} ·{" "}
+            {report.agreement.terms.exercise}
+          </p>
+          {reading.question && <p>{reading.question}</p>}
+          {report.agreement.terms.measure ? (
+            <p>
+              Referencia acordada ·{" "}
+              {number(report.agreement.terms.measure.reference)}{" "}
+              {report.agreement.terms.measure.unit}
+            </p>
+          ) : (
+            <p>Revisión por reflexión · {report.agreement.terms.success}</p>
+          )}
+        </>
       )}
       <p>
         Práctica declarada · {counts.tried} intentos · {counts.skipped} sin
@@ -221,7 +227,13 @@ function PersonalProgress({ data, goal, openMatch }: Props) {
   );
 }
 
-export function TrainingOutcome({ data, goal, controls, openMatch }: Props) {
+export function TrainingOutcome({
+  data,
+  goal,
+  controls,
+  openMatch,
+  agreementShown,
+}: Props) {
   const [preview, setPreview] = useState<{
     action: OutcomeAction["action"];
     goal: Goal;
@@ -233,7 +245,14 @@ export function TrainingOutcome({ data, goal, controls, openMatch }: Props) {
   const [saving, setSaving] = useState(false);
   const role = trainingRole(data.context);
   if (goal.agreement)
-    return <PersonalProgress data={data} goal={goal} openMatch={openMatch} />;
+    return (
+      <PersonalProgress
+        agreementShown={agreementShown}
+        data={data}
+        goal={goal}
+        openMatch={openMatch}
+      />
+    );
   const outcome = goal.outcome;
   if ((goal.role && goal.role !== role) || (outcome && outcome.role !== role))
     return null;

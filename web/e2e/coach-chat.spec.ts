@@ -3,6 +3,7 @@ import {
   TEST_MODEL,
   TEST_MODELS,
 } from "../tests/helpers/coach-models";
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { type ChatMessage, type ChatThread } from "../lib/domain/chat";
 import type {
@@ -448,6 +449,14 @@ test("el chat y las propuestas muestran enlaces legibles que abren los datos rea
   await request.patch("/api/workspace", {
     data: { key: "coach.selectedThread", value: thread.id },
   });
+  const sampleGoal = JSON.parse(
+    readFileSync(
+      new URL("../tests/fixtures/personal-proposal.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const exercise = sampleGoal.exercise + " · " + event.event_id;
+  const reason = `Contrasta el momento. [Ver ejemplo](${referenceHref(snapshot.snapshot_id)})`;
   let referenceRequests = 0;
   await page.route("**/api/coach/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -472,6 +481,21 @@ test("el chat y las propuestas muestran enlaces legibles que abren los datos rea
           messages: [message],
           proposals: [
             {
+              id: "legacy-ui",
+              thread_id: thread.id,
+              run_id: "run-ref",
+              kind: "goal",
+              status: "pending",
+              goal: {
+                id: "legacy-goal",
+                focus: "Proteger la siguiente jugada",
+                exercise: `Revisa ${event.event_id}`,
+                review_after_games: 2,
+              },
+              reason: `Consulta ${snapshot.snapshot_id}`,
+              created_at: now,
+            },
+            {
               id: "proposal-ui",
               thread_id: thread.id,
               run_id: "run-ref",
@@ -479,11 +503,17 @@ test("el chat y las propuestas muestran enlaces legibles que abren los datos rea
               status: "pending",
               goal: {
                 id: "goal-ui",
-                focus: "Proteger la siguiente jugada",
-                exercise: `Revisa ${event.event_id}`,
-                review_after_games: 2,
+                ...sampleGoal,
+                exercise,
+                terms: {
+                  ...sampleGoal.terms,
+                  exercise,
+                  reason,
+                  reviewAfterGames: 5,
+                  success: "Identificar la amenaza " + "W".repeat(90),
+                },
               },
-              reason: `Consulta ${snapshot.snapshot_id}`,
+              reason,
               created_at: now,
             },
           ],
@@ -539,9 +569,36 @@ test("el chat y las propuestas muestran enlaces legibles que abren los datos rea
   const copied = await page.evaluate(() => navigator.clipboard.readText());
   expect(copied).toContain("Tu muerte");
   expect(copied).not.toMatch(/EUW1_|soloq:|:snapshot:|:event:/);
-  const proposal = page.locator(".coach-chat-proposal");
+  const legacy = page
+    .locator(".coach-chat-proposal")
+    .filter({ hasText: "Proteger la siguiente jugada" });
+  await expect(legacy).not.toContainText("EUW1_");
+  await expect(legacy.getByRole("link", { name: /Tu muerte/ })).toBeVisible();
+  const proposal = page
+    .locator(".coach-chat-proposal")
+    .filter({ hasText: sampleGoal.focus });
   await expect(proposal).not.toContainText("EUW1_");
   await expect(proposal.getByRole("link", { name: /Tu muerte/ })).toBeVisible();
+  await expect(proposal).not.toContainText("soloq://");
+  await expect(proposal.getByText(/Contrasta el momento/)).toHaveCount(1);
+  await expect(proposal.getByText(/Avisar antes de iniciar/)).toHaveCount(1);
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await proposal.evaluate(
+        (card) =>
+          card.scrollWidth <= card.clientWidth + 1 &&
+          card.getBoundingClientRect().right <= innerWidth + 1,
+      ),
+      "Propuesta a " + width + " px",
+    ).toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const proof = proposal.getByRole("link", { name: /Situación a/ });
+  await expect(proof).toHaveCount(1);
+  await proof.click();
+  await expect(detail).toContainText("Tus súbditos");
+  await page.keyboard.press("Escape");
   await page.reload();
   await expect(
     page

@@ -1574,3 +1574,112 @@ test("la falta de ocasión y la cronología ausente se distinguen al cambiar de 
     ),
   ).toBeVisible();
 });
+
+test("el acuerdo guardado abre la referencia en Inicio y Plan sin duplicar la práctica", async ({
+  page,
+  request,
+}) => {
+  const { personalGoal } = await import("../lib/domain/training-agreement");
+  const { referenceHref } = await import("../lib/domain/coach-references");
+  const { terms } = JSON.parse(
+    readFileSync(
+      new URL("../tests/fixtures/personal-proposal.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  const { goalId, ...fixture } = await trainingFixture("BOTTOM", "survival", 2);
+  const match = fixture.document.matches[0] as { match_id: string };
+  const reason =
+    "Contrasta esta jugada. [Ejemplo](" + referenceHref(match.match_id) + ")";
+  fixture.document.coaching_context.active_goals = [
+    personalGoal(goalId, {
+      version: 2,
+      id: goalId,
+      effective: 1,
+      previous: null,
+      terms: {
+        ...terms,
+        reason,
+        exercise:
+          "Avisar antes de iniciar. " +
+          "Comprobar dónde están las amenazas antes de avanzar. ".repeat(5),
+      },
+    }),
+    personalGoal("otra", {
+      version: 2,
+      id: "otra",
+      effective: 1,
+      previous: null,
+      terms: {
+        ...terms,
+        priority: "Segunda prioridad " + "W".repeat(90),
+        exercise: "Retirarse al río",
+      },
+    }),
+  ];
+  const response = await request.post("/api/profiles", { data: fixture });
+  expect(response.ok(), await response.text()).toBeTruthy();
+  await selectProfile(request, (await response.json()).id);
+  await page.goto("/#home");
+  const choice = page.getByRole("combobox", { name: "Próxima partida" });
+  await choice.selectOption(goalId);
+  await page.getByText("Mi acuerdo", { exact: true }).click();
+  for (const zone of [
+    page.getByRole("region", { name: "Tu siguiente paso" }),
+    page.locator(".goal-card").filter({ hasText: terms.priority }),
+  ]) {
+    await expect(zone).toContainText("Contrasta esta jugada.");
+    await expect(zone).not.toContainText("soloq://");
+    await expect(zone.getByText(/Avisar antes de iniciar/)).toHaveCount(1);
+    await checkCards();
+    await zone.locator(".coach-reference-link").click();
+    await expect(
+      page.getByRole("dialog", { name: "Detalle de la referencia" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    if (page.url().endsWith("#home"))
+      await page
+        .getByRole("navigation")
+        .getByRole("button", { name: "Plan de mejora" })
+        .click();
+  }
+
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Evolución", exact: true })
+    .click();
+  await page.getByLabel("Objetivo que quieres revisar").selectOption("otra");
+  await expect(page.locator(".evolution-focus h3")).toContainText(
+    "Segunda prioridad",
+  );
+  await checkCards();
+
+  async function checkCards() {
+    for (const width of [1440, 1024, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      const overflow = await page
+        .locator(
+          ".training-next-step, .dashboard-goal, .goal-card, .evolution-focus",
+        )
+        .evaluateAll((cards) =>
+          cards
+            .filter(
+              (card) =>
+                card.scrollWidth > card.clientWidth + 1 ||
+                card.getBoundingClientRect().right > innerWidth + 1,
+            )
+            .map((card) => card.className),
+        );
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      if (page.url().endsWith("#plan")) {
+        await expect(
+          page.getByRole("button", { name: "Nuevo objetivo" }),
+        ).not.toHaveCSS("font-size", "0px");
+      }
+      expect(overflow, page.url() + " a " + width + " px").toEqual([]);
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
+});

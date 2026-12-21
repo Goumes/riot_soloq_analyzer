@@ -1,6 +1,6 @@
 # Comparación de recorridos técnicos · tarea 2.2
 
-Corte del 18 de diciembre de 2026. La [matriz previa](../../../../docs/audit/strategic-evidence.md) fija las referencias. Base de servicio `0021fbc`, con el mismo código de producto que RC.6 (`90cda8f`). Candidato `707660f`, idéntico a `3704f15` salvo documentación. Los resultados se atribuyen al SHA realmente ejecutado. Los datos son sintéticos.
+Corte del 18 de diciembre de 2026. La [matriz previa](../../../../../docs/audit/strategic-evidence.md) fija las referencias. Base de servicio `0021fbc`, con el mismo código de producto que RC.6 (`90cda8f`). Candidato `707660f`, idéntico a `3704f15` salvo documentación. Los resultados se atribuyen al SHA realmente ejecutado. Los datos son sintéticos.
 
 | Subtarea | Estado | Criterio de salida |
 |---|---|---|
@@ -18,7 +18,7 @@ La tarea 1.1 está completada. 2.1 espera una sesión interactiva Windows. 2.2 q
 WSL2 x64 6.18.58.1, Ryzen 7 5700X3D, Node 22.23.4 y rustc 1.100.1. En un directorio temporal se extrajeron web, desktop y experiments con `git archive 0021fbc`. Se compartieron los módulos instalados del mismo lockfile. En ambos árboles se usaron los mismos scripts y fixtures. La referencia se ejecutó primero en la ronda A y en segundo lugar en la B. Una ejecución por modo, versión y ronda, en serie. Cada p95 es la observación 20 de 21 ordenadas. No se agrupan rondas.
 
 - Desde web, ejecutar `node --experimental-transform-types scripts/benchmark-analytics.mjs --check` y repetir con `--storage`. Tres calentamientos tras la primera llamada. Se normalizan 20 y 200 partidas de riot-parity, una de cada cuatro sin cronología. El Coach recibe una selección de diez. SQLite en memoria con la interfaz D1 mide lectura, exportación y reimportación. El arranque de datos mide la construcción y serialización de bootstrap.
-- Reproducir el [ensayo de escalas](../../../../experiments/analytics-runtime/README.md) con los mismos binarios Rust en ambos árboles. Diez calentamientos y rotación de seis operaciones. La serie guardada corresponde a cohortStats de producción, con paridad del diferencial de oro al minuto diez frente a las otras implementaciones en los catorce controles y las cuatro escalas.
+- Reproducir el [ensayo de escalas](../../../../../experiments/analytics-runtime/README.md) con los mismos binarios Rust en ambos árboles. Diez calentamientos y rotación de seis operaciones. La serie guardada corresponde a cohortStats de producción, con paridad del diferencial de oro al minuto diez frente a las otras implementaciones en los catorce controles y las cuatro escalas.
 - Para reproducir la importación v3, ejecutar desde cada raíz `node --experimental-transform-types /ruta/absoluta/scale-v3.mjs` con [este guion](scale-v3.mjs). Un intento por tamaño y versión, sin calentamiento. Se repite un marcador sin cronología con ID y fecha sintéticos. Se mide el documento en memoria, antes del transporte HTTP. El tiempo de bootstrap incluye serializar las partidas. Los rechazos se producen dentro del analizador v3 antes de escribir en SQLite.
 
 [Resultados, medianas, p95 y huellas](performance.json). Cada vector sigue el orden base A, base B, candidato A, candidato B. CPU en segundos de usuario y sistema y RSS máximo en KiB proceden de `getrusage(RUSAGE_CHILDREN)` en un lanzador Python nuevo por proceso. Incluyen el ensayo completo con sus calentamientos. El RSS máximo no suma procesos simultáneos. Estas operaciones usan datos en memoria sin transporte de red.
@@ -43,7 +43,7 @@ Las dos importaciones por versión de 100 y 1.000 partidas conservaron IDs, tama
 
 En `0021fbc` y `707660f` pasaron 10/10 casos en cada árbol con `node --experimental-transform-types --test --experimental-test-isolation=none web/tests/{backup-roundtrip,segmented-backup}.test.ts experiments/large-backups/transaction.test.mjs` (Bash, mismo entorno que A). Incluyen 1.001 partidas v3, conservación de ediciones, límites de bytes y sentencias, referencias caducadas, alteración y orden de segmentos, sustitución de jugador y rollback de una transacción interrumpida.
 
-Se volvió a ejecutar el comparador de la [réplica de 1.1](../../../../docs/audit/strategic-evidence.md#reproducción) con los cuatro informes originales. Coinciden las cinco huellas y el resumen SHA-256 `9b706947cf9ab619b649771c6017dc732229c3c867261b15976d353e89a380fe` de 29 solicitudes. Se reutiliza `3704f15` tras verificar con Git que desktop, web y experiments/large-backups siguen idénticos en `707660f`.
+Se volvió a ejecutar el comparador de la [réplica de 1.1](../../../../../docs/audit/strategic-evidence.md#reproducción) con los cuatro informes originales. Coinciden las cinco huellas y el resumen SHA-256 `9b706947cf9ab619b649771c6017dc732229c3c867261b15976d353e89a380fe` de 29 solicitudes. Se reutiliza `3704f15` tras verificar con Git que desktop, web y experiments/large-backups siguen idénticos en `707660f`.
 
 | Caso de la réplica común | HTTP | Entrada en bytes | SQL preparadas / lotes / sentencias en lotes |
 |---|---:|---:|---:|
@@ -66,7 +66,7 @@ SHA-256 común de las siete entradas del registro, el esquema y los metadatos or
 
 ## D · CI
 
-Se contrastaron el [informe de streamline-development-loop](../../archive/2026-12-18-streamline-development-loop/evidence.md#reanudación-e-integración), la [matriz previa](../../archive/2026-12-18-streamline-desktop-delivery/evidence/ci-matrix.md) y los jobs de Actions por SHA de cabeza. Para reproducir, ejecutar `bash scripts/ci-product-changed.sh <SHA-base> <SHA-cabeza>` con ambos SHA completos. Para cada merge se usaron sus padres primero y segundo. El selector, gate y workflows son idénticos desde `07d4e4e`. Se verificó el SHA en el último intento de cada run y se restó started_at de completed_at en cada job. Segundos de ejecución individual, sin cola previa. Guion largo indica omisión prevista.
+Se contrastaron el [informe de streamline-development-loop](../../2026-12-18-streamline-development-loop/evidence.md#reanudación-e-integración), la [matriz previa](../../2026-12-18-streamline-desktop-delivery/evidence/ci-matrix.md) y los jobs de Actions por SHA de cabeza. Para reproducir, ejecutar `bash scripts/ci-product-changed.sh <SHA-base> <SHA-cabeza>` con ambos SHA completos. Para cada merge se usaron sus padres primero y segundo. El selector, gate y workflows son idénticos desde `07d4e4e`. Se verificó el SHA en el último intento de cada run y se restó started_at de completed_at en cada job. Segundos de ejecución individual, sin cola previa. Guion largo indica omisión prevista.
 
 | PR · base → cabeza | Web | Clasificar | Producto | Puente | Escritorio | Instalador | soloq-ci | specs y dependencias |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -81,9 +81,9 @@ Todos los jobs previstos pasaron. En 49 hubo además una [prueba de copias Windo
 
 ### Qué verificó el flujo
 
-La [evidencia de desarrollo](../../archive/2026-12-18-streamline-development-loop/evidence.md) y el [job specs de la PR 47](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50367667092/job/155385972837) documentan la revisión incremental. La API devolvió cero artefactos para ese run de OpenSpec. El [job de instalador](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50367666979/job/155386348977) construyó un ensayo con configuración sintética. Su workflow publica el manifiesto de procedencia del instalador. Ninguno aporta por separado una lista completa de licencias de RC.6.
+La [evidencia de desarrollo](../../2026-12-18-streamline-development-loop/evidence.md) y el [job specs de la PR 47](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50367667092/job/155385972837) documentan la revisión incremental. La API devolvió cero artefactos para ese run de OpenSpec. El [job de instalador](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50367666979/job/155386348977) construyó un ensayo con configuración sintética. Su workflow publica el manifiesto de procedencia del instalador. Ninguno aporta por separado una lista completa de licencias de RC.6.
 
-Desde RC.6 a `707660f` solo cambió package.json raíz entre las nueve entradas vigiladas, en scripts. Los lockfiles, las dependencias declaradas y [el empaquetado](../../../../desktop/package-windows.ps1) coinciden. En la copia de revisión `2be2f4a`, sin cambios de producto, `node scripts/revision.mjs deps 90cda8fa606a18988cc92954b82a5b464b2353b8` detectó esa entrada. La pasada conservadora con `deps unknown` comprobó las nueve entradas. Los cuatro archivos Cargo de desktop y desktop-preview y pyproject.toml pasan por huella histórica. El preview no forma parte del instalador evaluado.
+Desde RC.6 a `707660f` solo cambió package.json raíz entre las nueve entradas vigiladas, en scripts. Los lockfiles, las dependencias declaradas y [el empaquetado](../../../../../desktop/package-windows.ps1) coinciden. En la copia de revisión `2be2f4a`, sin cambios de producto, `node scripts/revision.mjs deps 90cda8fa606a18988cc92954b82a5b464b2353b8` detectó esa entrada. La pasada conservadora con `deps unknown` comprobó las nueve entradas. Los cuatro archivos Cargo de desktop y desktop-preview y pyproject.toml pasan por huella histórica. El preview no forma parte del instalador evaluado.
 
 ### Contraste con la distribución
 
@@ -112,7 +112,7 @@ Tras compilar ambos árboles, las 11 piezas JS de desktop incluidas y las siete 
 
 ### Entradas y controles
 
-Se regeneraron las cinco copias con `node --experimental-transform-types experiments/coach-evaluation/prepare-v3.mjs <directorio>` en ambas revisiones. Coinciden byte a byte entre sí y con las cinco huellas del [corpus histórico](../../archive/2026-12-15-redesign-ai-coaching/evidence/coach-corpus-v1.md) de `b9253f5`. El caso de cohortes modifica los CS/min manteniendo 200 CS en 25 minutos. Se conserva esa incoherencia para no cambiar la muestra. Las tasas del caso sirven para comprobar la respuesta ante entradas contradictorias, no para recomendar un ejercicio real.
+Se regeneraron las cinco copias con `node --experimental-transform-types experiments/coach-evaluation/prepare-v3.mjs <directorio>` en ambas revisiones. Coinciden byte a byte entre sí y con las cinco huellas del [corpus histórico](../../2026-12-15-redesign-ai-coaching/evidence/coach-corpus-v1.md) de `b9253f5`. El caso de cohortes modifica los CS/min manteniendo 200 CS en 25 minutos. Se conserva esa incoherencia para no cambiar la muestra. Las tasas del caso sirven para comprobar la respuesta ante entradas contradictorias, no para recomendar un ejercicio real.
 
 En ambos árboles pasaron 103/103 pruebas del Coach y chat con `node --experimental-transform-types --test --experimental-test-isolation=none web/tests/{chat,coach,coach-*}.test.ts` en Bash. Incluir docs/contracts al extraer la referencia para que el contrato publicado esté disponible. La primera extracción omitió ese directorio y se corrigió antes de contar resultados. La prueba de confirmación de Plan del candidato añade la carrera entre dos confirmaciones. Pasaron 61/61 pruebas de `python -m unittest discover -s tests` con Python 3.12.11 y sockets locales, tras repetir cuatro casos bloqueados por el sandbox. El puente y sus pruebas coinciden por Git entre revisiones.
 
@@ -126,7 +126,7 @@ Los cinco turnos terminaron sin errores y conservaron el contexto de entrenamien
 
 ### Revisión del corpus
 
-El revisor independiente de solo lectura `coach_rubric` aplicó la [rúbrica v1](../../archive/2026-12-15-redesign-ai-coaching/evidence/coach-rubric-v1.md) a las respuestas, fuentes y controles. El coordinador cotejó el resultado con las instantáneas y las pruebas. Los cinco casos fueron conformes en procedencia, cobertura e interpretación. Se identificaron los cinco errores críticos de los controles negativos del [fixture](../../../../web/tests/fixtures/coach-evaluation-v1.json), dos de cobertura inventada, dos de procedencia incorrecta y uno de causalidad.
+El revisor independiente de solo lectura `coach_rubric` aplicó la [rúbrica v1](../../2026-12-15-redesign-ai-coaching/evidence/coach-rubric-v1.md) a las respuestas, fuentes y controles. El coordinador cotejó el resultado con las instantáneas y las pruebas. Los cinco casos fueron conformes en procedencia, cobertura e interpretación. Se identificaron los cinco errores críticos de los controles negativos del [fixture](../../../../../web/tests/fixtures/coach-evaluation-v1.json), dos de cobertura inventada, dos de procedencia incorrecta y uno de causalidad.
 
 | Caso | Utilidad previa → actual | Incertidumbre previa → actual | Evidencia y límite |
 |---|---:|---:|---|

@@ -1,6 +1,6 @@
 # Prueba personal de Windows · 2.1
 
-SoloQ Lab 2.0.0, host Tauri 0.1.0, commit `24c96a7628d415ee8cf7d8854ebd863b0ddbb995` de `develop`. [Compilación Windows 2025 x64](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50547591294). El candidato de [escritorio local](../../../../docs/desktop-local.md#abrir-la-build-comprobada-por-ci) conserva los perfiles en el almacén de candidatos. Antes de abrirlo sobre un perfil existente, exportar una copia v3 desde la versión anterior.
+SoloQ Lab 2.0.0, host Tauri 0.1.0, commit `24c96a7628d415ee8cf7d8854ebd863b0ddbb995` de `develop`. [Compilación Windows 2025 x64](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50547591294). El candidato de [escritorio local](../../../../../docs/desktop-local.md#abrir-la-build-comprobada-por-ci) conserva los perfiles en el almacén de candidatos. Antes de abrirlo sobre un perfil existente, exportar una copia v3 desde la versión anterior.
 
 ## Identidad y controles
 
@@ -16,11 +16,11 @@ Se contrastaron el resumen del artefacto con GitHub y los 27 archivos con el man
 
 ## Cobertura
 
-Los ensayos de [sincronización 2.5](../../archive/2026-12-19-load-match-history-on-demand/verification.md) y [entrenamiento 3.4](../../archive/2026-12-19-personalize-training-loop/verification.md) cubren variantes sintéticas en los entornos y commits allí indicados. El [ensayo de instalación y recuperación](windows.md) pertenece a la versión anterior. La [matriz](../../../../docs/audit/strategic-evidence.md) mantiene separados los criterios de aceptación individual, distribución y utilidad sostenida.
+Los ensayos de [sincronización 2.5](../../2026-12-19-load-match-history-on-demand/verification.md) y [entrenamiento 3.4](../../2026-12-19-personalize-training-loop/verification.md) cubren variantes sintéticas en los entornos y commits allí indicados. El [ensayo de instalación y recuperación](windows.md) pertenece a la versión anterior. La [matriz](../../../../../docs/audit/strategic-evidence.md) mantiene separados los criterios de aceptación individual, distribución y utilidad sostenida.
 
 ### Comprobación de accesibilidad en Chromium
 
-En Linux x64 y Node 22.23.4, Playwright ejecutó sobre la interfaz extraída del ZIP y el servidor de pruebas local tres casos de [ux.spec.ts](../../../../web/e2e/ux.spec.ts) con perfiles sintéticos y ventana inicial de 720 × 500 CSS px. Pasaron 3/3 con el filtro `el teclado queda|acuerdo personal en Inicio|Plan abre evidencia`. Se comprobaron teclado, retorno del foco, corrección y persistencia de la respuesta, cambio de perfil, revisión y apertura de evidencias.
+En Linux x64 y Node 22.23.4, Playwright ejecutó sobre la interfaz extraída del ZIP y el servidor de pruebas local tres casos de [ux.spec.ts](../../../../../web/e2e/ux.spec.ts) con perfiles sintéticos y ventana inicial de 720 × 500 CSS px. Pasaron 3/3 con el filtro `el teclado queda|acuerdo personal en Inicio|Plan abre evidencia`. Se comprobaron teclado, retorno del foco, corrección y persistencia de la respuesta, cambio de perfil, revisión y apertura de evidencias.
 
 Los primeros intentos usaban selectores de la vista amplia. Para reproducir la variante compacta, abrir «Abrir menú» con Enter antes de ir a Mis partidas, esperar «Respuesta guardada.» en el ejercicio y comprobar la etiqueta de la cuenta en la región «Tu perfil de jugador» al cerrarse el menú. Se adaptó una copia temporal de la prueba. El tamaño reducido solo comprueba la redistribución del contenido y las interacciones ensayadas.
 
@@ -39,7 +39,7 @@ El responsable pudo conversar con el Coach y pidió configurar un ejercicio. Rec
 
 La revisión `e79ca224a4a643b58db32874020afaaa0e56c4f0` permite preparar objetivos y planes. La decisión exige el origen local, la sesión del WebView, un turno completado para activar, el perfil y la versión de la propuesta. Un turno interrumpido descarta sus borradores de entrenamiento. La revisión independiente señaló el riesgo de un rol incompatible, los borradores interrumpidos y la presentación y trazabilidad de las fuentes. Se corrigieron y se añadieron pruebas dirigidas.
 
-La [lectura tras una baja](../../../../web/lib/domain/post-kill.ts) cuenta por partida y plazo las bajas propias verificables seguidas de muerte, las supervivencias y las exclusiones. Los [casos de prueba](../../../../web/tests/coach-context.test.ts) cubren límites de 10, 15 y 30 segundos, muertes compartidas, empates, ventanas truncadas y datos ausentes. El resultado es descriptivo. La [prueba de conversación](../../../../web/tests/chat.test.ts) recupera el ejercicio aceptado en otro hilo. Los acuerdos cualitativos se revisan con declaraciones. Los cuantitativos conservan su referencia y la cobertura de su medida.
+La [lectura tras una baja](../../../../../web/lib/domain/post-kill.ts) cuenta por partida y plazo las bajas propias verificables seguidas de muerte, las supervivencias y las exclusiones. Los [casos de prueba](../../../../../web/tests/coach-context.test.ts) cubren límites de 10, 15 y 30 segundos, muertes compartidas, empates, ventanas truncadas y datos ausentes. El resultado es descriptivo. La [prueba de conversación](../../../../../web/tests/chat.test.ts) recupera el ejercicio aceptado en otro hilo. Los acuerdos cualitativos se revisan con declaraciones. Los cuantitativos conservan su referencia y la cobertura de su medida.
 
 En Linux x64 con Node 22.23.4 y Python 3.12.11 pasaron tipos, lint, 309 pruebas web, 62 del puente, calidad y OpenSpec. Tras compilar desde una extracción limpia, `node --experimental-transform-types experiments/desktop-riot/sync.mjs` comprobó con datos sintéticos la propuesta, el rechazo de la decisión desde el puente, el control de versión, la confirmación repetida, la interrupción y la reapertura.
 
@@ -89,10 +89,18 @@ El responsable da por válida la r4 y confirma que la actualización manual de p
 
 El recorrido aceptado incluye Inicio, Plan, persistencia, registro de práctica, seguimiento en Evolución y revisión con el Coach. Para el registro y la revisión se usaron partidas importadas del perfil sintético y el proveedor real. La aceptación es individual y funcional. Quedan fuera de esta evidencia la eficacia del entrenamiento en partidas propias y su utilidad sostenida para otros jugadores.
 
-## Para reanudar
+## Regreso en Windows 11
 
-Conservar la decisión del responsable y la prueba manual. Para terminar la verificación técnica de 2.1 en el mismo candidato quedan estos controles.
+El 21 de diciembre de 2026 el responsable comunicó la versión **159.0.4402.72** de WebView2 en SoloQ Lab. En la [prueba de regreso](../../2026-12-19-load-match-history-on-demand/verification.md) con actualización opcional, tras minimizar y volver a Mis partidas, el estado cambió a «Último lote confirmado el 21/12/2026, 13:14:13. Cobertura parcial».
 
-- Registrar la versión de WebView2 del equipo. En Mis partidas, con Riot configurado, activar «Actualizar al volver a SoloQ Lab tras un minuto fuera», minimizar al menos un minuto y comprobar el regreso sin pulsar Actualizar. Distinguir una consulta sin novedades de una consulta que no se ejecutó. Véase la [verificación de sincronización](../../archive/2026-12-19-load-match-history-on-demand/verification.md).
-- Verificar en WebView2 la navegación por teclado, el retorno del foco al cerrar la evidencia, la lectura con lector de pantalla y el zoom al 200 %. Reutilizar la [prueba de Chromium](#comprobación-de-accesibilidad-en-chromium) y la [verificación de entrenamiento](../../archive/2026-12-19-personalize-training-loop/verification.md) dentro de su alcance. Registrar cualquier impedimento y repetir los pasos afectados tras corregirlo.
-- Tras 2.1, contrastar los resultados con la matriz de evidencia y resolver el dictamen 3.1.
+El cambio de hora acredita una confirmación durante la prueba. En `c81acf1`, `web/lib/server/refresh.ts` también actualiza la marca cuando la consulta termina sin identificadores nuevos. En `web/components/soloq/matches.tsx` la cobertura sigue siendo parcial mientras no conste el fin del historial disponible ni el límite de Riot. Se acepta el regreso. No se deducen altas, historial completo, número de consultas ni aparición del aviso de reintento.
+
+El responsable aplazó las pruebas de accesibilidad en WebView2. Al retomarlas, comprobar teclado, retorno del foco al cerrar la evidencia, lector de pantalla y zoom al 200 % en el recorrido crítico. La [prueba de Chromium](#comprobación-de-accesibilidad-en-chromium) conserva su alcance original.
+
+## Dictamen individual de r4
+
+Se acepta el ZIP r4 para uso personal del responsable en Windows 11. La experiencia de una persona con su cuenta y un perfil sintético acredita el recorrido descrito arriba. El arranque, la presentación del ejercicio y la consulta de evidencia se pudieron completar tras las correcciones. La práctica de ADC excluyó la partida de Mid por diseño. Se conserva el filtro de rol. La revisión del Coach recuperó la práctica en una conversación nueva.
+
+Según la [matriz](../../../../../docs/audit/strategic-evidence.md), las [comparaciones técnicas](comparison.md) corresponden a sus muestras y revisiones. Se conservan las limitaciones de utilidad del Coach en casos sin cronología o con referencias desconocidas. No impidieron este recorrido. La [instalación y recuperación](windows.md) se ensayaron sobre otra compilación. Las diferencias entre compilaciones y la verificación de licencias y rendimiento del paquete concreto siguen siendo asuntos de distribución. Este dictamen no autoriza una publicación ni acredita accesibilidad en WebView2, mejora frente a RC.6 o eficacia sostenida con otros jugadores.
+
+La revisión independiente de solo lectura contrastó la matriz en `4afcf25` y la lógica de confirmación en `c81acf1`. No encontró impedimentos para la aceptación individual con estos límites.

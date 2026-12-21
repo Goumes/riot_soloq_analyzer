@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   listenOnReturn,
+  reviewingReplay,
   type CheckResult,
 } from "../lib/client/history-return.ts";
 
@@ -157,4 +158,46 @@ test("startup claims once across remounts and distinguishes linking from switchi
     assert.equal(claimHistoryStart("A"), undefined);
     assert.equal(claimHistoryStart("B"), undefined);
   }
+});
+
+test("una repetición vinculada cancela reintentos y excluye la vuelta incluso tras desconexión", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+  const host = new EventTarget();
+  const page = Object.assign(new EventTarget(), {
+    visibilityState: "visible" as const,
+    hasFocus: () => true,
+  });
+  let calls = 0;
+  const listener = listenOnReturn(
+    async () => {
+      calls++;
+      return "empty";
+    },
+    () => {},
+    host,
+    page,
+  );
+  const leave = () => {
+    host.dispatchEvent(new Event("blur"));
+    t.mock.timers.tick(70000);
+  };
+  const resume = () => host.dispatchEvent(new Event("focus"));
+  leave();
+  resume();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls, 1);
+  reviewingReplay(true, host);
+  t.mock.timers.tick(70000);
+  leave();
+  resume();
+  leave();
+  reviewingReplay(false, host);
+  leave();
+  resume();
+  t.mock.timers.tick(70000);
+  assert.equal(calls, 1);
+  leave();
+  resume();
+  assert.equal(calls, 2);
+  listener.close();
 });

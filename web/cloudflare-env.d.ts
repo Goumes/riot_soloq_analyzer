@@ -1,5 +1,6 @@
 declare namespace Cloudflare {
   interface Env {
+    SOLOQ_REPLAY?: import("./lib/server/replay-control.ts").ReplayRuntime;
     DB?: D1Database;
     ASSETS?: Fetcher;
     SOLOQ_LOCAL_BACKUP?: import("./lib/server/local-profile-backup.ts").LocalBackupRuntime;

@@ -1,3 +1,11 @@
+const reviewing = new WeakSet<EventTarget>();
+export function reviewingReplay(value: boolean, host: EventTarget = window) {
+  if (reviewing.has(host) === value) return;
+  if (value) reviewing.add(host);
+  else reviewing.delete(host);
+  host.dispatchEvent(new Event("soloq-replay"));
+}
+
 export type CheckResult =
   "new" | "empty" | "busy" | "failed" | { pause: number };
 export function listenOnReturn(
@@ -7,6 +15,7 @@ export function listenOnReturn(
   page: EventTarget & Pick<Document, "visibilityState" | "hasFocus"> = document,
 ) {
   let awaySince: number | undefined;
+  let skipReturn = false;
   let generation = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const active = () => page.visibilityState === "visible" && page.hasFocus();
@@ -16,11 +25,18 @@ export function listenOnReturn(
     clearTimeout(timer);
   }
   function leave() {
+    if (reviewing.has(host)) skipReturn = true;
+    if (skipReturn) return reset();
     awaySince ??= Date.now();
     cancel();
   }
   function resume() {
-    if (!active() || awaySince === undefined) return;
+    if (!active()) return;
+    if (skipReturn) {
+      skipReturn = false;
+      return reset();
+    }
+    if (awaySince === undefined) return;
     const duration = Date.now() - awaySince;
     awaySince = undefined;
     if (duration >= 60_000) void attempt(generation, false);
@@ -50,6 +66,11 @@ export function listenOnReturn(
       notice("No se confirmaron novedades. Puedes actualizar manualmente.");
   }
 
+  function replayChange() {
+    if (awaySince !== undefined || !active()) skipReturn = true;
+    reset();
+  }
+  host.addEventListener("soloq-replay", replayChange);
   host.addEventListener("blur", leave);
   host.addEventListener("focus", resume);
   host.addEventListener("pagehide", reset);
@@ -58,6 +79,7 @@ export function listenOnReturn(
     manualSuccess: cancel,
     close() {
       reset();
+      host.removeEventListener("soloq-replay", replayChange);
       host.removeEventListener("blur", leave);
       host.removeEventListener("focus", resume);
       host.removeEventListener("pagehide", reset);

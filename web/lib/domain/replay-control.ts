@@ -1,0 +1,25 @@
+import { z } from "zod";
+
+export const replayCommand = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("link") }).strict(),
+  z
+    .object({
+      action: z.enum(["confirm", "read", "pause", "resume", "close"]),
+      link: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("seek"),
+      link: z.string().uuid(),
+      time: z.number().int().nonnegative(),
+    })
+    .strict(),
+]);
+export type ReplayCommand = z.infer<typeof replayCommand>;
+export type Playback = { time: number; paused: boolean; speed: number };
+export type ReplayState = {
+  link: string;
+  source: "manual" | "verified" | "pending";
+  playback: Playback;
+};

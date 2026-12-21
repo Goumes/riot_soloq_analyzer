@@ -13,6 +13,7 @@ export async function buildBootstrap(
   riotApiKey: string | undefined,
   segmentedBackup = false,
   riotSync = false,
+  replay = false,
 ): Promise<AppBootstrap> {
   const [
     player,
@@ -79,6 +80,7 @@ export async function buildBootstrap(
     settings: {
       ...settings,
       hosted,
+      ...(replay && { replay_control: true }),
       ...(riotSync && { riot_group_sync: true }),
       ...(segmentedBackup && { segmented_backup: true }),
     },

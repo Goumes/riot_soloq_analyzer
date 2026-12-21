@@ -1,4 +1,5 @@
 "use client";
+import { OfficialReplay } from "./official-replay";
 import { useEffect, useRef, useState } from "react";
 import { api, currentProfileId } from "@/lib/client/api";
 import { sendCoachMessage } from "@/lib/client/coach";
@@ -225,6 +226,21 @@ export function ReplayReview({
           "Marca el tiempo de juego. Solo enviar una pregunta consume una consulta."
         }
       />
+      {data.settings.replay_control ? (
+        <OfficialReplay
+          key={JSON.stringify([profile, match.match_id])}
+          profile={profile}
+          match={match.match_id}
+          selected={thread?.review?.seconds}
+          busy={busy}
+          mark={mark}
+        />
+      ) : (
+        <p className="muted">
+          Control de la repetición oficial sin verificar en este equipo. Puedes
+          marcar un instante a mano o desde un vídeo local.
+        </p>
+      )}
       <div className="vod-actions">
         <Field label="Instante de juego (mm:ss)">
           <input value={time} onChange={(e) => setTime(e.target.value)} />

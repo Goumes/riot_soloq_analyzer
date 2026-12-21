@@ -26,6 +26,7 @@ import {
   storage,
   runtimeSecret,
   localBackupRuntime,
+  replayRuntime,
 } from "./resources.ts";
 import { buildBootstrap } from "./bootstrap.ts";
 import {
@@ -179,6 +180,13 @@ export const handler = route(
       method === "GET"
     )
       return json(analysisProvenanceCounters());
+    const replay =
+      desktop &&
+      !owner.hosted &&
+      runtimeSecret("SOLOQ_DESKTOP_PERSISTENT") === "1"
+        ? replayRuntime()
+        : undefined;
+    const generation = replay?.generation;
     const profiles = profilesRepository(owner);
     if (resource === "profiles" && !identifier && method === "GET")
       return json(await profiles.list());
@@ -192,6 +200,7 @@ export const handler = route(
         await body(request),
       );
       await profiles.select(input.id);
+      replay?.reset();
       return json({ ok: true });
     }
     if (resource === "profiles" && !identifier && method === "POST") {
@@ -216,6 +225,19 @@ export const handler = route(
     )
       return json(await profiles.update(profileId, await body(request)));
     const repo = repository(profileId, owner);
+    if (
+      resource === "replay" &&
+      identifier &&
+      path.length === 2 &&
+      method === "POST"
+    ) {
+      if (!replay)
+        throw new HttpError(404, "Control de repetición no disponible.");
+      if (candidate !== profileId || profileId !== (await profiles.preferred()))
+        throw new HttpError(409, "Vuelve a seleccionar tu perfil.");
+      const { controlReplay } = await import("./replay-control.ts");
+      return controlReplay(request, repo, identifier, replay, generation);
+    }
     const localBackup = desktop && localBackupRuntime();
     if (
       resource === "backup" &&
@@ -267,6 +289,7 @@ export const handler = route(
           runtimeSecret("RIOT_API_KEY"),
           Boolean(localBackup),
           Boolean(riotSync),
+          Boolean(replay),
         ),
       );
     if (resource === "matches" && identifier && method === "GET") {

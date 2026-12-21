@@ -431,3 +431,162 @@ public static class SoloQRoflV1 {
 Esta prueba explora una señal de modo. Ningún resultado autoriza el control ni la captura por sí solo. Si la asociación distingue los dos archivos, comprobar su continuidad tras un salto de reproducción y la invalidación al cerrar antes de proponerla para el adaptador. Si no distingue los archivos, conservar el bloqueo y descartar esta señal como verificador único.
 
 En Linux x64 con PowerShell 7.4.19 se validaron la sintaxis, la compilación del código integrado, el tamaño de la estructura de proceso (668 bytes) y tres casos sintéticos de coincidencia, proceso distinto y hora de inicio distinta. El selector y la consulta real a Restart Manager requieren Windows.
+
+### Resultado con dos archivos
+
+El 21 de diciembre de 2026 el responsable ejecutó el protocolo de `ed1dcaf` en Windows. Primero seleccionó el archivo de la repetición abierta. Después seleccionó otra descarga mientras seguía abierta la primera.
+
+| Archivo seleccionado | Etapa | InstanciaEstable | UsoPorElJuego | NombreConRegionYNumero |
+| --- | --- | --- | --- | --- |
+| Repetición abierta | Final | True | No observado | True |
+| Otra descarga | Final | True | No observado | True |
+
+El resultado fue idéntico. En este equipo se descarta Restart Manager para identificar el modo o la partida. El formato del nombre tampoco discrimina los archivos. No se conoce el motivo por el que Windows no informó del uso del archivo abierto. No repetir el ensayo de archivos.
+
+## Ensayo manual de pausa y retroceso
+
+**Solo para una repetición descargada de una partida terminada que ya estás viendo en el reproductor oficial.** Nunca durante una partida en curso, en modo espectador ni si tienes dudas sobre la sesión. El ensayo es independiente del producto. No habilita el adaptador, no envía órdenes y no determina el modo automáticamente.
+
+1. Deja `EnableReplayApi=0` para la primera prueba. En el reproductor de League of Legends, avanza hasta 03:00 o más y pausa. Espera a que termine el salto.
+2. En una ventana nueva de Windows PowerShell sin elevar permisos, pega el bloque completo. Escribe `REPLAY` cuando lo pida para autorizar una lectura del reloj. Si termina con un código HTTP, comparte solo ese código. Un rechazo con la opción desactivada es un resultado útil.
+3. Solo si aparece la segunda pregunta, vuelve al mismo reproductor, retrocede aproximadamente un minuto y deja la repetición pausada. Espera a que se estabilice el reloj. Vuelve a PowerShell y escribe `LISTO`. Cualquier otra respuesta cancela la segunda lectura. No cambies de repetición durante el ensayo.
+4. Comparte únicamente la salida resumida. No copies el cuerpo de la respuesta, rutas, capturas ni datos de cuenta. Ante un error no eleves permisos ni desactives la validación TLS.
+
+La [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) documenta la consulta del tiempo y la pausa. [League Director](https://github.com/RiotGames/leaguedirector/blob/master/leaguedirector/api.py) también usa la velocidad. Se descargará la raíz pública por HTTPS. El bloque usa los mismos límites de confianza del diagnóstico TLS anterior, sin comprobación de revocación en línea. Windows puede consultar emisores. Cada lectura comprueba por separado la instancia, el propietario del socket, la dirección y el certificado. Al juego se envía exclusivamente un GET de `/replay/playback` por lectura, sin redirecciones ni reintentos. Se aceptan respuestas de menos de 16 KiB, con longitud explícita para HTTP 200 y sin codificación de transferencia.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $cuenta = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $usuario = [Security.Principal.WindowsPrincipal]::new($cuenta)
+    if ($usuario.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Usa PowerShell sin elevar permisos.'
+    }
+    if ((Read-Host 'Solo repeticion descargada de partida terminada. Escribe REPLAY para leer el reloj') -cne 'REPLAY') { return }
+    $etapa = 'Proceso'
+    try {
+        $juegos = @(Get-Process -Name 'League of Legends')
+        if ($juegos.Count -ne 1) { throw 'Proceso' }
+        $juego = $juegos[0]
+        $inicio = $juego.StartTime
+        if ($inicio -isnot [datetime] -or $juego.HasExited -ne $false) { throw 'Proceso' }
+        $etapa = 'Raiz publica'
+        $pem = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 0 -Uri 'https://static.developer.riotgames.com/docs/lol/riotgames.pem').Content
+        if ($pem -is [byte[]]) { $pem = [Text.Encoding]::ASCII.GetString($pem) }
+        $der = [Convert]::FromBase64String(($pem -replace '-----(BEGIN|END) CERTIFICATE-----',''))
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $hash = [BitConverter]::ToString($sha.ComputeHash($der)).Replace('-','') }
+        finally { $sha.Dispose() }
+        $raiz = $hash -eq 'CA8C9D325B4CDC464C6C94A585C85E91EC23D40BA5BF3AE2822B951A4A504EA3'
+        if (!$raiz) { throw 'Raiz' }
+        $etapa = 'Preparar TLS'
+        if (!('SoloQReplayClockV1' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+public static class SoloQReplayClockV1 {
+    public static string Read(TcpClient tcp, byte[] der, System.Diagnostics.Process game, long start) {
+        using (var root = new X509Certificate2(der))
+        using (var ssl = new SslStream(tcp.GetStream(), true,
+            delegate(object sender, X509Certificate cert, X509Chain chain, SslPolicyErrors errors) {
+                if (cert == null) return false;
+                if ((errors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0) {
+                    return false;
+                }
+                if ((errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != 0) return false;
+                using (var leaf = new X509Certificate2(cert))
+                using (var path = new X509Chain()) {
+                    path.ChainPolicy.ExtraStore.Add(root);
+                    path.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+                    path.ChainPolicy.VerificationFlags = X509VerificationFlags.AllowUnknownCertificateAuthority;
+                    path.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+                    if (!path.Build(leaf)) return false;
+                    foreach (var status in path.ChainStatus)
+                        if (status.Status != X509ChainStatusFlags.UntrustedRoot) return false;
+                    var links = path.ChainElements;
+                    return links.Count > 1 && links[links.Count-1].Certificate.GetRawCertDataString()
+                        == root.GetRawCertDataString();
+                }
+            })) {
+            ssl.ReadTimeout = 4000;
+            ssl.WriteTimeout = 4000;
+            ssl.AuthenticateAsClient("127.0.0.1");
+            game.Refresh();
+            if (game.HasExited || game.StartTime.ToFileTimeUtc() != start)
+                throw new InvalidOperationException();
+            byte[] request = System.Text.Encoding.ASCII.GetBytes(
+                "GET /replay/playback HTTP/1.0\r\nHost: 127.0.0.1:2999\r\nConnection: close\r\n\r\n");
+            ssl.Write(request, 0, request.Length);
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            byte[] buffer = new byte[16384];
+            int size = 0;
+            while (size < buffer.Length && timer.ElapsedMilliseconds < 5000) {
+                int n = ssl.Read(buffer, size, buffer.Length - size);
+                if (n == 0) break;
+                size += n;
+            }
+            if (size == buffer.Length || timer.ElapsedMilliseconds >= 5000)
+                throw new InvalidOperationException();
+            return new System.Text.UTF8Encoding(false, true).GetString(buffer, 0, size);
+        }
+    }
+}
+'@
+        }
+        function Read-ReplayClock {
+            $tcp = [Net.Sockets.TcpClient]::new()
+            try {
+                $juego.Refresh()
+                if ($juego.HasExited -ne $false -or $juego.StartTime -ne $inicio) { throw 'Instancia' }
+                if (!$tcp.ConnectAsync([Net.IPAddress]::Loopback, 2999).Wait(3000)) { throw 'TCP' }
+                $puerto = $tcp.Client.LocalEndPoint.Port
+                $pares = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 2999 -RemoteAddress '127.0.0.1' -RemotePort $puerto -State Established)
+                if ($pares.Count -ne 1 -or $pares[0].OwningProcess -ne $juego.Id) { throw 'Propietario' }
+                $raw = [SoloQReplayClockV1]::Read($tcp, $der, $juego, $inicio.ToFileTimeUtc())
+                $juego.Refresh()
+                if ($juego.HasExited -ne $false -or $juego.StartTime -ne $inicio) { throw 'Instancia' }
+                return Convert-ReplayClock $raw
+            } finally { $tcp.Dispose() }
+        }
+        function Convert-ReplayClock([string]$raw) {
+            $parts = $raw -split "\r\n\r\n", 2
+            if ($parts.Count -ne 2 -or $parts[0] -notmatch '^HTTP/1\.[01] ([0-9]{3})[ \r]') { throw 'HTTP' }
+            $status = [int]$Matches[1]
+            if ($status -ne 200) { return [pscustomobject]@{ HTTP = $status } }
+            if ($parts[0] -match '(?im)^(Transfer-Encoding|Content-Encoding):') { throw 'Formato' }
+            $lengths = @($parts[0] -split "\r\n" | Where-Object { $_ -match '^Content-Length:' })
+            if ($lengths.Count -ne 1 -or $lengths[0] -notmatch '^Content-Length:\s*(\d+)\s*$' -or
+                [int]$Matches[1] -ne [Text.Encoding]::UTF8.GetByteCount($parts[1])) { throw 'Longitud' }
+            $data = ConvertFrom-Json -InputObject $parts[1]
+            if ($parts[1].TrimStart()[0] -ne '{' -or $data.paused -isnot [bool]) { throw 'Formato' }
+            foreach ($value in @($data.time,$data.speed)) {
+                if ($value -isnot [int] -and $value -isnot [long] -and $value -isnot [double]) { throw 'Numero' }
+                if ([double]::IsNaN($value) -or [double]::IsInfinity($value) -or $value -lt 0) { throw 'Rango' }
+            }
+            if ($data.time -gt 86400 -or $data.speed -gt 100) { throw 'Rango' }
+            return [pscustomobject]@{ HTTP = 200; Pausa = $data.paused; Segundo = [double]$data.time }
+        }
+        $etapa = 'Primera lectura'
+        $a = Read-ReplayClock
+        if ($a.HTTP -ne 200) { $a; return }
+        if (!$a.Pausa) { 'Primera lectura sin pausa'; return }
+        $etapa = 'Segunda lectura'
+        if ((Read-Host 'Retrocede 30 segundos o mas en la misma repeticion, pausa y escribe LISTO') -cne 'LISTO') { return }
+        $b = Read-ReplayClock
+        if ($b.HTTP -ne 200) { $b; return }
+        [pscustomobject]@{
+            HTTP = 200
+            AmbasEnPausa = $a.Pausa -and $b.Pausa
+            Retroceso30s = ($a.Segundo - $b.Segundo) -ge 30
+            InstanciaEstable = $true
+        }
+    } catch { "Sin resultado en $etapa" }
+}
+```
+
+Dos lecturas en pausa con retroceso de al menos 30 segundos sirven para contrastar el reloj con la maniobra manual. No demuestran por sí solas el modo, la identidad de la partida ni la exclusión de una sesión de espectador. Un error puede deberse a la configuración, a la conexión o a un formato no admitido. No deducir una causa concreta a partir del código HTTP. El acceso del producto sigue bloqueado hasta disponer de una comprobación independiente de modo y compatibilidad.
+
+Ensayo sintético en Linux x64 y PowerShell 7.4.19. Un servidor TLS local recibió el GET previsto y devolvió una pausa en 754,5 s. Con raíz o IP discordantes no recibió bytes de aplicación. Se comprobaron cero, datos ausentes o inválidos, HTTP 404 y la diferencia entre un retroceso de 29,2 y uno de 30 segundos. No se ejecutó el bloque en Windows durante estas pruebas.

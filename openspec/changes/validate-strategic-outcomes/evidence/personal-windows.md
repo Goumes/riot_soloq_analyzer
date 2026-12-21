@@ -83,11 +83,16 @@ En Linux x64 con Node 22.23.4 y `48a7bf8`, se contrastó el JSON sintético `Sol
 
 El responsable confirmó las cuatro comprobaciones en el perfil sintético. Evolución mostró «Comunicación antes de pelear», contabilizó un intento en la partida de ADC `EUW1_9900001`, excluyó la partida posterior de Mid `EUW1_9900002` y permitió consultar la evidencia y la reflexión. El intento acredita que el jugador registró la práctica. El resultado del ejercicio sigue sin medirse.
 
+## Aceptación funcional de r4 en Windows 11
+
+El responsable da por válida la r4 y confirma que la actualización manual de partidas funciona con su cuenta real en Windows 11. La referencia es el [paquete r4](#tarjetas-y-referencias-en-r4) de `c81acf1`. La huella registrada corresponde al ZIP preparado. No se ha medido la huella de la copia ejecutada en el equipo.
+
+El recorrido aceptado incluye Inicio, Plan, persistencia, registro de práctica, seguimiento en Evolución y revisión con el Coach. Para el registro y la revisión se usaron partidas importadas del perfil sintético y el proveedor real. La aceptación es individual y funcional. Quedan fuera de esta evidencia la eficacia del entrenamiento en partidas propias y su utilidad sostenida para otros jugadores.
+
 ## Para reanudar
 
-El recorrido con datos importados cubre el registro, el seguimiento en Evolución y la consulta posterior con el Coach. No hace falta repetir estas comprobaciones. La experiencia con una partida propia que cumpla el acuerdo y la sincronización con Riot quedan fuera de la evidencia de este ensayo.
+Conservar la decisión del responsable y la prueba manual. Para terminar la verificación técnica de 2.1 en el mismo candidato quedan estos controles.
 
-- Registrar Windows, WebView2 y el paquete probado. Comprobar la actualización manual con Riot configurado y el regreso opcional tras minimizar al menos un minuto. Si solo se dispone de una copia importada, dejar sin acreditar la sincronización.
-- Recoger en conversación el recorrido efectivo desde Inicio y partidas recientes hasta elegir una prioridad, contrastar un ejemplo, acordar un ejercicio, practicar, registrar la partida, consultar progreso y evidencia y volver al Coach para decidir. Omitir datos de perfil, claves y conversaciones privadas.
-- Completar la revisión técnica en WebView2 con teclado, retorno del foco, lector de pantalla y zoom al 200 %. Ante un impedimento, registrar expectativa y resultado, vincular la corrección y repetir el paso afectado en la nueva versión.
-- Dejar 2.1 abierta hasta contar con estas comprobaciones y la valoración del responsable. Contrastar entonces los hallazgos con la matriz en 3.1.
+- Registrar la versión de WebView2 del equipo. En Mis partidas, con Riot configurado, activar «Actualizar al volver a SoloQ Lab tras un minuto fuera», minimizar al menos un minuto y comprobar el regreso sin pulsar Actualizar. Distinguir una consulta sin novedades de una consulta que no se ejecutó. Véase la [verificación de sincronización](../../archive/2026-12-19-load-match-history-on-demand/verification.md).
+- Verificar en WebView2 la navegación por teclado, el retorno del foco al cerrar la evidencia, la lectura con lector de pantalla y el zoom al 200 %. Reutilizar la [prueba de Chromium](#comprobación-de-accesibilidad-en-chromium) y la [verificación de entrenamiento](../../archive/2026-12-19-personalize-training-loop/verification.md) dentro de su alcance. Registrar cualquier impedimento y repetir los pasos afectados tras corregirlo.
+- Tras 2.1, contrastar los resultados con la matriz de evidencia y resolver el dictamen 3.1.

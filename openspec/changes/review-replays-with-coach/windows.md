@@ -289,3 +289,145 @@ public static class SoloQReplayTlsV1 {
 Para interpretar el ensayo se necesitan Etapa Final, instancia estable, propietario local y raíz de Riot verdaderos, y TLS Validado. El diagnóstico comprueba identidad IP, vigencia y cadena hasta la raíz fijada, sin consulta de revocación en línea. El resultado solo corresponde a esa conexión. Una etapa incompleta no demuestra que la API esté desactivada. Un certificado válido tampoco distingue una repetición de una partida en curso. No habilitar controles, capturas ni solicitudes de reproducción con esta prueba.
 
 Prueba sintética en Linux x64 con PowerShell 7.4.19 y un servidor TLS local. El analizador de PowerShell aceptó el bloque. El método de comprobación aceptó una cadena de prueba con la IP correcta, rechazó una raíz distinta y rechazó un certificado para 127.0.0.2. El servidor recibió cero bytes de aplicación en los tres casos. Las consultas de proceso, la propiedad de la conexión y el certificado real del juego siguen pendientes de ensayo en Windows.
+
+### Resultado del ensayo TLS en Windows
+
+El 21 de diciembre de 2026 el responsable comunicó el resultado del protocolo de `3fce1cc` con una repetición abierta.
+
+| Etapa | InstanciaEstable | PropietarioLocal | RaizRiot | TLS |
+| --- | --- | --- | --- | --- |
+| Final | True | True | True | Validado |
+
+El proceso observado permaneció estable y era propietario del extremo servidor consultado. El diagnóstico validó la raíz fijada y la identidad TLS de 127.0.0.1 en esa conexión. El SHA identifica el bloque de PowerShell. No se ejecutó el transporte de SoloQ Lab como parte del diagnóstico. No se midieron la versión del cliente, la disponibilidad de playback ni el modo de juego. Cada conexión futura debe validarse de nuevo. La tarea 2.1 sigue abierta.
+
+## Comprobar si el juego usa el archivo de repetición
+
+Con la repetición descargada abierta, pega este bloque completo en una ventana nueva de Windows PowerShell sin elevar permisos. Elige el archivo local `.rofl` que estás viendo. Si tienes otra descarga, deja abierta la primera repetición y repite el bloque seleccionando la otra como control. Indica qué resultado corresponde al archivo en reproducción y cuál al otro. Comparte únicamente los cuatro campos de cada salida. No envíes nombres de archivos, rutas, identificadores ni capturas. No cambies game.cfg.
+
+El bloque consulta a [Restart Manager](https://learn.microsoft.com/en-us/windows/win32/api/restartmanager/nf-restartmanager-rmgetlist) los procesos que usan el archivo elegido. Compara el [identificador y la hora de inicio](https://learn.microsoft.com/en-us/windows/win32/api/restartmanager/ns-restartmanager-rm_unique_process) con la única instancia del juego. No solicita cerrar o reiniciar aplicaciones, no lee la memoria del juego ni consulta la API. Windows puede recordar la selección en el historial del selector y [registrar el recurso en el sistema](https://learn.microsoft.com/en-us/windows/win32/api/restartmanager/nf-restartmanager-rmregisterresources). Si el equipo bloquea la consulta, conserva sus restricciones.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $cuenta = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $usuario = [Security.Principal.WindowsPrincipal]::new($cuenta)
+    if ($usuario.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Usa PowerShell sin elevar permisos.'
+    }
+    $r = [ordered]@{
+        Etapa = 'Preparacion'
+        InstanciaEstable = 'Desconocido'
+        UsoPorElJuego = 'Desconocido'
+        NombreConRegionYNumero = 'Desconocido'
+    }
+    $selector = $null
+    try {
+        Add-Type -AssemblyName System.Windows.Forms
+        if (!('SoloQRoflV1' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class SoloQRoflV1 {
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct Info {
+        public uint pid, low, high;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string app;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string service;
+        public uint type, status, session, restartable;
+    }
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    static extern int RmStartSession(out uint session, uint flags, StringBuilder key);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    static extern int RmRegisterResources(uint session, uint count, string[] paths,
+        uint apps, IntPtr processes, uint services, IntPtr names);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("rstrtmgr.dll", ExactSpelling = true)]
+    static extern int RmGetList(uint session, out uint needed, ref uint count,
+        [Out] Info[] list, ref uint reasons);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [DllImport("rstrtmgr.dll", ExactSpelling = true)]
+    static extern int RmEndSession(uint session);
+
+    public static bool Matches(Info info, int pid, long start) {
+        return info.pid == pid && (((long)info.high << 32) | info.low) == start;
+    }
+    public static string Check(string path, int pid, long start) {
+        uint session;
+        if (Marshal.SizeOf(typeof(Info)) != 668 ||
+            RmStartSession(out session, 0, new StringBuilder(33)) != 0) return "Desconocido";
+        try {
+            if (RmRegisterResources(session, 1, new string[] {path},
+                0, IntPtr.Zero, 0, IntPtr.Zero) != 0) return "Desconocido";
+            uint needed, count = 64, reasons = 0;
+            var list = new Info[count];
+            if (RmGetList(session, out needed, ref count, list, ref reasons) != 0 ||
+                count > list.Length) return "Desconocido";
+            for (int i = 0; i < count; i++)
+                if (Matches(list[i], pid, start)) return "Observado";
+            return "No observado";
+        } finally { RmEndSession(session); }
+    }
+}
+'@
+        }
+        $r.Etapa = 'Seleccion'
+        $selector = [Windows.Forms.OpenFileDialog]::new()
+        $selector.Title = 'Selecciona la repeticion local que estas viendo'
+        $selector.Filter = 'Repeticiones (*.rofl)|*.rofl'
+        $selector.RestoreDirectory = $true
+        $selector.DereferenceLinks = $false
+        if ($selector.PSObject.Properties['AddToRecent']) { $selector.AddToRecent = $false }
+        function Test-SoloQLocalPath([string]$path) {
+            if ($path -notmatch '^[A-Za-z]:\\[^:]+$' -or
+                [IO.DriveInfo]::new($path.Substring(0,3)).DriveType -ne 'Fixed') { return $false }
+            $part = $path.Substring(0,3)
+            foreach ($name in $path.Substring(3).Split('\')) {
+                if (!$name -or $name -in @('.','..')) { return $false }
+                $part = [IO.Path]::Combine($part, $name)
+                if (![IO.File]::Exists($part) -and ![IO.Directory]::Exists($part)) { return $false }
+                if ([IO.File]::GetAttributes($part) -band [IO.FileAttributes]::ReparsePoint) { return $false }
+            }
+            return $true
+        }
+        $docs = [Environment]::GetFolderPath('MyDocuments','DoNotVerify')
+        if ($docs) {
+            $carpeta = [IO.Path]::Combine($docs, 'League of Legends\Replays')
+            if (Test-SoloQLocalPath $carpeta) { $selector.InitialDirectory = $carpeta }
+        }
+        if ($selector.ShowDialog() -ne [Windows.Forms.DialogResult]::OK) { return }
+        $ruta = $selector.FileName
+        if ($ruta -notmatch '\.rofl$' -or !(Test-SoloQLocalPath $ruta)) { return }
+        $archivo = Get-Item -LiteralPath $ruta
+        if ($archivo.PSIsContainer -or ($archivo.Attributes -band [IO.FileAttributes]::ReparsePoint)) { return }
+        $r.NombreConRegionYNumero = $archivo.Name -match '^[a-z]{2,5}\d?[-_]\d+\.rofl$'
+        $r.Etapa = 'Proceso'
+        $juegos = @(Get-Process -Name 'League of Legends')
+        if ($juegos.Count -ne 1) { return }
+        $juego = $juegos[0]
+        $inicio = $juego.StartTime
+        if ($inicio -isnot [datetime] -or $juego.HasExited -ne $false) { return }
+        $r.Etapa = 'Consulta'
+        $uso = [SoloQRoflV1]::Check($ruta, $juego.Id, $inicio.ToFileTimeUtc())
+        $juego.Refresh()
+        $r.InstanciaEstable = $juego.HasExited -eq $false -and $juego.StartTime -eq $inicio
+        if ($r.InstanciaEstable) { $r.UsoPorElJuego = $uso }
+        $r.Etapa = 'Final'
+    } catch {
+        # No mostrar detalles del equipo.
+    } finally {
+        if ($selector) { $selector.Dispose() }
+        [PSCustomObject]$r
+    }
+}
+```
+
+- **Observado** indica que Windows relacionó la instancia del juego con el archivo en ese momento. Se espera ese resultado para la repetición abierta y **No observado** para la otra.
+- **No observado** indica que la consulta terminó sin hallar esa asociación. El juego podría haber cerrado el archivo después de cargarlo. No demuestra una partida en curso.
+- **Desconocido** indica que falta evidencia, por ejemplo si Windows no pudo completar la consulta o cambió el proceso. El indicador de nombre solo describe el formato del archivo elegido.
+
+Esta prueba explora una señal de modo. Ningún resultado autoriza el control ni la captura por sí solo. Si la asociación distingue los dos archivos, comprobar su continuidad tras un salto de reproducción y la invalidación al cerrar antes de proponerla para el adaptador. Si no distingue los archivos, conservar el bloqueo y descartar esta señal como verificador único.
+
+En Linux x64 con PowerShell 7.4.19 se validaron la sintaxis, la compilación del código integrado, el tamaño de la estructura de proceso (668 bytes) y tres casos sintéticos de coincidencia, proceso distinto y hora de inicio distinta. El selector y la consulta real a Restart Manager requieren Windows.

@@ -4,6 +4,7 @@ import { replayRuntime, replayTransport } from "../../desktop/replay.mjs";
 import { controlReplay } from "../lib/server/replay-control.ts";
 import type { Repository } from "../lib/server/repository.ts";
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import type { request } from "node:https";
 
 const target = { profile: "a", match: "EUW1_1", duration: 900 };
@@ -247,4 +248,87 @@ test("no transmite una orden si el socket ya pertenece a otro proceso", async ()
   const transport = replayTransport("root", () => false, send);
   await assert.rejects(transport({ paused: true }, signal, "one"), /verificar/);
   assert.equal(sent, 0);
+});
+
+function simulatePlayback(status: number) {
+  const requests: { method: string; path: string; body: unknown }[] = [];
+  const times = [180.75, 120.5];
+  let ownershipChecks = 0;
+  const send = ((
+    options: { method: string; path: string },
+    receive: (response: PassThrough) => void,
+  ) => {
+    const req = new EventEmitter();
+    const socket = Object.assign(new EventEmitter(), { authorized: true });
+    queueMicrotask(() => {
+      req.emit("socket", socket);
+      socket.emit("secureConnect");
+    });
+    return Object.assign(req, {
+      end(body: unknown) {
+        requests.push({ method: options.method, path: options.path, body });
+        const response = Object.assign(new PassThrough(), {
+          statusCode: status,
+        });
+        receive(response);
+        if (!response.destroyed) {
+          const json = JSON.stringify({
+            paused: true,
+            time: times.shift(),
+            speed: 1,
+          });
+          response.write(json.slice(0, 10));
+          response.end(json.slice(10));
+        }
+      },
+      destroy(error: Error) {
+        req.emit("error", error);
+      },
+    });
+  }) as unknown as typeof request;
+  const exchange = replayTransport(
+    "root",
+    (instance: string) => {
+      ownershipChecks++;
+      return instance === verified.instance;
+    },
+    send,
+  );
+  return { exchange, requests, checks: () => ownershipChecks };
+}
+
+test("un 404 de playback impide el vínculo sin reintentar ni enviar órdenes", async () => {
+  const api = simulatePlayback(404);
+  const host = replayRuntime(() => verified, api.exchange);
+  await assert.rejects(
+    host.execute(target, { action: "link" }, signal),
+    /no disponible/,
+  );
+  assert.equal(api.checks(), 1);
+  assert.deepEqual(api.requests, [
+    { method: "GET", path: "/replay/playback", body: undefined },
+  ]);
+});
+
+test("el reloj en pausa refleja el retroceso manual sin POST y pierde el vínculo si el modo cambia", async () => {
+  const api = simulatePlayback(200);
+  const proof = { ...verified };
+  const host = replayRuntime(() => proof, api.exchange);
+  const first = await host.execute(target, { action: "link" }, signal);
+  assert.ok(first);
+  const read = () =>
+    host.execute(target, { action: "read", link: first.link }, signal);
+  const second = await read();
+  assert.ok(second);
+  assert.deepEqual(first.playback, { time: 180.75, paused: true, speed: 1 });
+  assert.deepEqual(second.playback, { time: 120.5, paused: true, speed: 1 });
+  proof.mode = "unknown";
+  await assert.rejects(read());
+  proof.mode = "replay";
+  await assert.rejects(read());
+  assert.equal(api.checks(), 2);
+  assert.deepEqual(api.requests, [
+    { method: "GET", path: "/replay/playback", body: undefined },
+    { method: "GET", path: "/replay/playback", body: undefined },
+  ]);
 });

@@ -13,16 +13,20 @@ async function setup(verification?: Promise<boolean>) {
     instance: "one",
     cancel: false,
     invalid: false,
+    delay: undefined as Promise<void> | undefined,
   };
   const frames: Uint8Array[] = [];
   const commands: object[] = [];
   const host = replayRuntime(
-    () => ({
-      instance: state.instance,
-      mode: "replay",
-      compatible: true,
-      match: target.match,
-    }),
+    async () => {
+      await state.delay;
+      return {
+        instance: state.instance,
+        mode: "replay",
+        compatible: true,
+        match: target.match,
+      };
+    },
     (change: Partial<typeof original>) => {
       if (change) {
         commands.push(change);
@@ -66,6 +70,7 @@ async function setup(verification?: Promise<boolean>) {
     frames,
     commands,
     host,
+    link: initial.link,
     controller,
     prepare: (times: number[], profile = "a") =>
       host.prepare(
@@ -136,4 +141,85 @@ test("cambiar de perfil borra los píxeles antes de resolver una verificación t
   gate.resolve(true);
   await assert.rejects(pending);
   assert.equal(commands.length, 1);
+});
+
+test("confirmar consume solo la selección vigente del perfil una vez", async () => {
+  const { host, prepare, link, frames, controller } = await setup();
+  const old = await prepare([0, 754]);
+  const selected = await prepare([0, 20, 754]);
+  selected.discard(20);
+  const confirm = (id: string, profile = "a") =>
+    host.confirm(
+      { ...target, profile },
+      link,
+      id,
+      [0, 754],
+      { image_input: true, replay_image_transport: true },
+      controller.signal,
+    );
+  await assert.rejects(confirm(old.selectionId));
+  await assert.rejects(confirm(selected.selectionId, "b"));
+  assert.deepEqual(await confirm(selected.selectionId), [
+    { time: 0, width: 1, height: 1, rgb: "BQYH" },
+    { time: 754, width: 1, height: 1, rgb: "BQYH" },
+  ]);
+  assert.deepEqual(selected.previews(), []);
+  assert.ok(frames.every((frame) => frame.every((n) => n === 0)));
+  await assert.rejects(confirm(selected.selectionId));
+});
+
+test("sin capacidad explícita, con selección distinta o instancia perdida se limpia sin enviar", async () => {
+  for (const reason of ["transport", "model", "times", "instance"]) {
+    const { host, prepare, link, frames, controller, state } = await setup();
+    const selected = await prepare([754]);
+    if (reason === "instance") state.instance = "other";
+    await assert.rejects(
+      host.confirm(
+        target,
+        link,
+        selected.selectionId,
+        reason === "times" ? [0] : [754],
+        {
+          image_input: reason === "model" ? undefined : true,
+          replay_image_transport: reason !== "transport",
+        },
+        controller.signal,
+      ),
+    );
+    assert.ok(frames.every((frame) => frame.every((n) => n === 0)));
+  }
+});
+
+test("abortar la confirmación borra antes de terminar la inspección", async () => {
+  const { host, prepare, link, frames, state } = await setup();
+  const selected = await prepare([0]);
+  const gate = Promise.withResolvers<void>();
+  state.delay = gate.promise;
+  const controller = new AbortController();
+  const pending = host.confirm(
+    target,
+    link,
+    selected.selectionId,
+    [0],
+    { image_input: true, replay_image_transport: true },
+    controller.signal,
+  );
+  controller.abort();
+  assert.deepEqual(selected.previews(), []);
+  assert.ok(frames.every((frame) => frame.every((n) => n === 0)));
+  gate.resolve();
+  await assert.rejects(pending);
+});
+
+test("una miniatura transferida no impide borrar las demás capturas", async () => {
+  const { prepare, frames } = await setup();
+  const selected = await prepare([0, 1]);
+  const thumb = selected.previews()[0].pixels;
+  const transferred = structuredClone(thumb, { transfer: [thumb.buffer] });
+  transferred.fill(0);
+  selected.cancel();
+  assert.deepEqual(selected.previews(), []);
+  assert.ok(
+    frames.every((frame) => !frame.byteLength || frame.every((n) => n === 0)),
+  );
 });

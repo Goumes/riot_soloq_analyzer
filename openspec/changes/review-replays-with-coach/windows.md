@@ -95,3 +95,54 @@ El responsable ejecutó el diagnóstico en PowerShell en dos momentos. La compro
 En este ensayo, al cerrar la repetición desaparecieron tanto el proceso observado como la escucha local. Los dos ceros son recuentos válidos. Sin proceso no se pudo comparar el propietario de la escucha ni consultar el título. Con la repetición abierta, el título no contenía las palabras buscadas.
 
 La pérdida del proceso o de la conexión puede invalidar un vínculo existente. Su presencia por sí sola no distingue una repetición de una partida en curso. Sigue pendiente verificar el modo por una señal independiente y comprobar el certificado y la instancia antes del control (2.1). Para 2.2 falta medir las consultas de historial y los turnos del Coach al regresar tras más de un minuto con una repetición vinculada. Este diagnóstico no midió esas solicitudes.
+
+## Comprobar el origen de la repetición sin usar el puerto
+
+El 21 de diciembre de 2026 el responsable confirmó que Riot aún no había respondido y pidió continuar el desarrollo. La autorización del responsable permite avanzar con la implementación y las pruebas. La respuesta del portal sigue pendiente. La [referencia de reproducción](https://developer.riotgames.com/docs/lol#replay-api) describe tiempo y pausa en playback sin garantizar un indicador de modo. Se mantiene el límite de acceso de la propuesta.
+
+Con una repetición descargada abierta desde el cliente, pega este bloque en PowerShell sin elevar permisos. No requiere clonar el repositorio ni cambiar game.cfg. Se consulta localmente la línea de inicio del único proceso del juego para determinar si contiene una referencia a un archivo de repetición. Puede contener información privada. No compartas la línea de inicio, una transcripción ni capturas de la consola. Comunica únicamente los campos del resultado. No hace falta abrir una partida en curso.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $cuenta = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $usuario = [Security.Principal.WindowsPrincipal]::new($cuenta)
+    if ($usuario.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Abre PowerShell sin elevar los permisos.'
+    }
+    $salida = [ordered]@{
+        InstanciaEstable = 'Desconocido'
+        VentanaPropia = 'Desconocido'
+        ArchivoRofl = 'Desconocido'
+        NombreConRegionYNumero = 'Desconocido'
+        VersionJuego = 'Desconocido'
+    }
+    try {
+        $juegos = @(Get-Process -Name 'League of Legends')
+        if ($juegos.Count -ne 1) { return }
+        $juego = $juegos[0]
+        $inicio = $juego.StartTime
+        $filtro = "ProcessId = $($juego.Id) AND Name = 'League of Legends.exe'"
+        $datos = @(Get-CimInstance -ClassName Win32_Process -Filter $filtro -Property CommandLine)
+        $juego.Refresh()
+        $salida.InstanciaEstable = !$juego.HasExited -and $juego.StartTime -eq $inicio
+        if (!$salida.InstanciaEstable) { return }
+        $salida.VentanaPropia = $juego.MainWindowHandle -ne [IntPtr]::Zero
+        $version = $juego.MainModule.FileVersionInfo
+        if ($version -and $version.FileMajorPart -gt 0) {
+            $salida.VersionJuego = "$($version.FileMajorPart).$($version.FileMinorPart).$($version.FileBuildPart).$($version.FilePrivatePart)"
+        }
+        if ($datos.Count -eq 1 -and $datos[0].CommandLine) {
+            $salida.ArchivoRofl = $datos[0].CommandLine -match '\.rofl(?="|\s|$)'
+            $salida.NombreConRegionYNumero = $datos[0].CommandLine -match '(?:^|[\\/"\s])[a-z]{2,5}\d?[-_]\d+\.rofl(?="|\s|$)'
+        }
+    } catch {
+        # Los datos no observados quedan como desconocidos.
+    } finally {
+        $datos = $null
+        [PSCustomObject]$salida
+    }
+}
+```
+
+El resultado orienta el siguiente ensayo. Una referencia a un archivo no acredita que el cliente esté reproduciéndolo. Una ventana principal tampoco acredita que muestre la repetición. Si falta la referencia, no se puede deducir la partida de esta señal. Si aparece, contrastar en dos repeticiones distintas antes de diseñar el verificador. El bloque no inicia conexiones, capturas ni consultas al Coach. Queda pendiente su ejecución en Windows con cuenta estándar.

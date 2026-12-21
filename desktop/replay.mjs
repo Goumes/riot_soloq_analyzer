@@ -167,8 +167,59 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
         instance: session.instance,
         playback,
       });
-      return session.frames;
+      const { previews, discard, cancel } = session.frames;
+      session.frames.id = randomUUID();
+      return { previews, discard, cancel, selectionId: session.frames.id };
     } finally {
+      session.busy = false;
+    }
+  }
+  async function confirm(
+    target,
+    link,
+    selectionId,
+    times,
+    capabilities,
+    signal,
+  ) {
+    const session = active;
+    requireValid(
+      session &&
+        !session.busy &&
+        session.link === link &&
+        session.profile === target.profile &&
+        session.match === target.match &&
+        session.duration === target.duration &&
+        session.frames &&
+        session.frames.id === selectionId,
+    );
+    session.busy = true;
+    const selection = session.frames;
+    let stop;
+    try {
+      requireValid(
+        capabilities?.image_input === true &&
+          capabilities.replay_image_transport === true,
+      );
+      requireValid(Array.isArray(times) && times.length <= 3);
+      const confirmed = [...times];
+      stop = AbortSignal.any([
+        signal,
+        session.controller.signal,
+        AbortSignal.timeout(5000),
+      ]);
+      stop.addEventListener("abort", selection.cancel, { once: true });
+      try {
+        await verify(session, stop);
+      } catch (error) {
+        if (active === session) reset();
+        throw error;
+      }
+      stop.throwIfAborted();
+      return selection.consume(confirmed);
+    } finally {
+      stop?.removeEventListener("abort", selection.cancel);
+      selection.cancel();
       session.busy = false;
     }
   }
@@ -238,6 +289,7 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
     execute,
     reset,
     prepare,
+    confirm,
     get generation() {
       return generation;
     },

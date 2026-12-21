@@ -1184,6 +1184,19 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
     decisionWindow({ ...detail, deaths: 1 }, review, false).coverage,
     "scoreboard",
   );
+  const malformed = structuredClone(detail);
+  Object.assign(malformed.timeline.events[0], {
+    type: { result: "FUTURO" },
+    assisting_participant_ids: [{ result: "FUTURO" }],
+  });
+  Object.assign(malformed.timeline.snapshots[1], {
+    player: { x: { result: "FUTURO" } },
+    team_state: { gold_diff: { result: "FUTURO" } },
+  });
+  assert.doesNotMatch(
+    JSON.stringify(decisionWindow(malformed, review, false)),
+    /FUTURO/,
+  );
   const after = decisionWindow(detail, review, true);
   assert.equal(after.after?.timestamp_seconds, 780);
   assert.equal(after.events[1].phase, "uncertain");
@@ -1198,10 +1211,11 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
   async function ask(
     phase: "initial" | "contrast",
     method: "direct" | "explain" | "question" | "hint" = "direct",
+    content = "Quería ir al río. ¿Qué coste tenía salir?",
   ) {
     const n = calls.length;
     const response = await sendChatMessage(deps, thread.id, {
-      content: "Quería ir al río. ¿Qué coste tenía salir?",
+      content,
       client_request_id: crypto.randomUUID(),
       decision: { phase, method },
     });
@@ -1209,6 +1223,7 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
     assert.equal(calls.length, n + 1);
     return String(calls.at(-1)!.prompt);
   }
+  const plan = await repo.context();
   const first = await ask("initial");
   assert.doesNotMatch(
     first,
@@ -1216,6 +1231,8 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
   );
   const contrast = await ask("contrast");
   assert.match(contrast, /Respuesta sintética/);
+  assert.match(String(calls.at(-1)!.instructions), /criterio medible/);
+  assert.deepEqual(await repo.context(), plan);
   event.killer_team_id = 200;
   detail.win = !detail.win;
   assert.equal(await ask("initial"), first);
@@ -1224,6 +1241,24 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
     await ask("initial", method);
     assert.notEqual(calls.at(-1)!.instructions, calls[0].instructions);
   }
+  const fight = await ask(
+    "initial",
+    "direct",
+    "¿Esquivé la habilidad en la pelea?",
+  );
+  assert.doesNotMatch(fight, /damage_details|state_after|770|780/);
+  const freeze = await ask(
+    "initial",
+    "hint",
+    "¿Cómo reconozco una congelación?",
+  );
+  assert.match(freeze, /congelación/);
+  const clarification = await ask(
+    "initial",
+    "direct",
+    "Quería cubrir la retirada. No recuerdo la oleada.",
+  );
+  assert.doesNotMatch(clarification, /congelación|pelea|770|780/);
   const dense = {
     ...detail,
     deaths: 1,
@@ -1257,6 +1292,10 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
   );
   assert.equal(selected.events[11].selected, true);
   assert.equal(selected.omitted, 1);
+  const twelfth = structuredClone(dense);
+  twelfth.timeline.events.shift();
+  assert.equal(decisionWindow(twelfth, point, true).events[11].selected, true);
+  assert.equal(decisionWindow(twelfth, point, true).omitted, 0);
   assert.equal(
     decisionWindow(dense, point, true, 1).events[0].timestamp_seconds,
     711,
@@ -1268,6 +1307,9 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
       oldDenseBytes: Buffer.byteLength(JSON.stringify(old)),
       denseBytes: Buffer.byteLength(JSON.stringify(selected)),
       requests: calls.length,
+      fightBytes: Buffer.byteLength(fight),
+      freezeBytes: Buffer.byteLength(freeze),
+      clarificationBytes: Buffer.byteLength(clarification),
     }),
   );
 });

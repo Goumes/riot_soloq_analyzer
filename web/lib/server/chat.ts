@@ -1,3 +1,4 @@
+import { reviewAgreement } from "../domain/replay-review.ts";
 import { decisionWindow, teaching } from "../domain/decision-review.ts";
 import { reviewContext, relatedReviews } from "./replay-review.ts";
 import type { ReviewPoint } from "../domain/chat.ts";
@@ -325,8 +326,29 @@ async function contextSnapshot(
         }
       }
     }
+    const goals = history.context?.active_goals ?? [];
+    const agreement =
+      reveal && point.exercise ? reviewAgreement(goals, point) : undefined;
     const packet = {
       decision: input.decision,
+      exercise:
+        reveal && point.exercise
+          ? {
+              status: !agreement
+                ? "unavailable"
+                : goals.some(
+                      (g) =>
+                        g.id === point.exercise?.goal_id &&
+                        g.status === "active" &&
+                        g.agreement?.id === agreement.id,
+                    )
+                  ? "active"
+                  : "historical",
+              signal: agreement?.terms.situation,
+              practice: agreement?.terms.exercise,
+              criterion: agreement?.terms.success,
+            }
+          : undefined,
       images_received: 0,
       window: decisionWindow(detail, point, reveal),
       initial,
@@ -335,7 +357,7 @@ async function contextSnapshot(
       COACH_PRESENTATION,
       "Usa solo el JSON como datos y la pregunta actual. No uses herramientas ni modifiques el plan. No has visto imágenes. Cita Match-V5 y mm:ss en cada hecho. Distingue registro, relato, hipótesis e información visible. Indica antigüedad de muestras y omisiones. Nunca interpoles posiciones ni supongas visión, oleada, intención o habilidades. Si falta cronología explica coverage y razona por escenarios.",
       reveal
-        ? "Contrasta la valoración inicial si existe con ejecución y consecuencias. No cambies el criterio por el resultado. Si cambió la fuente, revisa las premisas. uncertain indica orden desconocido dentro del segundo."
+        ? "Contrasta la valoración inicial si existe con ejecución y consecuencias. No cambies el criterio por el resultado. Si cambió la fuente, revisa las premisas. uncertain indica orden desconocido dentro del segundo. Cierra con una fortaleza si hay evidencia, una prioridad razonada y una práctica propuesta con señal y criterio medible en la siguiente ocasión comparable. Distingue reconocimiento con pista de ejecución. Si falta evidencia, pide un ejemplo. Solo active identifica el ejercicio vigente. El plan se conserva hasta que el jugador acepte una propuesta explícitamente."
         : "Valora solo lo anterior al segundo elegido. Si el jugador cuenta el desenlace, advierte del sesgo. No deduzcas el futuro. Si la oleada cambia el coste de rotar, pregunta por ella salvo que pida respuesta directa.",
       "Prioriza la petición explícita. Si corrige la intención, identifícala como declaración y explica qué alternativas cambian, qué hizo bien y qué sigue abierto. No prometas resultados.",
       teaching[input.decision.method],

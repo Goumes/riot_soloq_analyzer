@@ -56,3 +56,20 @@ Comparar únicamente la misma competencia, rol, campeón, parche, contexto y ver
 ### Cobertura pendiente
 
 No se amplía la ingestión. Daño acumulado no identifica una habilidad esquivada, un guardián no demuestra visibilidad efectiva y una posición a 720 no sitúa al jugador en 754. La integración con el reproductor y el experimento C siguen condicionados por las tareas de replays. El contraste con un proveedor simulado verifica la selección y las instrucciones. La calidad pedagógica requiere respuestas reales y el dictamen del jugador.
+
+## Experimentos reproducibles del segundo tramo
+
+Linux x64, Node 22.23.4. Desde web, ejecutar `npm test`. La prueba «decisión a 12:34» de `tests/coach-context.test.ts` usa SQLite con un proveedor simulado. Las pruebas de `tests/learning-evidence.test.ts` comparan fuentes y casos sintéticos en memoria.
+
+| Caso A | Evidencia y límite | Bytes UTF-8 |
+| --- | --- | --- |
+| Salida al río | Dos desenlaces, misma entrada inicial y consecuencias distintas. Muestras 720 y 780, objetivo 770 e instante 754. | Prompt inicial 696, contraste 1325, aclaración de retirada 700 |
+| Muerte densa | El selector anterior pierde la muerte 13. El nuevo la conserva en el puesto 12 y desplaza una entrada recuperable. En el puesto 12 original no hay omisiones. | JSON de evidencia anterior 6861 y ventana de contraste 1684 |
+| Congelación | Petición de pista, reconocimiento autónomo y rectificación en el experimento D. | Prompt con pista 683 |
+| Habilidad esquivada | Sin imagen ni evidencia del lanzamiento. Sigue abierta. | Prompt 686 |
+
+Diez solicitudes simuladas, una por pregunta. Ninguna consulta externa. Los bytes del prompt excluyen instrucciones, herramientas y transporte. Los paquetes de evidencia comparan proyecciones diferentes. Modelo real, coste y consumo desconocidos. Falta comparar a ciegas las tres variantes de respuesta del experimento A con el mismo presupuesto.
+
+B. En seis pares sintéticos se varió un hecho por pareja. El guardián común no distinguió ninguna. Añadir daño identificado distinguió el origen del impacto en una pareja. La posición de otro participante a 720 resolvió otra pregunta sobre ese mismo segundo. Siguieron abiertas la posición a 754, la atención al mapa, la diferencia entre esquiva y falta de lanzamiento y la oleada. Son contraejemplos construidos, sin estimación de frecuencia ni justificación para ampliar la ingestión.
+
+D. Dos perfiles con identificadores coincidentes, segundo cero, reintento, reapertura, corrección y fuente sustituida. El primer reconocimiento se rectifica a asistido. Una repetición sin pista no cuenta como caso autónomo. Otra serie ofrece un acierto de ejecución entre tres casos y dos reconocimientos con ejecución fallida en partidas distintas. Se propone ensayar la acción, sin atribuir causalidad. Dos partidas distintas solo activan la sugerencia experimental. El ensayo no fija un umbral de dominio ni escribe en el perfil. Antes de persistir, validar la identificación de oportunidades que compartan segundo y la continuidad de las rectificaciones.

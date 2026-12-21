@@ -28,3 +28,19 @@
 
 - [ ] 5.1 Recorrer en Windows con cuenta estándar una sesión guiada y otra focalizada sin imágenes. Registrar el dictamen del jugador sobre utilidad, libertad para intervenir y aplicación posterior. Revisar el experimento C únicamente si hay evidencia autorizada y dejar explícitos los límites visuales.
 - [ ] 5.2 Registrar SHA, entorno, muestras y revisión independiente de contratos, aislamiento y sesgos. Ejecutar quality, typecheck, lint, npm test, build antes de E2E, pruebas del puente si cambia y npm run spec:check. Verificar checks e integración antes de archivar.
+
+## Continuidad de la implementación
+
+Rama `feat/adaptive-replay-coaching` desde `202d4fc` y [PR #95 en borrador](https://github.com/Goumes/riot_soloq_analyzer/pull/95). Las casillas se cierran tras verificar el merge según el roadmap. La prioridad anterior de replays sigue bloqueada para control y capturas. Este trabajo solo utiliza texto.
+
+### Primera entrega parcial
+
+En `c214320ccfc269281f6e7581fd81bb4a65dc16d7`, Linux x64 y Node 22.23.4, pasaron 335 pruebas web, typecheck, build y las tres pruebas Playwright de `replay-review.spec.ts` con Chromium y D1 local. Quality verificó el formato sobre la base. La revisión independiente detectó pérdida del modo al retomar, campos anidados en importaciones, restauración sobre preferencias existentes y versión de antecedentes. Se corrigieron los cuatro puntos y se ensayó la restauración de borrador, modalidad y guía v1 en SQLite en ambas modalidades de copia.
+
+- 1.1 y 1.3. Ver [contratos y criterios propuestos](research.md#activación-sobre-202d4fc). Falta validar con el jugador qué constituye una oportunidad por competencia y el mínimo para afirmar progreso.
+- 2.1 y 2.2. `web/tests/coach-context.test.ts` compara entradas al proveedor simulado con desenlaces opuestos y comprueba la exclusión de herramientas. La valoración inicial se limita a la pregunta actual. El contraste recupera la última valoración inicial del hilo, si existe. El visor local pagina los eventos y el modelo recibe la primera página.
+- 3.1. `web/e2e/replay-review.spec.ts` recorre dos puntos manuales, interrupción, recarga y retorno sin peticiones de inferencia. Las rotaciones requieren selección manual porque los eventos de objetivos no acreditan una opción real de salir. Queda mejorar la explicación por punto y verificar la selección de ejemplos favorables.
+- 3.2 y 3.3. Falta comparar respuestas reales a ciegas y verificar la transición desde el cierre al flujo de aceptación, rechazo y sustitución del plan. La propuesta textual no cambia el acuerdo.
+- 4.1–4.3. La restauración de la guía no cubre aún el registro persistente de competencias. Acordar compatibilidad de las observaciones y su historial de rectificaciones antes de activarlos, probar carrera entre perfiles y referencias ausentes y ensayar reversión.
+- 5.1. [Pruebas guardadas para el jugador en Windows](windows.md). Usar una compilación que incluya la rama. El ensayo C espera evidencia visual autorizada.
+- 5.2. Mantener el cambio abierto. Consultar los checks de la PR para su último SHA y verificar en develop cuando proceda. No hay cambios en el puente.

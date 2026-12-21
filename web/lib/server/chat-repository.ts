@@ -70,6 +70,23 @@ export function validateChatBackupReferences(
       400,
       "Hay instantáneas de contexto duplicadas en la copia.",
     );
+  for (const thread of backup.threads) {
+    const point = thread.review;
+    if (!point) continue;
+    if (
+      !matchIds.has(point.match_id) ||
+      (point.exercise && !goalIds.has(point.exercise.goal_id)) ||
+      (point.confirmed_message_id &&
+        !backup.messages.some(
+          (m) =>
+            m.thread_id === thread.id &&
+            m.id === point.confirmed_message_id &&
+            m.role === "assistant" &&
+            m.status === "completed",
+        ))
+    )
+      throw new HttpError(400, "La jugada no coincide con su conversación.");
+  }
   const requests = new Set<string>();
   for (const t of backup.threads)
     if (
@@ -173,6 +190,54 @@ export class ChatRepository {
         threadId,
       ).all<PayloadRow>()
     ).results.map((r) => JSON.parse(r.payload));
+  }
+  async *reviewTurns(current: string) {
+    // Read only completed review pairs in this profile, in bounded pages.
+    let cursor = "";
+    for (;;) {
+      const page = await this.query(
+        `SELECT a.id, json_extract(t.payload,'$.review') AS point,
+        a.payload AS answer,q.payload AS question
+        FROM chat_messages a
+        JOIN chat_threads t ON t.profile_id=a.profile_id AND t.id=a.thread_id
+        JOIN chat_messages q ON q.profile_id=a.profile_id AND q.thread_id=a.thread_id
+          AND q.request_id=a.request_id AND q.role='user'
+        WHERE a.profile_id=(SELECT profile_id FROM current_profile) AND a.thread_id<>?
+          AND a.role='assistant' AND json_extract(t.payload,'$.review.version')=1
+          AND json_extract(a.payload,'$.status')='completed' AND json_extract(q.payload,'$.status')='completed'
+          AND a.id>? ORDER BY a.id LIMIT 32`,
+        current,
+        cursor,
+      ).all<{ id: string; point: string; answer: string; question: string }>();
+      for (const row of page.results) {
+        cursor = row.id;
+        yield {
+          point: JSON.parse(row.point) as NonNullable<ChatThread["review"]>,
+          answer: JSON.parse(row.answer) as ChatMessage,
+          question: JSON.parse(row.question) as ChatMessage,
+        };
+      }
+      if (page.results.length < 32) return;
+    }
+  }
+  async confirmReview(id: string, messageId: string) {
+    const changed = await this.query(
+      `UPDATE chat_threads SET payload=json_set(payload,'$.review.confirmed_message_id',?)
+      WHERE profile_id=(SELECT profile_id FROM current_profile) AND id=? AND active_run_id IS NULL
+      AND json_extract(payload,'$.review.version')=1 AND EXISTS (
+        SELECT 1 FROM chat_messages WHERE profile_id=(SELECT profile_id FROM current_profile)
+        AND thread_id=? AND id=? AND role='assistant' AND json_extract(payload,'$.status')='completed')`,
+      messageId,
+      id,
+      id,
+      messageId,
+    ).run();
+    if (!changed.meta.changes)
+      throw new HttpError(
+        409,
+        "La respuesta no está disponible para confirmar.",
+      );
+    return this.thread(id);
   }
   async renameThread(id: string, title: string, automatic = false) {
     const result = await this.query(
@@ -321,6 +386,7 @@ export class ChatRepository {
   async beginTurn(
     thread: ChatThread,
     input: {
+      review_links?: ChatMessage["review_links"];
       content: string;
       client_request_id: string;
       match_ids: string[];
@@ -347,6 +413,9 @@ export class ChatRepository {
       id: crypto.randomUUID(),
       thread_id: thread.id,
       role: "assistant",
+      ...(input.review_links?.length
+        ? { review_links: input.review_links }
+        : {}),
       content: "",
       status: "pending",
       created_at: new Date(Date.now() + 1).toISOString(),
@@ -898,7 +967,13 @@ export class ChatRepository {
         };
       }),
     );
-    return { version: 1, threads, messages, proposals, snapshots };
+    return {
+      version: threads.some((t) => t.review) ? 2 : 1,
+      threads,
+      messages,
+      proposals,
+      snapshots,
+    };
   }
   async prepareImport(
     backup: ChatBackup,
@@ -910,7 +985,30 @@ export class ChatRepository {
     const snapshots = new Map(
       backup.snapshots.map((snapshot) => [snapshot.id, snapshot.data]),
     );
+    const reviewIds = new Set(
+      backup.threads.filter((t) => t.review).map((t) => t.id),
+    );
+    const incomingIds = JSON.stringify(backup.threads.map((t) => t.id));
+    const collisions = await this.query(
+      "SELECT payload FROM chat_threads WHERE profile_id=(SELECT profile_id FROM current_profile) AND id IN (SELECT value FROM json_each(?))",
+      incomingIds,
+    ).all<PayloadRow>();
+    const existing = new Map(
+      collisions.results.map((row) => {
+        const t = JSON.parse(row.payload) as ChatThread;
+        return [t.id, t];
+      }),
+    );
     for (const thread of backup.threads) {
+      const current = existing.get(thread.id);
+      if (
+        current &&
+        JSON.stringify(current.review) !== JSON.stringify(thread.review)
+      )
+        throw new HttpError(
+          409,
+          "La conversación ya corresponde a otra revisión.",
+        );
       const { provider_thread_id: _, ...rest } = thread;
       const restored = { ...rest, active_run_id: null };
       statements.push(
@@ -948,7 +1046,18 @@ export class ChatRepository {
       };
       statements.push(
         this.query(
-          "INSERT INTO chat_messages(profile_id,id,thread_id,role,request_id,run_id,payload,created_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?,?,?) ON CONFLICT DO NOTHING",
+          // A review must never silently adopt a different answer on either unique key.
+          // A NULL payload violates NOT NULL and rolls back the import atomically.
+          `INSERT INTO chat_messages(profile_id,id,thread_id,role,request_id,run_id,payload,created_at) VALUES((SELECT profile_id FROM current_profile),?,?,?,?,?,?,?) ON CONFLICT ${
+            reviewIds.has(m.thread_id)
+              ? `DO UPDATE SET payload=CASE WHEN
+          chat_messages.id=excluded.id AND chat_messages.thread_id=excluded.thread_id AND chat_messages.role=excluded.role
+          AND chat_messages.request_id=excluded.request_id AND chat_messages.run_id=excluded.run_id
+          AND json_extract(chat_messages.payload,'$.content')=json_extract(excluded.payload,'$.content')
+          AND json_extract(chat_messages.payload,'$.status')=json_extract(excluded.payload,'$.status')
+          THEN chat_messages.payload END`
+              : "DO NOTHING"
+          }`,
           m.id,
           m.thread_id,
           m.role,

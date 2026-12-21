@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import { reviewContext, relatedReviews } from "../lib/server/replay-review.ts";
 import { parseDocument } from "../lib/domain/importer.ts";
 import { exportProfileBackup } from "../lib/server/backup.ts";
 import { ChatRepository } from "../lib/server/chat-repository.ts";
@@ -376,4 +377,106 @@ test("una sesión distingue recuentos de bloque, jugadas únicas, abandono y cie
   const updated = (await repo.context())!.active_goals.at(-1)!;
   assert.equal(updated.personal_history?.decisions.length, 2);
   assert.equal(updated.agreement?.previous, "closed");
+});
+
+test("las copias completa y segmentada conservan la jugada confirmada sin vídeo", async (t) => {
+  const { repo, chats, runtime } = store(t);
+  const { matches } = await seedCoachScenario(repo, 2);
+  const profile = repo.profileId;
+  await savePersonalRecord(
+    repo,
+    { profile, action: "start", confirmed: true, terms, request: "plan" },
+    matches[0].game_start_timestamp,
+  );
+  const stamp = new Date().toISOString();
+  const match_id = matches[1].match_id;
+  const thread = await chats.createThread({
+    id: "point",
+    title: "Revisar",
+    match_ids: [match_id],
+    goal_ids: ["plan"],
+    model: null,
+    effort: null,
+    created_at: stamp,
+    updated_at: stamp,
+    review: {
+      version: 1,
+      match_id,
+      seconds: 754,
+      exercise: { goal_id: "plan", agreement_id: "plan" },
+    },
+  });
+  const guided = await reviewContext(repo, thread.review!, false, "all");
+  assert.ok(guided.packet.review_candidates?.length);
+  for (const candidate of guided.packet.review_candidates) {
+    await reviewContext(
+      repo,
+      {
+        ...thread.review!,
+        seconds: Math.floor(candidate.seconds),
+        event_id: candidate.reference_id,
+      },
+      true,
+    );
+  }
+  const turn = await chats.beginTurn(
+    thread,
+    {
+      content: "¿Qué comuniqué?",
+      client_request_id: "request-123",
+      match_ids: [match_id],
+      goal_ids: ["plan"],
+    },
+    {},
+  );
+  await chats.finish(
+    { ...turn.message, content: "Avisar antes." },
+    "completed",
+  );
+  await chats.confirmReview(thread.id, turn.message.id);
+  const full = store(t),
+    segmented = store(t);
+  const related = await relatedReviews(
+    repo,
+    chats,
+    "different",
+    "¿Qué hago?",
+    "plan",
+  );
+  assert.equal(related[0].relation, "same_exercise");
+  const doc = await (await exportProfileBackup(repo, chats)).json();
+  await full.repo.importDocument(parseDocument(doc));
+  const response = await exportSegmentedProfile(runtime, profile, "local");
+  await restoreSegmentedProfile(
+    segmented.runtime,
+    profile,
+    "local",
+    new Request("http://localhost", {
+      method: "POST",
+      body: await response.arrayBuffer(),
+    }),
+    null,
+  );
+  for (const target of [full, segmented]) {
+    assert.deepEqual((await target.chats.thread(thread.id))?.review, {
+      ...thread.review,
+      confirmed_message_id: turn.message.id,
+    });
+    assert.deepEqual(
+      (await target.chats.messages(thread.id)).map((m) => m.content),
+      ["¿Qué comuniqué?", "Avisar antes."],
+    );
+  }
+
+  const altered = structuredClone(doc) as {
+    web_coaching: { messages: { id: string; content: string }[] };
+  };
+  altered.web_coaching.messages.find(
+    (m: { id: string }) => m.id === turn.message.id,
+  )!.content = "Otra conclusión";
+  await assert.rejects(full.repo.importDocument(parseDocument(altered)));
+  assert.equal(
+    (await full.chats.messages(thread.id))[1].content,
+    "Avisar antes.",
+  );
 });

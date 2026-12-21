@@ -14,7 +14,16 @@ import type { Decision } from "@/lib/domain/personal-records";
 import type { Goal } from "@/lib/domain/types";
 import { AgreementSummary } from "./agreement-summary";
 import { TrainingOutcome } from "./training-outcome";
-import { Button, Field, Modal, Panel, date, type ViewProps } from "./shared";
+import type { ChatThread } from "@/lib/domain/chat";
+import {
+  Button,
+  Field,
+  Modal,
+  Panel,
+  clock,
+  date,
+  type ViewProps,
+} from "./shared";
 
 type Props = Pick<ViewProps, "data" | "reload" | "notify" | "openMatch">;
 type Action = Decision["action"] | "start";
@@ -337,6 +346,23 @@ export function PersonalPlan(
   props: Props & Pick<ViewProps, "navigate"> & { goal: Goal },
 ) {
   const { goal, openMatch } = props;
+  const [reviews, setReviews] = useState<ChatThread[]>();
+  async function showReviews() {
+    const profile = props.data.active_profile_id;
+    try {
+      const threads = await api<ChatThread[]>(
+        "/api/coach/threads",
+        {},
+        profile,
+      );
+      if (profile === currentProfileId())
+        setReviews(
+          threads.filter((t) => t.review?.exercise?.goal_id === goal.id),
+        );
+    } catch (error) {
+      props.notify((error as Error).message, true);
+    }
+  }
   const [action, setAction] = useState<Action>();
   const options: Action[] =
     goal.status === "active"
@@ -349,6 +375,34 @@ export function PersonalPlan(
       </h2>
       <AgreementSummary terms={goal.agreement!.terms} view={props} />
       <TrainingOutcome {...props} agreementShown />
+      <Button variant="ghost" onClick={showReviews}>
+        Consultar jugadas del ejercicio
+      </Button>
+      {reviews?.length === 0 && (
+        <p role="status">Todavía no hay jugadas vinculadas a este ejercicio.</p>
+      )}
+      {reviews?.map((t) => {
+        const point = t.review!;
+        return (
+          <Button
+            key={t.id}
+            variant="secondary"
+            onClick={() =>
+              openMatch(point.match_id, {
+                goalId: goal.id,
+                tab: "replay",
+                time: point.seconds,
+                review: t.id,
+              })
+            }
+          >
+            {point.match_id} · {clock(point.seconds)} ·{" "}
+            {point.exercise?.agreement_id === goal.agreement?.id
+              ? "Ejercicio actual"
+              : "Versión anterior"}
+          </Button>
+        );
+      })}
       <div className="evolution-next-actions">
         {options.map((a) => (
           <Button variant="secondary" key={a} onClick={() => setAction(a)}>

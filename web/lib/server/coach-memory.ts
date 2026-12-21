@@ -96,7 +96,7 @@ export async function relatedDialogues(
   const explicit = asksForMemory(query);
   if (!explicit && memoryTerms(query).length < 2) return [];
   const candidates = (await chats.listThreads()).filter(
-    (thread) => thread.id !== currentId,
+    (thread) => !thread.review && thread.id !== currentId,
   );
   const ranked = candidates
     .map((thread, index) => ({

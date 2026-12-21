@@ -33,6 +33,7 @@ import {
   ValidationError,
   type ImportDocument,
 } from "../domain/importer.ts";
+import { reviewAgreement } from "../domain/replay-review.ts";
 import { assessmentSourceManifest, ChatRepository } from "./chat-repository.ts";
 import { mergeRankHistory } from "../domain/rank.ts";
 import {
@@ -615,6 +616,20 @@ export class Repository {
     const goalIds = new Set(
       contextForNotes?.active_goals.map((g) => g.id) || [],
     );
+    for (const thread of doc.chat?.threads ?? []) {
+      const point = thread.review;
+      if (!point) continue;
+      const match = incoming.get(point.match_id) ?? known.get(point.match_id);
+      if (
+        !match ||
+        point.seconds > match.game_duration_seconds ||
+        (point.exercise &&
+          !reviewAgreement(contextForNotes?.active_goals ?? [], point))
+      )
+        throw new ValidationError(
+          "La jugada no coincide con la partida o el ejercicio.",
+        );
+    }
     const previousIds = new Set<string>();
     const recoverable = new Set<string>();
     for (const match of doc.matches) {

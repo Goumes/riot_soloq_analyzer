@@ -54,3 +54,13 @@ Mantener las imágenes en memoria solo durante la preparación y el envío. Libe
 ## Migration Plan
 
 Añadir enlaces opcionales versionados entre anotación y conversación. Leer registros anteriores sin inventar vínculos. Probar restauración de copias completas y segmentadas antes de activar la revisión por texto. Habilitar por separado control y capturas tras verificar Windows. Si falla una integración, desactivarla y conservar las anotaciones, el historial textual y el reproductor existente. Evitar escrituras con versiones que descarten vínculos desconocidos.
+
+### Adelanto de texto en rama independiente
+
+La autorización del responsable permite implementar y probar 1.1–1.3 en `feature/review-replays-text`. La integración en `develop` conserva la condición de entrada del roadmap. El acceso a Replay API y las capturas quedan pendientes.
+
+Cada hilo de jugada guarda `review.version = 1`, partida y segundo entero del reloj de juego. Puede conservar una referencia a una anotación del mismo instante, a un evento reconciliado y a una versión del ejercicio. Al crear el hilo el servidor comprueba esos vínculos dentro del perfil. Si cambia la cronología o se mueve la nota, la conversación conserva su instante y el servidor vuelve a comprobar las referencias antes de usarlas. El jugador puede identificar una respuesta terminada como conclusión del punto. El cambio del plan sigue su propio proceso de aprobación.
+
+El bloque de conversaciones usa `web_coaching.version = 2` cuando contiene una jugada. Se mantiene la lectura de la versión 1 sin asignar instantes a conversaciones anteriores. La copia completa mantiene el contenedor 3 y la segmentada el 4. En esta última cada bloque de chat transporta un hilo. El lector anterior rechaza la versión 2 para evitar perder el vínculo. Para revertir, conservar una copia previa y abrir los datos con revisiones únicamente en una versión compatible.
+
+Las sugerencias locales usan la cronología reconciliada. Pedir al Coach que las priorice añade los candidatos validados al turno de texto. Cada respuesta recupera como máximo dos conversaciones de jugada distintas del perfil por coincidencia de ejercicio o por al menos dos términos de la consulta. La selección es léxica y puede omitir sinónimos. Los fragmentos conservan su origen, confirmación y vigencia de la evidencia. La ausencia de versión se declara desconocida.

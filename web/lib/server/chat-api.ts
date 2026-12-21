@@ -185,6 +185,26 @@ export async function handleChatApi(
     );
   if (resource === "threads" && id && !action && method === "GET")
     return json(await chatDetail(deps, id));
+  if (
+    resource === "threads" &&
+    id &&
+    action === "confirm-review" &&
+    method === "POST"
+  ) {
+    requireWebOrigin(request);
+    if (await validCoachToken(request, deps.token))
+      throw new HttpError(403, "Confirma desde tu conversación.");
+    const input = parse(
+      z.strictObject({
+        profile_id: z.string().min(1).max(150),
+        message_id: z.string().min(1).max(150),
+      }),
+      await body(request),
+    );
+    if (input.profile_id !== deps.chats.profileId)
+      throw new HttpError(409, "El perfil ha cambiado.");
+    return json(await deps.chats.confirmReview(id, input.message_id));
+  }
   if (resource === "threads" && id && !action && method === "PATCH") {
     const input = parse(
       z

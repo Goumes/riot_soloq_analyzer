@@ -62,4 +62,8 @@ Pasaron typecheck, lint, quality, 330 pruebas web, 9 de entrega, 66 del puente y
 
 ## Comprobaciones externas de 2.1
 
-El [ensayo TLS](windows.md#resultado-del-ensayo-tls-en-windows) con el protocolo de `3fce1cc` confirmó en Windows una conexión con la raíz esperada, propietario local e instancia estable. La línea de inicio resultó vacía o inaccesible y [los dos archivos](windows.md#resultado-con-dos-archivos) dieron el mismo resultado con `ed1dcaf`. Se descartan esas vías para acreditar el modo en este equipo. Los SHA identifican los protocolos manuales. La tarea queda abierta. Retomar con el [ensayo de solo lectura](windows.md#ensayo-manual-de-pausa-y-retroceso) en una repetición descargada, fuera de SoloQ Lab. El resultado solo caracteriza el reloj. Se mantiene la exigencia de verificar el modo de forma independiente antes de conectar el adaptador.
+El [ensayo TLS](windows.md#resultado-del-ensayo-tls-en-windows) con el protocolo de `3fce1cc` confirmó en Windows una conexión con la raíz esperada, propietario local e instancia estable. La línea de inicio resultó vacía o inaccesible y [los dos archivos](windows.md#resultado-con-dos-archivos) dieron el mismo resultado con `ed1dcaf`. Se descartan esas vías para acreditar el modo en este equipo. Los SHA identifican los protocolos manuales.
+
+El [ensayo manual de pausa y retroceso](windows.md#lectura-de-pausa-y-retroceso-verificada-en-windows) con el bloque de `b165179` en Windows PowerShell 5 confirmó dos lecturas HTTP 200 en pausa, retroceso de al menos 30 segundos e instancia estable. Se cierra este ensayo de lectura. La pausa y el salto se hicieron en el reproductor oficial.
+
+2.1 y 2.2 siguen abiertas. Retomar con una señal de modo independiente y compatible con la versión instalada. El retroceso del reloj no sustituye esta comprobación. Tras verificar el modo y la identidad, ensayar los controles en la aplicación y medir las solicitudes al regresar al cabo de un minuto.

@@ -689,4 +689,18 @@ El 21 de diciembre de 2026 el responsable comunicó una segunda ejecución del p
 
 El lector anterior rechazaba ese tipo. La prueba confirma una incompatibilidad del diagnóstico con el [deserializador de .NET Framework](https://github.com/microsoft/referencesource/blob/main/System.Web.Extensions/Script/Serialization/JavaScriptObjectDeserializer.cs). No identifica cuál de los dos campos provocó el rechazo ni permite suponer que ambos estaban presentes. El valor previsto para esta comparación era 1. No se ha confirmado el valor efectivo de game.cfg durante la lectura. No se obtuvo un reloj válido ni se solicitó el retroceso.
 
-El bloque revisado acepta también Decimal, aplica los límites tras convertir el número y conserva el rechazo de cadenas, booleanos y datos ausentes. Si falla el procesamiento identifica el campo y la categoría del error sin mostrar su contenido. En Linux x64 con PowerShell 7.4.19 se inyectaron tipos numéricos sintéticos, incluidos decimales en los dos campos y cero, se rechazaron valores inválidos en ambos y se repitieron los once escenarios TLS y HTTP. Queda repetir en Windows PowerShell 5 la [comparación con el valor 1](#comparar-la-opción-de-reproducción) y comunicar la salida resumida.
+El bloque revisado acepta también Decimal, aplica los límites tras convertir el número y conserva el rechazo de cadenas, booleanos y datos ausentes. Si falla el procesamiento identifica el campo y la categoría del error sin mostrar su contenido. En Linux x64 con PowerShell 7.4.19 se inyectaron tipos numéricos sintéticos, incluidos decimales en los dos campos y cero, se rechazaron valores inválidos en ambos y se repitieron los once escenarios TLS y HTTP. El ensayo posterior utilizó el bloque corregido.
+
+### Lectura de pausa y retroceso verificada en Windows
+
+El 21 de diciembre de 2026 el responsable comunicó la salida del bloque corregido en Windows PowerShell 5. El protocolo publicado en `b16517974d79142a2763ff3a6eea78e23241cf4e` quedó integrado en `f9a577e7ff71f85efcc5b3d2e9f7aab92c861692` mediante la [PR #90](https://github.com/Goumes/riot_soloq_analyzer/pull/90).
+
+| HTTP | AmbasEnPausa | Retroceso30s | InstanciaEstable |
+| --- | --- | --- | --- |
+| 200 | True | True | True |
+
+El bloque realizó dos GET de `/replay/playback` y validó propietario del socket, certificado e instancia para cada lectura. Ambas devolvieron un reloj válido en pausa. Tras el salto manual en el reproductor oficial, el segundo tiempo era al menos 30 segundos menor que el primero. La salida no incluye los tiempos exactos. El ensayo no envió POST ni solicitó capturas o inferencias. Se indicó usar `EnableReplayApi=1`. El bloque no midió la configuración efectiva ni la versión del cliente.
+
+El resultado acredita el reloj en esta repetición. No establece que solo una repetición descargada pueda producirlo. Tampoco acredita la partida vinculada, el control desde SoloQ Lab ni el comportamiento al volver a la aplicación. Mantener el acceso desactivado. No repetir este diagnóstico para intentar identificar el modo.
+
+Para retomar 2.1 hace falta una señal independiente que permita distinguir una repetición descargada de una partida en curso y de una sesión de espectador antes de enviar HTTP desde el producto. Verificarla para la versión del cliente y la misma instancia en una cuenta estándar. Si requiere otra API, revisar primero el diseño y la ficha de Riot. En 2.2 quedan los controles desde la aplicación y la medición del regreso con la actualización activa.

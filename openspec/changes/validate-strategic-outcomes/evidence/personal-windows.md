@@ -79,9 +79,13 @@ El responsable confirmó que consultó al Coach en una conversación nueva sin a
 
 En Linux x64 con Node 22.23.4 y `48a7bf8`, se contrastó el JSON sintético `SoloQ-Prueba-r4-ADC-MID.json` (SHA-256 `907dde75ce199e0a3a170ecb8b2460162a597e62a27cab7f08fa789f7e976d5f`, fuera de Git). Las funciones de selección y presentación coinciden con `c81acf1`. Al leer el JSON con `parseDocument`, `trainingPopulation` incluye solo la partida de ADC en el ejercicio. Para las dos victorias con Xayah del 19 de diciembre, `matchReferenceLabel` muestra 15:00 para ADC y 16:00 para la partida posterior de Mid `EUW1_9900002` en la zona Europe/Madrid.
 
+## Evolución tras el registro en r4
+
+El responsable confirmó las cuatro comprobaciones en el perfil sintético. Evolución mostró «Comunicación antes de pelear», contabilizó un intento en la partida de ADC `EUW1_9900001`, excluyó la partida posterior de Mid `EUW1_9900002` y permitió consultar la evidencia y la reflexión. El intento acredita que el jugador registró la práctica. El resultado del ejercicio sigue sin medirse.
+
 ## Para reanudar
 
-El ensayo con datos importados cubre el registro y la consulta posterior con el Coach. Queda verificar el seguimiento en Evolución tras el registro, la práctica con una partida propia que cumpla el acuerdo y los controles siguientes. No hace falta repetir la prueba de memoria con el perfil sintético.
+El recorrido con datos importados cubre el registro, el seguimiento en Evolución y la consulta posterior con el Coach. No hace falta repetir estas comprobaciones. La experiencia con una partida propia que cumpla el acuerdo y la sincronización con Riot quedan fuera de la evidencia de este ensayo.
 
 - Registrar Windows, WebView2 y el paquete probado. Comprobar la actualización manual con Riot configurado y el regreso opcional tras minimizar al menos un minuto. Si solo se dispone de una copia importada, dejar sin acreditar la sincronización.
 - Recoger en conversación el recorrido efectivo desde Inicio y partidas recientes hasta elegir una prioridad, contrastar un ejemplo, acordar un ejercicio, practicar, registrar la partida, consultar progreso y evidencia y volver al Coach para decidir. Omitir datos de perfil, claves y conversaciones privadas.

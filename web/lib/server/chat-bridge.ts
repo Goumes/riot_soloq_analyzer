@@ -152,6 +152,8 @@ export class HttpCoachBridge implements CoachBridge {
         authenticated,
         auth_mode: typeof data.auth_mode === "string" ? data.auth_mode : null,
         models: [...models.values()],
+        replay_image_transport:
+          authenticated && data.replay_image_transport === true,
         can_logout: data.can_logout === true,
         ...([
           "ready",

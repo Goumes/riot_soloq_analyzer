@@ -10,6 +10,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   chatBackupSchema,
+  canAttachReplayImages,
+  chatMessageInputSchema,
   type ChatProposal,
   type CoachStatus,
 } from "../lib/domain/chat.ts";
@@ -2329,4 +2331,43 @@ test("una nota en el segundo cero conserva su instante y una sugerencia solo con
   );
   const saved = await chats.thread(thread.id);
   assert.deepEqual(saved?.review, review);
+});
+
+test("el catálogo visual y el transporte se verifican por separado sin perder la opción de texto", async () => {
+  for (const [image_input, replay_image_transport, expected] of [
+    [undefined, true, false],
+    [true, undefined, false],
+    ["true", true, false],
+    [true, false, false],
+    [false, true, false],
+    [true, true, true],
+  ] as const) {
+    const bridge = new HttpCoachBridge(
+      "http://127.0.0.1:8767",
+      "private-token-1234567890123456789012",
+      async () =>
+        Response.json({
+          connected: true,
+          authenticated: true,
+          replay_image_transport,
+          models: [{ ...TEST_MODELS[0], image_input }, TEST_MODELS[1]],
+        }),
+    );
+    const status = await bridge.status();
+    assert.equal(status.models.length, 2);
+    assert.equal(
+      canAttachReplayImages(status, { model: TEST_ADVANCED_MODEL }),
+      expected,
+    );
+    assert.equal(canAttachReplayImages(status, {}), false);
+  }
+  const message = { content: "¿Qué pasó?", client_request_id: "request_1" };
+  assert.ok(chatMessageInputSchema.safeParse(message).success);
+  assert.equal(
+    chatMessageInputSchema.safeParse({
+      ...message,
+      images: [{ url: "file:///test.png" }],
+    }).success,
+    false,
+  );
 });

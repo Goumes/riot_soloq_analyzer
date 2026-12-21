@@ -450,7 +450,7 @@ El resultado fue idéntico. En este equipo se descarta Restart Manager para iden
 1. Deja `EnableReplayApi=0` para la primera prueba. En el reproductor de League of Legends, avanza hasta 03:00 o más y pausa. Espera a que termine el salto.
 2. En una ventana nueva de Windows PowerShell sin elevar permisos, pega el bloque completo. Escribe `REPLAY` cuando lo pida para autorizar una lectura del reloj. Si termina con un código HTTP, comparte solo ese código. Un rechazo con la opción desactivada es un resultado útil.
 3. Solo si aparece la segunda pregunta, vuelve al mismo reproductor, retrocede aproximadamente un minuto y deja la repetición pausada. Espera a que se estabilice el reloj. Vuelve a PowerShell y escribe `LISTO`. Cualquier otra respuesta cancela la segunda lectura. No cambies de repetición durante el ensayo.
-4. Comparte únicamente la salida resumida. No copies el cuerpo de la respuesta, rutas, capturas ni datos de cuenta. Ante un error no eleves permisos ni desactives la validación TLS.
+4. Si hay un error, comparte solo Etapa, Paso y Socket. Si el bloque termina con un código HTTP o los indicadores del reloj, comparte únicamente esa salida resumida. No copies el cuerpo de la respuesta, rutas, capturas ni datos de cuenta. Ante un error no eleves permisos ni desactives la validación TLS.
 
 La [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) documenta la consulta del tiempo y la pausa. [League Director](https://github.com/RiotGames/leaguedirector/blob/master/leaguedirector/api.py) también usa la velocidad. Se descargará la raíz pública por HTTPS. El bloque usa los mismos límites de confianza del diagnóstico TLS anterior, sin comprobación de revocación en línea. Windows puede consultar emisores. Cada lectura comprueba por separado la instancia, el propietario del socket, la dirección y el certificado. Al juego se envía exclusivamente un GET de `/replay/playback` por lectura, sin redirecciones ni reintentos. Se aceptan respuestas de menos de 16 KiB, con longitud explícita para HTTP 200 y sin codificación de transferencia.
 
@@ -463,6 +463,7 @@ La [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) doc
         throw 'Usa PowerShell sin elevar permisos.'
     }
     if ((Read-Host 'Solo repeticion descargada de partida terminada. Escribe REPLAY para leer el reloj') -cne 'REPLAY') { return }
+    $paso = [Text.StringBuilder]::new()
     $etapa = 'Proceso'
     try {
         $juegos = @(Get-Process -Name 'League of Legends')
@@ -480,15 +481,16 @@ La [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) doc
         $raiz = $hash -eq 'CA8C9D325B4CDC464C6C94A585C85E91EC23D40BA5BF3AE2822B951A4A504EA3'
         if (!$raiz) { throw 'Raiz' }
         $etapa = 'Preparar TLS'
-        if (!('SoloQReplayClockV1' -as [type])) {
+        if (!('SoloQReplayClockV2' -as [type])) {
             Add-Type -TypeDefinition @'
 using System;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-public static class SoloQReplayClockV1 {
-    public static string Read(TcpClient tcp, byte[] der, System.Diagnostics.Process game, long start) {
+public static class SoloQReplayClockV2 {
+    public static string Read(TcpClient tcp, byte[] der, System.Diagnostics.Process game, long start, System.Text.StringBuilder step) {
+        step.Clear().Append("TLS");
         using (var root = new X509Certificate2(der))
         using (var ssl = new SslStream(tcp.GetStream(), true,
             delegate(object sender, X509Certificate cert, X509Chain chain, SslPolicyErrors errors) {
@@ -514,40 +516,76 @@ public static class SoloQReplayClockV1 {
             ssl.ReadTimeout = 4000;
             ssl.WriteTimeout = 4000;
             ssl.AuthenticateAsClient("127.0.0.1");
+            step.Clear().Append("Instancia");
             game.Refresh();
             if (game.HasExited || game.StartTime.ToFileTimeUtc() != start)
                 throw new InvalidOperationException();
             byte[] request = System.Text.Encoding.ASCII.GetBytes(
-                "GET /replay/playback HTTP/1.0\r\nHost: 127.0.0.1:2999\r\nConnection: close\r\n\r\n");
+                "GET /replay/playback HTTP/1.1\r\nHost: 127.0.0.1:2999\r\nConnection: close\r\n\r\n");
+            step.Clear().Append("Envio");
             ssl.Write(request, 0, request.Length);
+            step.Clear().Append("Cabeceras");
             var timer = System.Diagnostics.Stopwatch.StartNew();
             byte[] buffer = new byte[16384];
-            int size = 0;
+            int size = 0, expected = -1;
             while (size < buffer.Length && timer.ElapsedMilliseconds < 5000) {
+                ssl.ReadTimeout = Math.Max(1, Math.Min(4000, 5000 - (int)timer.ElapsedMilliseconds));
                 int n = ssl.Read(buffer, size, buffer.Length - size);
+                if (timer.ElapsedMilliseconds >= 5000) break;
                 if (n == 0) break;
                 size += n;
+                if (expected < 0) {
+                    int end = -1;
+                    for (int i = Math.Max(0, size - n - 3); i <= size - 4; i++) {
+                        if (buffer[i] == 13 && buffer[i+1] == 10 &&
+                            buffer[i+2] == 13 && buffer[i+3] == 10) {
+                            end = i + 4;
+                            break;
+                        }
+                    }
+                    if (end < 0) continue;
+                    step.Clear().Append("Estado HTTP");
+                    string head = System.Text.Encoding.ASCII.GetString(buffer, 0, end);
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(head, @"^HTTP/1\.[01] 200[ \r]"))
+                        return head;
+                    step.Clear().Append("Formato HTTP 200");
+                    if (System.Text.RegularExpressions.Regex.IsMatch(head,
+                        @"(?im)^(Transfer-Encoding|Content-Encoding):")) break;
+                    var lengths = System.Text.RegularExpressions.Regex.Matches(head,
+                        @"(?im)^Content-Length:[ \t]*([0-9]+)[ \t]*\r$");
+                    int length;
+                    if (lengths.Count != 1 || !Int32.TryParse(lengths[0].Groups[1].Value, out length)
+                        || length <= 0 || length >= buffer.Length - end) break;
+                    expected = end + length;
+                    step.Clear().Append("Cuerpo HTTP 200");
+                }
+                if (size > expected) break;
+                if (size == expected)
+                    return new System.Text.UTF8Encoding(false, true).GetString(buffer, 0, size);
             }
-            if (size == buffer.Length || timer.ElapsedMilliseconds >= 5000)
-                throw new InvalidOperationException();
-            return new System.Text.UTF8Encoding(false, true).GetString(buffer, 0, size);
+            throw new System.IO.InvalidDataException();
         }
     }
 }
 '@
         }
         function Read-ReplayClock {
+            [void]$paso.Clear().Append('Instancia')
             $tcp = [Net.Sockets.TcpClient]::new()
             try {
                 $juego.Refresh()
                 if ($juego.HasExited -ne $false -or $juego.StartTime -ne $inicio) { throw 'Instancia' }
+                [void]$paso.Clear().Append('TCP')
                 if (!$tcp.ConnectAsync([Net.IPAddress]::Loopback, 2999).Wait(3000)) { throw 'TCP' }
+                [void]$paso.Clear().Append('Propietario')
                 $puerto = $tcp.Client.LocalEndPoint.Port
                 $pares = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 2999 -RemoteAddress '127.0.0.1' -RemotePort $puerto -State Established)
                 if ($pares.Count -ne 1 -or $pares[0].OwningProcess -ne $juego.Id) { throw 'Propietario' }
-                $raw = [SoloQReplayClockV1]::Read($tcp, $der, $juego, $inicio.ToFileTimeUtc())
+                $raw = [SoloQReplayClockV2]::Read($tcp, $der, $juego, $inicio.ToFileTimeUtc(), $paso)
+                [void]$paso.Clear().Append('Instancia final')
                 $juego.Refresh()
                 if ($juego.HasExited -ne $false -or $juego.StartTime -ne $inicio) { throw 'Instancia' }
+                [void]$paso.Clear().Append('Respuesta')
                 return Convert-ReplayClock $raw
             } finally { $tcp.Dispose() }
         }
@@ -560,6 +598,7 @@ public static class SoloQReplayClockV1 {
             $lengths = @($parts[0] -split "\r\n" | Where-Object { $_ -match '^Content-Length:' })
             if ($lengths.Count -ne 1 -or $lengths[0] -notmatch '^Content-Length:\s*(\d+)\s*$' -or
                 [int]$Matches[1] -ne [Text.Encoding]::UTF8.GetByteCount($parts[1])) { throw 'Longitud' }
+            [void]$paso.Clear().Append('JSON HTTP 200')
             $data = ConvertFrom-Json -InputObject $parts[1]
             if ($parts[1].TrimStart()[0] -ne '{' -or $data.paused -isnot [bool]) { throw 'Formato' }
             foreach ($value in @($data.time,$data.speed)) {
@@ -583,10 +622,25 @@ public static class SoloQReplayClockV1 {
             Retroceso30s = ($a.Segundo - $b.Segundo) -ge 30
             InstanciaEstable = $true
         }
-    } catch { "Sin resultado en $etapa" }
+    } catch {
+        $x = $_.Exception
+        while ($x -and $x -isnot [Net.Sockets.SocketException]) { $x = $x.InnerException }
+        $codigo = if ($x) { [int]$x.NativeErrorCode } else { 'Sin codigo' }
+        [pscustomobject]@{ Etapa = $etapa; Paso = $paso.ToString(); Socket = $codigo }
+    }
 }
 ```
 
 Dos lecturas en pausa con retroceso de al menos 30 segundos sirven para contrastar el reloj con la maniobra manual. No demuestran por sí solas el modo, la identidad de la partida ni la exclusión de una sesión de espectador. Un error puede deberse a la configuración, a la conexión o a un formato no admitido. No deducir una causa concreta a partir del código HTTP. El acceso del producto sigue bloqueado hasta disponer de una comprobación independiente de modo y compatibilidad.
 
 Ensayo sintético en Linux x64 y PowerShell 7.4.19. Un servidor TLS local recibió el GET previsto y devolvió una pausa en 754,5 s. Con raíz o IP discordantes no recibió bytes de aplicación. Se comprobaron cero, datos ausentes o inválidos, HTTP 404 y la diferencia entre un retroceso de 29,2 y uno de 30 segundos. No se ejecutó el bloque en Windows durante estas pruebas.
+
+### Diagnóstico de la primera lectura
+
+Con el protocolo de `8e9580a`, el responsable confirmó el ensayo mediante REPLAY. La primera lectura terminó sin resultado. En la línea 91, correspondiente a la llamada de red, se observó la cadena `MethodInvocationException > IOException > SocketException`. No se obtuvo un estado HTTP ni se llegó al segundo punto. Esta observación por sí sola no distingue un fallo de TLS, un error de escritura o una interrupción de lectura. Tampoco acredita que la API estuviera desactivada.
+
+En Linux x64 con PowerShell 7.4.19 se reprodujo una excepción de E/S en el bloque original cuando un servidor TLS sintético entregó HTTP 200 con el cuerpo completo y mantuvo la conexión abierta cinco segundos. Es una causa posible. La versión revisada utiliza HTTP/1.1, procesa el estado al recibir las cabeceras y, para HTTP 200, termina al recibir la longitud declarada sin esperar al cierre. El límite de cinco segundos se aplica a la recepción de la respuesta, con un máximo de cuatro segundos por lectura. No se repite el GET ante un error.
+
+Paso identifica la última operación intentada. Cabeceras indica que aún no se recibió una cabecera completa. Cuerpo HTTP 200 indica que faltaba completar o validar el cuerpo. Formato HTTP 200 indica que la respuesta no cumple los límites del ensayo. Socket solo informa del código nativo si existe una excepción de socket. Sin código es un valor desconocido. No compartir el mensaje de excepción, la pila ni el contenido de la respuesta.
+
+Se probaron once escenarios sintéticos con el bloque revisado. Se aceptaron una respuesta completa sin cierre inmediato y una fragmentada. Se obtuvo 404 sin esperar su cuerpo. Se rechazaron cuerpo incompleto, longitud ausente, codificación por fragmentos, tamaño excesivo, respuesta vacía, entrega tardía, raíz distinta e IP discordante. Las dos últimas no recibieron datos HTTP. Pendiente repetir la primera lectura en el cliente real.

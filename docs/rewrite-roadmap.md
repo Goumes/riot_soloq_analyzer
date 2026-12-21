@@ -11,6 +11,7 @@ La [revisión de las 16 especificaciones](audit/openspec-inventory.md#revisión-
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
 | 4 | [review-replays-with-coach](../openspec/changes/review-replays-with-coach/tasks.md) | Recorrido personal aceptado en Windows | Revisar la repetición oficial con el Coach por texto, con capturas opcionales por pregunta. Recuperar cada jugada y lo aprendido desde la partida o el ejercicio. | — |
+| 5 | [orchestrate-local-codex](../openspec/changes/orchestrate-local-codex/tasks.md) | Sesión local de ChatGPT y comparación sintética acotada | Decidir con mediciones si conviene ajustar el esfuerzo y cambiar de modelo entre turnos sin perder contexto ni calidad. | — |
 
 ### Cómo seleccionar trabajo
 

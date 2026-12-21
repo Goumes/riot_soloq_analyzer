@@ -704,3 +704,23 @@ El bloque realizó dos GET de `/replay/playback` y validó propietario del socke
 El resultado acredita el reloj en esta repetición. No establece que solo una repetición descargada pueda producirlo. Tampoco acredita la partida vinculada, el control desde SoloQ Lab ni el comportamiento al volver a la aplicación. Mantener el acceso desactivado. No repetir este diagnóstico para intentar identificar el modo.
 
 Para retomar 2.1 hace falta una señal independiente que permita distinguir una repetición descargada de una partida en curso y de una sesión de espectador antes de enviar HTTP desde el producto. Verificarla para la versión del cliente y la misma instancia en una cuenta estándar. Si requiere otra API, revisar primero el diseño y la ficha de Riot. En 2.2 quedan los controles desde la aplicación y la medición del regreso con la actualización activa.
+
+## Indicios de arranque con el juego cerrado
+
+Con la repetición descargada ya cerrada, usa una cuenta estándar de Windows. No hace falta jugar ni observar otra partida. El [diagnóstico](../../../desktop/check-replay-mode.ps1) lee en memoria hasta 64 KiB de cada uno de los tres registros de juego más recientes en Logs/GameLogs. No consulta procesos protegidos para leer argumentos, no abre conexiones ni cambia la configuración. Los registros pueden contener datos privados. No los envíes ni copies su texto.
+
+Desde la raíz del repositorio en PowerShell ejecuta lo siguiente.
+
+```powershell
+.\desktop\check-replay-mode.ps1 | Format-Table -AutoSize
+```
+
+Si descargaste solo el script, abre PowerShell en su carpeta y ejecuta lo siguiente. Ajusta la ruta de instalación si hace falta.
+
+```powershell
+.\check-replay-mode.ps1 -Install 'C:\Riot Games\League of Legends' | Format-Table -AutoSize
+```
+
+Comunica únicamente la tabla y, si lo sabes, qué tipo de sesión cerraste en cada posición. Orden 1 es la más reciente por nombre de carpeta. InicioUnico indica si apareció exactamente una línea de inicio reconocible. ArchivoRofl, Espectador y Conexion son hipótesis según extensión, palabra de arranque o dirección IPv4 y puerto. Las menciones sueltas pueden corresponder a recursos compartidos. Conflicto, Desconocido o Sin resultado mantienen la incertidumbre.
+
+Comparar con sesiones conocidas y ya terminadas de la misma versión. Descartar el criterio si falta el marcador, se confunden modos o las señales discrepan. Incluso si discrimina los casos, antes de integrar hace falta demostrar procedencia y asociación a la instancia que posee el socket, descartar sustitución y registros antiguos, verificar versión y contrastar la partida. Una coincidencia de hora es insuficiente. No habilitar controles a partir de archivos editables ni incorporar otra API sin revisar el diseño y la ficha de Riot.

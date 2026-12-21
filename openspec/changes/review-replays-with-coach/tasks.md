@@ -67,3 +67,9 @@ El [ensayo TLS](windows.md#resultado-del-ensayo-tls-en-windows) con el protocolo
 El [ensayo manual de pausa y retroceso](windows.md#lectura-de-pausa-y-retroceso-verificada-en-windows) con el bloque de `b165179` en Windows PowerShell 5 confirmó dos lecturas HTTP 200 en pausa, retroceso de al menos 30 segundos e instancia estable. Se cierra este ensayo de lectura. La pausa y el salto se hicieron en el reproductor oficial.
 
 2.1 y 2.2 siguen abiertas. Retomar con una señal de modo independiente y compatible con la versión instalada. El retroceso del reloj no sustituye esta comprobación. Tras verificar el modo y la identidad, ensayar los controles en la aplicación y medir las solicitudes al regresar al cabo de un minuto.
+
+## Exclusión de juego en curso y espectador · avance de 2.1
+
+En `feature/replay-mode`, `f4b17b1276d3bfcc2ec63d70f489c487d0528be1`, Linux x64, Node 22.23.4 y PowerShell 7.4.19, pasaron quality, typecheck, lint, 334 pruebas web, 5 de repositorio, 9 de entrega y los ocho casos de `./desktop/check-replay-mode.ps1 -SelfTest`. El host exige tres señales explícitas de la misma inspección y vuelve a comprobarlas tras validar el propietario TLS. Se simularon cambios de modo antes del primer GET, de la confirmación y del POST. La revisión independiente reprodujo una captura durante una transición a espectador y detectó el riesgo de recorrer un directorio enlazado antes de validarlo. Se corrigieron y revisaron ambos casos. Se prueba el bloqueo de la captura y la restauración al perder el modo.
+
+2.1 sigue abierta. Falta ejecutar el [diagnóstico de arranque](windows.md#indicios-de-arranque-con-el-juego-cerrado) en Windows, comprobar una fuente fiable vinculada al proceso y contrastar los tres modos y la versión. No se distribuye verificador ni se activa el acceso. Las demás condiciones de Windows y del portal siguen vigentes.

@@ -444,6 +444,19 @@ test("las copias completa y segmentada conservan la jugada confirmada sin vídeo
     "plan",
   );
   assert.equal(related[0].relation, "same_exercise");
+  const key = JSON.stringify([match_id, "plan"]);
+  const guide = {
+    version: 1,
+    focus: "rotations",
+    steps: [{ seconds: 754, thread: thread.id }],
+    pending: thread.id,
+  };
+  await repo.saveWorkspace("coach.guides", { [key]: guide });
+  await repo.saveWorkspace("coach.replayDrafts", { point: "¿Cuánto perdía?" });
+  await repo.saveWorkspace("coach.replayModes", {
+    point: { phase: "initial", method: "hint" },
+  });
+  await full.repo.saveWorkspace("coach.guides", { other: guide });
   const doc = await (await exportProfileBackup(repo, chats)).json();
   await full.repo.importDocument(parseDocument(doc));
   const response = await exportSegmentedProfile(runtime, profile, "local");
@@ -458,6 +471,12 @@ test("las copias completa y segmentada conservan la jugada confirmada sin vídeo
     null,
   );
   for (const target of [full, segmented]) {
+    const workspace = await target.repo.workspace();
+    assert.deepEqual(workspace["coach.guides"]?.[key], guide);
+    if (target === full)
+      assert.deepEqual(workspace["coach.guides"]?.other, guide);
+    assert.equal(workspace["coach.replayDrafts"]?.point, "¿Cuánto perdía?");
+    assert.equal(workspace["coach.replayModes"]?.point?.method, "hint");
     assert.deepEqual((await target.chats.thread(thread.id))?.review, {
       ...thread.review,
       confirmed_message_id: turn.message.id,

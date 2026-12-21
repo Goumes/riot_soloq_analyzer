@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { coachChoiceSchema } from "./chat.ts";
+import { coachChoiceSchema, chatMessageInputSchema } from "./chat.ts";
 import {
   evolutionDraftSchema,
   evolutionFiltersSchema,
@@ -41,6 +41,32 @@ export const workspaceSchema = z
     "training.omitted": z.record(
       z.string().max(320),
       z.array(z.string().min(1).max(150)).max(1500),
+    ),
+    "coach.replayModes": z.record(
+      z.string().min(1).max(150),
+      chatMessageInputSchema.shape.decision.unwrap().nullable(),
+    ),
+    "coach.replayDrafts": z.record(
+      z.string().min(1).max(150),
+      z.string().max(20000),
+    ),
+    "coach.guides": z.record(
+      z.string().min(1).max(320),
+      z.strictObject({
+        version: z.literal(1),
+        focus: z.enum(["all", "survival", "objectives", "rotations"]),
+        steps: z
+          .array(
+            z.strictObject({
+              seconds: z.number().int().nonnegative(),
+              event: z.string().min(1).max(150).optional(),
+              thread: z.string().min(1).max(150).optional(),
+            }),
+          )
+          .max(6),
+        pending: z.string().min(1).max(150).optional(),
+        free: z.string().min(1).max(150).optional(),
+      }),
     ),
     "coach.mode": z.enum(["chat", "manual"]),
     "coach.inference": coachChoiceSchema,

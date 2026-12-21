@@ -1,11 +1,13 @@
 "use client";
+import { Guide } from "./review-guide";
+import { DecisionReview, type Decision } from "./decision-review";
 import { OfficialReplay } from "./official-replay";
 import { useEffect, useRef, useState } from "react";
 import { api, currentProfileId } from "@/lib/client/api";
 import { sendCoachMessage } from "@/lib/client/coach";
 import { useWorkspaceState } from "@/lib/client/workspace";
 import type { ChatThread, ChatMessage, ReviewPoint } from "@/lib/domain/chat";
-import { reviewCandidates } from "@/lib/domain/replay-review";
+import { reviewCandidates, type ReviewGuide } from "@/lib/domain/replay-review";
 import type { ChatMessageInput } from "@/lib/domain/chat";
 import type { MatchDetail } from "@/lib/domain/types";
 import {
@@ -46,11 +48,43 @@ export function ReplayReview({
   const [active, setActive] = useState(initialThread ?? "");
   const thread = threads.find((t) => t.id === active);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useWorkspaceState("coach.replayDrafts", {});
+  const [modes, setModes] = useWorkspaceState("coach.replayModes", {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | null>(null);
   const goal = data.context?.active_goals.find((g) => g.id === goalId);
+  const [guides, setGuides] = useWorkspaceState("coach.guides", {});
+  const guideKey = JSON.stringify([match.match_id, goal?.agreement?.id]);
+  const guide = guides[guideKey];
+  const decision: Decision | undefined = Object.hasOwn(modes, active)
+    ? (modes[active] ?? undefined)
+    : guide?.steps.some((step) => step.thread === active)
+      ? { phase: "initial", method: "question" }
+      : undefined;
+  function setDecision(value?: Decision) {
+    setModes((old) => ({ ...old, [active]: value ?? null }));
+  }
+  function saveGuide(value: ReviewGuide) {
+    setGuides((old) => ({ ...old, [guideKey]: value }));
+  }
+  function resume(id: string) {
+    const saved = threads.find((t) => t.id === id);
+    const step = guide.steps.find((s) => s.thread === id);
+    if (
+      !saved ||
+      (step &&
+        (step.seconds !== saved.review?.seconds ||
+          (step.event && step.event !== saved.review?.event_id)))
+    )
+      return setError("Esta conversación no está disponible en el perfil.");
+    select(saved);
+  }
+  function openStep(index: number) {
+    const step = guide.steps[index];
+    if (step.thread) return resume(step.thread);
+    void mark(step.seconds, { event_id: step.event }, index);
+  }
   const notes = data.annotations.filter(
     (n) => n.match_id === match.match_id && n.timestamp_seconds != null,
   );
@@ -99,11 +133,23 @@ export function ReplayReview({
       });
     return () => controller.abort();
   }, [url, profile, hasPoint, refresh]);
-  function select(t: ChatThread) {
+  function select(t: ChatThread, index?: number) {
+    const guided =
+      index !== undefined || guide?.steps.some((s) => s.thread === t.id);
+    if (guide)
+      saveGuide({
+        ...guide,
+        steps: guide.steps.map((s, i) =>
+          i === index ? { ...s, thread: t.id } : s,
+        ),
+        ...(guided ? { pending: t.id } : { free: t.id }),
+      });
     const seconds = t.review!.seconds;
     setTime(clock(seconds));
     onSelect(seconds);
-    if (active !== t.id) setMessages([]);
+    if (active !== t.id) {
+      setMessages([]);
+    }
     setActive(t.id);
     setError("");
     setRefresh((n) => n + 1);
@@ -111,6 +157,7 @@ export function ReplayReview({
   async function mark(
     seconds: number,
     extra: Partial<Pick<ReviewPoint, "event_id" | "annotation_id">> = {},
+    index?: number,
   ) {
     if (
       !Number.isInteger(seconds) ||
@@ -148,7 +195,7 @@ export function ReplayReview({
       );
       if (currentProfileId() !== profile) return;
       setThreads((old) => [created, ...old]);
-      select(created);
+      select(created, index);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -168,7 +215,7 @@ export function ReplayReview({
       active,
       content,
       choice,
-      suggest ? topic : null,
+      suggest ? topic : decision,
     ]);
     if (request.current?.key !== key)
       request.current = { key, id: crypto.randomUUID() };
@@ -178,14 +225,18 @@ export function ReplayReview({
         {
           content,
           client_request_id: request.current.id,
-          ...(suggest ? { suggest_moments: topic } : {}),
+          ...(suggest ? { suggest_moments: topic } : { decision }),
           ...(choice.model ? { inference: choice } : {}),
         },
         (event) => {
           if (event.type === "error") throw new Error(event.message);
           if (event.type === "done" && currentProfileId() === profile) {
             request.current = null;
-            setDrafts((old) => ({ ...old, [active]: "" }));
+            setDrafts((old) => {
+              const next = { ...old };
+              delete next[active];
+              return next;
+            });
           }
         },
         undefined,
@@ -225,6 +276,15 @@ export function ReplayReview({
           goal?.agreement?.terms.exercise ??
           "Marca el tiempo de juego. Solo enviar una pregunta consume una consulta."
         }
+      />
+      <Guide
+        match={match}
+        guide={guide}
+        active={thread}
+        save={saveGuide}
+        open={openStep}
+        resume={resume}
+        busy={busy}
       />
       {data.settings.replay_control ? (
         <OfficialReplay
@@ -341,7 +401,7 @@ export function ReplayReview({
       {point && (
         <>
           <h3>Jugada fijada · {clock(point.seconds)}</h3>
-          {!!suggestions?.length && (
+          {!decision && !!suggestions?.length && (
             <Button
               disabled={busy}
               variant="secondary"
@@ -390,6 +450,14 @@ export function ReplayReview({
                 )}
             </article>
           ))}
+          <DecisionReview
+            key={active}
+            match={match}
+            point={point}
+            decision={decision}
+            change={setDecision}
+            disabled={busy}
+          />
           <Field
             label="Pregunta al Coach"
             hint="Solo texto y cronología disponible. Confirmar una conclusión no modifica el plan."

@@ -111,3 +111,41 @@ test("una repetición verificada usa el reloj oficial sin aplicar el desfase ni 
   ).toBeEnabled();
   expect(turns).toBe(0);
 });
+
+test("guía por teclado conserva la pregunta del segundo punto y la consulta libre sin inferencia", async ({
+  page,
+}) => {
+  let turns = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/messages") && r.method() === "POST") turns++;
+  });
+  await page.goto("/#matches?match=EUW1_9000002&tab=replay");
+  const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+  const press = (name: string) =>
+    detail.getByRole("button", { name, exact: true }).press("Enter");
+  await detail.getByLabel("Foco de la guía").selectOption("rotations");
+  await press("Preparar guía");
+  await expect(detail.getByText(/Sin oportunidades verificadas/)).toBeVisible();
+  const draft = detail.getByLabel("Pregunta al Coach");
+  for (const time of ["0:00", "12:34", "13:00"]) {
+    await detail.getByLabel("Instante de juego").fill(time);
+    await press("Fijar jugada");
+    await expect(detail.getByText("Jugada fijada · " + time)).toBeVisible();
+    if (time !== "13:00") await press("Añadir jugada a la guía");
+    await draft.fill("¿Qué sabía a " + time + "?");
+  }
+  await press("Volver al punto pendiente");
+  await expect(draft).toHaveValue("¿Qué sabía a 12:34?");
+  await expect(detail.getByLabel("Contexto de la pregunta")).toHaveValue(
+    "initial",
+  );
+  await expect(
+    page.getByText("Cambios guardados", { exact: true }).first(),
+  ).toBeVisible();
+  await page.reload();
+  await press("Volver al punto pendiente");
+  await expect(draft).toHaveValue("¿Qué sabía a 12:34?");
+  await press("Volver a la consulta libre");
+  await expect(draft).toHaveValue("¿Qué sabía a 13:00?");
+  expect(turns).toBe(0);
+});

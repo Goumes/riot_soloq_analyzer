@@ -736,7 +736,19 @@ export class Repository {
     if (doc.workspace) {
       const current = await this.workspace();
       for (const [key, value] of Object.entries(doc.workspace))
-        if (!(key in current)) statements.push(meta(`workspace:${key}`, value));
+        if (
+          key === "coach.guides" ||
+          key === "coach.replayDrafts" ||
+          key === "coach.replayModes"
+        ) {
+          statements.push(
+            meta(`workspace:${key}`, {
+              ...doc.workspace[key],
+              ...current[key],
+            }),
+          );
+        } else if (!(key in current))
+          statements.push(meta(`workspace:${key}`, value));
     }
     const currentContext = contextForNotes || null;
     if (!existingContext)

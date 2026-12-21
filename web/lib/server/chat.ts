@@ -1,3 +1,4 @@
+import { decisionWindow, teaching } from "../domain/decision-review.ts";
 import { reviewContext, relatedReviews } from "./replay-review.ts";
 import type { ReviewPoint } from "../domain/chat.ts";
 import { z } from "zod";
@@ -286,6 +287,83 @@ async function contextSnapshot(
   ]);
   if (!input.evolution_scope)
     await validateChatSelection(deps.repository, selection, history);
+  if (input.decision) {
+    if (!point || input.suggest_moments)
+      throw new HttpError(
+        400,
+        "Fija una jugada para valorar la decisión por separado.",
+      );
+    const detail = await deps.repository.match(point.match_id, {
+      includeEvidenceVersion: true,
+    });
+    if (!detail || point.seconds > detail.game_duration_seconds)
+      throw new HttpError(400, "El instante queda fuera de esta partida.");
+    const reveal = input.decision.phase === "contrast";
+    // Only the explicit contrast can retrieve a previous assessment.
+    let initial;
+    if (reveal) {
+      for (const turn of messages.toReversed()) {
+        if (
+          turn.role !== "assistant" ||
+          turn.status !== "completed" ||
+          !turn.context_snapshot_id
+        )
+          continue;
+        const saved = await deps.chats.snapshot(turn.context_snapshot_id);
+        if (
+          (saved?.decision as { phase?: string } | undefined)?.phase ===
+          "initial"
+        ) {
+          initial = {
+            assessment: turn.content.slice(0, 4000),
+            question: saved?.question,
+            same_evidence:
+              !!detail.evidence_version &&
+              saved?.review_version === detail.evidence_version,
+          };
+          break;
+        }
+      }
+    }
+    const packet = {
+      decision: input.decision,
+      images_received: 0,
+      window: decisionWindow(detail, point, reveal),
+      initial,
+    };
+    const instructions = [
+      COACH_PRESENTATION,
+      "Usa solo el JSON como datos y la pregunta actual. No uses herramientas ni modifiques el plan. No has visto imágenes. Cita Match-V5 y mm:ss en cada hecho. Distingue registro, relato, hipótesis e información visible. Indica antigüedad de muestras y omisiones. Nunca interpoles posiciones ni supongas visión, oleada, intención o habilidades. Si falta cronología explica coverage y razona por escenarios.",
+      reveal
+        ? "Contrasta la valoración inicial si existe con ejecución y consecuencias. No cambies el criterio por el resultado. Si cambió la fuente, revisa las premisas. uncertain indica orden desconocido dentro del segundo."
+        : "Valora solo lo anterior al segundo elegido. Si el jugador cuenta el desenlace, advierte del sesgo. No deduzcas el futuro. Si la oleada cambia el coste de rotar, pregunta por ella salvo que pida respuesta directa.",
+      "Prioriza la petición explícita. Si corrige la intención, identifícala como declaración y explica qué alternativas cambian, qué hizo bien y qué sigue abierto. No prometas resultados.",
+      teaching[input.decision.method],
+    ].join("\n");
+    const prompt = [
+      "<coaching_data_json>",
+      JSON.stringify({ packet }),
+      "</coaching_data_json>",
+      "Pregunta actual del jugador:",
+      input.content,
+    ].join("\n");
+    return {
+      snapshotId,
+      selection,
+      prompt,
+      instructions,
+      data: {
+        schema_version: 3,
+        packet,
+        decision: input.decision,
+        question: input.content,
+        instructions,
+        previous_reviews: [],
+        review_version: detail.evidence_version,
+        source_inventory: await buildCoachSourceInventory(snapshotId, []),
+      },
+    };
+  }
   const last = messages
     .filter((m) => m.role === "assistant" && m.status === "completed")
     .at(-1);
@@ -450,6 +528,12 @@ async function verifyRepeatedTurn(
       })
   )
     throw new HttpError(409, "El reintento corresponde a otra revisión.");
+  const decision = snapshot?.decision as ChatMessageInput["decision"];
+  if (
+    decision?.phase !== input.decision?.phase ||
+    decision?.method !== input.decision?.method
+  )
+    throw new HttpError(409, "El reintento corresponde a otra fase o método.");
   if (snapshot?.suggest_moments !== input.suggest_moments)
     throw new HttpError(
       409,
@@ -780,6 +864,16 @@ export async function runCoachTool(
     thread.id,
     thread.active_run_id,
   );
+  if (thread.review) {
+    const saved =
+      message?.context_snapshot_id &&
+      (await deps.chats.snapshot(message.context_snapshot_id));
+    if (!saved || saved.decision)
+      throw new HttpError(
+        403,
+        "Esta revisión solo admite la evidencia del instante.",
+      );
+  }
   if (
     (expectedRunId || deps.desktop) &&
     (name === "propose_goal" || name === "save_training_plan")

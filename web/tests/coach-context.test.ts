@@ -1127,3 +1127,147 @@ test("ventanas de bajas propias separan cobertura, empates, ceros y extremos inc
   assert.equal(result.post_kill_coverage, 1);
   assert.equal(result.examples[0].post_kill?.length, 3);
 });
+
+test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contrastar", async (t) => {
+  const { decisionWindow } = await import("../lib/domain/decision-review.ts");
+  const { repo, seed, deps, calls } = await setup(t, 1);
+  const match = (await repo.match(seed.matches[0].match_id))!;
+  const timeline = match.timeline!;
+  const review = {
+    version: 1 as const,
+    match_id: match.match_id,
+    seconds: 754,
+  };
+  const detail = {
+    ...match,
+    kills: 0,
+    deaths: 0,
+    assists: 0,
+    game_duration_seconds: 1800,
+    timeline: {
+      ...timeline,
+      data_quality: { valid_for_event_metrics: true },
+      snapshots: [0, 720, 780, 1800].map((timestamp_seconds) => ({
+        ...timeline.snapshots[0],
+        timestamp_seconds,
+        snapshot_id: "sample" + timestamp_seconds,
+      })),
+      events: [
+        {
+          event_id: "before",
+          type: "WARD_PLACED",
+          timestamp_seconds: 710,
+          state_after: "FUTURO",
+        },
+        { event_id: "same", type: "ITEM_PURCHASED", timestamp_seconds: 754.5 },
+        {
+          event_id: "dragon",
+          type: "ELITE_MONSTER_KILL",
+          timestamp_seconds: 770,
+          killer_team_id: 100,
+        },
+      ],
+    },
+  };
+  const event = detail.timeline.events[2];
+  t.mock.method(repo, "match", async () => detail);
+  const thread = await createChatThread(deps, { review, title: "FUTURO" });
+  const before = decisionWindow(detail, review, false);
+  assert.equal(before.before?.offset_seconds, -34);
+  assert.equal(before.events.length, 1);
+  assert.equal(decisionWindow(detail, { seconds: 0 }, false).before, null);
+  assert.equal(
+    decisionWindow({ ...detail, timeline: null }, review, false).omitted,
+    null,
+  );
+  assert.equal(
+    decisionWindow({ ...detail, deaths: 1 }, review, false).coverage,
+    "scoreboard",
+  );
+  const after = decisionWindow(detail, review, true);
+  assert.equal(after.after?.timestamp_seconds, 780);
+  assert.equal(after.events[1].phase, "uncertain");
+  const original = deps.bridge.turn.bind(deps.bridge);
+  deps.bridge.turn = async (input) => {
+    await assert.rejects(
+      runCoachTool(deps, thread.id, "get_match", { match_id: match.match_id }),
+      /solo admite/,
+    );
+    return original(input);
+  };
+  async function ask(
+    phase: "initial" | "contrast",
+    method: "direct" | "explain" | "question" | "hint" = "direct",
+  ) {
+    const n = calls.length;
+    const response = await sendChatMessage(deps, thread.id, {
+      content: "Quería ir al río. ¿Qué coste tenía salir?",
+      client_request_id: crypto.randomUUID(),
+      decision: { phase, method },
+    });
+    await response.text();
+    assert.equal(calls.length, n + 1);
+    return String(calls.at(-1)!.prompt);
+  }
+  const first = await ask("initial");
+  assert.doesNotMatch(
+    first,
+    /FUTURO|770|780|ITEM_PURCHASED|"win"|Respuesta sintética/,
+  );
+  const contrast = await ask("contrast");
+  assert.match(contrast, /Respuesta sintética/);
+  event.killer_team_id = 200;
+  detail.win = !detail.win;
+  assert.equal(await ask("initial"), first);
+  assert.notEqual(await ask("contrast"), contrast);
+  for (const method of ["explain", "question", "hint"] as const) {
+    await ask("initial", method);
+    assert.notEqual(calls.at(-1)!.instructions, calls[0].instructions);
+  }
+  const dense = {
+    ...detail,
+    deaths: 1,
+    timeline: {
+      ...detail.timeline,
+      events: [
+        ...Array.from({ length: 12 }, (_, i) => ({
+          event_id: String(i),
+          type: "WARD_PLACED",
+          timestamp_seconds: 700 + i,
+        })),
+        {
+          event_id: "death",
+          type: "CHAMPION_KILL",
+          timestamp_seconds: 754,
+          victim_participant_id: detail.participant_id,
+        },
+      ],
+    },
+  };
+  const point = { ...review, event_id: "death" };
+  const old = await coachingEvidence(
+    repo,
+    match.match_id,
+    { at_seconds: 754 },
+    dense,
+  );
+  const selected = decisionWindow(dense, point, true);
+  assert.ok(
+    old && old.events && !old.events.some((e) => e.event_id === "death"),
+  );
+  assert.equal(selected.events[11].selected, true);
+  assert.equal(selected.omitted, 1);
+  assert.equal(
+    decisionWindow(dense, point, true, 1).events[0].timestamp_seconds,
+    711,
+  );
+  t.diagnostic(
+    JSON.stringify({
+      initialBytes: Buffer.byteLength(first),
+      contrastBytes: Buffer.byteLength(contrast),
+      oldDenseBytes: Buffer.byteLength(JSON.stringify(old)),
+      denseBytes: Buffer.byteLength(JSON.stringify(selected)),
+      requests: calls.length,
+    }),
+  );
+});

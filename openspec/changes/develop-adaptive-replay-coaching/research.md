@@ -40,3 +40,19 @@ Clasificar primero las dudas residuales por precisión espacial, visibilidad, es
 ### D. ¿Hay progreso fuera de la revisión?
 
 Separar oportunidades nuevas de puntos repetidos. Definir antes del ensayo la competencia, la señal observable, el contexto comparable y qué cuenta como ayuda. Comparar reconocimiento y ejecución por separado, con ejemplos contrarios y exclusiones. Una preferencia por un método y una mejora observada son resultados distintos. Quedan por validar la cantidad mínima de evidencia por competencia y el criterio de vigencia entre parches. Hasta entonces mostrar casos y límites sin clasificar dominio automáticamente.
+
+## Activación sobre 202d4fc
+
+La solicitud del jugador activa el recorrido textual. La PR #73 integró 1.1–1.3 de replays. Se conserva ReviewPoint v1 en conversación v2, con partida e instante relativos al perfil, y Agreement v2 con versiones previas. Un plan anterior sin acuerdo sigue admitiendo revisión manual. El turno opcional decision separa initial y contrast. El servidor selecciona los campos antes de construir el prompt y bloquea consultas y escrituras de herramientas para ambas fases. La versión completa de la fuente queda en la instantánea privada del turno. El título, notas, vínculos e historial libre no forman parte de la valoración inicial. El jugador puede revelar el desenlace en su propia pregunta.
+
+Se guarda la guía v1 en web_workspace por partida y versión del acuerdo dentro del perfil. Los borradores y preferencias se indexan por hilo. En restauración se incorporan las entradas ausentes y prevalece la local en colisiones. Las copias anteriores sin estos campos no generan observaciones. Para revertir, conservar una copia actual y recuperar la copia previa en el lector anterior. El esquema estricto anterior puede rechazar preferencias nuevas y la copia previa no incluye cambios posteriores.
+
+### Criterio propuesto para el experimento D
+
+Antes de clasificar progreso hay que acordar la señal observable con el jugador. Para una salida de línea se requiere una alternativa real y evidencia de la oleada y del coste. Para una congelación, una descripción verificable de la oleada. Una baja o un objetivo por sí solos no son oportunidades. La pregunta neutra no da la respuesta. Una pista, ejemplo resuelto o solución anterior a la identificación impide acreditar reconocimiento espontáneo en ese caso. Reabrir o corregir una jugada conserva la oportunidad original. El conocimiento expresado no implica ejecución.
+
+Comparar únicamente la misma competencia, rol, campeón, parche, contexto y versión de ejercicio. Separar reconocimiento y ejecución, asistidos y autónomos. Una ejecución no observada queda excluida aunque el resultado sea favorable. Mostrar 0 de 2 cuando hubo dos ocasiones evaluables sin aciertos y «sin oportunidades» ante denominador cero. Una fuente corregida requiere nueva revisión. No asignar niveles ni atribuir causalidad. Quedan por acordar el mínimo de casos y la vigencia entre parches.
+
+### Cobertura pendiente
+
+No se amplía la ingestión. Daño acumulado no identifica una habilidad esquivada, un guardián no demuestra visibilidad efectiva y una posición a 720 no sitúa al jugador en 754. La integración con el reproductor y el experimento C siguen condicionados por las tareas de replays. El contraste con un proveedor simulado verifica la selección y las instrucciones. La calidad pedagógica requiere respuestas reales y el dictamen del jugador.

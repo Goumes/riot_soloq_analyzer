@@ -25,3 +25,34 @@ export function reviewCandidates(match: MatchDetail, topic: string) {
       ),
   );
 }
+
+export type ReviewGuide = NonNullable<
+  import("./workspace.ts").Workspace["coach.guides"]
+>[string];
+
+export function prepareGuide(
+  match: MatchDetail,
+  focus: ReviewGuide["focus"],
+): ReviewGuide {
+  // A captured objective alone cannot establish that the player could rotate.
+  const objectives = reviewCandidates(match, "objective_events");
+  const deaths = reviewCandidates(match, "player_deaths");
+  const candidates =
+    focus === "rotations"
+      ? []
+      : focus === "objectives"
+        ? objectives
+        : focus === "survival"
+          ? deaths
+          : [...objectives, ...deaths];
+  return {
+    version: 1,
+    focus,
+    steps: candidates
+      .sort((a, b) => a.seconds - b.seconds)
+      .map((m) => ({
+        seconds: Math.floor(m.seconds),
+        event: m.reference_id,
+      })),
+  };
+}

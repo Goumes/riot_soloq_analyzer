@@ -14,6 +14,12 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **WHEN** falta la conexión, hay una discrepancia de partida o la sesión corresponde a juego en curso
 - **THEN** se desactivan control y captura, se explica la limitación y se conserva la consulta manual del historial de partidas terminadas
 
+#### Scenario: Distinguir automáticamente el modo antes de transmitir
+
+- **WHEN** la sesión es en vivo, de espectador, ambigua o cambia durante la conexión
+- **THEN** el host bloquea el envío a playback y la captura, invalida el vínculo y conserva la revisión manual
+- **AND** la confirmación de partida nunca sustituye la verificación automática de una repetición descargada
+
 #### Scenario: Cerrar la repetición con actualización al volver activa
 
 - **WHEN** se cierra una repetición vinculada y se vuelve a SoloQ Lab tras un minuto con la actualización al volver activada

@@ -53,6 +53,7 @@ export async function prepareFrames({
   duration,
   signal,
   playback,
+  verifyCapture,
   window,
   instance,
 }) {
@@ -89,6 +90,7 @@ export async function prepareFrames({
           const current = await playback({ time, paused: true });
           validate(current.paused && Math.floor(current.time) === time);
           validate((await window.verified(instance, handle, signal)) === true);
+          await verifyCapture();
           signal.throwIfAborted();
           const frame = await window.capture(instance, handle, signal);
           try {

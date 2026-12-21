@@ -9,6 +9,8 @@ async function setup(verification?: Promise<boolean>) {
   const state = {
     ...original,
     valid: true,
+    liveSpectator: false,
+    switchOnWindowCheck: false,
     wrongTime: false,
     instance: "one",
     cancel: false,
@@ -22,7 +24,9 @@ async function setup(verification?: Promise<boolean>) {
       await state.delay;
       return {
         instance: state.instance,
-        mode: "replay",
+        downloadedReplay: true,
+        liveGame: false,
+        liveSpectator: state.liveSpectator,
         compatible: true,
         match: target.match,
       };
@@ -39,10 +43,13 @@ async function setup(verification?: Promise<boolean>) {
     },
     {
       select: () => 1,
-      verified: (instance: string, handle: number) =>
-        frames.length && verification
+      verified: (instance: string, handle: number) => {
+        if (state.switchOnWindowCheck && commands.length)
+          state.liveSpectator = true;
+        return frames.length && verification
           ? verification
-          : state.valid && instance === "one" && handle === 1,
+          : state.valid && instance === "one" && handle === 1;
+      },
       capture: () => {
         const pixels = new Uint8Array([5, 6, 7, 255]);
         const thumbnail = pixels.slice();
@@ -222,4 +229,14 @@ test("una miniatura transferida no impide borrar las demás capturas", async () 
   assert.ok(
     frames.every((frame) => !frame.byteLength || frame.every((n) => n === 0)),
   );
+});
+
+test("pasar a espectador al comprobar la ventana impide capturar y restaurar", async () => {
+  const { state, prepare, commands, frames } = await setup();
+  state.switchOnWindowCheck = true;
+  await assert.rejects(prepare([754]));
+  assert.deepEqual(frames, []);
+  assert.deepEqual(commands, [{ time: 754, paused: true }]);
+  state.liveSpectator = false;
+  await assert.rejects(prepare([754]));
 });

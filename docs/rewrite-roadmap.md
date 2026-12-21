@@ -10,8 +10,7 @@ La [revisión de las 16 especificaciones](audit/openspec-inventory.md#revisión-
 
 | Prioridad | Cambio | Requisito de entrada | Resultado exigido | Tras |
 |---|---|---|---| --- |
-| 3 | [validate-strategic-outcomes](../openspec/changes/validate-strategic-outcomes/tasks.md) | Candidato personalizado para Windows | Probar el recorrido con el responsable y resolver la aceptación individual con sus comentarios y los controles técnicos del paquete. | — |
-| 4 | [review-replays-with-coach](../openspec/changes/review-replays-with-coach/tasks.md) | Recorrido personal aceptado en Windows | Revisar la repetición oficial con el Coach por texto, con capturas opcionales por pregunta. Recuperar cada jugada y lo aprendido desde la partida o el ejercicio. | 3 |
+| 4 | [review-replays-with-coach](../openspec/changes/review-replays-with-coach/tasks.md) | Recorrido personal aceptado en Windows | Revisar la repetición oficial con el Coach por texto, con capturas opcionales por pregunta. Recuperar cada jugada y lo aprendido desde la partida o el ejercicio. | — |
 
 ### Cómo seleccionar trabajo
 

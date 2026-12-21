@@ -12,7 +12,7 @@ El jugador quiere discutir una jugada mientras mira su repetición oficial y rec
 
 ### Dependencies
 
-Iniciar tras la aceptación individual de la base en [`validate-strategic-outcomes`](../validate-strategic-outcomes/tasks.md). Reutilizar los acuerdos y la revisión de ejercicios de [`personalize-training-loop`](../archive/2026-12-19-personalize-training-loop/tasks.md). Distinguir el cierre de una repetición de la actualización opcional al volver de [`load-match-history-on-demand`](../archive/2026-12-19-load-match-history-on-demand/tasks.md). Apoyarse en `implement-evidence-traceability` y `redesign-ai-coaching` para referencias y turnos.
+Iniciar tras la aceptación individual de la base en [`validate-strategic-outcomes`](../archive/2026-12-21-validate-strategic-outcomes/tasks.md). Reutilizar los acuerdos y la revisión de ejercicios de [`personalize-training-loop`](../archive/2026-12-19-personalize-training-loop/tasks.md). Distinguir el cierre de una repetición de la actualización opcional al volver de [`load-match-history-on-demand`](../archive/2026-12-19-load-match-history-on-demand/tasks.md). Apoyarse en `implement-evidence-traceability` y `redesign-ai-coaching` para referencias y turnos.
 
 ## Capabilities
 

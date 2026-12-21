@@ -70,7 +70,6 @@ Cada fila contrasta los grupos de requisitos de una spec con sus entradas, contr
 
 | Cambio y decisión | Evidencia y trabajo restante |
 |---|---|
-| [validate-strategic-outcomes](../../openspec/changes/validate-strategic-outcomes/tasks.md) · Por versión | Probar el recorrido personalizado con el responsable en Windows, comprobar los controles técnicos aplicables y registrar su decisión. La evaluación con otros jugadores se retoma cuando decida compartir la versión. |
 | [review-replays-with-coach](../../openspec/changes/review-replays-with-coach/tasks.md) · Repeticiones | Tras la aceptación individual, vincular conversaciones a jugadas. Verificar control de la repetición en Windows, recuperación sin vídeo y consumo con y sin capturas. |
 
 ### Planes retirados
@@ -83,6 +82,7 @@ Se retiran las tres tareas sin iniciar de `deepen-match-diagnostics` sin incorpo
 
 | Archivo y commit | Evidencia observada y alcance |
 |---|---|
+| [Aceptación individual de r4](../../openspec/changes/archive/2026-12-21-validate-strategic-outcomes/evidence/personal-windows.md#dictamen-individual-de-r4) · `c81acf1` | Windows 11 con WebView2 159.0.4402.72. Actualización manual y al regresar, entrenamiento sintético y Coach real. Accesibilidad en WebView2 aplazada. La utilidad sostenida queda abierta. |
 | [Entrenamiento personal](../../openspec/changes/archive/2026-12-19-personalize-training-loop/verification.md) · `569f19b`, `d9d47e4`, `992b45b`, `c67adb5`, `233db48` | Acuerdos versionados, práctica y revisiones por perfil con evidencia sintética. Pendientes la aceptación en Windows y la utilidad longitudinal. |
 | [Historial bajo demanda](../../openspec/changes/archive/2026-12-19-load-match-history-on-demand/verification.md) · `f0168b8`, `863f6c2` | Lotes de hasta 50 al vincular y diez novedades al abrir o regresar con consentimiento. Cobertura por perfil, recuperación manual y pausas probadas con SQLite y Chromium. Queda la aceptación del paquete Windows. |
 | [Aislamiento y puente](../../openspec/changes/archive/2026-12-19-harden-security/tasks.md) · `5cf05c7`, `f5dd1d6` | Identidades emuladas en 22 patrones de ruta, 87 respuestas y 14 casos HTTP de callbacks locales. Los tres requisitos ya estaban incorporados. El ensayo del proveedor real se reserva para [perfiles alojados](../rewrite-roadmap.md#trabajo-fuera-de-la-cola). |

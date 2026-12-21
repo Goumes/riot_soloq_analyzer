@@ -749,7 +749,7 @@ export function LabApp() {
               }
             >
               <MatchDetailView
-                key={`${matchId}:${matchOptions.tab || "summary"}:${matchOptions.goalId || ""}`}
+                key={`${matchId}:${matchOptions.tab || "summary"}:${matchOptions.goalId || ""}:${matchOptions.review || ""}`}
                 data={data}
                 reload={reload}
                 notify={notify}

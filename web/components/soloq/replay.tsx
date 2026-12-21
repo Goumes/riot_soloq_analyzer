@@ -1,4 +1,5 @@
 "use client";
+import { ReplayReview } from "./replay-review";
 import { useFormDraft } from "@/lib/client/form-drafts";
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Play, Video } from "lucide-react";
@@ -32,7 +33,17 @@ export function ReplayPanel({
   reload,
   notify,
   selectedTime,
-}: ViewProps & { match: MatchDetail; selectedTime: number | null }) {
+  goalId,
+  initialThread,
+  onSelect,
+  openMatch,
+}: ViewProps & {
+  goalId?: string;
+  initialThread?: string;
+  onSelect: (time: number) => void;
+  match: MatchDetail;
+  selectedTime: number | null;
+}) {
   const saved = data.annotations.find(
     (a) => a.match_id === match.match_id && a.vod_url,
   );
@@ -173,6 +184,18 @@ export function ReplayPanel({
           </p>
         )}
       </Panel>
+      <ReplayReview
+        match={match}
+        data={data}
+        goalId={goalId}
+        initialThread={initialThread}
+        openMatch={openMatch}
+        selectedTime={selectedTime}
+        onSelect={onSelect}
+        readClock={() =>
+          video.current ? Math.floor(video.current.currentTime - offset) : null
+        }
+      />
     </>
   );
 }

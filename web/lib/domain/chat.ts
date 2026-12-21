@@ -72,14 +72,29 @@ export const chatSelectionSchema = z.object({
   match_ids: z.array(identifier).max(30).optional(),
   goal_ids: z.array(identifier).max(30).optional(),
 });
+export const reviewPointSchema = z.strictObject({
+  version: z.literal(1),
+  match_id: identifier,
+  seconds: z.number().int().nonnegative(),
+  event_id: identifier.optional(),
+  annotation_id: identifier.optional(),
+  exercise: z
+    .strictObject({ goal_id: identifier, agreement_id: identifier })
+    .optional(),
+});
+export type ReviewPoint = z.infer<typeof reviewPointSchema>;
 export const chatThreadInputSchema = chatSelectionSchema
   .extend({
+    review: reviewPointSchema.optional(),
     title: z.string().trim().min(1).max(120).optional(),
   })
   .strict();
 export const chatMessageInputSchema = chatSelectionSchema
   .extend({
     content: z.string().trim().min(1).max(20000),
+    suggest_moments: z
+      .enum(["all", "player_deaths", "late_player_deaths", "objective_events"])
+      .optional(),
     client_request_id: z.string().min(8).max(150),
     evolution_scope: evolutionScopeSchema.optional(),
     training_turn: z
@@ -92,6 +107,9 @@ export const chatMessageInputSchema = chatSelectionSchema
   })
   .strict();
 export const chatThreadSchema = z.object({
+  review: reviewPointSchema
+    .extend({ confirmed_message_id: identifier.optional() })
+    .optional(),
   id: identifier,
   title: z.string().min(1).max(120),
   title_source: z.enum(["automatic", "manual"]).optional(),
@@ -130,6 +148,16 @@ export function mergeChatThread(
 export const chatMessageSchema = z.object({
   id: identifier,
   thread_id: identifier,
+  review_links: z
+    .array(
+      z.strictObject({
+        thread_id: identifier,
+        match_id: identifier,
+        seconds: z.number().int().nonnegative(),
+      }),
+    )
+    .max(2)
+    .optional(),
   role: z.enum(["user", "assistant"]),
   content: z.string().max(500000),
   status: z.enum([
@@ -241,7 +269,7 @@ export const chatProposalSchema = z.discriminatedUnion("kind", [
 ]);
 export const chatBackupSchema = z
   .object({
-    version: z.literal(1),
+    version: z.union([z.literal(1), z.literal(2)]),
     threads: z.array(chatThreadSchema).max(500),
     messages: z.array(chatMessageSchema).max(10000),
     proposals: z.array(chatProposalSchema).max(2000),
@@ -258,7 +286,8 @@ export const chatBackupSchema = z
       .max(1000)
       .default([]),
   })
-  .strict();
+  .strict()
+  .refine((b) => b.version === 2 || !b.threads.some((t) => t.review));
 export type ChatThread = z.infer<typeof chatThreadSchema>;
 export type ChatMessage = z.infer<typeof chatMessageSchema>;
 export type ChatProposal = z.infer<typeof chatProposalSchema>;

@@ -1196,3 +1196,25 @@ body {
 .chart-legend small {
   color: #9aafc4;
 }
+
+.replay-review .vod-actions {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+.replay-review article {
+  margin-block: 1rem;
+  padding: 1rem;
+  background: var(--background);
+  border-radius: 0.6rem;
+}
+.replay-review .field,
+.replay-review h3 {
+  margin-block: 0.75rem;
+}
+.replay-review .vod-actions .field {
+  margin-block: 0;
+}
+.replay-review .btn {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -292,6 +292,12 @@ function Practice(props: HomeProps & { report: PersonalReport; id: string }) {
         >
           Ver partida
         </Button>
+        <Button
+          variant="ghost"
+          onClick={() => openMatch(id, { goalId, tab: "replay" })}
+        >
+          Revisar jugada con el Coach
+        </Button>
       </div>
       <span role="status">{status}</span>
       {error && <p role="alert">{error}</p>}

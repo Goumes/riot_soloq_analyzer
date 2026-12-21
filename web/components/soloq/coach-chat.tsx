@@ -1,4 +1,5 @@
 "use client";
+import { clock } from "./shared";
 import { AgreementSummary, agreementTexts } from "./agreement-summary";
 import { useWorkspaceHas, useWorkspaceState } from "@/lib/client/workspace";
 import { trainingRole } from "@/lib/domain/profiles";
@@ -1297,6 +1298,21 @@ export function CoachChat({
             <div>
               <span className="coach-chat-status-dot" data-ready={ready} />
               <strong>
+                {thread?.review && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() =>
+                      openMatch(thread.review!.match_id, {
+                        tab: "replay",
+                        time: thread.review!.seconds,
+                        review: thread.id,
+                      })
+                    }
+                  >
+                    Jugada · {clock(thread.review.seconds)}
+                  </button>
+                )}
                 {thread?.title ||
                   threads.find((item) => item.id === rememberedThread)?.title ||
                   "Nueva conversación"}
@@ -1595,6 +1611,23 @@ export function CoachChat({
                           </small>
                         )}
                       </div>
+                      {message.review_links?.map((link) => (
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          key={link.thread_id}
+                          onClick={() =>
+                            openMatch(link.match_id, {
+                              tab: "replay",
+                              time: link.seconds,
+                              review: link.thread_id,
+                            })
+                          }
+                        >
+                          Ver antecedente · {link.match_id} ·{" "}
+                          {clock(link.seconds)}
+                        </button>
+                      ))}
                       {message.content ? (
                         <CoachMessageBody
                           text={message.content}

@@ -2177,3 +2177,156 @@ test("escritorio exige una tarjeta terminada y la decisión del perfil antes de 
   assert.equal((packet.personal_training as unknown[]).length, 1);
   assert.match(JSON.stringify(packet.active_goals), /Coordinar la entrada/);
 });
+
+test("una jugada fija el tiempo, distingue hipótesis de confirmaciones y no comparte turnos entre perfiles", async (t) => {
+  const { db, bucket, deps, chats, bridge, repository } = await setup(t);
+  const review = {
+    version: 1 as const,
+    match_id: sample.match_id,
+    seconds: 754,
+  };
+  for (const invalid of [
+    { ...review, seconds: 1801 },
+    { ...review, event_id: "foreign" },
+    { ...review, annotation_id: "missing" },
+  ])
+    await assert.rejects(createChatThread(deps, { review: invalid }));
+  const thread = await createChatThread(deps, { review });
+  await chatDetail(deps, thread.id);
+  assert.equal(bridge.calls.length, 0);
+  const before = await repository.context();
+  const ask = async (id: string, content: string) => {
+    await (
+      await sendChatMessage(deps, id, {
+        content,
+        client_request_id: crypto.randomUUID(),
+      })
+    ).text();
+    const call = bridge.calls.at(-1)!;
+    return JSON.parse(
+      String(call.prompt)
+        .split("<coaching_data_json>")[1]
+        .split("</coaching_data_json>")[0],
+    );
+  };
+  const first = await ask(thread.id, "¿Tenía visión del arbusto del dragón?");
+  assert.equal(first.packet.review.seconds, 754);
+  assert.equal(first.packet.images_received, 0);
+  assert.equal(first.packet.coverage, "missing");
+  assert.deepEqual(first.previous_reviews, []);
+  assert.match(String(bridge.calls[0].instructions), /no has visto imágenes/);
+  const messages = (await chatDetail(deps, thread.id)).messages;
+  assert.equal(bridge.calls.length, 1);
+  const other = await new ProfilesRepository(db.asD1(), bucket.asR2()).create({
+    label: "Otro perfil",
+    role: "BOTTOM",
+    document: {
+      schema_version: 3,
+      player: { ...player, puuid: "foreign-player" },
+      matches: [sample],
+    },
+  });
+  const foreign = new ChatRepository(db.asD1(), bucket.asR2(), other.id);
+  await foreign.createThread({ ...thread, review: { ...review, seconds: 0 } });
+  assert.equal((await foreign.thread(thread.id))?.review?.seconds, 0);
+  assert.equal((await chats.thread(thread.id))?.review?.seconds, 754);
+  await assert.rejects(foreign.confirmReview(thread.id, messages[1].id));
+  await assert.rejects(chats.confirmReview(thread.id, messages[0].id));
+  const follow = async (content: string) =>
+    ask((await createChatThread(deps, {})).id, content);
+  const related = await follow("¿Cómo preparar el arbusto del dragón?");
+  assert.equal(related.previous_reviews[0].status, "hypothesis");
+  assert.equal(related.previous_reviews[0].link.seconds, 754);
+  assert.equal(related.previous_reviews[0].evidence_status, "current");
+  await repository.importDocument(
+    parseDocument({
+      schema_version: 3,
+      player,
+      matches: [{ ...sample, kills: 5 }],
+    }),
+  );
+  const confirm = (profile_id: string, token?: string) =>
+    handleChatApi(
+      new Request(
+        deps.appUrl + "/api/coach/threads/" + thread.id + "/confirm-review",
+        {
+          method: "POST",
+          headers: {
+            Origin: deps.appUrl,
+            "Content-Type": "application/json",
+            ...(token ? { Authorization: "Bearer " + token } : {}),
+          },
+          body: JSON.stringify({ profile_id, message_id: messages[1].id }),
+        },
+      ),
+      ["coach", "threads", thread.id, "confirm-review"],
+      deps,
+    );
+  await assert.rejects(confirm(other.id), /perfil/);
+  await assert.rejects(confirm(chats.profileId, deps.token), /conversación/);
+  await confirm(chats.profileId);
+  const confirmed = (await follow("¿Puedo entrar al arbusto del dragón?"))
+    .previous_reviews[0];
+  assert.equal(confirmed.status, "player_confirmed");
+  assert.equal(confirmed.evidence_status, "corrected");
+  assert.deepEqual(
+    (await follow("¿Cómo mejorar mi farmeo bajo torre?")).previous_reviews,
+    [],
+  );
+  assert.equal(bridge.calls.length, 4);
+  assert.deepEqual(await repository.context(), before);
+  const backup = await chats.backup();
+  assert.equal(backup.version, 2);
+  assert.ok(!chatBackupSchema.safeParse({ ...backup, version: 1 }).success);
+  assert.deepEqual(
+    chatBackupSchema.parse(backup).threads.find((t) => t.id === thread.id)
+      ?.review,
+    { ...review, confirmed_message_id: messages[1].id },
+  );
+});
+
+test("una nota en el segundo cero conserva su instante y una sugerencia solo consume el turno solicitado", async (t) => {
+  const { deps, bridge, repository, chats } = await setup(t);
+  const stamp = new Date().toISOString();
+  const review = {
+    version: 1 as const,
+    match_id: sample.match_id,
+    seconds: 0,
+    annotation_id: "opening",
+  };
+  await repository.saveAnnotation({
+    id: "opening",
+    match_id: sample.match_id,
+    kind: "question",
+    timestamp_seconds: 0,
+    body: "¿Y la entrada al río?",
+    event_id: null,
+    goal_id: null,
+    vod_url: "https://private.invalid/video",
+    vod_offset_seconds: 12,
+    created_at: stamp,
+    updated_at: stamp,
+    exercise_applied: null,
+  });
+  await assert.rejects(
+    createChatThread(deps, { review: { ...review, seconds: 12 } }),
+  );
+  const thread = await createChatThread(deps, { review });
+  const input = { ...question, suggest_moments: "all" as const };
+  await (await sendChatMessage(deps, thread.id, input)).text();
+  await (await sendChatMessage(deps, thread.id, input)).text();
+  assert.equal(bridge.calls.length, 1);
+  const prompt = String(bridge.calls[0].prompt);
+  assert.match(prompt, /entrada al río/);
+  assert.doesNotMatch(prompt, /private.invalid/);
+  assert.match(prompt, /"review_candidates":\[\]/);
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, {
+      ...input,
+      suggest_moments: "objective_events",
+    }),
+    /selección de jugadas/,
+  );
+  const saved = await chats.thread(thread.id);
+  assert.deepEqual(saved?.review, review);
+});

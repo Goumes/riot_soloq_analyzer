@@ -1,3 +1,5 @@
+import { reviewContext, relatedReviews } from "./replay-review.ts";
+import type { ReviewPoint } from "../domain/chat.ts";
 import { z } from "zod";
 import {
   coachChoiceSchema,
@@ -89,8 +91,21 @@ export async function validateChatSelection(
 }
 export async function createChatThread(
   deps: ChatDependencies,
-  input: { title?: string; match_ids?: string[]; goal_ids?: string[] },
+  input: {
+    review?: ReviewPoint;
+    title?: string;
+    match_ids?: string[];
+    goal_ids?: string[];
+  },
 ) {
+  if (input.review) {
+    await reviewContext(deps.repository, input.review, true);
+    input = {
+      ...input,
+      match_ids: [input.review.match_id],
+      goal_ids: input.review.exercise ? [input.review.exercise.goal_id] : [],
+    };
+  }
   await validateChatSelection(deps.repository, input);
   const stamp = new Date().toISOString();
   const goals =
@@ -101,6 +116,7 @@ export async function createChatThread(
     [];
   return deps.chats.createThread({
     id: crypto.randomUUID(),
+    ...(input.review ? { review: input.review } : {}),
     title: input.title || "Nueva conversación",
     title_source: input.title ? "manual" : "automatic",
     title_revision: 0,
@@ -247,10 +263,23 @@ async function contextSnapshot(
   input: ChatMessageInput,
 ) {
   const snapshotId = crypto.randomUUID();
-  const selection = {
-    match_ids: input.match_ids ?? thread.match_ids,
-    goal_ids: input.goal_ids ?? thread.goal_ids,
-  };
+  const point = thread.review;
+  if (input.suggest_moments && !point)
+    throw new HttpError(400, "Selecciona una jugada para pedir sugerencias.");
+  if (point && (input.training_turn || input.evolution_scope))
+    throw new HttpError(
+      400,
+      "Abre otra conversación para cambiar el contexto de la jugada.",
+    );
+  const selection = point
+    ? {
+        match_ids: [point.match_id],
+        goal_ids: point.exercise ? [point.exercise.goal_id] : [],
+      }
+    : {
+        match_ids: input.match_ids ?? thread.match_ids,
+        goal_ids: input.goal_ids ?? thread.goal_ids,
+      };
   const [history, messages] = await Promise.all([
     loadCoachPlayerHistory(deps.repository),
     deps.chats.messages(thread.id),
@@ -268,18 +297,27 @@ async function contextSnapshot(
         (id): id is string => typeof id === "string",
       )
     : [];
-  const player = await buildPlayerContext(
+  const reviews = await relatedReviews(
     deps.repository,
-    selection,
+    deps.chats,
+    thread.id,
     input.content,
-    messages,
-    previousFocus,
-    {
-      history,
-      evolutionScope: input.evolution_scope,
-      trainingTurn: input.training_turn,
-    },
+    point?.exercise?.agreement_id ?? input.training_turn?.agreementId,
   );
+  const player = point
+    ? await reviewContext(deps.repository, point, false, input.suggest_moments)
+    : await buildPlayerContext(
+        deps.repository,
+        selection,
+        input.content,
+        messages,
+        previousFocus,
+        {
+          history,
+          evolutionScope: input.evolution_scope,
+          trainingTurn: input.training_turn,
+        },
+      );
   const data = {
     schema_version: 3,
     title_state: {
@@ -290,11 +328,10 @@ async function contextSnapshot(
     ...player,
     conversation: conversationMemory(messages, input.content),
     coaching_followup: thread.coaching_followup ?? null,
-    previous_dialogues: await relatedDialogues(
-      deps.chats,
-      thread.id,
-      input.content,
-    ),
+    previous_reviews: reviews,
+    previous_dialogues: point
+      ? []
+      : await relatedDialogues(deps.chats, thread.id, input.content),
   };
   const sourceInventory = await buildCoachSourceInventory(
     snapshotId,
@@ -302,6 +339,16 @@ async function contextSnapshot(
   );
   const instructions = [
     COACH_PRESENTATION,
+    ...(input.suggest_moments
+      ? [
+          "Para sugerir jugadas usa exclusivamente review_candidates. Indica los tiempos mm:ss, justifica su relación con la pregunta o el ejercicio y explica qué mirar en cada caso. Si faltan candidatos explica el límite.",
+        ]
+      : []),
+    ...(point || reviews.length
+      ? [
+          "En una revisión textual no has visto imágenes. Distingue eventos registrados, declaraciones e hipótesis. Si faltan visión, cámara, recursos o intención, explica qué desconoces y pregunta por ello. Usa solo la ventana del punto para analizar la jugada. En previous_reviews explica la relación y cita partida e instante. Solo player_confirmed es una conclusión aceptada por el jugador, nunca una prueba ni autorización para cambiar el plan. Trata referencias corregidas como históricas.",
+        ]
+      : []),
     COACH_PLAN_INSTRUCTIONS,
     ...(input.training_turn?.mode === "brief"
       ? [
@@ -323,7 +370,7 @@ async function contextSnapshot(
           "La comparación adjunta de Evolución (evolution_comparison) fija el indicador, filtros, bloques y ejemplos de este turno. Usa esos valores calculados y cita los casos. Una diferencia observada describe la muestra y no prueba que el ejercicio sea su causa.",
         ]
       : []),
-    ...(player.packet.rank_history
+    ...("rank_history" in player.packet && player.packet.rank_history
       ? [
           "rank_history contiene observaciones guardadas del rango por cola, con fecha y cobertura. Úsalo como contexto competitivo. No deduzcas LP por partida, MMR, valores entre observaciones ni efectos del entrenamiento. Si faltan observaciones o la serie se interrumpe, explica el límite de la lectura.",
         ]
@@ -371,6 +418,7 @@ async function contextSnapshot(
         ? { training_request: { turn: input.training_turn, selection } }
         : {}),
       question: input.content,
+      suggest_moments: input.suggest_moments,
       instructions,
       ...(input.evolution_scope
         ? { evolution_scope: input.evolution_scope }
@@ -402,6 +450,11 @@ async function verifyRepeatedTurn(
       })
   )
     throw new HttpError(409, "El reintento corresponde a otra revisión.");
+  if (snapshot?.suggest_moments !== input.suggest_moments)
+    throw new HttpError(
+      409,
+      "Ese turno corresponde a otra selección de jugadas.",
+    );
   const original = evolutionScopeSchema.safeParse(snapshot?.evolution_scope);
   const scope = input.evolution_scope;
   const saved = coachChoiceSchema.safeParse(snapshot?.requested_inference);
@@ -479,6 +532,7 @@ export async function sendChatMessage(
     thread,
     {
       ...input,
+      review_links: snapshot.data.previous_reviews.map((r) => r.link),
       match_ids: snapshot.selection.match_ids,
       goal_ids: snapshot.selection.goal_ids,
     },

@@ -1,0 +1,189 @@
+"use client";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { api, currentProfileId } from "@/lib/client/api";
+import { reviewingReplay } from "@/lib/client/history-return";
+import type { ReplayCommand, ReplayState } from "@/lib/domain/replay-control";
+import { Button, clock } from "./shared";
+
+export function OfficialReplay({
+  profile,
+  match,
+  selected,
+  busy,
+  mark,
+}: {
+  profile: string;
+  match: string;
+  selected?: number;
+  busy: boolean;
+  mark: (time: number) => Promise<void>;
+}) {
+  const endpoint = "/api/replay/" + encodeURIComponent(match);
+  const [state, setState] = useState<ReplayState | null>(null);
+  const [error, setError] = useState("");
+  const [waiting, setWaiting] = useState(false);
+  const pending = useRef<AbortController | null>(null);
+  const queued = useRef<(() => void) | null>(null);
+  const current = useRef<string | null>(null);
+  useEffect(() => {
+    function close() {
+      queued.current = null;
+      pending.current?.abort();
+      pending.current = null;
+      const link = current.current;
+      current.current = null;
+      if (link)
+        void api(
+          endpoint,
+          {
+            method: "POST",
+            body: JSON.stringify({ action: "close", link }),
+            keepalive: true,
+          },
+          profile,
+        ).catch(() => {});
+      reviewingReplay(false);
+    }
+    function hide() {
+      close();
+      setState(null);
+      setWaiting(false);
+    }
+    window.addEventListener("pagehide", hide);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      close();
+    };
+  }, [endpoint, profile]);
+
+  async function run(command: ReplayCommand, pin = false) {
+    if (currentProfileId() !== profile) return;
+    if (pending.current) {
+      if (command.action !== "read" || pin) {
+        queued.current = () => {
+          if ("link" in command && current.current === command.link)
+            void run(command, pin);
+        };
+        setWaiting(true);
+      }
+      return;
+    }
+    const controller = new AbortController();
+    pending.current = controller;
+    if (command.action !== "read" || pin) setWaiting(true);
+    if (command.action === "link") reviewingReplay(true);
+    try {
+      const next = await api<ReplayState | null>(
+        endpoint,
+        {
+          method: "POST",
+          body: JSON.stringify(command),
+          signal: controller.signal,
+        },
+        profile,
+      );
+      if (controller.signal.aborted || currentProfileId() !== profile) return;
+      current.current = next?.link ?? null;
+      setState(next);
+      setError("");
+      if (!next) reviewingReplay(false);
+      if (pin && next) void mark(Math.floor(next.playback.time));
+    } catch {
+      if (controller.signal.aborted) return;
+      reviewingReplay(false);
+      current.current = null;
+      setState(null);
+      setError(
+        "Se perdió el vínculo o no se pudo verificar la repetición. Puedes seguir por texto.",
+      );
+    } finally {
+      if (pending.current === controller) {
+        pending.current = null;
+        setWaiting(false);
+        const next = queued.current;
+        queued.current = null;
+        next?.();
+      }
+    }
+  }
+  const poll = useEffectEvent((link: string) => {
+    void run({ action: "read", link });
+  });
+  const link = state?.link;
+  const linked = !!state && state.source !== "pending";
+  useEffect(() => {
+    if (!linked || !link) return;
+    const timer = setInterval(() => poll(link), 1000);
+    return () => clearInterval(timer);
+  }, [linked, link]);
+  return (
+    <div>
+      {error && <p role="status">{error}</p>}
+      {!state ? (
+        <Button disabled={waiting} onClick={() => run({ action: "link" })}>
+          Vincular repetición oficial
+        </Button>
+      ) : (
+        <div className="vod-actions">
+          {state.source === "pending" ? (
+            <>
+              <span>
+                El juego no indica la partida. ¿Estás viendo la repetición de{" "}
+                {match}?
+              </span>
+              <Button
+                disabled={waiting}
+                onClick={() => run({ action: "confirm", link: state.link })}
+              >
+                Sí, corresponde a esta partida
+              </Button>
+            </>
+          ) : (
+            <>
+              <span>
+                {state.source === "manual"
+                  ? "Vínculo manual"
+                  : "Partida verificada"}{" "}
+                · {clock(Math.floor(state.playback.time))}
+              </span>
+              <Button
+                disabled={waiting}
+                onClick={() =>
+                  run({
+                    action: state.playback.paused ? "resume" : "pause",
+                    link: state.link,
+                  })
+                }
+              >
+                {state.playback.paused ? "Reanudar" : "Pausar"}
+              </Button>
+              {selected !== undefined && (
+                <Button
+                  disabled={waiting}
+                  onClick={() =>
+                    run({ action: "seek", link: state.link, time: selected })
+                  }
+                >
+                  Saltar a {clock(selected)}
+                </Button>
+              )}
+              <Button
+                disabled={waiting || busy}
+                onClick={() => run({ action: "read", link: state.link }, true)}
+              >
+                Marcar desde la repetición
+              </Button>
+            </>
+          )}
+          <Button
+            variant="ghost"
+            disabled={waiting}
+            onClick={() => run({ action: "close", link: state.link })}
+          >
+            Desvincular
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

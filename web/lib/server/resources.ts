@@ -23,6 +23,10 @@ export function runtimeSecret(name: string): string | undefined {
   );
 }
 
+export function replayRuntime() {
+  return env.SOLOQ_REPLAY;
+}
+
 export function localBackupRuntime() {
   return env.SOLOQ_LOCAL_BACKUP;
 }

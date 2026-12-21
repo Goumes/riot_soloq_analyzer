@@ -54,3 +54,60 @@ test("fijar una jugada por teclado conserva el reloj de juego y no consulta al C
   await expect(detail.getByText("Jugada fijada · 12:34")).toBeVisible();
   expect(turns).toBe(0);
 });
+
+test("una repetición verificada usa el reloj oficial sin aplicar el desfase ni pedir turnos", async ({
+  page,
+}) => {
+  let turns = 0;
+  let time = 754;
+  let paused = false;
+  let disconnected = false;
+  const actions: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/messages") && r.method() === "POST") turns++;
+  });
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.settings.replay_control = true;
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/api/replay/EUW1_9000001", async (route) => {
+    const command = route.request().postDataJSON();
+    actions.push(command.action);
+    if (disconnected)
+      return route.fulfill({ status: 409, json: { error: "sin conexión" } });
+    if (command.action === "pause") paused = true;
+    if (command.action === "resume") paused = false;
+    if (command.action === "seek") time = command.time;
+    await route.fulfill({
+      json: {
+        link: "6b2c6975-17f8-44ea-bd70-dd47306e0134",
+        source: command.action === "link" ? "pending" : "manual",
+        playback: { time, paused, speed: 1 },
+      },
+    });
+  });
+  await page.goto("/#matches?match=EUW1_9000001&tab=replay");
+  const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+  const click = (name: string) =>
+    detail.getByRole("button", { name, exact: true }).click();
+  await detail.getByLabel("Desfase vídeo", { exact: false }).fill("12");
+  expect(actions).toEqual([]);
+  await click("Vincular repetición oficial");
+  await click("Sí, corresponde a esta partida");
+  await click("Pausar");
+  await click("Marcar desde la repetición");
+  await expect(detail.getByText("Jugada fijada · 12:34")).toBeVisible();
+  await click("Reanudar");
+  time = 810;
+  await expect(detail.getByText("Vínculo manual · 13:30")).toBeVisible();
+  await click("Saltar a 12:34");
+  await expect.poll(() => time).toBe(754);
+  disconnected = true;
+  await expect(detail.getByText(/Se perdió el vínculo/)).toBeVisible();
+  await expect(
+    detail.getByLabel("Pregunta al Coach", { exact: false }),
+  ).toBeEnabled();
+  expect(turns).toBe(0);
+});

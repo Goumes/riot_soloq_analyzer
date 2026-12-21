@@ -73,9 +73,15 @@ La prueba cubre la consulta del acuerdo y la persistencia tras reiniciar. Siguen
 
 En Linux x64 con Node 22.23.4, las 309 pruebas web de `7a255a75fcbce3ea2f47acd78a7ee95a1ac52f33` pasaron con datos sintéticos. `web/tests/chat.test.ts` verificó que el contexto de otra conversación incluye el objetivo confirmado y su seguimiento. `web/tests/training-outcomes.test.ts` contrastó la lectura del Coach con la de la aplicación y sus fuentes locales. La calidad de la respuesta generada requiere el punto 4.
 
+## Conversación nueva con el perfil sintético de r4
+
+El responsable confirmó que consultó al Coach en una conversación nueva sin adjuntar el acuerdo ni la nota. La respuesta del proveedor real (GPT-6.3-Astra, esfuerzo bajo) recuperó el ejercicio y su criterio de éxito, el intento registrado y la reflexión. El responsable abrió la referencia y confirmó la partida de ADC `EUW1_9900001`. El Coach recomendó mantener el ejercicio, propuso una acción concreta y dejó abierta la causa de la falta de coordinación con una sola observación. El punto 4 queda comprobado para este perfil sintético. Se conserva el resumen sin transcribir el diálogo ni la nota.
+
+En Linux x64 con Node 22.23.4 y `48a7bf8`, se contrastó el JSON sintético `SoloQ-Prueba-r4-ADC-MID.json` (SHA-256 `907dde75ce199e0a3a170ecb8b2460162a597e62a27cab7f08fa789f7e976d5f`, fuera de Git). Las funciones de selección y presentación coinciden con `c81acf1`. Al leer el JSON con `parseDocument`, `trainingPopulation` incluye solo la partida de ADC en el ejercicio. Para las dos victorias con Xayah del 19 de diciembre, `matchReferenceLabel` muestra 15:00 para ADC y 16:00 para la partida posterior de Mid `EUW1_9900002` en la zona Europe/Madrid.
+
 ## Para reanudar
 
-Cuando haya cuota, abrir otra conversación en el mismo perfil sin adjuntar el acuerdo. Preguntar qué se está entrenando, por qué y con qué evidencia. Pedir después una sola indicación breve para la siguiente partida. Contrastar las respuestas con el acuerdo guardado.
+El ensayo con datos importados cubre el registro y la consulta posterior con el Coach. Queda verificar el seguimiento en Evolución tras el registro, la práctica con una partida propia que cumpla el acuerdo y los controles siguientes. No hace falta repetir la prueba de memoria con el perfil sintético.
 
 - Registrar Windows, WebView2 y el paquete probado. Comprobar la actualización manual con Riot configurado y el regreso opcional tras minimizar al menos un minuto. Si solo se dispone de una copia importada, dejar sin acreditar la sincronización.
 - Recoger en conversación el recorrido efectivo desde Inicio y partidas recientes hasta elegir una prioridad, contrastar un ejemplo, acordar un ejercicio, practicar, registrar la partida, consultar progreso y evidencia y volver al Coach para decidir. Omitir datos de perfil, claves y conversaciones privadas.

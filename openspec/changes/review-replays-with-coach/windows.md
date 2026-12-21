@@ -82,3 +82,16 @@ Desde PowerShell sin elevar permisos, ejecutar el bloque con la repetición abie
 ```
 
 La coincidencia del proceso y una palabra en el título son indicios exploratorios. Ninguno autoriza el control o la captura. La ausencia de una palabra tampoco descarta una repetición. El verificador debe comprobar el modo y la conexión concreta en el momento de la operación.
+
+### Resultado comunicado en Windows el 21 de diciembre de 2026
+
+El responsable ejecutó el diagnóstico en PowerShell en dos momentos. La comprobación previa indicaba `EnableReplayApi=0`. La referencia del protocolo es `8a2c28b`. Las lecturas corresponden al equipo del jugador, sin ejecutar una compilación de SoloQ Lab como parte del diagnóstico.
+
+| Estado de la repetición | Procesos del juego | Escuchas en 127.0.0.1:2999 | Mismo proceso | Indicio en el título |
+| --- | ---: | ---: | --- | --- |
+| Abierta | 1 | 1 | Sí | No |
+| Cerrada | 0 | 0 | Desconocido | Desconocido |
+
+En este ensayo, al cerrar la repetición desaparecieron tanto el proceso observado como la escucha local. Los dos ceros son recuentos válidos. Sin proceso no se pudo comparar el propietario de la escucha ni consultar el título. Con la repetición abierta, el título no contenía las palabras buscadas.
+
+La pérdida del proceso o de la conexión puede invalidar un vínculo existente. Su presencia por sí sola no distingue una repetición de una partida en curso. Sigue pendiente verificar el modo por una señal independiente y comprobar el certificado y la instancia antes del control (2.1). Para 2.2 falta medir las consultas de historial y los turnos del Coach al regresar tras más de un minuto con una repetición vinculada. Este diagnóstico no midió esas solicitudes.

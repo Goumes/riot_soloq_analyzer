@@ -171,3 +171,121 @@ Con una repetición descargada abierta desde el cliente, pega este bloque en Pow
 Solo interpretar los indicadores de archivo cuando la instancia sea estable y LineaInicio sea Legible. Si la línea está vacía o inaccesible, mantener ambos indicadores como desconocidos y descartar esta vía para esa configuración. No elevar permisos.
 
 El resultado orienta el siguiente ensayo. Una referencia a un archivo no acredita que el cliente esté reproduciéndolo. Una ventana principal tampoco acredita que muestre la repetición. Si falta la referencia, no se puede deducir la partida de esta señal. Si aparece, contrastar en dos repeticiones distintas antes de diseñar el verificador. El bloque no inicia conexiones, capturas ni consultas al Coach. Queda pendiente su ejecución en Windows con cuenta estándar.
+
+### Segunda lectura del origen
+
+Con el protocolo de `82f3c63`, el responsable comunicó el 21 de diciembre de 2026 una instancia estable y una línea de inicio vacía o inaccesible. ArchivoRofl, NombreConRegionYNumero y VersionJuego quedaron como Desconocido. Se descarta la línea de inicio como señal del modo en este equipo. No se puede concluir si Windows denegó el acceso o faltaba el valor. No repetir esa consulta ni elevar permisos. El SHA identifica el diagnóstico.
+
+## Comprobar TLS sin consultar la reproducción
+
+Abre una repetición descargada de una partida terminada. Deja game.cfg como está. Pega el bloque completo en una ventana nueva de PowerShell sin permisos de administrador. Comunica únicamente los cinco campos de salida. Si una política de Windows impide la ejecución, indica la etapa y conserva esa política.
+
+El bloque descarga por HTTPS la [raíz pública de Riot](https://static.developer.riotgames.com/docs/lol/riotgames.pem) enlazada en la [documentación del cliente](https://developer.riotgames.com/docs/lol#game-client-api_root-certificatessl-errors). Contrasta su huella SHA-256 sobre el certificado DER con la observada el 21 de diciembre de 2026. Abre una conexión TCP a 127.0.0.1:2999 y comprueba el propietario del extremo servidor antes de iniciar TLS. No envía HTTP al juego ni lee argumentos, imágenes o datos de partida. Windows también puede consultar emisores durante la validación. No instala certificados ni modifica la configuración de confianza del sistema.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $cuenta = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $usuario = [Security.Principal.WindowsPrincipal]::new($cuenta)
+    if ($usuario.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Usa PowerShell sin elevar permisos.'
+    }
+    $r = [ordered]@{
+        Etapa = 'Proceso'
+        InstanciaEstable = 'Desconocido'
+        PropietarioLocal = 'Desconocido'
+        RaizRiot = 'Desconocido'
+        TLS = 'Sin comprobar'
+    }
+    $tcp = $null
+    $inicio = $null
+    try {
+        $juegos = @(Get-Process -Name 'League of Legends')
+        if ($juegos.Count -ne 1) { return }
+        $juego = $juegos[0]
+        $inicio = $juego.StartTime
+        if ($inicio -isnot [datetime] -or $juego.HasExited -ne $false) { return }
+        $r.Etapa = 'Raiz publica'
+        $pem = (Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -MaximumRedirection 0 -Uri 'https://static.developer.riotgames.com/docs/lol/riotgames.pem').Content
+        if ($pem -is [byte[]]) { $pem = [Text.Encoding]::ASCII.GetString($pem) }
+        $der = [Convert]::FromBase64String(($pem -replace '-----(BEGIN|END) CERTIFICATE-----',''))
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $hash = [BitConverter]::ToString($sha.ComputeHash($der)).Replace('-','') }
+        finally { $sha.Dispose() }
+        $r.RaizRiot = $hash -eq 'CA8C9D325B4CDC464C6C94A585C85E91EC23D40BA5BF3AE2822B951A4A504EA3'
+        if (!$r.RaizRiot) { return }
+        $r.Etapa = 'Preparar TLS'
+        if (!('SoloQReplayTlsV1' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+
+public static class SoloQReplayTlsV1 {
+    public static string Check(TcpClient tcp, byte[] der) {
+        string result = "Fallo TLS";
+        using (var root = new X509Certificate2(der))
+        using (var ssl = new SslStream(tcp.GetStream(), true,
+            delegate(object sender, X509Certificate cert, X509Chain chain, SslPolicyErrors errors) {
+                if (cert == null) return false;
+                if ((errors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0) {
+                    result = "Identidad IP distinta";
+                    return false;
+                }
+                if ((errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != 0) return false;
+                result = "Cadena no validada";
+                using (var leaf = new X509Certificate2(cert))
+                using (var path = new X509Chain()) {
+                    path.ChainPolicy.ExtraStore.Add(root);
+                    path.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.1"));
+                    path.ChainPolicy.VerificationFlags = X509VerificationFlags.AllowUnknownCertificateAuthority;
+                    path.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+                    if (!path.Build(leaf)) return false;
+                    foreach (var status in path.ChainStatus)
+                        if (status.Status != X509ChainStatusFlags.UntrustedRoot) return false;
+                    var links = path.ChainElements;
+                    return links.Count > 1 && links[links.Count-1].Certificate.GetRawCertDataString()
+                        == root.GetRawCertDataString();
+                }
+            })) {
+            ssl.ReadTimeout = 4000;
+            ssl.WriteTimeout = 4000;
+            try { ssl.AuthenticateAsClient("127.0.0.1"); return "Validado"; }
+            catch { return result; }
+        }
+    }
+}
+'@
+        }
+        $r.Etapa = 'Conexion local'
+        $tcp = [Net.Sockets.TcpClient]::new()
+        if (!$tcp.ConnectAsync([Net.IPAddress]::Loopback, 2999).Wait(3000)) { return }
+        $r.Etapa = 'Propietario'
+        $puerto = $tcp.Client.LocalEndPoint.Port
+        $pares = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 2999 -RemoteAddress '127.0.0.1' -RemotePort $puerto -State Established)
+        $r.PropietarioLocal = $pares.Count -eq 1 -and $pares[0].OwningProcess -eq $juego.Id
+        $juego.Refresh()
+        if (!$r.PropietarioLocal -or $juego.HasExited -ne $false -or $juego.StartTime -ne $inicio) { return }
+        $r.Etapa = 'TLS'
+        $r.TLS = [SoloQReplayTlsV1]::Check($tcp, $der)
+        $r.Etapa = 'Final'
+    } catch {
+        # No publicar detalles del sistema.
+    } finally {
+        if ($tcp) { $tcp.Dispose() }
+        if ($inicio -is [datetime]) {
+            try {
+                $juego.Refresh()
+                $r.InstanciaEstable = $juego.HasExited -eq $false -and $juego.StartTime -eq $inicio
+            } catch { $r.InstanciaEstable = 'Desconocido' }
+        }
+        [PSCustomObject]$r
+    }
+}
+```
+
+Para interpretar el ensayo se necesitan Etapa Final, instancia estable, propietario local y raíz de Riot verdaderos, y TLS Validado. El diagnóstico comprueba identidad IP, vigencia y cadena hasta la raíz fijada, sin consulta de revocación en línea. El resultado solo corresponde a esa conexión. Una etapa incompleta no demuestra que la API esté desactivada. Un certificado válido tampoco distingue una repetición de una partida en curso. No habilitar controles, capturas ni solicitudes de reproducción con esta prueba.
+
+Prueba sintética en Linux x64 con PowerShell 7.4.19 y un servidor TLS local. El analizador de PowerShell aceptó el bloque. El método de comprobación aceptó una cadena de prueba con la IP correcta, rechazó una raíz distinta y rechazó un certificado para 127.0.0.2. El servidor recibió cero bytes de aplicación en los tres casos. Las consultas de proceso, la propiedad de la conexión y el certificado real del juego siguen pendientes de ensayo en Windows.

@@ -2,9 +2,9 @@
 
 ## 1. Revisión por texto
 
-- [ ] 1.1 Vincular anotaciones y conversaciones por perfil, partida e instante. Documentar la versión y probar en SQLite dos perfiles con los mismos identificadores, vínculos opcionales, datos antiguos y restauración completa y segmentada sin vídeo.
-- [ ] 1.2 Integrar sugerencias bajo demanda, marcado libre y conversación por jugada en la ficha y el ejercicio. Probar con teclado la selección de 12:34 sin evento, el avance del reloj con borrador abierto, una cronología incompleta y el retorno a la conversación sin alterar el desfase del vídeo local.
-- [ ] 1.3 Seleccionar antecedentes por pregunta o ejercicio. Inspeccionar el turno con proveedor simulado ante una duda visual sin imágenes, una hipótesis, una conclusión confirmada y una referencia corregida. Verificar enlaces al instante, exclusión de conversaciones irrelevantes y ajenas, una única inferencia incluso sin antecedentes y cero al navegar o reabrir. Comprobar que una propuesta pendiente o rechazada conserva el plan.
+- [x] 1.1 Vincular anotaciones y conversaciones por perfil, partida e instante. Documentar la versión y probar en SQLite dos perfiles con los mismos identificadores, vínculos opcionales, datos antiguos y restauración completa y segmentada sin vídeo.
+- [x] 1.2 Integrar sugerencias bajo demanda, marcado libre y conversación por jugada en la ficha y el ejercicio. Probar con teclado la selección de 12:34 sin evento, el avance del reloj con borrador abierto, una cronología incompleta y el retorno a la conversación sin alterar el desfase del vídeo local.
+- [x] 1.3 Seleccionar antecedentes por pregunta o ejercicio. Inspeccionar el turno con proveedor simulado ante una duda visual sin imágenes, una hipótesis, una conclusión confirmada y una referencia corregida. Verificar enlaces al instante, exclusión de conversaciones irrelevantes y ajenas, una única inferencia incluso sin antecedentes y cero al navegar o reabrir. Comprobar que una propuesta pendiente o rechazada conserva el plan.
 
 ## 2. Repetición oficial
 
@@ -21,12 +21,16 @@
 
 - [ ] 4.1 Recorrer en Windows una revisión guiada y otra libre. Comparar la misma pregunta sintética con cero, una y tres capturas en el mismo modelo. Registrar SHA, entorno, solicitudes, bytes y consumo comunicado o ausente. Verificar aislamiento y reversión con revisión independiente, typecheck, lint, pruebas web, build antes de E2E, suite Python del puente y `npm run spec:check`.
 
-## Adelanto de 1.1–1.3 · Revisión por texto
+## Revisión por texto integrada · 1.1–1.3
 
-Rama independiente `feature/review-replays-text`, base `53533f70b4e767f7b14921d5203bb0d96429300b`, implementación `bdfd46fa8539dd74e02314f7e060367bf55d7539`. Linux x64, Node 22.23.4, Python 3.12.11, datos sintéticos. Se mantienen las casillas abiertas hasta verificar la integración. Tras la aceptación individual y el archivo de `validate-strategic-outcomes`, actualizar la rama, revisar el diff y confirmar los checks antes de integrar.
+Tras la aceptación de r4 y el archivo de `validate-strategic-outcomes`, la [PR #73](https://github.com/Goumes/riot_soloq_analyzer/pull/73) integró `99736703bdff0b6fd671ffd8d7c996057ca80aed` en `develop` como `d775876a1c6700deb34618f36f4e77ce5bc66630`. Tras el avance rápido se comprobó que ambos commits tienen el mismo árbol Git. Pasaron [Validar web](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50802828757) y [Validar OpenSpec](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/50802828696).
+
+Pruebas del candidato `9973670` en Linux x64, Node 22.23.4, Python 3.12.11 y datos sintéticos.
 
 - 1.1. `web/tests/personal-records.test.ts` restaura en SQLite un turno confirmado con versión del ejercicio en ambas copias. Una respuesta en conflicto se rechaza. `web/tests/chat.test.ts` comprueba perfiles con el mismo identificador, nota en el segundo cero y lectura sin evento ni vídeo. Véase [el formato de los vínculos](design.md#adelanto-de-texto-en-rama-independiente).
 - 1.2. En la ficha, abrir Vídeo y fijar un instante manual, desde el vídeo local, desde una nota o desde las sugerencias verificadas. En el ejercicio, abrir una partida desde la práctica o consultar las jugadas ya vinculadas. La selección local no requiere inferencia. Pedir la priorización al Coach envía la pregunta.
 - 1.3. `web/tests/chat.test.ts` inspecciona el turno simulado con información visual ausente, antecedentes filtrados, hipótesis, confirmación y evidencia corregida. Verifica la recuperación de la solicitud, la ausencia de inferencias por navegación y la conservación del plan. La revisión independiente detectó riesgos en el origen de la confirmación, las colisiones al restaurar, la vigencia de fuentes y la carga inicial de hilos. Se corrigieron los cuatro.
-- `npm run quality -- 53533f70b4e767f7b14921d5203bb0d96429300b`, `npm run typecheck`, `npm run lint`, `npm test` (312 pruebas), `npm run build` y `python -m unittest discover -s tests` (62 pruebas). El proveedor simulado verifica el contexto enviado. La evaluación personal en Windows, la Replay API y las capturas siguen pendientes.
-- `npm run test:e2e` tras la compilación, 44 pruebas correctas con Chromium y Wrangler local. `web/e2e/replay-review.spec.ts` verifica 12:34 por teclado, desfase de 12 s, avance del reloj simulado con borrador abierto y reapertura sin inferencia. `npm run spec:check` validó 18 elementos activos y 31 archivados.
+- `npm run quality -- af25733`, `npm run typecheck`, `npm run lint`, `npm test` (312 pruebas web y 5 de repositorio), `npm run build` y `python -m unittest discover -s tests` (62 pruebas). El proveedor simulado verifica el contexto enviado. La evaluación personal en Windows, la Replay API y las capturas siguen pendientes.
+- `npm run test:e2e` tras la compilación, 44 pruebas correctas con Chromium y Wrangler local. `web/e2e/replay-review.spec.ts` verifica 12:34 por teclado, desfase de 12 s, avance del reloj simulado con borrador abierto y reapertura sin inferencia. `npm run spec:check` validó 17 elementos activos y 32 archivados.
+
+Retomar en 2.1 con la revisión de las políticas de Riot, la verificación de la sesión y el ensayo con cuenta estándar en Windows. El control y las capturas siguen desactivados hasta verificar sus respectivos requisitos.

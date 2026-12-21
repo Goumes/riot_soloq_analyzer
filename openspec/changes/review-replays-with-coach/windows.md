@@ -600,12 +600,29 @@ public static class SoloQReplayClockV2 {
                 [int]$Matches[1] -ne [Text.Encoding]::UTF8.GetByteCount($parts[1])) { throw 'Longitud' }
             [void]$paso.Clear().Append('JSON HTTP 200')
             $data = ConvertFrom-Json -InputObject $parts[1]
-            if ($parts[1].TrimStart()[0] -ne '{' -or $data.paused -isnot [bool]) { throw 'Formato' }
-            foreach ($value in @($data.time,$data.speed)) {
-                if ($value -isnot [int] -and $value -isnot [long] -and $value -isnot [double]) { throw 'Numero' }
-                if ([double]::IsNaN($value) -or [double]::IsInfinity($value) -or $value -lt 0) { throw 'Rango' }
+            [void]$paso.Clear().Append('Objeto HTTP 200')
+            if ($parts[1].TrimStart()[0] -ne '{') { throw 'Formato' }
+            [void]$paso.Clear().Append('paused HTTP 200')
+            if ($data.paused -isnot [bool]) { throw 'Formato' }
+            foreach ($campo in 'time','speed') {
+                $value = $data.$campo
+                [void]$paso.Clear().Append($campo)
+                if ($null -eq $value) {
+                    [void]$paso.Append(' ausente o nulo')
+                    throw 'Numero'
+                }
+                if ($value -isnot [int] -and $value -isnot [long] -and
+                    $value -isnot [decimal] -and $value -isnot [double]) {
+                    [void]$paso.Append(' tipo incompatible')
+                    throw 'Numero'
+                }
+                [void]$paso.Append(' fuera de rango')
+                $number = [double]$value
+                $maximo = if ($campo -eq 'time') { 86400 } else { 100 }
+                if ([double]::IsNaN($number) -or [double]::IsInfinity($number) -or
+                    $number -lt 0 -or $number -gt $maximo) { throw 'Rango' }
             }
-            if ($data.time -gt 86400 -or $data.speed -gt 100) { throw 'Rango' }
+            [void]$paso.Clear().Append('Reloj validado')
             return [pscustomobject]@{ HTTP = 200; Pausa = $data.paused; Segundo = [double]$data.time }
         }
         $etapa = 'Primera lectura'
@@ -661,3 +678,15 @@ El responsable autorizó continuar los ensayos mientras espera la respuesta de R
 4. Comparte únicamente la salida resumida y, si lo comprobaste, el valor de la opción. No compartas el archivo. Tras el ensayo, incluso si falla, cierra la repetición y el cliente y restaura el valor anterior. Si la clave estaba ausente, retira solo la línea añadida.
 
 Si aparece HTTP 200, comprobar si hay dos pausas y un retroceso de al menos 30 segundos con la misma instancia. Si se repite el 404, comprobar que el valor sigue siendo 1 en la instalación utilizada antes de investigar la compatibilidad del cliente. Mantener el acceso del producto desactivado en ambos casos hasta verificar de forma independiente el modo.
+
+### Respuesta HTTP 200 y decimales en Windows PowerShell 5
+
+El 21 de diciembre de 2026 el responsable comunicó una segunda ejecución del protocolo de `792b664`. Se obtuvo HTTP 200 en la primera lectura. El JSON superó la conversión y la validación de la pausa. El bloque se detuvo con marca Numero en la línea 148. El ejemplo sintético siguiente devolvió `System.Decimal` en ese equipo.
+
+```powershell
+(ConvertFrom-Json '{"time":180.5}').time.GetType().FullName
+```
+
+El lector anterior rechazaba ese tipo. La prueba confirma una incompatibilidad del diagnóstico con el [deserializador de .NET Framework](https://github.com/microsoft/referencesource/blob/main/System.Web.Extensions/Script/Serialization/JavaScriptObjectDeserializer.cs). No identifica cuál de los dos campos provocó el rechazo ni permite suponer que ambos estaban presentes. El valor previsto para esta comparación era 1. No se ha confirmado el valor efectivo de game.cfg durante la lectura. No se obtuvo un reloj válido ni se solicitó el retroceso.
+
+El bloque revisado acepta también Decimal, aplica los límites tras convertir el número y conserva el rechazo de cadenas, booleanos y datos ausentes. Si falla el procesamiento identifica el campo y la categoría del error sin mostrar su contenido. En Linux x64 con PowerShell 7.4.19 se inyectaron tipos numéricos sintéticos, incluidos decimales en los dos campos y cero, se rechazaron valores inválidos en ambos y se repitieron los once escenarios TLS y HTTP. Queda repetir en Windows PowerShell 5 la [comparación con el valor 1](#comparar-la-opción-de-reproducción) y comunicar la salida resumida.

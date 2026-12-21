@@ -10,7 +10,9 @@ import type { request } from "node:https";
 const target = { profile: "a", match: "EUW1_1", duration: 900 };
 const signal = new AbortController().signal;
 const verified = {
-  mode: "replay",
+  downloadedReplay: true,
+  liveGame: false,
+  liveSpectator: false,
   compatible: true,
   instance: "one",
   match: target.match,
@@ -19,8 +21,14 @@ const clock = { time: 0, paused: false, speed: 1 };
 
 test("sin prueba de modo, versión, identidad o sesión no se solicita playback", async () => {
   for (const patch of [
-    { mode: "live" },
-    { mode: "unknown" },
+    { downloadedReplay: false },
+    { downloadedReplay: undefined },
+    { liveGame: true },
+    { liveSpectator: true },
+    { liveGame: undefined },
+    { liveSpectator: undefined },
+    { liveSpectator: "false" },
+    { liveGame: 0 },
     { compatible: false },
     { instance: "" },
     { match: "EUW1_2" },
@@ -154,7 +162,10 @@ test("TLS exige la raíz fijada y rechaza el certificado inválido sin reintenta
     return req;
   }) as unknown as typeof request;
   const transport = replayTransport("root", () => true, send);
-  await assert.rejects(transport(undefined, signal, "one"), /CERT_HAS_EXPIRED/);
+  await assert.rejects(
+    transport(undefined, signal, "one", () => {}),
+    /CERT_HAS_EXPIRED/,
+  );
   assert.equal(attempts.length, 1);
   assert.deepEqual(attempts[0], {
     hostname: "127.0.0.1",
@@ -246,11 +257,14 @@ test("no transmite una orden si el socket ya pertenece a otro proceso", async ()
     });
   }) as unknown as typeof request;
   const transport = replayTransport("root", () => false, send);
-  await assert.rejects(transport({ paused: true }, signal, "one"), /verificar/);
+  await assert.rejects(
+    transport({ paused: true }, signal, "one", () => {}),
+    /verificar/,
+  );
   assert.equal(sent, 0);
 });
 
-function simulatePlayback(status: number) {
+function simulatePlayback(status: number, onOwnership = () => {}) {
   const requests: { method: string; path: string; body: unknown }[] = [];
   const times = [180.75, 120.5];
   let ownershipChecks = 0;
@@ -290,6 +304,7 @@ function simulatePlayback(status: number) {
     "root",
     (instance: string) => {
       ownershipChecks++;
+      onOwnership();
       return instance === verified.instance;
     },
     send,
@@ -322,13 +337,40 @@ test("el reloj en pausa refleja el retroceso manual sin POST y pierde el víncul
   assert.ok(second);
   assert.deepEqual(first.playback, { time: 180.75, paused: true, speed: 1 });
   assert.deepEqual(second.playback, { time: 120.5, paused: true, speed: 1 });
-  proof.mode = "unknown";
+  proof.downloadedReplay = false;
   await assert.rejects(read());
-  proof.mode = "replay";
+  proof.downloadedReplay = true;
   await assert.rejects(read());
   assert.equal(api.checks(), 2);
   assert.deepEqual(api.requests, [
     { method: "GET", path: "/replay/playback", body: undefined },
     { method: "GET", path: "/replay/playback", body: undefined },
   ]);
+});
+
+test("una sesión en vivo o de espectador durante TLS bloquea GET, confirmación y POST", async () => {
+  for (const flag of ["liveGame", "liveSpectator"] as const) {
+    for (const action of ["link", "confirm", "pause"]) {
+      const proof = {
+        ...verified,
+        match: action === "confirm" ? null : target.match,
+      };
+      let switched = false;
+      const api = simulatePlayback(200, () => {
+        proof[flag] = switched;
+      });
+      const host = replayRuntime(() => proof, api.exchange);
+      const initial =
+        action === "link"
+          ? null
+          : await host.execute(target, { action: "link" }, signal);
+      switched = true;
+      const run = () =>
+        host.execute(target, { action, link: initial?.link }, signal);
+      await assert.rejects(run(), /verificar/);
+      proof[flag] = switched = false;
+      if (initial) await assert.rejects(run());
+      assert.equal(api.requests.length, initial ? 1 : 0);
+    }
+  }
 });

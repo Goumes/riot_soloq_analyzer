@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 // The CA and verifier belong to the desktop host, never to the WebView.
 export function replayTransport(ca, ownsConnection, send = request) {
   if (!ca || !ca.length) throw new Error("Falta la raíz de confianza de Riot.");
-  return (change, signal, instance) =>
+  return (change, signal, instance, reverify) =>
     new Promise((resolve, reject) => {
       const payload = change ? JSON.stringify(change) : undefined;
       const req = send(
@@ -54,6 +54,7 @@ export function replayTransport(ca, ownsConnection, send = request) {
                 instance &&
                 (await ownsConnection(instance, socket, signal)) === true,
             );
+            await reverify();
             signal.throwIfAborted();
             requireValid(!socket.destroyed && !req.destroyed);
             req.end(payload);
@@ -89,7 +90,9 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
     const info = await inspect(stop);
     stop.throwIfAborted();
     requireValid(
-      info?.mode === "replay" &&
+      info?.downloadedReplay === true &&
+        info.liveGame === false &&
+        info.liveSpectator === false &&
         info.compatible === true &&
         typeof info.instance === "string" &&
         info.instance.length &&
@@ -109,6 +112,7 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
       change,
       stop,
       session.instance,
+      () => verify(session, stop),
     );
     await verify(session, stop);
     requireValid(
@@ -148,7 +152,7 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
         throw error;
       }
     }
-    try {
+    async function verifyCapture() {
       signal.throwIfAborted();
       try {
         await verify(
@@ -159,7 +163,11 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
         if (active === session) reset();
         throw error;
       }
+    }
+    try {
+      await verifyCapture();
       session.frames = await prepareFrames({
+        verifyCapture,
         times,
         duration: session.duration,
         signal: AbortSignal.any([signal, lifetime]),

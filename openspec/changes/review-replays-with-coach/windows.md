@@ -18,7 +18,7 @@ Texto de referencia preparado para la actualización. El contenido exacto enviad
 
 1. Con una cuenta estándar de Windows y League of Legends abierto, selecciona una repetición descargada de una partida terminada guardada en el perfil. Cualquier posición sirve. Abre la repetición desde el cliente.
 2. En PowerShell sin elevar permisos, desde la raíz del repositorio ejecuta `./desktop/check-replay.ps1`. Si el juego está en otro disco, añade `-GameConfig 'D:\Riot Games\League of Legends\Config\game.cfg'` con tu ubicación local. El diagnóstico lee la opción de configuración y comprueba la escucha local IPv4. No envía solicitudes ni modifica archivos. Basta comunicar los cuatro valores que muestra.
-3. Un valor ausente o 0 indica que falta la opción explícita. Si procede después de la revisión de Riot, con el juego cerrado conserva una copia local de game.cfg y añade `EnableReplayApi=1` dentro de la sección `[General]`. Vuelve a abrir la repetición. Para revertir, restaura el valor previo. La presencia de un puerto abierto no acredita una repetición.
+3. Un valor ausente o 0 indica que falta la opción explícita. Para el ensayo manual autorizado por el responsable, sigue la [comparación de configuración](#comparar-la-opción-de-reproducción). La activación en el producto mantiene sus requisitos de revisión. La presencia de un puerto abierto no acredita una repetición.
 
 ## Criterios para activar y probar
 
@@ -637,10 +637,27 @@ Ensayo sintético en Linux x64 y PowerShell 7.4.19. Un servidor TLS local recibi
 
 ### Diagnóstico de la primera lectura
 
-Con el protocolo de `8e9580a`, el responsable confirmó el ensayo mediante REPLAY. La primera lectura terminó sin resultado. En la línea 91, correspondiente a la llamada de red, se observó la cadena `MethodInvocationException > IOException > SocketException`. No se obtuvo un estado HTTP ni se llegó al segundo punto. Esta observación por sí sola no distingue un fallo de TLS, un error de escritura o una interrupción de lectura. Tampoco acredita que la API estuviera desactivada.
+Con el protocolo de `8e9580a`, el responsable confirmó el ensayo mediante REPLAY. La primera lectura terminó sin resultado. En la línea 91, correspondiente a la llamada de red, se observó la cadena `MethodInvocationException > IOException > SocketException`. El código nativo comunicado fue `10060` (`TimedOut`). No se obtuvo un estado HTTP ni se llegó al segundo punto. Esta observación por sí sola no distingue un fallo de TLS, un error de escritura o una interrupción de lectura. Tampoco acredita que la API estuviera desactivada.
 
 En Linux x64 con PowerShell 7.4.19 se reprodujo una excepción de E/S en el bloque original cuando un servidor TLS sintético entregó HTTP 200 con el cuerpo completo y mantuvo la conexión abierta cinco segundos. Es una causa posible. La versión revisada utiliza HTTP/1.1, procesa el estado al recibir las cabeceras y, para HTTP 200, termina al recibir la longitud declarada sin esperar al cierre. El límite de cinco segundos se aplica a la recepción de la respuesta, con un máximo de cuatro segundos por lectura. No se repite el GET ante un error.
 
 Paso identifica la última operación intentada. Cabeceras indica que aún no se recibió una cabecera completa. Cuerpo HTTP 200 indica que faltaba completar o validar el cuerpo. Formato HTTP 200 indica que la respuesta no cumple los límites del ensayo. Socket solo informa del código nativo si existe una excepción de socket. Sin código es un valor desconocido. No compartir el mensaje de excepción, la pila ni el contenido de la respuesta.
 
-Se probaron once escenarios sintéticos con el bloque revisado. Se aceptaron una respuesta completa sin cierre inmediato y una fragmentada. Se obtuvo 404 sin esperar su cuerpo. Se rechazaron cuerpo incompleto, longitud ausente, codificación por fragmentos, tamaño excesivo, respuesta vacía, entrega tardía, raíz distinta e IP discordante. Las dos últimas no recibieron datos HTTP. Pendiente repetir la primera lectura en el cliente real.
+Se probaron once escenarios sintéticos con el bloque revisado. Se aceptaron una respuesta completa sin cierre inmediato y una fragmentada. Se obtuvo 404 sin esperar su cuerpo. Se rechazaron cuerpo incompleto, longitud ausente, codificación por fragmentos, tamaño excesivo, respuesta vacía, entrega tardía, raíz distinta e IP discordante. Las dos últimas no recibieron datos HTTP. La repetición de la primera lectura en Windows se recoge a continuación.
+
+### Primera respuesta HTTP en Windows
+
+El 21 de diciembre de 2026 el responsable comunicó HTTP 404 al repetir la primera lectura de `GET /replay/playback` con el protocolo de `792b664`. La prueba solicitada mantenía `EnableReplayApi=0`, valor observado previamente. El bloque no lee game.cfg, así que el valor efectivo en esa ejecución no se verificó de nuevo. El SHA corresponde al diagnóstico de PowerShell.
+
+Se obtuvo un estado HTTP tras verificar el propietario de la conexión y TLS. El bloque terminó antes de solicitar el retroceso. No se obtuvo reloj, pausa ni segunda lectura. El 404 es compatible con una ruta no disponible y no permite atribuir la causa a la configuración. Tampoco demuestra que la espera anterior se debiera al cierre de la conexión.
+
+### Comparar la opción de reproducción
+
+El responsable autorizó continuar los ensayos mientras espera la respuesta de Riot. Esta comparación manual sigue las [instrucciones de configuración de Riot](https://developer.riotgames.com/docs/lol#replay-api). No instala un adaptador en SoloQ Lab.
+
+1. Cierra la repetición y el cliente. Localiza el archivo de la instalación utilizada, habitualmente `C:\Riot Games\League of Legends\Config\game.cfg`. Conserva una copia local fuera del repositorio. Anota el valor inicial. Si no coincide con el previsto, indícalo al comunicar el resultado.
+2. En la sección `[General]`, cambia la línea existente a `EnableReplayApi=1`. Si la clave estaba ausente, añádela una sola vez. No dupliques la sección ni la clave. Si hay entradas contradictorias o no puedes editar el archivo sin elevar permisos, detén la prueba.
+3. Guarda y vuelve a abrir la misma repetición descargada. Repite el [ensayo manual de pausa y retroceso](#ensayo-manual-de-pausa-y-retroceso) con el valor 1 en lugar del 0 de la primera prueba. Mantén el resto de condiciones. Si termina en la primera lectura, no fuerces la segunda.
+4. Comparte únicamente la salida resumida y, si lo comprobaste, el valor de la opción. No compartas el archivo. Tras el ensayo, incluso si falla, cierra la repetición y el cliente y restaura el valor anterior. Si la clave estaba ausente, retira solo la línea añadida.
+
+Si aparece HTTP 200, comprobar si hay dos pausas y un retroceso de al menos 30 segundos con la misma instancia. Si se repite el 404, comprobar que el valor sigue siendo 1 en la instalación utilizada antes de investigar la compatibilidad del cliente. Mantener el acceso del producto desactivado en ambos casos hasta verificar de forma independiente el modo.

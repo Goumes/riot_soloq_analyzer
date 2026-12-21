@@ -10,6 +10,12 @@ SoloQ Lab convierte partidas de League of Legends en evidencia para que un jugad
 - `web/lib/domain/` contiene cálculos y modelos, `web/lib/server/` integra servicios y persistencia y `web/components/soloq/` presenta los datos. `coach_bridge/` ejecuta la integración local con Codex.
 - [Desarrollo con OpenSpec](docs/spec-driven-development.md) reúne la instalación, coordinación, criterios de aceptación y continuidad. Las skills propias se mantienen en `skills/`.
 
+## Autorización de GitHub para Codex
+
+El responsable autoriza de forma permanente a Codex a crear ramas y commits, publicar ramas de trabajo en [Goumes/riot_soloq_analyzer](https://github.com/Goumes/riot_soloq_analyzer), abrir y gestionar PR, consultar y ejecutar GitHub Actions e integrar por PR en `develop`. Aplica esta autorización a las tareas solicitadas sin volver a pedir confirmación para cada operación. Antes de publicar, comprueba con `git remote get-url --push --all origin` que el único destino es ese repositorio y revisa los commits que vas a enviar.
+
+Mantén las validaciones, la revisión independiente cuando corresponda, los checks y las dependencias del roadmap. Si se autoriza adelantar trabajo sin integrarlo, publica la rama y abre la PR en borrador sin activar auto-merge. Quedan fuera de esta autorización otros destinos, los envíos forzados, la integración en `master`, los cambios de protección y la publicación de secretos o datos personales. Si el entorno bloquea una acción, comunica el motivo y conserva el progreso local.
+
 ## Trabajo
 
 1. Antes de empezar o retomar cualquier tarea, revisa `git status --short --branch` y actualiza siempre la rama local `develop` desde GitHub por avance rápido. Repite la actualización tras cada PR integrada en `develop`. Conserva las ediciones locales y sigue el [procedimiento de reanudación](docs/spec-driven-development.md#reanudación-y-medición). Con la base actualizada, ejecuta `npm run spec -- list`. Si el usuario pide continuar con la siguiente tarea planeada o en curso, aplica el [orden de trabajo vigente](docs/rewrite-roadmap.md#orden-de-trabajo-vigente). Abre el cambio elegido con `npm run spec -- status --change <id>` y lee su alcance, la siguiente tarea viable y las decisiones aplicables.

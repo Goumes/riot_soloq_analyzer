@@ -2,9 +2,11 @@
 
 ## Situación de la integración
 
-El 21 de diciembre de 2026 se revisaron las [políticas generales de Riot](https://developer.riotgames.com/policies/general), las [políticas de League of Legends](https://developer.riotgames.com/docs/lol#game-policy) y la [Replay API](https://developer.riotgames.com/docs/lol#replay-api). Riot pide registrar el producto y auditar los cambios en el Developer Portal. La descripción facilitada cubre la consulta de Match-V5 después del cierre del proceso. Falta acreditar la revisión del control de repeticiones y de las imágenes opcionales. No se ha modificado la ficha del producto.
+El 21 de diciembre de 2026 se revisaron las [políticas generales de Riot](https://developer.riotgames.com/policies/general), las [políticas de League of Legends](https://developer.riotgames.com/docs/lol#game-policy) y la [Replay API](https://developer.riotgames.com/docs/lol#replay-api). Riot pide registrar el producto y auditar los cambios en el Developer Portal.
 
-Texto propuesto para sustituir la descripción, sujeto a revisión del responsable antes de enviarlo al portal.
+El responsable comunicó que actualizó la descripción y que el producto seguía apareciendo como `Approved`. El estado observado corresponde al producto. Sigue pendiente confirmar si Riot ya revisó los cambios de reproducción e imágenes. Consultar los [mensajes de la aplicación en el portal](https://developer.riotgames.com/docs/portal) y registrar únicamente el alcance y la fecha de la respuesta, sin datos de cuenta. Si no queda claro, consultar a Riot desde la ficha.
+
+Texto de referencia preparado para la actualización. El contenido exacto enviado no se ha contrastado con el portal.
 
 > SoloQ Lab is a private, locally hosted Windows application for reviewing my own League of Legends accounts after matches. I use match history, statistics, training goals and coaching notes. An optional setting checks for recently completed matches through Match-V5 when SoloQ Lab regains focus after at least one minute away. That check does not monitor the game process.
 >
@@ -55,3 +57,28 @@ $local = $tcp.GetActiveTcpListeners() | Where-Object {
     EscuchaLocal2999 = [bool]$local
 }
 ```
+
+## Comparar el cliente y la repetición sin activar la API
+
+Desde PowerShell sin elevar permisos, ejecutar el bloque con la repetición abierta y repetirlo tras cerrar solo la repetición, manteniendo el cliente abierto. No iniciar una partida para esta prueba. Si el sistema impide consultar la escucha, registrar el resultado como desconocido. Compartir solo los cuatro campos. El diagnóstico no conecta al puerto ni expone títulos, identificadores o argumentos de proceso.
+
+```powershell
+& {
+    $juego = @(Get-Process -Name 'League of Legends' -ErrorAction SilentlyContinue)
+    $puerto = @(Get-NetTCPConnection -State Listen -ErrorAction Stop |
+        Where-Object { $_.LocalAddress -eq '127.0.0.1' -and $_.LocalPort -eq 2999 })
+    $unico = $juego.Count -eq 1
+    [PSCustomObject]@{
+        ProcesosJuego = $juego.Count
+        Escuchas2999 = $puerto.Count
+        MismoProceso = if ($unico -and $puerto.Count -eq 1) {
+            $juego[0].Id -eq $puerto[0].OwningProcess
+        } else { 'Desconocido' }
+        IndicioEnTitulo = if ($unico -and $juego[0].MainWindowTitle) {
+            $juego[0].MainWindowTitle -match 'replay|repetici[oó]n'
+        } else { 'Desconocido' }
+    }
+}
+```
+
+La coincidencia del proceso y una palabra en el título son indicios exploratorios. Ninguno autoriza el control o la captura. La ausencia de una palabra tampoco descarta una repetición. El verificador debe comprobar el modo y la conexión concreta en el momento de la operación.

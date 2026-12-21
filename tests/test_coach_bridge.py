@@ -136,6 +136,30 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(status["account"], {"plan_type": "plus"})
         self.assertNotIn("private", json.dumps(status))
 
+    def test_image_catalogue_does_not_authorize_attachments(self):
+        rpc = self.service.connect()
+        original = rpc.request
+
+        def request(method, params, timeout=40):
+            if method == "model/list":
+                return {
+                    "data": [
+                        {"model": "legacy"},
+                        {"model": "visual", "inputModalities": ["text", "image"]},
+                        {"model": "plain", "inputModalities": ["text"]},
+                    ]
+                }
+            return original(method, params, timeout)
+
+        rpc.request = request
+        status = self.service.status()
+        self.assertEqual([m["image_input"] for m in status["models"]], [None, True, False])
+        self.assertFalse(status["replay_image_transport"])
+        with self.assertRaises(BridgeError):
+            self.service.start_turn(self.payload(images=[{"url": "file:///test.png"}]))
+        self.assertNotIn("turn/start", dict(rpc.calls))
+        self.assertIsNone(self.service.store.get("run_1"))
+
     def test_thread_and_turn_request_exact_model_and_effort(self):
         self.run_started()
         calls = dict(self.service.rpc.calls)

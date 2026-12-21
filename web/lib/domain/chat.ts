@@ -25,6 +25,7 @@ export const coachModelSchema = z.object({
   efforts: z.array(effortId).max(20),
   default_effort: effortId.nullable(),
   is_default: z.boolean(),
+  image_input: z.boolean().nullable().optional().catch(null),
 });
 export type CoachModel = z.infer<typeof coachModelSchema>;
 export type CoachChoice = z.infer<typeof coachChoiceSchema>;
@@ -295,7 +296,20 @@ export type GoalProposal = z.infer<typeof goalProposalSchema>;
 export type ChatBackup = z.infer<typeof chatBackupSchema>;
 export type ChatSelection = z.infer<typeof chatSelectionSchema>;
 export type ChatMessageInput = z.infer<typeof chatMessageInputSchema>;
+export function canAttachReplayImages(
+  status: CoachStatus,
+  choice: CoachChoice,
+) {
+  return (
+    status.connected &&
+    status.authenticated &&
+    status.replay_image_transport === true &&
+    resolveCoachModel(status.models, choice)?.model.image_input === true
+  );
+}
+
 export interface CoachStatus {
+  replay_image_transport?: boolean;
   connected: boolean;
   authenticated: boolean;
   auth_mode?: string | null;

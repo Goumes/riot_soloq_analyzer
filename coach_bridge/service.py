@@ -71,17 +71,19 @@ class Run:
     completed: threading.Event = field(default_factory=threading.Event)
 
 
-DESKTOP_TOOLS = frozenset({
-    "propose_goal",
-    "save_training_plan",
-    "get_pattern_examples",
-    "get_coaching_context",
-    "list_matches",
-    "get_match",
-    "compare_recent_matches",
-    "get_match_evidence",
-    "get_conversation_memory",
-})
+DESKTOP_TOOLS = frozenset(
+    {
+        "propose_goal",
+        "save_training_plan",
+        "get_pattern_examples",
+        "get_coaching_context",
+        "list_matches",
+        "get_match",
+        "compare_recent_matches",
+        "get_match_evidence",
+        "get_conversation_memory",
+    }
+)
 
 
 def open_desktop_login(value: str) -> None:
@@ -184,6 +186,7 @@ class CoachService:
             "authenticated": False,
             "auth_mode": None,
             "models": [],
+            "replay_image_transport": False,
             "can_logout": self.config.managed_auth,
             "state": "unavailable",
             "login": dict(self._login),
@@ -321,6 +324,12 @@ class CoachService:
                     if isinstance(default, str) and EFFORT_ID.fullmatch(default)
                     else None,
                     "is_default": entry.get("isDefault") is True,
+                    "image_input": (
+                        "image" in modalities
+                        if isinstance(modalities, list)
+                        and all(isinstance(item, str) for item in modalities)
+                        else None
+                    ),
                 }
             cursor = result.get("nextCursor")
             if not cursor:
@@ -623,7 +632,8 @@ class CoachService:
                             INSTRUCTIONS + " Solo usa herramientas anunciadas del perfil. "
                             "Prepara objetivos con propose_goal y planes con save_training_plan. "
                             "Nunca los actives. El jugador debe confirmar la tarjeta."
-                            if self.config.desktop else INSTRUCTIONS
+                            if self.config.desktop
+                            else INSTRUCTIONS
                         ),
                         "developerInstructions": data.get("instructions"),
                         "dynamicTools": self.tool_specs,

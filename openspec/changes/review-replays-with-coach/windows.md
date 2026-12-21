@@ -22,6 +22,36 @@ Texto propuesto para sustituir la descripción, sujeto a revisión del responsab
 
 - Registrar la auditoría del producto y la versión probada. Verificar la [raíz de Riot](https://developer.riotgames.com/docs/lol#game-client-api_root-certificatessl-errors) y la identidad TLS de 127.0.0.1. Nunca desactivar la validación ni instalar confianza global.
 - Incorporar un verificador Windows de modo, compatibilidad e instancia que identifique al propietario de la conexión TLS antes de enviar HTTP. Comprobar que la sesión sigue siendo la misma tras la operación. Sin señal fiable de modo, mantener el bloqueo. Si hace falta otra API, revisar primero el diseño y la ficha de Riot. La confirmación manual solo cubre la ausencia del identificador de partida.
-- Solo entonces incluir el adaptador y replay.mjs en el paquete y registrar SOLOQ_REPLAY en el servicio persistente durante su vida útil. Retirarlo y cancelar el vínculo al finalizar. Hasta entonces el paquete carece de ese acceso. WebView2 sigue limitado al origen local.
+- Solo entonces incluir el adaptador, replay.mjs y replay-frames.mjs en el paquete y registrar SOLOQ_REPLAY en el servicio persistente durante su vida útil. Retirarlo y cancelar el vínculo al finalizar. Hasta entonces el paquete carece de ese acceso. WebView2 sigue limitado al origen local.
 - Ensayar API desactivada, certificado erróneo, partida diferente, sesión en curso, pérdida de conexión y cambio de perfil. Comprobar que no hay control ni captura y sigue disponible el marcado manual. Con repetición verificada, probar identificación automática y manual, pausa, avance, reanudación, salto a una sugerencia y marcado de 12:34 sin evento. Comparar con el reloj de juego aunque el VOD tenga desfase.
 - Con actualización al volver activada, permanecer más de un minuto fuera, cerrar la repetición y volver. Contar cero solicitudes de historial, reintentos y turnos del Coach. Registrar SHA, versión de Windows y del cliente, resultado y contadores agregados sin claves, nombres, rutas locales, imágenes ni identificadores reales. Repetir con otra salida ordinaria para verificar que la preferencia del usuario sigue activa.
+
+## Comprobación inicial del responsable
+
+El 21 de diciembre de 2026, con una repetición de mid descargada, el responsable comunicó `EnableReplayApi = 0` y `EscuchaLocal2999 = True` tras consultar la configuración y los listeners de Windows desde PowerShell. La opción figuraba desactivada aunque había un servicio escuchando. Esta observación externa no ejecutó la aplicación ni probó el certificado, el modo, la identidad de la partida o los controles. No se asigna a un SHA del producto. No se necesita una partida de una posición concreta.
+
+Para repetir la comprobación sin clonar el repositorio, abre PowerShell sin elevar permisos y pega este bloque. Ajusta la primera línea si el juego está instalado en otra ubicación. Comunica únicamente los dos valores. La comprobación no cambia la configuración.
+
+```powershell
+$cfg = 'C:\Riot Games\League of Legends\Config\game.cfg'
+$valor = 'No se encontró game.cfg'
+if (Test-Path -LiteralPath $cfg) {
+    $valor = 'Ausente'
+    $general = $false
+    foreach ($linea in (Get-Content -LiteralPath $cfg)) {
+        if ($linea -match '^\s*\[') {
+            $general = $linea -match '^\s*\[General\]\s*$'
+        } elseif ($general -and $linea -match '^\s*EnableReplayApi\s*=\s*(0|1)\s*$') {
+            $valor = $Matches[1]
+        }
+    }
+}
+$tcp = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()
+$local = $tcp.GetActiveTcpListeners() | Where-Object {
+    $_.Port -eq 2999 -and $_.Address.Equals([Net.IPAddress]::Loopback)
+}
+[PSCustomObject]@{
+    EnableReplayApi = $valor
+    EscuchaLocal2999 = [bool]$local
+}
+```

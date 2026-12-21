@@ -6,7 +6,7 @@ function validate(value) {
 
 function release(frame) {
   for (const pixels of [frame?.pixels, frame?.thumbnail]) {
-    if (pixels instanceof Uint8Array) pixels.fill(0);
+    if (pixels instanceof Uint8Array && pixels.byteLength) pixels.fill(0);
   }
 }
 
@@ -24,6 +24,27 @@ function validPixels(pixels, width, height, maxWidth, maxHeight) {
     pixels.buffer.byteLength === pixels.byteLength &&
     pixels.byteLength === 4 * width * height
   );
+}
+
+// Only opaque RGB leaves the adapter. Bound the raw size before base64 encoding.
+function encode(time, { width, height, pixels }) {
+  const scale = Math.min(1, 480 / width, 270 / height);
+  const w = Math.max(1, Math.floor(width * scale));
+  const h = Math.max(1, Math.floor(height * scale));
+  const rgb = Buffer.alloc(3 * w * h);
+  try {
+    for (let y = 0; y < h; y++) {
+      const row = Math.floor(((y + 0.5) * height) / h) * width;
+      for (let x = 0; x < w; x++) {
+        const offset = (row + Math.floor(((x + 0.5) * width) / w)) * 4;
+        validate(pixels[offset + 3] === 255);
+        rgb.set(pixels.subarray(offset, offset + 3), (y * w + x) * 3);
+      }
+    }
+    return { time, width: w, height: h, rgb: rgb.toString("base64") };
+  } finally {
+    rgb.fill(0);
+  }
 }
 
 // No path, URL, desktop source or user-supplied window handle is accepted here.
@@ -119,6 +140,21 @@ export async function prepareFrames({
           height: f.thumbHeight,
           pixels: f.thumbnail,
         })),
+      consume(confirmed) {
+        try {
+          signal.throwIfAborted();
+          const times = [...frames.keys()];
+          validate(
+            times.length > 0 &&
+              Array.isArray(confirmed) &&
+              confirmed.length === times.length &&
+              times.every((time, index) => confirmed[index] === time),
+          );
+          return times.map((time) => encode(time, frames.get(time)));
+        } finally {
+          cancel();
+        }
+      },
       discard,
       cancel,
     };

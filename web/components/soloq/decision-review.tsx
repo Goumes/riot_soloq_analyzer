@@ -18,10 +18,23 @@ export function questionAt(match: MatchDetail, seconds: number) {
     return "Cayó una estructura. ¿Por qué ruta podías recoger la siguiente oleada?";
   if (last?.type === "ELITE_MONSTER_KILL")
     return "Ya se había tomado un objetivo. ¿Podías aprovechar para comprar o convenía empujar?";
-  if (last?.type === "CHAMPION_KILL")
+  if (last?.type === "CHAMPION_KILL") {
+    if (last.victim_participant_id === match.participant_id)
+      return "Tras caer, ¿qué zona te convenía cubrir al volver al mapa?";
+    if (last.killer_participant_id === match.participant_id)
+      return "Tras conseguir la baja, ¿te convenía seguir presionando o volver a base?";
     return "Tras la pelea, ¿quién podía cubrirte si avanzabas?";
+  }
   if (last?.type === "WARD_PLACED")
     return "Se colocó un guardián. ¿Qué ruta podías comprobar antes de avanzar?";
+  if (
+    window.events.some(
+      (e) =>
+        e.type === "ITEM_PURCHASED" &&
+        e.participant_id === match.participant_id,
+    )
+  )
+    return "Acababas de comprar. ¿Qué ruta te permitía volver sin perder la siguiente oleada?";
   if (typeof gold === "number" && gold >= 900)
     return (
       "Tenías " +
@@ -59,6 +72,11 @@ export function DecisionReview({
           lo que recuerdas.
         </p>
       )}
+      {evidence.events.some(
+        (e) =>
+          e.type === "ITEM_PURCHASED" &&
+          e.participant_id === match.participant_id,
+      ) && <p>Habías comprado en el último minuto y medio.</p>}
       {evidence.events
         .filter((e) =>
           [

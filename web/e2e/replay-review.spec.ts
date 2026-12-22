@@ -130,24 +130,28 @@ test("guía por teclado conserva la pregunta del segundo punto y la consulta lib
   const list = detail.getByRole("region", { name: "Jugadas de la revisión" });
   const play = (n: number) =>
     list.getByRole("button", { name: new RegExp("· Jugada " + n + " ·") });
+  await expect(list.locator("li").first()).toBeVisible();
+  const start = await list.locator("li").count();
   for (const [index, time] of ["0:00", "12:34", "12:34"].entries()) {
     await detail.getByLabel("Instante de juego").fill(time);
     await press("Marcar jugada");
-    await expect(play(index + 1)).toHaveAttribute("aria-current", "step");
+    await expect(play(start + index + 1)).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
     await draft.fill("Pregunta " + index);
   }
-  await press("Comenzar revisión");
-  await play(2).press("Enter");
+  await play(start + 2).press("Enter");
   await expect(draft).toHaveValue("Pregunta 1");
   const remove = async () => {
     await list
-      .getByLabel("Opciones de jugada 2", { exact: true })
+      .getByLabel("Opciones de jugada " + (start + 2), { exact: true })
       .press("Enter");
     await press("Quitar");
   };
   await remove();
   await press("Deshacer");
-  await play(2).press("Enter");
+  await play(start + 2).press("Enter");
   await expect(draft).toHaveValue("Pregunta 1");
   await remove();
   await expect(
@@ -156,12 +160,12 @@ test("guía por teclado conserva la pregunta del segundo punto y la consulta lib
   await page.reload();
   await list.getByText("Opciones de revisión", { exact: true }).press("Enter");
   await press("Regenerar guía");
-  await press("Restaurar 12:34 · Jugada 2");
+  await press("Restaurar 12:34 · Jugada " + (start + 2));
   await page.setViewportSize({ width: 490, height: 800 });
-  await play(2).press("Enter");
+  await play(start + 2).press("Enter");
   await expect(draft).toHaveValue("Pregunta 1");
   await press("12:34 · Ver jugadas");
-  await play(3).press("Enter");
+  await play(start + 3).press("Enter");
   await expect(draft).toHaveValue("Pregunta 2");
   expect(turns).toBe(0);
 });
@@ -258,4 +262,99 @@ test("una respuesta progresiva se puede ampliar y detener sin otro envío", asyn
   await expect(
     page.getByRole("button", { name: "Enviar mensaje al coach" }),
   ).toBeVisible();
+});
+
+test("una sola revisión enlaza la guía, el reloj, las notas y el chat por teclado", async ({
+  page,
+}) => {
+  const sends: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/messages"))
+      sends.push(r.url());
+  });
+  await page.goto("/#matches?match=EUW1_9000003&tab=review");
+  const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+  const button = (name: RegExp) => detail.getByRole("button", { name });
+  const draft = detail.getByLabel("Pregunta al Coach");
+  const note = detail.getByLabel("¿Qué ocurrió y qué información tenías?");
+  await expect(detail.getByRole("tab")).toHaveCount(3);
+  await button(/^Primera jugada/).press("Enter");
+  await expect(draft).toBeVisible();
+  await button(/^Siguiente jugada/).press("Enter");
+  await expect(detail.getByText(/^Guía · 2 de/)).toBeVisible();
+  await draft.fill("¿Podía salir antes?");
+  const guided = page.url();
+  const clock = detail.getByLabel("Instante de juego");
+  const time = await clock.inputValue();
+  await button(/^Notas/).press("Enter");
+  await expect(detail.getByLabel("Minuto (mm:ss)")).toHaveValue(time);
+  await note.fill("Mi duda sobre la segunda jugada");
+  await button(/^Cronología$/).press("Enter");
+  await button(/^Mis compras$/).press("Enter");
+  await detail.locator(".timeline-event").first().press("Enter");
+  await expect(detail.getByText("Jugada fijada · 9:50")).toBeVisible();
+  await expect(draft).toHaveValue("");
+  await button(/^Notas/).press("Enter");
+  await expect(note).toHaveValue("");
+  await expect(detail.getByLabel("Minuto (mm:ss)")).toHaveValue("9:50");
+  await note.fill("Preparé la compra antes de salir.");
+  await button(/^Guardar reflexión$/).press("Enter");
+  await expect(
+    detail.getByText("Preparé la compra antes de salir.", { exact: true }),
+  ).toBeVisible();
+  await button(/^Retomar guía/).press("Enter");
+  await expect(page).toHaveURL(guided);
+  await expect(draft).toHaveValue("¿Podía salir antes?");
+  await button(/^Notas/).press("Enter");
+  await expect(note).toHaveValue("Mi duda sobre la segunda jugada");
+  await detail.getByRole("tab", { name: "Resumen" }).click();
+  await detail.getByRole("tab", { name: "Revisión" }).click();
+  await expect(clock).toHaveValue(time);
+  await expect(draft).toHaveValue("¿Podía salir antes?");
+  const rows = detail.locator(".play-list li");
+  const count = await rows.count();
+  await detail
+    .getByLabel("Opciones de jugada 2", { exact: true })
+    .press("Enter");
+  await button(/^Quitar$/).press("Enter");
+  await expect(rows).toHaveCount(count - 1);
+  await button(/^Cronología$/).press("Enter");
+  await detail
+    .locator(".timeline-event")
+    .filter({ hasText: time })
+    .first()
+    .press("Enter");
+  await button(/^Restaurar y abrir/).press("Enter");
+  await expect(rows).toHaveCount(count);
+  await expect(page).toHaveURL(guided);
+  await expect(draft).toHaveValue("¿Podía salir antes?");
+  expect(sends).toEqual([]);
+});
+
+test("enlace antiguo y conversación ausente permiten explorar en ventana estrecha", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto("/#matches?match=EUW1_9000004&tab=timeline&at=0");
+  const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+  await expect(
+    detail.getByRole("button", { name: "Cronología", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(detail.getByLabel("Instante de juego")).toHaveValue("0:00");
+  await page.goto("/#matches?match=EUW1_9000004&tab=replay&review=ausente");
+  await expect(
+    detail.getByText(/No se encontró esa conversación/),
+  ).toBeVisible();
+  await expect(
+    detail.getByRole("button", { name: /^Primera jugada/ }),
+  ).toBeVisible();
+  expect(
+    await detail.evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(1);
+  await detail.getByRole("button", { name: /^Primera jugada/ }).press("Enter");
+  await expect(detail.getByLabel("Pregunta al Coach")).toBeVisible();
+  await detail.getByRole("button", { name: /Ver jugadas/ }).press("Enter");
+  await expect(
+    detail.getByRole("button", { name: /Ver conversación/ }),
+  ).toBeFocused();
 });

@@ -44,11 +44,11 @@ export async function verifyReview(page, entry, matchIds) {
   await page.locator(".history-panel .match-row").first().click();
 
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  await detail.getByRole("tab", { name: "Cronología", exact: true }).click();
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
+  await detail.getByRole("button", { name: "Cronología", exact: true }).click();
   await expect(
     detail.getByRole("heading", { name: "Eventos de la partida", exact: true }),
   ).toBeVisible();
-  await detail.getByRole("tab", { name: "Vídeo", exact: true }).click();
   const playback = await checkOfflineVideo(page, detail, video);
   await detail.getByRole("button", { name: "Cerrar detalle" }).click();
 

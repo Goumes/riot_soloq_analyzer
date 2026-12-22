@@ -1,25 +1,17 @@
 "use client";
-import { useFormDraft } from "@/lib/client/form-drafts";
 import { useWorkspaceState } from "@/lib/client/workspace";
-import { reviewEventEvidence } from "@/lib/domain/event-evidence";
 import { trainingRole, roleLabel } from "@/lib/domain/profiles";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
-  Check,
-  ChevronRight,
-  Clock3,
   Code2,
   Coins,
   Crosshair,
   Download,
-  Flag,
   Info,
   LoaderCircle,
-  Play,
   Search,
-  Skull,
   Swords,
   Users,
   X,
@@ -36,13 +28,7 @@ import {
   YAxis,
 } from "recharts";
 import { api, downloadJson } from "@/lib/client/api";
-import type {
-  Annotation,
-  JsonRecord,
-  MatchDetail,
-  MatchSummary,
-  TimelineEvent,
-} from "@/lib/domain/types";
+import type { JsonRecord, MatchDetail } from "@/lib/domain/types";
 import {
   axisStyle,
   Badge,
@@ -54,7 +40,6 @@ import {
   date,
   eligible,
   Empty,
-  Field,
   Heading,
   MatchRow,
   number,
@@ -66,10 +51,7 @@ import {
 } from "./shared";
 import { MatchLoadout } from "./match-loadout";
 import { ReplayPanel } from "./replay";
-import {
-  gameEventLabel,
-  matchReferenceLabel,
-} from "@/lib/domain/coach-references";
+import { matchReferenceLabel } from "@/lib/domain/coach-references";
 import { useDialogFocus } from "@/lib/client/dialog-focus";
 import {
   appHash,
@@ -77,34 +59,6 @@ import {
   type MatchOpenOptions,
 } from "@/lib/domain/navigation";
 
-const eventLabels: Record<string, string> = {
-  CHAMPION_KILL: "Eliminación",
-  ELITE_MONSTER_KILL: "Objetivo neutral",
-  BUILDING_KILL: "Estructura destruida",
-  ITEM_PURCHASED: "Compra",
-  ITEM_SOLD: "Venta",
-  WARD_PLACED: "Visión colocada",
-  WARD_KILL: "Visión eliminada",
-  ITEM_UNDO: "Compra deshecha",
-  TURRET_PLATE_DESTROYED: "Placa destruida",
-  FAVORABLE_KILL_SEQUENCE: "Secuencia favorable de kills",
-  TOWER_BUILDING: "Torre",
-  INHIBITOR_BUILDING: "Inhibidor",
-  BARON_NASHOR: "Barón",
-  DRAGON: "Dragón",
-  RIFTHERALD: "Heraldo",
-  HORDE: "Larvas",
-};
-const sequenceLabels: Record<string, string> = {
-  no_recorded_death_with_activity: "Sin muerte registrada, con actividad",
-  no_recorded_death: "Sin muerte registrada",
-  death_after_anchor: "Muerte en la ventana posterior",
-  player_death_in_window: "Muerte en la ventana posterior",
-  death_after_advantage_event: "Muerte después de conseguir una ventaja",
-  context_only: "Jugada para revisar con su contexto",
-};
-const eventLabel = (event: TimelineEvent, match: MatchSummary) =>
-  gameEventLabel(event, match);
 const defaultMatchFilters = {
   champion: "all",
   patch: "all",
@@ -452,7 +406,7 @@ export function MatchesView({
   );
 }
 
-type DetailTab = "summary" | "timeline" | "review" | "replay" | "raw";
+type DetailTab = "summary" | "review" | "raw";
 export function MatchDetailView(
   props: ViewProps & {
     matchId: string;
@@ -473,22 +427,40 @@ export function MatchDetailView(
   const resolved = detail?.key === detailKey ? detail : null;
   const match = resolved?.match;
   const error = resolved?.error;
-  const [tab, setTab] = useState<DetailTab>(props.initial?.tab || "summary");
+  const [tab, setTab] = useState<DetailTab>(
+    props.initial?.tab === "replay" || props.initial?.tab === "timeline"
+      ? "review"
+      : (props.initial?.tab ?? "summary"),
+  );
   const [selectedTime, setSelectedTime] = useState<number | null>(
     props.initial?.time ?? null,
   );
-  const selectTab = (next: DetailTab) => {
-    setTab(next);
+  const [selectedThread, setSelectedThread] = useState(props.initial?.review);
+  function updateLocation(
+    next: DetailTab,
+    time: number | null,
+    review?: string,
+  ) {
     window.history.replaceState(
       window.history.state,
       "",
       appHash(readAppLocation(window.location.hash).section, matchId, {
         ...props.initial,
         tab: next,
-        ...(selectedTime !== null ? { time: selectedTime } : {}),
+        time: time ?? undefined,
+        review,
       }),
     );
-  };
+  }
+  function selectTab(next: DetailTab) {
+    setTab(next);
+    updateLocation(next, selectedTime, selectedThread);
+  }
+  function selectMoment(time: number, review?: string) {
+    setSelectedTime(time);
+    setSelectedThread(review);
+    updateLocation(tab, time, review);
+  }
   const planGoal = data.context?.active_goals?.find(
     (goal) =>
       goal.id === props.initial?.goalId &&
@@ -516,9 +488,7 @@ export function MatchDetailView(
   }, [detailKey, matchId, profileId]);
   const tabs: { id: DetailTab; label: string; icon: typeof Swords }[] = [
     { id: "summary", label: "Resumen", icon: Swords },
-    { id: "timeline", label: "Cronología", icon: Clock3 },
-    { id: "review", label: "Revisión y notas", icon: BookOpen },
-    { id: "replay", label: "Vídeo", icon: Play },
+    { id: "review", label: "Revisión", icon: BookOpen },
     { id: "raw", label: "Datos completos", icon: Code2 },
   ];
   return (
@@ -646,14 +616,6 @@ export function MatchDetailView(
               >
                 <t.icon size={15} />
                 {t.label}
-                {t.id === "review" && (
-                  <small>
-                    {
-                      data.annotations.filter((a) => a.match_id === matchId)
-                        .length
-                    }
-                  </small>
-                )}
               </button>
             ))}
           </div>
@@ -666,25 +628,10 @@ export function MatchDetailView(
               <MatchSummaryPanel
                 match={match}
                 selectedTime={selectedTime}
-                onSelect={setSelectedTime}
-              />
-            )}
-            {tab === "timeline" && (
-              <TimelinePanel
-                match={match}
-                selectedTime={selectedTime}
-                onSelect={setSelectedTime}
+                onSelect={selectMoment}
               />
             )}
             {tab === "review" && (
-              <ReviewPanel
-                {...props}
-                match={match}
-                selectedTime={selectedTime}
-                onSelect={setSelectedTime}
-              />
-            )}
-            {tab === "replay" && (
               <ReplayPanel
                 key={JSON.stringify([
                   props.data.active_profile_id,
@@ -693,8 +640,17 @@ export function MatchDetailView(
                   planGoal?.agreement?.id,
                 ])}
                 goalId={planGoal?.id}
-                initialThread={props.initial?.review}
-                onSelect={setSelectedTime}
+                selectedThread={selectedThread}
+                initialTool={
+                  selectedThread
+                    ? undefined
+                    : props.initial?.tab === "timeline"
+                      ? "timeline"
+                      : props.initial?.tab === "review" && props.initial.goalId
+                        ? "notes"
+                        : undefined
+                }
+                onSelect={selectMoment}
                 {...props}
                 match={match}
                 selectedTime={selectedTime}
@@ -1043,576 +999,6 @@ function MatchSummaryPanel({
         Los diferenciales no atribuyen responsabilidad individual. Los datos
         posicionales y los eventos no sustituyen una revisión de la repetición.
       </div>
-    </>
-  );
-}
-function TimelinePanel({
-  match,
-  selectedTime,
-  onSelect,
-}: {
-  match: MatchDetail;
-  selectedTime: number | null;
-  onSelect: (n: number) => void;
-}) {
-  const [filter, setFilter] = useState("important");
-  const [query, setQuery] = useState("");
-  const timeline = match.timeline;
-  const events = timeline?.events || [];
-  const filtered = events
-    .filter((e) =>
-      filter === "all" || filter === "deaths"
-        ? filter === "all" || e.victim_participant_id === match.participant_id
-        : filter === "purchases"
-          ? e.type === "ITEM_PURCHASED" &&
-            e.participant_id === match.participant_id
-          : ["CHAMPION_KILL", "BUILDING_KILL", "ELITE_MONSTER_KILL"].includes(
-              e.type,
-            ),
-    )
-    .filter(
-      (e) =>
-        !query ||
-        eventLabel(e, match).toLowerCase().includes(query.toLowerCase()),
-    );
-  return (
-    <>
-      <Panel>
-        <PanelTitle
-          title="Eventos de la partida"
-          subtitle="Selecciona un evento para marcar su instante de revisión."
-          action={<Badge>{filtered.length} eventos</Badge>}
-        />
-        <div className="timeline-filters">
-          <div className="segmented">
-            <button
-              onClick={() => setFilter("important")}
-              className={filter === "important" ? "active" : ""}
-            >
-              Claves
-            </button>
-            <button
-              onClick={() => setFilter("deaths")}
-              className={filter === "deaths" ? "active" : ""}
-            >
-              Mis muertes
-            </button>
-            <button
-              onClick={() => setFilter("purchases")}
-              className={filter === "purchases" ? "active" : ""}
-            >
-              Mis compras
-            </button>
-            <button
-              onClick={() => setFilter("all")}
-              className={filter === "all" ? "active" : ""}
-            >
-              Todos
-            </button>
-          </div>
-          <div className="search-input">
-            <Search size={16} />
-            <input
-              placeholder="Buscar evento…"
-              aria-label="Buscar evento"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-        </div>
-        {selectedTime !== null && (
-          <div className="selected-moment">
-            <Flag size={15} />
-            Momento seleccionado: <strong>{clock(selectedTime)}</strong> · Abre
-            Revisión y notas para guardar una reflexión.
-          </div>
-        )}
-        <div className="timeline-events">
-          {filtered.slice(0, 300).map((e) => (
-            <button
-              key={e.event_id}
-              className={`timeline-event ${e.victim_participant_id === match.participant_id ? "death" : ""} ${selectedTime === e.timestamp_seconds ? "selected" : ""}`}
-              onClick={() => onSelect(e.timestamp_seconds)}
-            >
-              <time>{clock(e.timestamp_seconds)}</time>
-              <span className="event-dot">
-                {e.victim_participant_id === match.participant_id ? (
-                  <Skull size={14} />
-                ) : e.type === "CHAMPION_KILL" ? (
-                  <Swords size={13} />
-                ) : e.type === "ITEM_PURCHASED" ? (
-                  <Download size={13} />
-                ) : (
-                  <Flag size={13} />
-                )}
-              </span>
-              <span>
-                <strong>{eventLabel(e, match)}</strong>
-                <small>
-                  {eventLabels[e.type] || "Evento de la partida"}
-                  {e.victim_participant_id === match.participant_id
-                    ? " · Tu muerte"
-                    : ""}
-                </small>
-              </span>
-              <ChevronRight size={14} />
-            </button>
-          ))}
-        </div>
-        {!filtered.length && (
-          <Empty
-            title="No hay eventos para este filtro"
-            description="Prueba otra categoría. Las partidas sin cronología no incluyen eventos."
-          />
-        )}
-        {filtered.length > 300 && (
-          <p className="muted">
-            Se muestran los primeros 300 eventos. Usa un filtro para acotar la
-            selección.
-          </p>
-        )}
-      </Panel>
-    </>
-  );
-}
-function ReviewPanel(
-  props: ViewProps & {
-    match: MatchDetail;
-    initial?: MatchOpenOptions;
-    selectedTime: number | null;
-    onSelect: (n: number) => void;
-  },
-) {
-  const { data, match, reload, notify, selectedTime, onSelect } = props;
-  const [saving, setSaving] = useState(false);
-  const [editing, setEditing] = useState<Annotation | null>(null);
-  const { draft, capture, clear } = useFormDraft(
-    `note:${match.match_id}:${editing?.id || "new"}`,
-  );
-  const [formKey, setFormKey] = useState(0);
-  const [kind, setKind] = useState<Annotation["kind"]>(
-    (draft.kind as Annotation["kind"]) || "reflection",
-  );
-  const [eventId, setEventId] = useState<string | null>(draft.event_id || null);
-  const notes = data.annotations.filter((a) => a.match_id === match.match_id);
-  const { timeline: reviewTimeline, reason } = reviewEventEvidence(match);
-  const excludedTimeline = reason !== null && reason !== "missing";
-  const deaths = reviewTimeline?.player_deaths ?? [];
-  const sequences = reviewTimeline?.review_sequences ?? [];
-  const goals = data.context?.active_goals || [];
-  const formRef = useRef<HTMLFormElement>(null);
-  async function save(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const t = String(f.get("timestamp") || "")
-      .split(":")
-      .map(Number);
-    const seconds = t.length === 2 ? t[0] * 60 + t[1] : t[0];
-    const applied = String(f.get("applied"));
-    const payload = {
-      match_id: match.match_id,
-      event_id: eventId,
-      goal_id: String(f.get("goal")) || null,
-      timestamp_seconds:
-        Number.isFinite(seconds) && String(f.get("timestamp")).trim()
-          ? seconds
-          : null,
-      kind,
-      body: String(f.get("body")).trim(),
-      decision: String(f.get("decision") || "").trim(),
-      alternative: String(f.get("alternative") || "").trim(),
-      exercise_applied:
-        applied === "yes" ? true : applied === "no" ? false : null,
-    };
-    setSaving(true);
-    try {
-      await api(
-        editing ? `/api/annotations/${editing.id}` : "/api/annotations",
-        { method: editing ? "PATCH" : "POST", body: JSON.stringify(payload) },
-      );
-      await reload();
-      clear();
-      setEditing(null);
-      setFormKey((k) => k + 1);
-      setEventId(null);
-      notify(
-        "Reflexión guardada. Puedes incluirla en tu próxima sesión de coaching.",
-      );
-    } catch (e) {
-      notify((e as Error).message, true);
-    } finally {
-      setSaving(false);
-    }
-  }
-  async function remove(note: Annotation) {
-    if (
-      !window.confirm("¿Eliminar esta nota? Esta acción no se puede deshacer.")
-    )
-      return;
-    try {
-      await api(`/api/annotations/${note.id}`, { method: "DELETE" });
-      await reload();
-      notify("Nota eliminada.");
-    } catch (e) {
-      notify((e as Error).message, true);
-    }
-  }
-  function select(seconds: number, event: string | null = null) {
-    onSelect(seconds);
-    setEventId(event);
-    setEditing(null);
-    setFormKey((k) => k + 1);
-    setTimeout(
-      () =>
-        formRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        }),
-      50,
-    );
-  }
-  return (
-    <>
-      <div className="review-layout">
-        <div>
-          <Panel>
-            <PanelTitle
-              title="Momentos para observar"
-              subtitle="Asociaciones temporales, pendientes de tu interpretación."
-            />
-            {excludedTimeline && (
-              <p className="muted">
-                {reason === "coverage"
-                  ? "La cronología tiene cobertura incompleta."
-                  : reason === "scoreboard"
-                    ? "Los eventos de la cronología no coinciden con el marcador."
-                    : "La cronología no se ha podido validar para la revisión."}{" "}
-                Puedes consultar el marcador y escribir una nota.
-              </p>
-            )}
-            <div className="review-moment-list">
-              {deaths.map((d, i) => (
-                <button
-                  className="review-moment"
-                  key={d.event_id}
-                  onClick={() => select(d.timestamp_seconds, d.event_id)}
-                >
-                  <span className="moment-icon red">
-                    <Skull size={16} />
-                  </span>
-                  <div>
-                    <strong>
-                      Muerte {i + 1} · {clock(d.timestamp_seconds)}
-                    </strong>
-                    <small>
-                      {d.enemy_kill_contributor_count ?? "—"} enemigos con
-                      contribución registrada
-                      {d.short_death_interval_under_120s
-                        ? " · Intervalo corto entre muertes"
-                        : ""}
-                    </small>
-                    <div className="sample-quality">
-                      Antes:{" "}
-                      {d.state_before
-                        ? `${signed(d.state_before.offset_seconds, 1)} s`
-                        : "sin muestra"}{" "}
-                      · Después:{" "}
-                      {d.state_after
-                        ? `${signed(d.state_after.offset_seconds, 1)} s`
-                        : "sin muestra"}
-                    </div>
-                  </div>
-                  <ChevronRight size={15} />
-                </button>
-              ))}
-            </div>
-            {!excludedTimeline && !deaths.length && (
-              <p className="muted">
-                No hay muertes registradas en la cronología disponible.
-              </p>
-            )}
-            {!excludedTimeline && (
-              <div className="subsection-label">
-                DESPUÉS DE CONSEGUIR UNA VENTAJA
-              </div>
-            )}
-            <div className="review-moment-list">
-              {sequences.slice(0, 14).map((s) => (
-                <button
-                  className="review-moment"
-                  key={s.sequence_id}
-                  onClick={() =>
-                    select(s.start_seconds, s.anchor_event_ids[0] || null)
-                  }
-                >
-                  <span
-                    className={`moment-icon ${s.player_death_event_ids.length ? "gold" : "mint"}`}
-                  >
-                    <Flag size={16} />
-                  </span>
-                  <div>
-                    <strong>
-                      {eventLabels[s.anchor_type] ||
-                        s.anchor_type.replaceAll("_", " ")}{" "}
-                      · {clock(s.start_seconds)}
-                    </strong>
-                    <small>
-                      {sequenceLabels[s.category] ||
-                        "Jugada que necesita contexto"}
-                    </small>
-                    <div className="sample-quality">
-                      Ventana {clock(s.review_window_seconds[0])}–
-                      {clock(s.review_window_seconds[1])}
-                      {!s.window_complete ? " · Incompleta" : ""}
-                    </div>
-                  </div>
-                  <ChevronRight size={15} />
-                </button>
-              ))}
-            </div>
-            {!excludedTimeline && !sequences.length && (
-              <p className="muted">No hay secuencias disponibles.</p>
-            )}
-            <div className="inline-note">
-              <Info size={14} />
-              <p>
-                Los contribuidores no demuestran una inferioridad numérica. Una
-                muerte posterior a una ventaja no demuestra por sí sola una mala
-                decisión.
-              </p>
-            </div>
-          </Panel>
-        </div>
-        <div>
-          <Panel className="reflection-form-panel">
-            <PanelTitle
-              title={editing ? "Editar reflexión" : "Revisa una decisión"}
-              subtitle="Tu explicación completa lo que las estadísticas no pueden observar."
-            />
-            <form
-              key={formKey}
-              ref={formRef}
-              className="form-stack"
-              onSubmit={save}
-              onChange={capture}
-            >
-              <input type="hidden" name="event_id" value={eventId || ""} />
-              <div className="form-columns">
-                <Field label="Minuto (mm:ss)">
-                  <input
-                    name="timestamp"
-                    defaultValue={
-                      draft.timestamp ??
-                      (editing?.timestamp_seconds !== null &&
-                      editing?.timestamp_seconds !== undefined
-                        ? clock(editing.timestamp_seconds)
-                        : selectedTime !== null
-                          ? clock(selectedTime)
-                          : "")
-                    }
-                    placeholder="12:30"
-                    pattern="[0-9]+(:[0-5][0-9])?"
-                  />
-                </Field>
-                <Field label="Tipo de nota">
-                  <select
-                    name="kind"
-                    value={kind}
-                    onChange={(e) =>
-                      setKind(e.target.value as Annotation["kind"])
-                    }
-                  >
-                    <option value="reflection">Reflexión</option>
-                    <option value="positive">Ejemplo positivo</option>
-                    <option value="question">Pregunta al coach</option>
-                    <option value="review">Revisión</option>
-                  </select>
-                </Field>
-              </div>
-              <Field label="¿Qué ocurrió y qué información tenías?">
-                <textarea
-                  name="body"
-                  defaultValue={draft.body ?? editing?.body}
-                  rows={4}
-                  placeholder="Describe la situación sin juzgar solo por el resultado…"
-                  required
-                  maxLength={10000}
-                />
-              </Field>
-              <Field label="¿Qué intentabas conseguir?">
-                <textarea
-                  name="decision"
-                  defaultValue={draft.decision ?? editing?.decision}
-                  rows={2}
-                  placeholder="Mi intención era…"
-                />
-              </Field>
-              <Field label="¿Qué alternativa encuentras?">
-                <textarea
-                  name="alternative"
-                  defaultValue={draft.alternative ?? editing?.alternative}
-                  rows={2}
-                  placeholder="Podría haber…"
-                />
-              </Field>
-              <Field label="Vincular a un objetivo">
-                <select
-                  name="goal"
-                  defaultValue={
-                    draft.goal ??
-                    editing?.goal_id ??
-                    props.initial?.goalId ??
-                    ""
-                  }
-                >
-                  <option value="">Sin objetivo vinculado</option>
-                  {goals.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {g.focus}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <Field label="¿Aplicaste el ejercicio?">
-                <select
-                  name="applied"
-                  defaultValue={
-                    draft.applied ??
-                    (editing?.exercise_applied === true
-                      ? "yes"
-                      : editing?.exercise_applied === false
-                        ? "no"
-                        : "")
-                  }
-                >
-                  <option value="">Sin evaluar</option>
-                  <option value="yes">Sí, pude aplicarlo</option>
-                  <option value="no">No, no pude aplicarlo</option>
-                </select>
-              </Field>
-              <Button loading={saving} type="submit">
-                <Check size={15} />
-                Guardar reflexión
-              </Button>
-              {editing && (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  onClick={() => {
-                    setEditing(null);
-                    setFormKey((k) => k + 1);
-                  }}
-                >
-                  Cancelar edición
-                </Button>
-              )}
-            </form>
-          </Panel>
-        </div>
-      </div>
-      <Panel>
-        <PanelTitle
-          title="Tu biblioteca de decisiones"
-          subtitle={`${notes.length} notas conservadas para esta partida.`}
-        />
-        {notes.length ? (
-          <div className="notes-list">
-            {notes.map((note) => (
-              <article key={note.id} className="saved-note">
-                <div className="note-header">
-                  <Badge
-                    tone={
-                      note.kind === "positive"
-                        ? "mint"
-                        : note.kind === "question"
-                          ? "gold"
-                          : "muted"
-                    }
-                  >
-                    {
-                      {
-                        reflection: "Reflexión",
-                        positive: "Ejemplo positivo",
-                        question: "Pregunta",
-                        review: "Revisión",
-                      }[note.kind]
-                    }
-                  </Badge>
-                  {note.timestamp_seconds !== null && (
-                    <button
-                      className="text-link"
-                      onClick={() => onSelect(note.timestamp_seconds!)}
-                    >
-                      {clock(note.timestamp_seconds)}
-                    </button>
-                  )}
-                  <span>{date(note.created_at)}</span>
-                  {note.practice ? (
-                    <span>
-                      Registro del ejercicio ·{" "}
-                      {note.practice.response === "no-opportunity"
-                        ? "Sin ocasión"
-                        : "Práctica"}
-                    </span>
-                  ) : (
-                    <>
-                      <button
-                        className="text-link"
-                        onClick={() => {
-                          setEditing(note);
-                          setKind(note.kind);
-                          setEventId(note.event_id);
-                          setFormKey((k) => k + 1);
-                          setTimeout(
-                            () =>
-                              formRef.current?.scrollIntoView({
-                                behavior: "smooth",
-                              }),
-                            30,
-                          );
-                        }}
-                      >
-                        Editar
-                      </button>
-                      <button
-                        className="icon-btn"
-                        aria-label="Eliminar nota"
-                        onClick={() => remove(note)}
-                      >
-                        <X size={14} />
-                      </button>
-                    </>
-                  )}
-                </div>
-                <p>{note.body}</p>
-                {note.decision && (
-                  <p>
-                    <strong>Intención:</strong> {note.decision}
-                  </p>
-                )}
-                {note.alternative && (
-                  <p>
-                    <strong>Alternativa:</strong> {note.alternative}
-                  </p>
-                )}
-                {note.exercise_applied !== null && (
-                  <small className={note.exercise_applied ? "mint" : "gold"}>
-                    {note.exercise_applied
-                      ? "Ejercicio aplicado"
-                      : "Ejercicio no aplicado"}
-                  </small>
-                )}
-              </article>
-            ))}
-          </div>
-        ) : (
-          <Empty
-            icon={<BookOpen />}
-            title="Guarda tu primera decisión"
-            description="Selecciona un momento y anota lo que viste, lo que intentabas y una alternativa."
-          />
-        )}
-      </Panel>
     </>
   );
 }

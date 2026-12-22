@@ -1,6 +1,9 @@
 "use client";
 import { CoachChatWidget } from "./coach-chat";
-import { Guide, withThreads, regenerate } from "./review-guide";
+import { BookOpen, Clock3, ArrowRight } from "lucide-react";
+import { TimelinePanel } from "./review-timeline";
+import { ReviewNotes } from "./review-notes";
+import { Guide, withThreads, regenerate, isAvailable } from "./review-guide";
 import { DecisionReview, questionAt } from "./decision-review";
 import { OfficialReplay } from "./official-replay";
 import { useEffect, useState, useRef } from "react";
@@ -24,7 +27,8 @@ export function ReplayReview({
   match,
   data,
   goalId,
-  initialThread,
+  selectedThread,
+  initialTool,
   selectedTime,
   onSelect,
   readClock,
@@ -36,35 +40,55 @@ export function ReplayReview({
   hasVideo: boolean;
   match: MatchDetail;
   goalId?: string;
-  initialThread?: string;
+  selectedThread?: string;
+  initialTool?: "timeline" | "notes";
   selectedTime: number | null;
-  onSelect: (time: number) => void;
+  onSelect: (time: number, threadId?: string) => void;
   readClock: () => number | null;
 }) {
   const profile = data.active_profile_id;
-  const [time, setTime] = useState(clock(selectedTime ?? 0));
-  const [showChat, toggleChat] = useState(!!initialThread);
+  const [tool, setTool] = useState(initialTool);
+  const [loading, setLoading] = useState(true);
+  const chat = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState<string>();
+  const [showChat, toggleChat] = useState(!!selectedThread);
   const switcher = useRef<HTMLButtonElement>(null);
   const [threads, setThreads] = useState<ChatThread[]>([]);
-  const [active, setActive] = useState(initialThread ?? "");
+  const active = selectedThread ?? "";
   const thread = threads.find((t) => t.id === active);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const goal = data.context?.active_goals.find((g) => g.id === goalId);
   const [guides, setGuides] = useWorkspaceState("coach.guides", {});
   const guideKey = JSON.stringify([match.match_id, goal?.agreement?.id]);
+  const savedGuide: ReviewGuide = guides[guideKey] ?? {
+    version: 1,
+    focus: "all",
+    steps: [],
+  };
   const guide = withThreads(
-    guides[guideKey] ?? { version: 1, focus: "all", steps: [] },
+    savedGuide.prepared || savedGuide.steps.some((s) => s.event)
+      ? savedGuide
+      : regenerate(match, savedGuide, savedGuide.focus),
     threads.filter(
       (t) =>
         t.review?.exercise?.agreement_id === goal?.agreement?.id &&
         t.review?.exercise?.goal_id === (goal?.agreement ? goal.id : undefined),
     ),
   );
+  const guided = guide.steps.filter(
+    (s) => s.event && !s.hidden && isAvailable(match, s, threads),
+  );
+  const position = guided.findIndex((s) => s.thread === active);
+  const pending =
+    guide.pending && guided.find((s) => s.thread === guide.pending);
+  const next = position >= 0 ? guided[position + 1] : pending || guided[0];
+  const locked = busy || loading;
   function saveGuide(value: ReviewGuide) {
+    setRestoreIndex(undefined);
     setGuides((old) => ({ ...old, [guideKey]: value }));
     if (active && value.steps.some((s) => s.hidden && s.thread === active)) {
-      setActive("");
+      onSelect(thread?.review?.seconds ?? 0);
       toggleChat(false);
     }
   }
@@ -78,18 +102,36 @@ export function ReplayReview({
           (step.event && step.event !== saved.review?.event_id)))
     )
       return setError("Esta conversación no está disponible en el perfil.");
-    select(saved);
+    select(
+      saved,
+      guide.steps.findIndex((s) => s.thread === id),
+    );
   }
   function openStep(index: number) {
     const step = guide.steps[index];
     if (step.thread) return resume(step.thread);
     void mark(step.seconds, { event_id: step.event }, index);
   }
-  const notes = data.annotations.filter(
-    (n) => n.match_id === match.match_id && n.timestamp_seconds != null,
-  );
+  function explore(
+    seconds: number,
+    extra: Pick<ReviewPoint, "event_id" | "annotation_id">,
+  ) {
+    const index = guide.steps.findIndex((s) => {
+      if (s.seconds !== seconds) return false;
+      const ref = threads.find((t) => t.id === s.thread)?.review;
+      return extra.event_id
+        ? (s.event ?? ref?.event_id) === extra.event_id
+        : !!extra.annotation_id && ref?.annotation_id === extra.annotation_id;
+    });
+    if (index >= 0 && guide.steps[index].hidden) setRestoreIndex(index);
+    else if (index >= 0) openStep(index);
+    else void mark(seconds, extra);
+  }
+  const notes = data.annotations.filter((n) => n.match_id === match.match_id);
   const endpoint = "/api/coach/threads";
   const point = thread?.review;
+  const time = preview ?? clock(point?.seconds ?? selectedTime ?? 0);
+  const [restoreIndex, setRestoreIndex] = useState<number>();
   useEffect(() => {
     const controller = new AbortController();
     api<ChatThread[]>(endpoint, { signal: controller.signal }, profile)
@@ -106,23 +148,38 @@ export function ReplayReview({
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [profile, match.match_id]);
   function select(t: ChatThread, index?: number) {
     const steps = guide.steps.map((s, i) =>
-      i === index ? { ...s, thread: t.id } : s,
+      i === index ? { ...s, thread: t.id, hidden: false } : s,
     );
     if (!steps.some((s) => s.thread === t.id))
       steps.push({ thread: t.id, seconds: t.review!.seconds });
-    saveGuide({ ...guide, steps, pending: t.id });
+    saveGuide({
+      ...guide,
+      steps,
+      ...(steps.some((s) => s.thread === t.id && s.event)
+        ? { pending: t.id }
+        : { free: t.id }),
+    });
     const seconds = t.review!.seconds;
-    setTime(clock(seconds));
-    onSelect(seconds);
-    setActive(t.id);
+    setPreview(undefined);
+    onSelect(seconds, t.id);
     setError("");
     toggleChat(true);
-    requestAnimationFrame(() => switcher.current?.focus());
+    setTool(undefined);
+    requestAnimationFrame(() => {
+      const target = switcher.current?.offsetWidth
+        ? switcher.current
+        : chat.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "nearest" });
+    });
   }
   async function mark(
     seconds: number,
@@ -195,11 +252,26 @@ export function ReplayReview({
         [guideKey]: regenerate(match, old[guideKey] ?? guide, focus),
       }));
   }
+  const parts = /^(\d+):([0-5]\d)$/.exec(time.trim());
+  const manualSeconds = parts ? Number(parts[1]) * 60 + Number(parts[2]) : NaN;
+  const advance = next && (
+    <Button
+      disabled={locked}
+      onClick={() => openStep(guide.steps.indexOf(next))}
+    >
+      {position >= 0
+        ? "Siguiente jugada"
+        : pending
+          ? "Retomar guía"
+          : "Primera jugada"}{" "}
+      · {clock(next.seconds)} <ArrowRight size={15} />
+    </Button>
+  );
   return (
     <div
       className={
         "review-grid" +
-        (showChat ? " reading" : "") +
+        (point ? (showChat ? " reading" : " browsing") : " idle") +
         (hasVideo ? " with-video" : "")
       }
     >
@@ -217,7 +289,7 @@ export function ReplayReview({
         {children}
         <Panel className="replay-review">
           <PanelTitle
-            title="Jugadas de la revisión"
+            title="Explorar la partida"
             subtitle={goal?.agreement?.terms.exercise}
           />
           {data.settings.replay_control ? (
@@ -226,59 +298,137 @@ export function ReplayReview({
               profile={profile}
               match={match.match_id}
               selected={thread?.review?.seconds}
-              busy={busy}
+              busy={locked}
               mark={mark}
             />
           ) : null}
-          <div className="vod-actions">
-            <Field label="Instante de juego (mm:ss)">
-              <input value={time} onChange={(e) => setTime(e.target.value)} />
-            </Field>
+          {!loading && active && !point && (
+            <p role="status">
+              No se encontró esa conversación en esta partida. Puedes elegir
+              otra jugada.
+            </p>
+          )}
+          <div className="review-tools">
             <Button
-              disabled={busy}
-              onClick={() => {
-                const parts = /^(\d+):([0-5]\d)$/.exec(time.trim());
-                void mark(
-                  parts ? Number(parts[1]) * 60 + Number(parts[2]) : NaN,
-                );
-              }}
+              variant="secondary"
+              aria-expanded={tool === "timeline"}
+              aria-controls="review-timeline"
+              onClick={() =>
+                setTool(tool === "timeline" ? undefined : "timeline")
+              }
             >
-              Marcar jugada
+              <Clock3 size={15} /> Cronología
             </Button>
-            {hasVideo && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => {
-                  const seconds = readClock();
-                  if (seconds === null)
-                    setError("Abre un vídeo o introduce el instante de juego.");
-                  else void mark(seconds);
-                }}
-              >
-                Marcar desde el vídeo
+            <Button
+              variant="secondary"
+              aria-expanded={tool === "notes"}
+              aria-controls="review-notes"
+              onClick={() => setTool(tool === "notes" ? undefined : "notes")}
+            >
+              <BookOpen size={15} /> Notas ({notes.length})
+            </Button>
+          </div>
+          {restoreIndex !== undefined && guide.steps[restoreIndex]?.hidden && (
+            <div role="status" className="review-tools">
+              Quitaste esta jugada.
+              <Button disabled={locked} onClick={() => openStep(restoreIndex)}>
+                Restaurar y abrir {clock(guide.steps[restoreIndex].seconds)}
               </Button>
+              <Button
+                variant="ghost"
+                onClick={() => setRestoreIndex(undefined)}
+              >
+                Cancelar
+              </Button>
+            </div>
+          )}
+          <div id="review-notes" hidden={tool !== "notes"}>
+            {tool === "notes" && (
+              <ReviewNotes
+                key={active}
+                data={data}
+                match={match}
+                reload={view.reload}
+                notify={view.notify}
+                goalId={goalId}
+                threadId={thread?.id}
+                eventId={point?.event_id}
+                selectedTime={point?.seconds ?? selectedTime}
+                busy={locked}
+                onSelect={(seconds, id) =>
+                  explore(seconds, { annotation_id: id })
+                }
+              />
             )}
           </div>
-          {notes.length > 0 && (
-            <details>
-              <summary>Marcar desde una nota</summary>
-              {notes.map((n) => (
+          <div id="review-timeline" hidden={tool !== "timeline"}>
+            {tool === "timeline" && (
+              <TimelinePanel
+                match={match}
+                selectedTime={point?.seconds ?? selectedTime}
+                busy={locked}
+                onSelect={(seconds, event) =>
+                  explore(seconds, { event_id: event })
+                }
+              />
+            )}
+          </div>
+          <form
+            className="review-mark"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!locked) void mark(manualSeconds);
+            }}
+          >
+            <div className="review-track">
+              <span>0:00</span>
+              <input
+                list="review-stops"
+                type="range"
+                min={0}
+                max={Math.floor(match.game_duration_seconds)}
+                aria-label="Explorar por minuto"
+                aria-valuetext={time}
+                value={Number.isFinite(manualSeconds) ? manualSeconds : 0}
+                onChange={(e) => setPreview(clock(e.target.valueAsNumber))}
+              />
+              <datalist id="review-stops">
+                {guide.steps.map((s, i) =>
+                  s.hidden ? null : <option key={i} value={s.seconds} />,
+                )}
+              </datalist>
+              <span>{clock(match.game_duration_seconds)}</span>
+            </div>
+            <div className="vod-actions">
+              <Field label="Instante de juego (mm:ss)">
+                <input
+                  value={time}
+                  onChange={(e) => setPreview(e.target.value)}
+                />
+              </Field>
+              <Button type="submit" variant="secondary" disabled={locked}>
+                Marcar jugada
+              </Button>
+              {hasVideo && (
                 <Button
-                  key={n.id}
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() =>
-                    mark(Math.floor(n.timestamp_seconds!), {
-                      annotation_id: n.id,
-                    })
-                  }
+                  variant="secondary"
+                  type="button"
+                  disabled={locked}
+                  onClick={() => {
+                    const seconds = readClock();
+                    if (seconds === null)
+                      setError(
+                        "Abre un vídeo o introduce el instante de juego.",
+                      );
+                    else void mark(seconds);
+                  }}
                 >
-                  {clock(n.timestamp_seconds!)}
+                  Marcar desde el vídeo
                 </Button>
-              ))}
-            </details>
-          )}
+              )}
+            </div>
+          </form>
+          {error && <p role="alert">{error}</p>}
           <Guide
             match={match}
             guide={guide}
@@ -286,13 +436,29 @@ export function ReplayReview({
             threads={threads}
             save={saveGuide}
             open={openStep}
-            busy={busy}
-            started={guide.prepared ?? guide.steps.some((s) => !!s.event)}
+            busy={locked}
           />
-          {error && <p role="alert">{error}</p>}
         </Panel>
       </div>
-      <div className="review-chat">
+      <div
+        className="review-chat"
+        ref={chat}
+        tabIndex={-1}
+        role="region"
+        aria-label={
+          point ? "Conversación de " + clock(point.seconds) : "Revisión guiada"
+        }
+      >
+        {point && (
+          <div className="review-progress">
+            <span>
+              {position >= 0
+                ? "Guía · " + (position + 1) + " de " + guided.length
+                : "Exploración libre"}
+            </span>
+            {advance}
+          </div>
+        )}
         {point && thread ? (
           <CoachChatWidget
             {...view}
@@ -319,9 +485,23 @@ export function ReplayReview({
         ) : (
           <Panel>
             <PanelTitle
-              title="Revisar con el Coach"
-              subtitle="Elige una jugada o marca un instante. Solo se consulta al Coach cuando envías un mensaje."
+              title={next ? "Revisión guiada" : "Exploración libre"}
+              subtitle={
+                next
+                  ? "Puedes seguir las jugadas recomendadas o explorar otro minuto y volver aquí."
+                  : "Marca un instante o elígelo en la cronología para abrir una conversación."
+              }
             />
+            {next && (
+              <p className="review-preview">
+                {questionAt(match, next.seconds)}
+              </p>
+            )}
+            {advance}
+            <p className="coach-intro">
+              Puedes revisar sin vídeo. El Coach solo responde cuando envías un
+              mensaje.
+            </p>
           </Panel>
         )}
       </div>

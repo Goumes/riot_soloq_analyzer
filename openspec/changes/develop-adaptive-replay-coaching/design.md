@@ -18,7 +18,7 @@ La distribución y la interacción del chat se acordaron tras el [ensayo en Wind
 
 Extraer de `CoachChat` un `CoachChatWidget` con historial, formato de mensajes, referencias, respuesta progresiva, entrada de texto, conexión, cancelación y reintento. Compartir la gestión del turno y del borrador por perfil e hilo entre la vista compacta y la ampliada. Al ampliar, conservar el texto, el foco y la posición de lectura. Una respuesta en curso mantiene un único envío y solo puede actualizar el hilo de origen.
 
-Cada pantalla aporta el contexto pertinente. Coach de IA mantiene el explorador de conversaciones y el plan. Vídeo fija la partida y la jugada. Entrenamiento aporta la versión del ejercicio, Evolución su selección de datos e Inicio el perfil para una consulta breve. Al abrir la misma conversación desde dos pantallas se conserva su alcance, incluida la protección del desenlace. La configuración de modelo y consumo sigue disponible en acciones secundarias.
+Cada pantalla aporta el contexto pertinente. Coach de IA mantiene el explorador de conversaciones y el plan. Revisión fija la partida y la jugada. Entrenamiento aporta la versión del ejercicio, Evolución su selección de datos e Inicio el perfil para una consulta breve. Al abrir la misma conversación desde dos pantallas se conserva su alcance, incluida la protección del desenlace. La configuración de modelo y consumo sigue disponible en acciones secundarias.
 
 Esquema de referencia con contenido sintético. Las etiquetas ilustran decisiones que deben estar respaldadas por la partida.
 
@@ -49,7 +49,7 @@ Una sola entrada por jugada abre o retoma su hilo. Integrar las consultas manual
 
 Separar abrir de quitar. Llevar quitar y regenerar al menú secundario. Ofrecer deshacer inmediato y restauración posterior con orden, motivo e hilo originales. Al regenerar, reutilizar los vínculos vigentes, respetar los descartes y dejar accesibles las conversaciones anteriores. Marcar referencias invalidadas sin reasignarlas a otra jugada.
 
-Comenzar la revisión o marcar un instante son las entradas principales. Acordar o retirar el foco conversando. Interpretar «dame una pista», «explícamelo tú» y «veamos qué pasó» en el hilo activo sin exigir configurar selectores. Ante ambigüedad, mantener oculto el desenlace. Reservar la confirmación para conclusiones relevantes. Preparar la selección local, navegar, conectar y reabrir no envían preguntas. Si falta conexión, permitir iniciarla desde el chat y conservar el borrador hasta el envío explícito.
+La pestaña Revisión reúne Cronología, Revisión y notas y Vídeo. Derivar la guía local al entrar sin escribir hilos hasta elegir. Avanzar por recomendaciones y retomar el último punto guiado tras explorar otra marca. Abrir la cronología con sus resultados y las notas bajo demanda junto al mismo chat. Permitir anotar el instante seleccionado y conservar borradores separados. Los enlaces anteriores llegan a la sección correspondiente. El vídeo local es opcional y el control oficial sigue condicionado a la verificación del host. Acordar o retirar el foco conversando. Interpretar «dame una pista», «explícamelo tú» y «veamos qué pasó» en el hilo activo sin exigir configurar selectores. Ante ambigüedad, mantener oculto el desenlace. Reservar la confirmación para conclusiones relevantes. Preparar la selección local, navegar, conectar y reabrir no envían preguntas. Si falta conexión, permitir iniciarla desde el chat y conservar el borrador hasta el envío explícito.
 
 ### 2. Separar decisión, ejecución y desenlace
 

@@ -41,6 +41,27 @@ export function regenerate(
 function same(a: Step, b: Step) {
   return a.event === b.event && a.seconds === b.seconds;
 }
+export function isAvailable(
+  match: MatchDetail,
+  s: Step,
+  threads: ChatThread[],
+) {
+  const point = threads.find((t) => t.id === s.thread)?.review;
+  if (
+    s.thread &&
+    (!point ||
+      point.seconds !== s.seconds ||
+      (s.event && s.event !== point.event_id))
+  )
+    return false;
+  return (
+    !s.event ||
+    !!reviewEventEvidence(match).timeline?.events.some(
+      (e) =>
+        e.event_id === s.event && Math.floor(e.timestamp_seconds) === s.seconds,
+    )
+  );
+}
 export function Guide({
   match,
   guide,
@@ -49,7 +70,6 @@ export function Guide({
   save,
   open,
   busy,
-  started,
 }: {
   match: MatchDetail;
   guide: ReviewGuide;
@@ -58,10 +78,9 @@ export function Guide({
   save: (value: ReviewGuide) => void;
   open: (i: number) => void;
   busy: boolean;
-  started: boolean;
 }) {
   const [removed, setRemoved] = useState<number>();
-  const { timeline } = reviewEventEvidence(match);
+
   function hide(index: number, hidden: boolean) {
     save({
       ...guide,
@@ -72,16 +91,9 @@ export function Guide({
   const discarded = guide.steps.filter((s) => s.hidden);
   return (
     <section className="play-list" aria-label="Jugadas de la revisión">
-      <div className="vod-actions">
-        {!started && (
-          <Button
-            disabled={busy}
-            onClick={() => save(regenerate(match, guide, "all"))}
-          >
-            Comenzar revisión
-          </Button>
-        )}
-        {(started || guide.steps.length > 0) && (
+      <div className="review-options">
+        <h3>Jugadas</h3>
+        {guide.steps.length > 0 && (
           <details>
             <summary>Opciones de revisión</summary>
             <Button
@@ -117,31 +129,22 @@ export function Guide({
           </Button>
         )}
       </div>
-      {started && (
-        <p>
-          {guide.focus === "rotations"
-            ? "Los objetivos no demuestran que pudieras rotar. Marca una salida que quieras revisar."
-            : guide.steps.some((s) => s.event && !s.hidden)
-              ? "Revisa tu posición y la preparación de objetivos en distintos momentos de la partida."
-              : "Sin oportunidades verificadas en la selección. Puedes marcar un instante a mano."}
-        </p>
+      {guide.focus === "rotations" ? (
+        <p>Marca una salida de línea para revisar tu rotación.</p>
+      ) : (
+        !guide.steps.some((s) => s.event && !s.hidden) && (
+          <p>
+            Sin recomendaciones disponibles. Marca el minuto que quieras
+            revisar.
+          </p>
+        )
       )}
       <ol>
         {guide.steps.map((s, i) => {
           if (s.hidden) return null;
           const t = threads.find((t) => t.id === s.thread);
           const point = t?.review;
-          const invalid =
-            (s.thread &&
-              (!point ||
-                point.seconds !== s.seconds ||
-                (s.event && s.event !== point.event_id))) ||
-            (s.event &&
-              !timeline?.events.some(
-                (e) =>
-                  e.event_id === s.event &&
-                  Math.floor(e.timestamp_seconds) === s.seconds,
-              ));
+          const invalid = !isAvailable(match, s, threads);
           const current = !!active && active === s.thread;
           const status = invalid
             ? "Referencia sin verificar"
@@ -166,7 +169,9 @@ export function Guide({
                     ? "Guía"
                     : point?.annotation_id
                       ? "Tu nota"
-                      : "Marca manual"}{" "}
+                      : point?.event_id
+                        ? "Cronología"
+                        : "Marca manual"}{" "}
                   · {questionAt(match, s.seconds)}
                 </span>
               </button>

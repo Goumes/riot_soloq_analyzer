@@ -8,7 +8,8 @@ En el [ensayo de Windows](windows.md) el jugador encontró las mismas jugadas en
 
 ## What Changes
 
-- Compartir la conversación de Coach de IA con Vídeo y Entrenamiento mediante un componente reutilizable que también permita consultas desde Inicio y Evolución. Conservar el formato, la respuesta progresiva, el borrador y la conexión al ampliar el chat o volver a la vista compacta.
+- Unificar Cronología, Revisión y notas y Vídeo en Revisión. Al entrar, mostrar las recomendaciones disponibles junto a la exploración por instante, con vídeo opcional.
+- Compartir la conversación de Coach de IA con Revisión y Entrenamiento mediante un componente reutilizable que también permita consultas desde Inicio y Evolución. Conservar el formato, la respuesta progresiva, el borrador y la conexión al ampliar el chat o volver a la vista compacta.
 - Reunir la guía y las consultas manuales en una lista única con la decisión que merece atención, el instante y el estado. Permitir deshacer, recuperar descartes y regenerar la selección conservando las conversaciones.
 - Continuar el diálogo de cada jugada sin repetir premisas ni anticipar consecuencias. Resolver el contexto técnico internamente y explicar en lenguaje de juego las dudas que cambian el consejo.
 - Preparar a petición del jugador una sesión guiada, permitir exploración libre o focalizada en un ejercicio y recuperar el hilo tras una interrupción.

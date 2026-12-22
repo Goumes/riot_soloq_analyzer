@@ -34,14 +34,16 @@ export function ReplayPanel({
   notify,
   selectedTime,
   goalId,
-  initialThread,
+  selectedThread,
+  initialTool,
   onSelect,
   openMatch,
   navigate,
 }: ViewProps & {
   goalId?: string;
-  initialThread?: string;
-  onSelect: (time: number) => void;
+  selectedThread?: string;
+  initialTool?: "timeline" | "notes";
+  onSelect: (time: number, threadId?: string) => void;
   match: MatchDetail;
   selectedTime: number | null;
 }) {
@@ -98,7 +100,8 @@ export function ReplayPanel({
       {...{ data, reload, openMatch, notify, navigate }}
       hasVideo={!!(source && directVideo)}
       goalId={goalId}
-      initialThread={initialThread}
+      selectedThread={selectedThread}
+      initialTool={initialTool}
 
       selectedTime={selectedTime}
       onSelect={onSelect}
@@ -139,41 +142,38 @@ export function ReplayPanel({
               Guardar VOD
             </Button>
           </form>
+          <div className="vod-actions">
+            <label className="btn btn-secondary local-file">
+              <Video size={16} />
+              Abrir vídeo local
+              <input
+                type="file"
+                accept="video/mp4,video/webm,video/ogg"
+                className="local-file-input"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  if (localRef.current) URL.revokeObjectURL(localRef.current);
+                  const next = URL.createObjectURL(f);
+                  localRef.current = next;
+                  setLocalUrl(next);
+                }}
+              />
+            </label>
+          </div>
         </details>
-        <div className="vod-actions">
-          <label className="btn btn-secondary">
-            <Video size={16} />
-            Abrir vídeo local
-            <input
-              type="file"
-              accept="video/mp4,video/webm,video/ogg"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                if (localRef.current) URL.revokeObjectURL(localRef.current);
-                const next = URL.createObjectURL(f);
-                localRef.current = next;
-                setLocalUrl(next);
-              }}
-            />
-          </label>
-          {selectedTime !== null && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                if (video.current)
-                  video.current.currentTime = Math.max(
-                    0,
-                    selectedTime + offset,
-                  );
-              }}
-            >
-              <FlagIcon />
-              Ir a {clock(selectedTime)}
-            </Button>
-          )}
-        </div>
+        {selectedTime !== null && source && directVideo && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              if (video.current)
+                video.current.currentTime = Math.max(0, selectedTime + offset);
+            }}
+          >
+            <FlagIcon />
+            Ir a {clock(selectedTime)}
+          </Button>
+        )}
         {source && directVideo ? (
           <video
             ref={video}

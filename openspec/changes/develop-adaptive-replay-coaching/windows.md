@@ -4,10 +4,10 @@ Usa una compilación Windows x64 que incluya esta rama y una cuenta estándar. H
 
 ## Recorrido sin consultas
 
-Usa el [candidato comprobado en Windows](../../../docs/desktop-local.md#abrir-la-build-comprobada-por-ci) con el código del mismo SHA que figura en su manifiesto. Mantén separado el perfil de prueba.
+Para iterar en el clon preparado, cierra SoloQ y abre `.\.tools\SoloQ.cmd` después de actualizar la web. Registra el SHA de la web y el del host por separado. Para validar el paquete final, usa el [candidato comprobado en Windows](../../../docs/desktop-local.md#abrir-la-build-comprobada-por-ci) con el código del mismo SHA que figura en su manifiesto. Mantén separado el perfil de prueba.
 
-1. Abre Vídeo en una partida terminada. Comienza la revisión sin abrir un vídeo. Antes de elegir una jugada, explica qué quieres observar y por qué. Anota si dos opciones te parecen indistinguibles o si alguna anticipa el resultado.
-2. Abre una jugada y escribe una pregunta sin enviarla. Marca 0:00 y después dos consultas distintas a 12:34 si la partida es suficientemente larga. Escribe algo diferente en cada una. Vuelve a la primera y comprueba el borrador.
+1. Abre Revisión en una partida terminada. Comprueba que ves jugadas sin vincular un vídeo ni iniciar una sesión. Si faltan señales verificables, prueba el marcado manual. Antes de elegir una jugada, explica qué quieres observar y por qué. Anota si dos opciones te parecen indistinguibles o si alguna anticipa el resultado.
+2. Avanza a la segunda jugada, escribe una pregunta sin enviarla y empieza una nota. Abre Cronología, elige una compra y guarda otra nota. Retoma la guía y comprueba la pregunta y la nota pendientes. Marca 0:00 y después dos consultas distintas a 12:34 si la partida es suficientemente larga. Escribe algo diferente en cada una. Vuelve a la primera y comprueba el borrador.
 3. Quita una jugada, recupérala y comprueba su lugar y su pregunta. Vuelve a quitarla, espera al guardado, cierra la aplicación y prueba a recuperarla después de regenerar la guía.
 4. Si tienes un vídeo, ábrelo y comprueba que puedes leer y escribir junto al reproductor. Estrecha la ventana y usa el teclado para volver a la lista y al chat. Si tienes otro perfil de prueba, comprueba que sus borradores son independientes.
 

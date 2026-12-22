@@ -539,7 +539,8 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
     .click();
   await page.locator(".history-panel .match-row").first().click();
   let detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  await detail.getByRole("tab", { name: "Revisión y notas" }).click();
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
+  await detail.getByRole("button", { name: /^Notas/ }).click();
   await detail
     .getByLabel("¿Qué ocurrió y qué información tenías?", { exact: true })
     .fill("Reflexión de la principal que no debe mezclarse con mid");
@@ -549,7 +550,8 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await chooseAccount(page, mid.label);
   await page.locator(".history-panel .match-row").first().click();
   detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  await detail.getByRole("tab", { name: "Revisión y notas" }).click();
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
+  await detail.getByRole("button", { name: /^Notas/ }).click();
   await expect(
     detail.getByLabel("¿Qué ocurrió y qué información tenías?", {
       exact: true,
@@ -561,7 +563,8 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await chooseAccount(page, primary.label);
   await page.locator(".history-panel .match-row").first().click();
   detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  await detail.getByRole("tab", { name: "Revisión y notas" }).click();
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
+  await detail.getByRole("button", { name: /^Notas/ }).click();
   await expect(
     detail.getByLabel("¿Qué ocurrió y qué información tenías?", {
       exact: true,
@@ -576,7 +579,6 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
       { exact: true },
     ),
   ).toBeVisible();
-  await detail.getByRole("tab", { name: "Vídeo", exact: true }).click();
   await detail.getByText("Vincular vídeo", { exact: true }).click();
 
   await detail

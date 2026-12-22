@@ -43,6 +43,13 @@ La revisión SHALL reunir las jugadas guiadas y manuales en una lista única. Ca
 
 El jugador SHALL poder preparar a petición una revisión guiada, explorar libremente y centrarse en una competencia o ejercicio. La sesión SHALL conservar el recorrido, el punto y las preguntas pendientes al cambiar de modalidad. El recorrido por texto SHALL funcionar sin imágenes ni conexión con el reproductor.
 
+#### Scenario: Explorar sin abandonar la guía
+
+- **WHEN** el jugador abre Revisión en una partida terminada sin vídeo
+- **THEN** ve las recomendaciones disponibles sin otro paso y puede avanzar por ellas o seleccionar un instante libremente
+- **AND** puede desplegar la cronología, abrir una jugada, guardar una nota y retomar la guía con su borrador sin enviar mensajes automáticamente
+- **AND** si faltan señales verificables conserva las notas y el marcado manual
+
 #### Scenario: Preparar y retomar una sesión
 
 - **WHEN** el jugador pide una guía, interrumpe el segundo punto para consultar otro instante y vuelve a la guía

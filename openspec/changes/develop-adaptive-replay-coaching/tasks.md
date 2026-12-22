@@ -27,6 +27,8 @@ Tras el [ensayo del jugador](windows.md#ensayo-del-jugador-del-22-de-diciembre-d
 - [ ] 3.6 Inspeccionar con proveedor simulado la pregunta por la oleada y «no me acuerdo» tras cambiar de punto y volver. Probar pista, explicación directa y petición de consecuencias por texto. Repetir 2.2 al ampliar al chat principal y volver tras un contraste. Excluir fugas entre fases, versiones, herramientas, hilos y perfiles. En una ventana densa comprobar que una ráfaga de compras no desplaza una señal previa decisiva. Separar motivo real y tema sugerido. Verificar lenguaje natural, trazabilidad consultable y ausencia de listados técnicos en mensajes y guía.
 - [ ] 3.7 Reutilizar la conversación en Entrenamiento, Inicio y Evolución con su contexto correspondiente. Comprobar que la navegación no inicia inferencias, que cambiar de perfil durante un turno no mezcla respuestas ni borradores y que el plan sigue requiriendo aceptación explícita.
 
+- [ ] 3.8 Integrar guía automática, avance y retorno, exploración por cronología e instante y notas en Revisión. Verificar enlaces anteriores, ventanas estrechas, teclado, recuperación de borradores y ausencia de consultas automáticas. Repetir el recorrido en Windows.
+
 ## 4. Seguimiento y persistencia
 
 - [ ] 4.1 Versionar observaciones y rectificaciones por perfil. Probar duplicados, reintentos, casos asistidos y autónomos, cambio de perfil durante un turno y corrección de fuentes. Revisar todas las conclusiones afectadas.

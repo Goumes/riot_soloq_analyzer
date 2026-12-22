@@ -522,8 +522,11 @@
     display: block;
   }
   .review-grid.reading .review-left,
-  .review-grid:not(.reading) .review-chat {
+  .review-grid.browsing .review-chat {
     display: none;
+  }
+  .review-grid.idle .review-chat {
+    order: -1;
   }
   .review-chat {
     position: static;
@@ -531,4 +534,152 @@
 }
 .review-chat:has(.embedded-coach.expanded) {
   z-index: 6;
+}
+
+/* The clock previews a position. Only an explicit selection changes the chat. */
+.review-left {
+  display: flex;
+  flex-direction: column;
+}
+.review-left > .review-video {
+  order: 1;
+}
+.with-video .review-left > .review-video {
+  order: 0;
+}
+.review-tools,
+.review-progress,
+.review-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.review-progress {
+  justify-content: space-between;
+  color: #b7cbd7;
+  font-size: 13px;
+}
+.review-tools button {
+  flex: 1;
+}
+.review-tools [aria-expanded="true"] {
+  background: #193938;
+  border-color: #83b5aa;
+  color: #bbecdc;
+}
+.review-mark {
+  border-block: 1px solid #293e50;
+  padding: 14px 0;
+  margin-bottom: 10px;
+}
+.review-mark input[type="range"] {
+  width: 100%;
+  accent-color: #91caba;
+  cursor: pointer;
+}
+.review-mark .vod-actions {
+  margin: 8px 0 0;
+  align-items: end;
+}
+.review-mark .field {
+  flex: 1 1 135px;
+}
+.review-left .timeline-filters,
+.review-left .timeline-filters .segmented,
+.review-left .form-columns,
+.review-left .note-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review-left .timeline-filters .search-input {
+  max-width: none;
+  flex: 1 1 100%;
+}
+.review-left .timeline-events {
+  max-height: 36vh;
+}
+.review-left .timeline-event {
+  gap: 10px;
+  padding: 12px 0;
+}
+.review-left .timeline-event.selected {
+  background: #223843;
+}
+.review-left .form-columns .field {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.replay-review .panel {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+.review-left .local-file {
+  position: relative;
+  overflow: hidden;
+}
+.local-file-input {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.local-file:focus-within {
+  outline: 2px solid #91caba;
+}
+.review-grid :is(button, input, summary, textarea, select, .review-chat) {
+  scroll-margin-block: 80px 12px;
+}
+.review-chat .coach-intro {
+  margin-top: 16px;
+}
+.play-list li > button[aria-current] {
+  box-shadow: inset 3px 0 #91caba;
+}
+.play-list li > details > summary {
+  padding: 10px;
+  list-style: none;
+}
+.review-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #acc3d1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.review-track input {
+  min-width: 0;
+  padding: 0;
+}
+.review-options h3 {
+  margin-right: auto;
+  font-size: 15px;
+}
+.review-preview {
+  padding: 14px 16px;
+  background: #193139;
+  border-left: 3px solid #91caba;
+  color: #d3e6ee;
+  line-height: 1.6;
+  font-size: 15px;
+  margin-bottom: 20px;
+}
+.review-chat > .panel .coach-intro {
+  padding: 0;
+}
+.review-chat .embedded-coach:not(.expanded) {
+  height: clamp(380px, calc(100dvh - 154px), 810px);
+}
+.detail-content:has(.review-grid) .match-detail-hero {
+  padding-block: 10px;
+  margin-bottom: 12px;
+}
+.detail-content:has(.review-grid) .detail-tabs,
+.replay-review > .panel-title {
+  margin-bottom: 14px;
 }

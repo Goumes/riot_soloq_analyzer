@@ -114,3 +114,9 @@ Definir con antelación qué oportunidades son comparables por rol, contexto y v
 ## Migration Plan
 
 Antes de escribir datos nuevos, acordar versión y compatibilidad de las copias con el responsable del contrato de replays. Probar lectura antigua, restauración completa y segmentada, referencias ausentes y cambio de perfil. Conservar copia previa. Para revertir, desactivar el recorrido adaptativo, preservar los registros y usar un lector compatible o restaurar la copia previa informando de los cambios posteriores que se perderían.
+
+### Petición de contraste y borrado en escritorio
+
+Aceptar una petición explícita de contraste que empiece por «ahora» o añada una pregunta de mejora. La petición se aplica al mensaje actual. Las negaciones y las preguntas de mejora por sí solas no levantan el límite temporal. Si hay más de doce hechos, en el contraste reservar la jugada elegida, una señal anterior y una posterior cuando existan. El segundo de la decisión sigue teniendo orden incierto.
+
+Confirmar el borrado en la fila de la nota y apartar el borrador de edición cuando un identificador importado coincide con una clave de alta. Al cancelar se conserva la edición. Al confirmar se elimina la nota y su borrador sin borrar el hilo ni los mensajes históricos.

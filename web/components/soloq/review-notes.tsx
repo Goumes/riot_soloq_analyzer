@@ -1,8 +1,12 @@
 "use client";
 import { useRef, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check, Trash2 } from "lucide-react";
 import { useFormDraft } from "@/lib/client/form-drafts";
-import { readReviewNote, noteOverrides } from "@/lib/domain/review-note";
+import {
+  readReviewNote,
+  noteOverrides,
+  editNoteKey,
+} from "@/lib/domain/review-note";
 import { api } from "@/lib/client/api";
 import type { Annotation, MatchDetail } from "@/lib/domain/types";
 import {
@@ -36,6 +40,10 @@ export function ReviewNotes({
   busy: boolean;
 }) {
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const { clear: clearDeletedDraft } = useFormDraft(
+    editNoteKey(match.match_id, deleting ?? ""),
+  );
   const [editing, setEditing] = useState<Annotation | null>(null);
   const scope = threadId
     ? "thread:" + threadId
@@ -43,7 +51,9 @@ export function ReviewNotes({
       ? JSON.stringify([goalId, selectedTime])
       : "new";
   const { draft, capture, clear } = useFormDraft(
-    `note:${match.match_id}:${editing?.id ?? scope}`,
+    editing
+      ? editNoteKey(match.match_id, editing.id)
+      : `note:${match.match_id}:${scope}`,
   );
   const [formKey, setFormKey] = useState(0);
   const notes = data.annotations.filter((a) => a.match_id === match.match_id);
@@ -63,6 +73,7 @@ export function ReviewNotes({
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (saving) return;
+    setDeleting(null);
     const f = new FormData(e.currentTarget);
     const body = String(f.get("body")).trim();
     if (!body) return notify("Escribe algo para guardar la nota.", true);
@@ -108,8 +119,11 @@ export function ReviewNotes({
     setSaving(true);
     try {
       await api(
-        editing ? `/api/annotations/${editing.id}` : "/api/annotations",
+        editing
+          ? `/api/annotations/${encodeURIComponent(editing.id)}`
+          : "/api/annotations",
         { method: editing ? "PATCH" : "POST", body: JSON.stringify(payload) },
+        data.active_profile_id,
       );
       await reload();
       clear();
@@ -124,16 +138,26 @@ export function ReviewNotes({
     }
   }
   async function remove(note: Annotation) {
-    if (
-      !window.confirm("¿Eliminar esta nota? Esta acción no se puede deshacer.")
-    )
-      return;
+    if (saving || note.practice || deleting !== note.id) return;
+    setSaving(true);
     try {
-      await api(`/api/annotations/${note.id}`, { method: "DELETE" });
+      await api(
+        `/api/annotations/${encodeURIComponent(note.id)}`,
+        { method: "DELETE", body: "{}" },
+        data.active_profile_id,
+      );
+      clearDeletedDraft();
+      if (editing?.id === note.id) {
+        setEditing(null);
+        setFormKey((k) => k + 1);
+      }
+      setDeleting(null);
       await reload();
       notify("Nota eliminada.");
     } catch (e) {
       notify((e as Error).message, true);
+    } finally {
+      setSaving(false);
     }
   }
   return (
@@ -305,7 +329,7 @@ export function ReviewNotes({
                   {note.timestamp_seconds != null && (
                     <button
                       className="text-link"
-                      disabled={busy}
+                      disabled={busy || saving}
                       aria-label={
                         "Revisar nota de " + clock(note.timestamp_seconds!)
                       }
@@ -330,6 +354,7 @@ export function ReviewNotes({
                         className="text-link"
                         disabled={saving}
                         onClick={() => {
+                          setDeleting(null);
                           setEditing(note);
                           setFormKey((k) => k + 1);
                           setTimeout(
@@ -344,17 +369,44 @@ export function ReviewNotes({
                         Editar
                       </button>
                       <button
-                        className="icon-btn"
+                        className="text-link"
                         disabled={saving}
-                        aria-label="Eliminar nota"
-                        onClick={() => remove(note)}
+                        aria-expanded={deleting === note.id}
+                        onClick={() =>
+                          setDeleting(deleting === note.id ? null : note.id)
+                        }
                       >
-                        <X size={14} />
+                        <Trash2 size={14} /> Eliminar nota
                       </button>
                     </>
                   )}
                 </div>
                 <p>{note.body}</p>
+                {deleting === note.id && !note.practice && (
+                  <div
+                    className="note-actions"
+                    role="group"
+                    aria-label="Confirmar eliminación"
+                  >
+                    <span>
+                      ¿Eliminar esta nota y su borrador? No podrás recuperarlos.
+                    </span>
+                    <Button
+                      variant="ghost"
+                      disabled={saving}
+                      onClick={() => setDeleting(null)}
+                    >
+                      Cancelar
+                    </Button>
+                    <Button
+                      variant="danger"
+                      loading={saving}
+                      onClick={() => remove(note)}
+                    >
+                      Sí, eliminar
+                    </Button>
+                  </div>
+                )}
                 {note.decision && !note.body.includes(note.decision) && (
                   <p>
                     <strong>Intención:</strong> {note.decision}

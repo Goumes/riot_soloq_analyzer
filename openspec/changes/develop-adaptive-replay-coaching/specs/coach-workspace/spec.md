@@ -72,6 +72,12 @@ El jugador SHALL poder preparar a petición una revisión guiada, explorar libre
 
 El Coach SHALL combinar explicación y preguntas según la preferencia actual, el conocimiento demostrado, el contexto y la dificultad. SHALL permitir pedir una respuesta directa, cuestionar supuestos y comparar alternativas con costes, riesgos e incertidumbre.
 
+#### Scenario: Pedir el desenlace y una mejora en una misma frase
+
+- **WHEN** el jugador pide «Ahora veamos qué pasó y qué podría haber hecho mejor»
+- **THEN** el Coach puede contrastar la decisión con los hechos posteriores de la jugada, reservando espacio para evidencia anterior y posterior en ventanas densas
+- **AND** una petición negada o una pregunta de mejora sin petición de desenlace mantiene la valoración inicial
+
 #### Scenario: Responder sin repetir la pregunta pendiente
 
 - **WHEN** el Coach pregunta por la oleada y el jugador responde «no me acuerdo» tras consultar otro instante y volver

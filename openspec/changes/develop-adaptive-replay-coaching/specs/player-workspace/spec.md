@@ -30,3 +30,9 @@ La ficha SHALL ofrecer Resumen y Revisión. El jugador SHALL poder guardar una n
 
 - **WHEN** el jugador guarda una pregunta sin instante ni ejercicio
 - **THEN** se conserva como pregunta general de esa partida, sin asignar el segundo cero ni declarar práctica
+
+#### Scenario: Borrar una nota desde la ficha
+
+- **WHEN** el jugador elige eliminar una nota editable
+- **THEN** puede cancelar o confirmar dentro de esa nota sin depender de un diálogo del navegador
+- **AND** al confirmar se elimina solo esa nota y su borrador de edición, conservando las demás notas y conversaciones

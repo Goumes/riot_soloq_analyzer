@@ -5,7 +5,7 @@ import { TimelinePanel } from "./review-timeline";
 import { ReviewNotes } from "./review-notes";
 import { Guide, withThreads, regenerate, isAvailable } from "./review-guide";
 import { DecisionReview, questionAt } from "./decision-review";
-import { OfficialReplay } from "./official-replay";
+import { ManualReplay, OfficialReplay } from "./official-replay";
 import { useEffect, useState, useRef } from "react";
 import { api, currentProfileId } from "@/lib/client/api";
 
@@ -85,7 +85,8 @@ export function ReplayReview({
   const pending =
     guide.pending && guided.find((s) => s.thread === guide.pending);
   const next = position >= 0 ? guided[position + 1] : pending || guided[0];
-  const locked = busy || loading;
+  const [pinning, setPinning] = useState(false);
+  const locked = busy || loading || pinning;
   function saveGuide(value: ReviewGuide) {
     setRestoreIndex(undefined);
     setGuides((old) => ({ ...old, [guideKey]: value }));
@@ -302,8 +303,11 @@ export function ReplayReview({
               selected={thread?.review?.seconds}
               busy={locked}
               mark={mark}
+              setPinning={setPinning}
             />
-          ) : null}
+          ) : (
+            <ManualReplay selected={point?.seconds} />
+          )}
           {!loading && active && !point && (
             <p role="status">
               No se encontró esa conversación en esta partida. Puedes elegir

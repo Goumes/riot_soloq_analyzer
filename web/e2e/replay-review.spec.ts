@@ -65,6 +65,8 @@ test("una repetición verificada usa el reloj oficial sin aplicar el desfase ni 
   let time = 754;
   let paused = false;
   let disconnected = false;
+  let hold = false;
+  const gate = Promise.withResolvers<void>();
   const actions: string[] = [];
   page.on("request", (r) => {
     if (r.url().endsWith("/messages") && r.method() === "POST") turns++;
@@ -78,6 +80,7 @@ test("una repetición verificada usa el reloj oficial sin aplicar el desfase ni 
   await page.route("**/api/replay/EUW1_9000001", async (route) => {
     const command = route.request().postDataJSON();
     actions.push(command.action);
+    if (hold && command.action === "read") await gate.promise;
     if (disconnected)
       return route.fulfill({ status: 409, json: { error: "sin conexión" } });
     if (command.action === "pause") paused = true;
@@ -102,11 +105,20 @@ test("una repetición verificada usa el reloj oficial sin aplicar el desfase ni 
   await click("Vincular repetición oficial");
   await click("Sí, corresponde a esta partida");
   await click("Pausar");
+  hold = true;
   await click("Marcar desde la repetición");
+  await expect(
+    detail.getByRole("button", { name: "Marcar jugada", exact: true }),
+  ).toBeDisabled();
+  hold = false;
+  gate.resolve();
   await expect(detail.getByText("Jugada fijada · 12:34")).toBeVisible();
   await click("Reanudar");
   time = 810;
   await expect(detail.getByText("Vínculo manual · 13:30")).toBeVisible();
+  await click("Ver desde 12:24");
+  await expect.poll(() => time).toBe(744);
+  await expect(detail.getByText("Jugada fijada · 12:34")).toBeVisible();
   await click("Saltar a 12:34");
   await expect.poll(() => time).toBe(754);
   disconnected = true;
@@ -426,4 +438,70 @@ test("una duda general se puede corregir y retomar desde 0:00 sin enviar mensaje
     "¿A qué lado voy?",
   );
   expect(turns).toBe(0);
+});
+
+test("revisión manual, confirmación de borrado y conversación con la nota ya eliminada", async ({
+  page,
+}) => {
+  const unexpected: string[] = [];
+  let deletes = 0;
+  page.on("request", (r) => {
+    if (r.method() === "DELETE") deletes++;
+    if (
+      r.url().includes("/api/replay/") ||
+      (r.method() === "POST" && r.url().endsWith("/messages"))
+    )
+      unexpected.push(r.url());
+  });
+  await page.goto("/#matches?match=EUW1_9000002&tab=review");
+  const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+  const button = (name: string | RegExp) =>
+    detail.getByRole("button", { name, exact: true });
+  await button("Estoy viendo la repetición").press("Enter");
+  await expect(detail.getByText(/Control manual/)).toBeVisible();
+  await detail.getByLabel("Instante de juego").fill("0:04");
+  await button("Marcar jugada").click();
+  await expect(
+    detail.getByText(/Mira desde 0:00 y pausa en 0:04/),
+  ).toBeVisible();
+  await button(/^Notas/).click();
+  const quick = detail.getByLabel("Nota rápida");
+  await quick.fill("Guardar la posición inicial");
+  await button("Guardar nota").click();
+  const row = detail
+    .locator(".saved-note")
+    .filter({ hasText: "Guardar la posición inicial" });
+  await row.getByRole("button", { name: "Revisar nota de 0:04" }).click();
+  const draft = detail.getByLabel("Pregunta al Coach");
+  await draft.fill("¿Dónde me coloco?");
+  await button(/^Notas/).click();
+  await quick.fill("Otra nota pendiente");
+  await row.getByText("Editar", { exact: true }).click();
+  await detail.getByLabel("Editar nota").fill("Edición sin guardar");
+  const remove = row.getByRole("button", {
+    name: "Eliminar nota",
+    exact: true,
+  });
+  await remove.click();
+  await row.getByRole("button", { name: "Cancelar", exact: true }).click();
+  expect(deletes).toBe(0);
+  await expect(detail.getByLabel("Editar nota")).toHaveValue(
+    "Edición sin guardar",
+  );
+  await remove.press("Enter");
+  await row.getByRole("button", { name: "Sí, eliminar" }).press("Enter");
+  await expect(row).toHaveCount(0);
+  await expect(quick).toHaveValue("Otra nota pendiente");
+  await expect(draft).toHaveValue("¿Dónde me coloco?");
+  await button("Terminar revisión manual").click();
+  await expect(
+    page.getByText("Cambios guardados", { exact: true }).first(),
+  ).toBeVisible();
+  await page.reload();
+  await button(/^Notas/).click();
+  await expect(row).toHaveCount(0);
+  await expect(quick).toHaveValue("Otra nota pendiente");
+  await expect(draft).toHaveValue("¿Dónde me coloco?");
+  expect(deletes).toBe(1);
+  expect(unexpected).toEqual([]);
 });

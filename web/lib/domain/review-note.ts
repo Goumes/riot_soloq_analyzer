@@ -36,3 +36,11 @@ export function noteOverrides(note: Annotation | null) {
       note.alternative === derived.alternative ? "" : note.alternative,
   };
 }
+
+// Imported identifiers can coincide with a new note's draft scope.
+// Retain existing editing drafts except where their key is ambiguous.
+export function editNoteKey(match: string, id: string) {
+  const ambiguous =
+    id === "new" || id.startsWith("thread:") || id.startsWith("[");
+  return `${ambiguous ? "edit-note" : "note"}:${match}:${id}`;
+}

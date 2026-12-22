@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readReviewNote, noteOverrides } from "../lib/domain/review-note.ts";
+import {
+  readReviewNote,
+  noteOverrides,
+  editNoteKey,
+} from "../lib/domain/review-note.ts";
 import { readAppLocation } from "../lib/domain/navigation.ts";
 import type { Annotation } from "../lib/domain/types.ts";
 
@@ -45,4 +49,10 @@ test("el enlace antiguo a datos completos conserva la partida y vuelve al resume
   const result = readAppLocation("#matches?match=EUW1_9000001&tab=raw");
   assert.equal(result.matchId, "EUW1_9000001");
   assert.equal(result.options.tab, undefined);
+});
+
+test("editar o eliminar una nota importada no borra el borrador de otra jugada", () => {
+  for (const id of ["new", "thread:dos", "[null,0]"])
+    assert.notEqual(editNoteKey("EUW1_1", id), "note:EUW1_1:" + id);
+  assert.equal(editNoteKey("EUW1_1", "anterior"), "note:EUW1_1:anterior");
 });

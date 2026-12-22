@@ -9,7 +9,7 @@
 ## 2. Repetición oficial
 
 - [ ] 2.1 Implementar y documentar el acceso local restringido a Replay API. Registrar revisión de las políticas de Riot y ensayo en Windows con cuenta estándar. Probar certificado inválido, API desactivada, partida discordante, identificación manual, sesión en curso, espectador y cambio de modo durante TLS. Mantener el acceso desactivado donde falte verificación.
-- [ ] 2.2 Enlazar reloj, pausa, salto y reanudación con los puntos de revisión. Probar pérdida de conexión y cambio de perfil, conservar la consulta manual y comprobar que cerrar la repetición vinculada y volver a SoloQ Lab no solicita partidas a Riot, incluso tras un minuto con la opción activa.
+- [ ] 2.2 Enlazar reloj, pausa, salto y reanudación con los puntos de revisión. Probar el tramo previo con y sin vínculo, pérdida de conexión y cambio de perfil, conservar la consulta manual y comprobar que cerrar la repetición vinculada y volver a SoloQ Lab no solicita partidas a Riot, incluso tras un minuto con la opción activa.
 
 ## 3. Capturas opcionales
 

@@ -1280,18 +1280,21 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
   const other = await createChatThread(deps, { review });
   await natural("¿Salgo al dragón?");
   await natural("Otra jugada", other.id);
-  const memory = await natural("No me acuerdo");
+  const memory = await natural("No lo recuerdo");
+  assert.equal(memory.decision.method, "direct");
   assert.equal(memory.dialogue.at(-1).coach, "¿Hacia dónde iba la oleada?");
   assert.doesNotMatch(JSON.stringify(memory), /Otra jugada/);
   assert.equal((await natural("Dame una pista")).decision.method, "hint");
   assert.equal((await natural("Explícamelo tú")).decision.method, "direct");
-  const later = await natural("Veamos qué pasó");
+  const later = await natural(
+    "Ahora veamos qué pasó y qué podría haber hecho mejor",
+  );
   assert.equal(later.decision.phase, "contrast");
   assert.equal(later.window.after.timestamp_seconds, 780);
   const resumed = await natural("No me acuerdo");
   assert.doesNotMatch(
     JSON.stringify(resumed),
-    /Otra jugada|770|780|Veamos qué pasó|FUTURO/,
+    /Otra jugada|770|780|veamos qué pasó|FUTURO/,
   );
   assert.match(JSON.stringify(resumed), /cubrir la retirada/);
   assert.equal(
@@ -1355,7 +1358,20 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
       timestamp_seconds: 751 + i / 20,
     })),
   );
+  burst.timeline.events.push({
+    event_id: "later-buy",
+    type: "ITEM_PURCHASED",
+    timestamp_seconds: 783,
+  });
+  const contrastBurst = decisionWindow(burst, point, true);
+  assert.ok(contrastBurst.events.some((e) => e.selected));
+  assert.ok(
+    contrastBurst.events.some(
+      (e) => e.phase === "after" && e.timestamp_seconds === 783,
+    ),
+  );
   const prior = decisionWindow(burst, point, false);
+  assert.ok(prior.events.every((e) => e.phase === "before"));
   assert.equal(prior.events.length, 12);
   assert.ok(prior.events.some((e) => e.timestamp_seconds === 711));
   t.diagnostic(
@@ -1421,4 +1437,25 @@ test("una nota solo entra en el contraste de su instante y se revisa tras una co
     await ask("contrast", "Revisa de nuevo"),
     /PERDIMOS|CORRECCIÓN|INTENCIÓN_PROPIA/,
   );
+});
+
+test("el contraste solo se abre ante una petición explícita, incluso si se pide una mejora", async () => {
+  const { reviewIntent } = await import("../lib/domain/decision-review.ts");
+  for (const text of [
+    "Veamos qué pasó",
+    "Ahora veamos qué pasó y qué podría haber hecho mejor",
+    "Ahora, veamos qué pasó después y qué puedo mejorar.",
+    "Por favor, dime el desenlace y qué debería haber hecho diferente",
+    "¿Qué ocurrió después y qué practicarías?",
+  ])
+    assert.equal(reviewIntent(text).phase, "contrast", text);
+  for (const text of [
+    "No veamos qué pasó",
+    "¿Qué podría haber hecho mejor?",
+    "Ahora no me digas qué pasó después",
+    "Veamos qué pasó sin contar el desenlace",
+    "Si te pregunto qué ocurrió después, dame una pista",
+    "No lo recuerdo",
+  ])
+    assert.equal(reviewIntent(text).phase, "initial", text);
 });

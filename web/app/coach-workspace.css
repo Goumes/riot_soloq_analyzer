@@ -709,3 +709,17 @@
   padding: 0;
   border: 0;
 }
+.manual-replay {
+  margin-bottom: 10px;
+}
+.manual-replay [role="status"] {
+  padding: 10px 12px;
+  border-left: 2px solid #c5a66d;
+  color: #b7cbd7;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.manual-replay p + p {
+  color: #f0dfbf;
+  margin-top: 4px;
+}

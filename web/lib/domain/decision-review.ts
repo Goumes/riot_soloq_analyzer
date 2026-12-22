@@ -83,8 +83,17 @@ export function decisionWindow(
         (reveal || e.timestamp_seconds < seconds),
     )
     .sort((a, b) => a.timestamp_seconds - b.timestamp_seconds);
-  // Reserve the first window for nearby decisions before inventory churn.
-  if (events.length > 12) {
+  const selected =
+    reveal && point.event_id
+      ? events.find(
+          (e) =>
+            e.event_id === point.event_id &&
+            Math.floor(e.timestamp_seconds) === seconds,
+        )
+      : undefined;
+  const size = 12;
+  // Keep the anchor and evidence on both sides of the decision on page one.
+  if (events.length > size) {
     const priority = (e: TimelineEvent) =>
       /^(CHAMPION_KILL|BUILDING_KILL|ELITE_MONSTER_KILL)$/.test(e.type)
         ? 2
@@ -97,21 +106,20 @@ export function decisionWindow(
         Math.abs(a.timestamp_seconds - seconds) -
           Math.abs(b.timestamp_seconds - seconds),
     );
-    const retained = new Set(ranked.slice(0, 12));
+    const retained = new Set<TimelineEvent>();
+    if (selected) retained.add(selected);
+    if (reveal) {
+      const before = ranked.find((e) => e.timestamp_seconds < seconds);
+      const after = ranked.find((e) => e.timestamp_seconds >= seconds + 1);
+      if (before) retained.add(before);
+      if (after) retained.add(after);
+    }
+    for (const event of ranked) {
+      if (retained.size === size) break;
+      retained.add(event);
+    }
     events.sort((a, b) => Number(retained.has(b)) - Number(retained.has(a)));
   }
-  // Move the anchor to page one without losing the displaced record.
-  const selected =
-    reveal && point.event_id
-      ? events.findIndex(
-          (e) =>
-            e.event_id === point.event_id &&
-            Math.floor(e.timestamp_seconds) === seconds,
-        )
-      : -1;
-  const size = 12;
-  if (selected >= size)
-    events.splice(size - 1, 0, ...events.splice(selected, 1));
   const start = page * size;
   const visible = events.slice(start, start + size);
   return {
@@ -137,7 +145,7 @@ export function decisionWindow(
             samples.find((s) => s.timestamp_seconds >= seconds + 1),
             seconds,
           ),
-          selected_unavailable: Boolean(point.event_id && selected < 0),
+          selected_unavailable: Boolean(point.event_id && !selected),
         }
       : {}),
     events: visible.map((e) => ({
@@ -148,7 +156,7 @@ export function decisionWindow(
           : e.timestamp_seconds < seconds + 1
             ? "uncertain"
             : "after",
-      selected: selected >= 0 && e === events[Math.min(selected, size - 1)],
+      selected: e === selected,
     })),
     omitted: timeline ? Math.max(0, events.length - size) : null,
     pages: timeline ? Math.ceil(events.length / size) : null,
@@ -162,16 +170,26 @@ export function reviewIntent(text: string) {
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .trim()
+    .replace(/\s+/g, " ")
     .replace(/^[¿¡]+|[?!.]+$/g, "")
     .trim();
+  // Accept polite introductions and a follow-up about improving the same play.
+  // Keep the entire request anchored so a negation or condition never opts in.
+  const outcome = request
+    .replace(/^(?:por favor,? )?(?:ahora,? )?/, "")
+    .replace(/,? por favor$/, "")
+    .replace(
+      /,? y que (?:practicarias|(?:podria|deberia) haber hecho (?:mejor|diferente)|puedo mejorar)$/,
+      "",
+    );
   const reveal =
-    /^(?:por favor,? )?(?:veamos que paso(?: despues)?|que (?:paso|ocurrio|sucedio) despues|(?:muestrame|dime|cuentame) (?:que paso despues|el desenlace|las consecuencias)|(?:contrasta|contrastemos) (?:el resultado|las consecuencias))(?: y que practicarias)?(?:,? por favor)?$/.test(
-      request,
+    /^(?:veamos que paso(?: despues)?|que (?:paso|ocurrio|sucedio) despues|(?:muestrame|dime|cuentame) (?:que paso despues|el desenlace|las consecuencias)|(?:contrasta|contrastemos) (?:el resultado|las consecuencias))$/.test(
+      outcome,
     );
   return {
     phase: reveal ? "contrast" : "initial",
     method:
-      /(?:no (?:me )?(?:acuerdo|recuerdo)|explicamelo tu|respuesta directa|directamente)/.test(
+      /(?:no (?:me acuerdo|(?:lo |la )?recuerdo)|explicamelo tu|respuesta directa|directamente)/.test(
         request,
       )
         ? "direct"

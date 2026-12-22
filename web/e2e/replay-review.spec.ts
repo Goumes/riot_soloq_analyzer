@@ -471,7 +471,14 @@ test("revisión manual, confirmación de borrado y conversación con la nota ya 
   const row = detail
     .locator(".saved-note")
     .filter({ hasText: "Guardar la posición inicial" });
+  await page.route("**/api/coach/threads", async (route) => {
+    if (route.request().method() === "POST") {
+      await expect(detail.locator(".review-chat")).toHaveAttribute("inert", "");
+    }
+    await route.continue();
+  });
   await row.getByRole("button", { name: "Revisar nota de 0:04" }).click();
+  await expect(quick).toBeHidden();
   const draft = detail.getByLabel("Pregunta al Coach");
   await draft.fill("¿Dónde me coloco?");
   await button(/^Notas/).click();

@@ -453,6 +453,8 @@ export function ReplayReview({
       </div>
       <div
         className="review-chat"
+        inert={busy}
+        aria-busy={busy}
         ref={chat}
         tabIndex={-1}
         role="region"

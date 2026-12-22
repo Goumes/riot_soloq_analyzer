@@ -2212,10 +2212,10 @@ test("una jugada fija el tiempo, distingue hipótesis de confirmaciones y no com
     );
   };
   const first = await ask(thread.id, "¿Tenía visión del arbusto del dragón?");
-  assert.equal(first.packet.review.seconds, 754);
+  assert.equal(first.packet.window.seconds, 754);
   assert.equal(first.packet.images_received, 0);
-  assert.equal(first.packet.coverage, "missing");
-  assert.deepEqual(first.previous_reviews, []);
+  assert.equal(first.packet.window.coverage, "missing");
+  assert.deepEqual(first.packet.dialogue, []);
   assert.match(String(bridge.calls[0].instructions), /no has visto imágenes/);
   const messages = (await chatDetail(deps, thread.id)).messages;
   assert.equal(bridge.calls.length, 1);

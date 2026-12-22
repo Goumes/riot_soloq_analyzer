@@ -1,4 +1,5 @@
 "use client";
+import { ContextChat } from "./coach-chat";
 import { useEffect, useMemo } from "react";
 import { ArrowRight, BarChart3, BookOpen, Target } from "lucide-react";
 import { useWorkspaceState } from "@/lib/client/workspace";
@@ -30,7 +31,9 @@ import {
 
 type Filters = NonNullable<Workspace["evolution.filters"]>;
 
+import { prepareEvolutionScope } from "@/lib/domain/evolution-scope";
 export function EvolutionView({
+  notify,
   data,
   openMatch,
   navigate,
@@ -115,6 +118,7 @@ export function EvolutionView({
         typeof item.statement === "string",
     )
     .slice(0, 2);
+  const scope = prepareEvolutionScope(model, filters);
   const ranked = (
     <RankTrajectory
       key={data.active_profile_id}
@@ -131,6 +135,15 @@ export function EvolutionView({
         eyebrow="TU PLAN, PUESTO A PRUEBA"
         title="Tu evolución"
         description="Qué estás practicando, qué muestran tus partidas y cuál es el siguiente paso."
+      />
+      <ContextChat
+        {...{ data, notify, reload, navigate, openMatch }}
+        context={{
+          label: "Evolución · " + (goal?.focus ?? "General"),
+          match_ids: scope?.example_ids ?? reviewIds,
+          goal_ids: goal ? [goal.id] : [],
+          evolution_scope: scope ?? undefined,
+        }}
       />
       <div
         className="evolution-view-switch"

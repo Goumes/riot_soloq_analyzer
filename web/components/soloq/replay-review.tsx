@@ -1,14 +1,15 @@
 "use client";
-import { Guide } from "./review-guide";
-import { DecisionReview, type Decision } from "./decision-review";
+import { CoachChatWidget } from "./coach-chat";
+import { Guide, withThreads, regenerate } from "./review-guide";
+import { DecisionReview, questionAt } from "./decision-review";
 import { OfficialReplay } from "./official-replay";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { api, currentProfileId } from "@/lib/client/api";
-import { sendCoachMessage } from "@/lib/client/coach";
+
 import { useWorkspaceState } from "@/lib/client/workspace";
-import type { ChatThread, ChatMessage, ReviewPoint } from "@/lib/domain/chat";
-import { reviewCandidates, type ReviewGuide } from "@/lib/domain/replay-review";
-import type { ChatMessageInput } from "@/lib/domain/chat";
+import type { ChatThread, ReviewPoint } from "@/lib/domain/chat";
+import { type ReviewGuide } from "@/lib/domain/replay-review";
+
 import type { MatchDetail } from "@/lib/domain/types";
 import {
   Button,
@@ -27,8 +28,12 @@ export function ReplayReview({
   selectedTime,
   onSelect,
   readClock,
-  openMatch,
-}: Pick<ViewProps, "data" | "openMatch"> & {
+  children,
+  hasVideo,
+  ...view
+}: ViewProps & {
+  children: React.ReactNode;
+  hasVideo: boolean;
   match: MatchDetail;
   goalId?: string;
   initialThread?: string;
@@ -37,36 +42,31 @@ export function ReplayReview({
   readClock: () => number | null;
 }) {
   const profile = data.active_profile_id;
-  const [choice] = useWorkspaceState("coach.inference", {});
   const [time, setTime] = useState(clock(selectedTime ?? 0));
-  const [topic, setTopic] =
-    useState<NonNullable<ChatMessageInput["suggest_moments"]>>("all");
-  const [suggestions, setSuggestions] = useState<ReturnType<
-    typeof reviewCandidates
-  > | null>(null);
+  const [showChat, toggleChat] = useState(!!initialThread);
+  const switcher = useRef<HTMLButtonElement>(null);
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [active, setActive] = useState(initialThread ?? "");
   const thread = threads.find((t) => t.id === active);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [drafts, setDrafts] = useWorkspaceState("coach.replayDrafts", {});
-  const [modes, setModes] = useWorkspaceState("coach.replayModes", {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const request = useRef<{ key: string; id: string } | null>(null);
   const goal = data.context?.active_goals.find((g) => g.id === goalId);
   const [guides, setGuides] = useWorkspaceState("coach.guides", {});
   const guideKey = JSON.stringify([match.match_id, goal?.agreement?.id]);
-  const guide = guides[guideKey];
-  const decision: Decision | undefined = Object.hasOwn(modes, active)
-    ? (modes[active] ?? undefined)
-    : guide?.steps.some((step) => step.thread === active)
-      ? { phase: "initial", method: "question" }
-      : undefined;
-  function setDecision(value?: Decision) {
-    setModes((old) => ({ ...old, [active]: value ?? null }));
-  }
+  const guide = withThreads(
+    guides[guideKey] ?? { version: 1, focus: "all", steps: [] },
+    threads.filter(
+      (t) =>
+        t.review?.exercise?.agreement_id === goal?.agreement?.id &&
+        t.review?.exercise?.goal_id === (goal?.agreement ? goal.id : undefined),
+    ),
+  );
   function saveGuide(value: ReviewGuide) {
     setGuides((old) => ({ ...old, [guideKey]: value }));
+    if (active && value.steps.some((s) => s.hidden && s.thread === active)) {
+      setActive("");
+      toggleChat(false);
+    }
   }
   function resume(id: string) {
     const saved = threads.find((t) => t.id === id);
@@ -89,8 +89,6 @@ export function ReplayReview({
     (n) => n.match_id === match.match_id && n.timestamp_seconds != null,
   );
   const endpoint = "/api/coach/threads";
-  const url = endpoint + "/" + encodeURIComponent(active);
-  const draft = drafts[active] ?? "";
   const point = thread?.review;
   useEffect(() => {
     const controller = new AbortController();
@@ -111,48 +109,20 @@ export function ReplayReview({
       });
     return () => controller.abort();
   }, [profile, match.match_id]);
-  const hasPoint = !!point;
-  const [refresh, setRefresh] = useState(0);
-  useEffect(() => {
-    if (!hasPoint) return;
-    const controller = new AbortController();
-    api<{ messages: ChatMessage[]; thread: ChatThread }>(
-      url,
-      { signal: controller.signal },
-      profile,
-    )
-      .then((row) => {
-        if (controller.signal.aborted) return;
-        setMessages(row.messages);
-        setThreads((old) =>
-          old.map((t) => (t.id === row.thread.id ? row.thread : t)),
-        );
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      });
-    return () => controller.abort();
-  }, [url, profile, hasPoint, refresh]);
   function select(t: ChatThread, index?: number) {
-    const guided =
-      index !== undefined || guide?.steps.some((s) => s.thread === t.id);
-    if (guide)
-      saveGuide({
-        ...guide,
-        steps: guide.steps.map((s, i) =>
-          i === index ? { ...s, thread: t.id } : s,
-        ),
-        ...(guided ? { pending: t.id } : { free: t.id }),
-      });
+    const steps = guide.steps.map((s, i) =>
+      i === index ? { ...s, thread: t.id } : s,
+    );
+    if (!steps.some((s) => s.thread === t.id))
+      steps.push({ thread: t.id, seconds: t.review!.seconds });
+    saveGuide({ ...guide, steps, pending: t.id });
     const seconds = t.review!.seconds;
     setTime(clock(seconds));
     onSelect(seconds);
-    if (active !== t.id) {
-      setMessages([]);
-    }
     setActive(t.id);
     setError("");
-    setRefresh((n) => n + 1);
+    toggleChat(true);
+    requestAnimationFrame(() => switcher.current?.focus());
   }
   async function mark(
     seconds: number,
@@ -202,281 +172,159 @@ export function ReplayReview({
       setBusy(false);
     }
   }
-  async function send(suggest = false) {
-    const content =
-      draft.trim() ||
-      (suggest
-        ? "¿Qué jugadas de esta selección conviene revisar y por qué?"
-        : "");
-    if (!content || !point || busy) return;
-    setBusy(true);
-    setError("");
-    const key = JSON.stringify([
-      active,
-      content,
-      choice,
-      suggest ? topic : decision,
-    ]);
-    if (request.current?.key !== key)
-      request.current = { key, id: crypto.randomUUID() };
-    try {
-      await sendCoachMessage(
-        active,
-        {
-          content,
-          client_request_id: request.current.id,
-          ...(suggest ? { suggest_moments: topic } : { decision }),
-          ...(choice.model ? { inference: choice } : {}),
-        },
-        (event) => {
-          if (event.type === "error") throw new Error(event.message);
-          if (event.type === "done" && currentProfileId() === profile) {
-            request.current = null;
-            setDrafts((old) => {
-              const next = { ...old };
-              delete next[active];
-              return next;
-            });
-          }
-        },
-        undefined,
-        profile,
-      );
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-      setRefresh((n) => n + 1);
-    }
-  }
-  async function confirmAnswer(id: string) {
-    setBusy(true);
-    setError("");
-    try {
-      const updated = await api<ChatThread>(
-        url + "/confirm-review",
-        {
-          method: "POST",
-          body: JSON.stringify({ message_id: id, profile_id: profile }),
-        },
-        profile,
-      );
-      setThreads((old) => old.map((t) => (t.id === active ? updated : t)));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
+  function focusFromMessage(content: string) {
+    const text = content.trim().toLowerCase();
+    if (
+      !/^(?:quiero (?:practicar|revisar|trabajar)|centrémonos en|cambia el foco a|quita el foco|sin foco)/.test(
+        text,
+      )
+    )
+      return;
+    const focus = /rotaciones/.test(text)
+      ? "rotations"
+      : /supervivencia/.test(text)
+        ? "survival"
+        : /objetivos/.test(text)
+          ? "objectives"
+          : /^(quita el foco|sin foco)/.test(text)
+            ? "all"
+            : null;
+    if (focus)
+      setGuides((old) => ({
+        ...old,
+        [guideKey]: regenerate(match, old[guideKey] ?? guide, focus),
+      }));
   }
   return (
-    <Panel className="replay-review">
-      <PanelTitle
-        title="Revisar con el Coach"
-        subtitle={
-          goal?.agreement?.terms.exercise ??
-          "Marca el tiempo de juego. Solo enviar una pregunta consume una consulta."
-        }
-      />
-      <Guide
-        match={match}
-        guide={guide}
-        active={thread}
-        save={saveGuide}
-        open={openStep}
-        resume={resume}
-        busy={busy}
-      />
-      {data.settings.replay_control ? (
-        <OfficialReplay
-          key={JSON.stringify([profile, match.match_id])}
-          profile={profile}
-          match={match.match_id}
-          selected={thread?.review?.seconds}
-          busy={busy}
-          mark={mark}
-        />
-      ) : (
-        <p className="muted">
-          Control de la repetición oficial sin verificar en este equipo. Puedes
-          marcar un instante a mano o desde un vídeo local.
-        </p>
-      )}
-      <div className="vod-actions">
-        <Field label="Instante de juego (mm:ss)">
-          <input value={time} onChange={(e) => setTime(e.target.value)} />
-        </Field>
-        <Button
-          disabled={busy}
-          onClick={() => {
-            const parts = /^(\d+):([0-5]\d)$/.exec(time.trim());
-            void mark(parts ? Number(parts[1]) * 60 + Number(parts[2]) : NaN);
-          }}
-        >
-          Fijar jugada
-        </Button>
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onClick={() => {
-            const seconds = readClock();
-            if (seconds === null)
-              setError("Abre un vídeo o introduce el instante de juego.");
-            else void mark(seconds);
-          }}
-        >
-          Marcar desde el vídeo
-        </Button>
-      </div>
-      <div className="vod-actions">
-        <Field label="Qué quieres revisar">
-          <select
-            value={topic}
-            onChange={(e) => {
-              setTopic(e.target.value as typeof topic);
-              setSuggestions(null);
-            }}
-          >
-            <option value="all">Muertes y objetivos</option>
-            <option value="player_deaths">Mis muertes</option>
-            <option value="late_player_deaths">
-              Muertes desde el minuto 20
-            </option>
-            <option value="objective_events">Objetivos y estructuras</option>
-          </select>
-        </Field>
-        <Button
-          variant="secondary"
-          onClick={() => setSuggestions(reviewCandidates(match, topic))}
-        >
-          Sugerir jugadas
-        </Button>
-      </div>
-      {suggestions?.length === 0 && (
-        <p role="status">
-          No hay eventos verificados para esta selección. Puedes fijar un
-          instante manualmente.
-        </p>
-      )}
-      {suggestions?.map((m) => (
-        <Button
-          key={m.reference_id}
-          disabled={busy}
-          variant="ghost"
-          onClick={() =>
-            mark(Math.floor(m.seconds), { event_id: m.reference_id })
-          }
-        >
-          {clock(m.seconds)} · {m.label}
-        </Button>
-      ))}
-      {notes.map((n) => (
-        <Button
-          key={n.id}
-          variant="ghost"
-          disabled={busy}
-          onClick={() =>
-            mark(Math.floor(n.timestamp_seconds!), { annotation_id: n.id })
-          }
-        >
-          Desde nota · {clock(n.timestamp_seconds!)} · {n.body.slice(0, 60)}
-        </Button>
-      ))}
-      {threads.length > 0 && (
-        <div className="vod-actions">
-          {threads.map((t) => (
-            <Button
-              key={t.id}
-              disabled={busy}
-              variant={active === t.id ? "secondary" : "ghost"}
-              onClick={() => select(t)}
-            >
-              Retomar {clock(t.review!.seconds)} ·{" "}
-              {t.review?.confirmed_message_id
-                ? "Conclusión confirmada"
-                : t.title}
-            </Button>
-          ))}
-        </div>
-      )}
+    <div
+      className={
+        "review-grid" +
+        (showChat ? " reading" : "") +
+        (hasVideo ? " with-video" : "")
+      }
+    >
       {point && (
-        <>
-          <h3>Jugada fijada · {clock(point.seconds)}</h3>
-          {!decision && !!suggestions?.length && (
+        <button
+          ref={switcher}
+          className="btn btn-secondary review-switch"
+          onClick={() => toggleChat(!showChat)}
+        >
+          {clock(point.seconds)} ·{" "}
+          {showChat ? "Ver jugadas" : "Ver conversación"}
+        </button>
+      )}
+      <div className="review-left">
+        {children}
+        <Panel className="replay-review">
+          <PanelTitle
+            title="Jugadas de la revisión"
+            subtitle={goal?.agreement?.terms.exercise}
+          />
+          {data.settings.replay_control ? (
+            <OfficialReplay
+              key={JSON.stringify([profile, match.match_id])}
+              profile={profile}
+              match={match.match_id}
+              selected={thread?.review?.seconds}
+              busy={busy}
+              mark={mark}
+            />
+          ) : null}
+          <div className="vod-actions">
+            <Field label="Instante de juego (mm:ss)">
+              <input value={time} onChange={(e) => setTime(e.target.value)} />
+            </Field>
             <Button
               disabled={busy}
-              variant="secondary"
-              onClick={() => send(true)}
+              onClick={() => {
+                const parts = /^(\d+):([0-5]\d)$/.exec(time.trim());
+                void mark(
+                  parts ? Number(parts[1]) * 60 + Number(parts[2]) : NaN,
+                );
+              }}
             >
-              Pedir al Coach que priorice las jugadas con mi pregunta
+              Marcar jugada
             </Button>
-          )}
-          {messages.map((m) => (
-            <article key={m.id}>
-              <strong>
-                {m.role === "user"
-                  ? "Tú"
-                  : m.id === point.confirmed_message_id
-                    ? "Conclusión confirmada"
-                    : "Coach · interpretación"}
-              </strong>
-              <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                {m.content || m.error_message || "Respuesta pendiente"}
-              </p>
-              {m.review_links?.map((link) => (
+            {hasVideo && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  const seconds = readClock();
+                  if (seconds === null)
+                    setError("Abre un vídeo o introduce el instante de juego.");
+                  else void mark(seconds);
+                }}
+              >
+                Marcar desde el vídeo
+              </Button>
+            )}
+          </div>
+          {notes.length > 0 && (
+            <details>
+              <summary>Marcar desde una nota</summary>
+              {notes.map((n) => (
                 <Button
-                  key={link.thread_id}
+                  key={n.id}
                   variant="ghost"
+                  disabled={busy}
                   onClick={() =>
-                    openMatch(link.match_id, {
-                      tab: "replay",
-                      time: link.seconds,
-                      review: link.thread_id,
+                    mark(Math.floor(n.timestamp_seconds!), {
+                      annotation_id: n.id,
                     })
                   }
                 >
-                  Ver antecedente · {link.match_id} · {clock(link.seconds)}
+                  {clock(n.timestamp_seconds!)}
                 </Button>
               ))}
-              {m.role === "assistant" &&
-                m.status === "completed" &&
-                m.id !== point.confirmed_message_id && (
-                  <Button
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => confirmAnswer(m.id)}
-                  >
-                    Confirmar como conclusión de la jugada
-                  </Button>
-                )}
-            </article>
-          ))}
-          <DecisionReview
-            key={active}
+            </details>
+          )}
+          <Guide
             match={match}
-            point={point}
-            decision={decision}
-            change={setDecision}
-            disabled={busy}
+            guide={guide}
+            active={active}
+            threads={threads}
+            save={saveGuide}
+            open={openStep}
+            busy={busy}
+            started={guide.prepared ?? guide.steps.some((s) => !!s.event)}
           />
-          <Field
-            label="Pregunta al Coach"
-            hint="Solo texto y cronología disponible. Confirmar una conclusión no modifica el plan."
-          >
-            <textarea
-              disabled={busy}
-              maxLength={20000}
-              value={draft}
-              onChange={(e) =>
-                setDrafts({ ...drafts, [active]: e.target.value })
-              }
+          {error && <p role="alert">{error}</p>}
+        </Panel>
+      </div>
+      <div className="review-chat">
+        {point && thread ? (
+          <CoachChatWidget
+            {...view}
+            data={data}
+            key={JSON.stringify([profile, active])}
+            embedded={{
+              label: "Jugada fijada · " + clock(point.seconds),
+              reviewId: active,
+              match_ids: [point.match_id],
+              goal_ids: thread.goal_ids,
+              evidence: <DecisionReview match={match} point={point} />,
+              welcome: (
+                <>
+                  <p>{questionAt(match, point.seconds)}</p>
+                </>
+              ),
+              onSent: focusFromMessage,
+              onConfirmed: (updated) =>
+                setThreads((old) =>
+                  old.map((t) => (t.id === updated.id ? updated : t)),
+                ),
+            }}
+          />
+        ) : (
+          <Panel>
+            <PanelTitle
+              title="Revisar con el Coach"
+              subtitle="Elige una jugada o marca un instante. Solo se consulta al Coach cuando envías un mensaje."
             />
-          </Field>
-          <Button disabled={busy || !draft.trim()} onClick={() => send()}>
-            {busy ? "Consultando…" : "Enviar pregunta"}
-          </Button>
-        </>
-      )}
-      {error && <p role="alert">{error}</p>}
-    </Panel>
+          </Panel>
+        )}
+      </div>
+    </div>
   );
 }

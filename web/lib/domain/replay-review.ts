@@ -11,10 +11,11 @@ export function reviewAgreement(goals: Goal[], point: ReviewPoint) {
   );
 }
 
-export function reviewCandidates(match: MatchDetail, topic: string) {
+export function reviewCandidates(match: MatchDetail, topic: string, limit = 3) {
   return trainingMoments(
     match,
     topic === "all" ? ["player_deaths", "objective_events"] : [topic],
+    limit,
   ).filter(
     (m) =>
       m.seconds >= 0 &&
@@ -35,8 +36,14 @@ export function prepareGuide(
   focus: ReviewGuide["focus"],
 ): ReviewGuide {
   // A captured objective alone cannot establish that the player could rotate.
-  const objectives = reviewCandidates(match, "objective_events");
-  const deaths = reviewCandidates(match, "player_deaths");
+  function spread(topic: string) {
+    const all = reviewCandidates(match, topic, Infinity);
+    return all.length <= 3
+      ? all
+      : [all[0], all[Math.floor(all.length / 2)], all.at(-1)!];
+  }
+  const objectives = spread("objective_events");
+  const deaths = spread("player_deaths");
   const candidates =
     focus === "rotations"
       ? []

@@ -451,7 +451,19 @@ test("las copias completa y segmentada conservan la jugada confirmada sin vídeo
     steps: [{ seconds: 754, thread: thread.id }],
     pending: thread.id,
   };
-  await repo.saveWorkspace("coach.guides", { [key]: guide });
+  const hidden = {
+    ...guide,
+    prepared: true,
+    steps: [{ ...guide.steps[0], hidden: true }],
+  };
+  const context = { label: "Consulta", match_ids: [], goal_ids: [] };
+  await repo.saveWorkspace("coach.contexts", {
+    home: { draft: "¿Qué practico?", context },
+  });
+  await full.repo.saveWorkspace("coach.contexts", {
+    other: { draft: "Anterior", context },
+  });
+  await repo.saveWorkspace("coach.guides", { [key]: guide, hidden });
   await repo.saveWorkspace("coach.replayDrafts", { point: "¿Cuánto perdía?" });
   await repo.saveWorkspace("coach.replayModes", {
     point: { phase: "initial", method: "hint" },
@@ -473,6 +485,10 @@ test("las copias completa y segmentada conservan la jugada confirmada sin vídeo
   for (const target of [full, segmented]) {
     const workspace = await target.repo.workspace();
     assert.deepEqual(workspace["coach.guides"]?.[key], guide);
+    assert.deepEqual(workspace["coach.guides"]?.hidden, hidden);
+    assert.equal(workspace["coach.contexts"]?.home.draft, "¿Qué practico?");
+    if (target === full)
+      assert.equal(workspace["coach.contexts"]?.other.draft, "Anterior");
     if (target === full)
       assert.deepEqual(workspace["coach.guides"]?.other, guide);
     assert.equal(workspace["coach.replayDrafts"]?.point, "¿Cuánto perdía?");

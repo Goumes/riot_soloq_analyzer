@@ -37,6 +37,7 @@ export function ReplayPanel({
   initialThread,
   onSelect,
   openMatch,
+  navigate,
 }: ViewProps & {
   goalId?: string;
   initialThread?: string;
@@ -92,38 +93,53 @@ export function ReplayPanel({
   const source = localUrl || safeUrl;
   const directVideo = localUrl || /\.(mp4|webm|ogg)(\?|$)/i.test(url);
   return (
-    <>
-      <Panel>
-        <PanelTitle
-          title="Tu vídeo de la partida"
-          subtitle="Vincula un VOD o abre un vídeo local para revisar y tomar notas."
-        />
-        <form onSubmit={save} onChange={capture} className="vod-form">
-          <Field label="URL del VOD">
-            <input
-              name="vod_url"
-              maxLength={2048}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              type="url"
-              placeholder="https://…/partida.mp4"
-            />
-          </Field>
-          <Field
-            label="Desfase vídeo / juego (segundos)"
-            hint="Tiempo del vídeo cuando empieza la partida."
-          >
-            <input
-              name="vod_offset_seconds"
-              type="number"
-              value={offset}
-              onChange={(e) => setOffset(Number(e.target.value))}
-            />
-          </Field>
-          <Button loading={saving} type="submit" variant="secondary">
-            Guardar VOD
-          </Button>
-        </form>
+    <ReplayReview
+      match={match}
+      {...{ data, reload, openMatch, notify, navigate }}
+      hasVideo={!!(source && directVideo)}
+      goalId={goalId}
+      initialThread={initialThread}
+
+      selectedTime={selectedTime}
+      onSelect={onSelect}
+      readClock={() =>
+        video.current ? Math.floor(video.current.currentTime - offset) : null
+      }
+    >
+      <Panel className="review-video">
+        <details>
+          <summary>Vincular vídeo</summary>
+          <PanelTitle
+            title="Tu vídeo de la partida"
+            subtitle="Vincula un VOD o abre un vídeo local para revisar y tomar notas."
+          />
+          <form onSubmit={save} onChange={capture} className="vod-form">
+            <Field label="URL del VOD">
+              <input
+                name="vod_url"
+                maxLength={2048}
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                type="url"
+                placeholder="https://…/partida.mp4"
+              />
+            </Field>
+            <Field
+              label="Desfase vídeo / juego (segundos)"
+              hint="Tiempo del vídeo cuando empieza la partida."
+            >
+              <input
+                name="vod_offset_seconds"
+                type="number"
+                value={offset}
+                onChange={(e) => setOffset(Number(e.target.value))}
+              />
+            </Field>
+            <Button loading={saving} type="submit" variant="secondary">
+              Guardar VOD
+            </Button>
+          </form>
+        </details>
         <div className="vod-actions">
           <label className="btn btn-secondary">
             <Video size={16} />
@@ -176,27 +192,9 @@ export function ReplayPanel({
             <ExternalLink size={18} />
             Abrir VOD en su plataforma
           </a>
-        ) : (
-          <p className="muted">
-            Los archivos MP4 y WebM se reproducen aquí. Los enlaces de otras
-            plataformas se abren en una pestaña nueva. El vídeo local permanece
-            en tu dispositivo.
-          </p>
-        )}
+        ) : null}
       </Panel>
-      <ReplayReview
-        match={match}
-        data={data}
-        goalId={goalId}
-        initialThread={initialThread}
-        openMatch={openMatch}
-        selectedTime={selectedTime}
-        onSelect={onSelect}
-        readClock={() =>
-          video.current ? Math.floor(video.current.currentTime - offset) : null
-        }
-      />
-    </>
+    </ReplayReview>
   );
 }
 function FlagIcon() {

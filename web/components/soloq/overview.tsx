@@ -1,4 +1,5 @@
 "use client";
+import { ContextChat } from "./coach-chat";
 import { Discovery, QuickPractice, TrainingTurn } from "./personal-home";
 import { AgreementSummary } from "./agreement-summary";
 import {
@@ -39,6 +40,7 @@ import {
 } from "./shared";
 
 export function Dashboard({
+  notify,
   data,
   navigate,
   openMatch,
@@ -111,6 +113,13 @@ export function Dashboard({
           eyebrow="TU ENTRENAMIENTO DE HOY"
           title="Tu espacio de entrenamiento"
           description="Una decisión para practicar. Datos y reflexiones para revisarla."
+        />
+      )}
+      {data.player && (
+        <ContextChat
+          {...home}
+          notify={notify}
+          context={{ label: "Consulta rápida", match_ids: [], goal_ids: [] }}
         />
       )}
       {!data.player ? (

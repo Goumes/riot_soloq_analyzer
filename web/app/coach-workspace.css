@@ -366,3 +366,166 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+.review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 16px;
+  align-items: start;
+}
+.review-grid.with-video {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.review-left,
+.review-chat,
+.embedded-coach {
+  min-width: 0;
+}
+.review-chat {
+  position: sticky;
+  top: 8px;
+}
+.review-left .vod-form {
+  display: flex;
+  flex-wrap: wrap;
+}
+.review-left .vod-actions {
+  flex-wrap: wrap;
+}
+.review-left .vod-player {
+  max-height: 34vh;
+}
+.review-left .panel {
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.review-left summary,
+.embedded-coach summary,
+.play-list p,
+.coach-intro {
+  font-size: 13px;
+  color: #acc3d1;
+  line-height: 1.55;
+}
+.review-left summary,
+.embedded-coach summary {
+  cursor: pointer;
+  padding: 7px 0;
+}
+.play-list ol {
+  margin: 10px 0;
+  padding: 0;
+}
+.play-list li {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  border-top: 1px solid #304658;
+  padding: 6px 0;
+}
+.play-list li > button {
+  flex: 1;
+  text-align: left;
+  padding: 10px;
+  border-radius: 8px;
+  color: #c3d6e1;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.play-list li > button:hover,
+.play-list li > button[aria-current] {
+  background: #223843;
+}
+.play-list li > button strong {
+  display: block;
+  color: #dbcb9c;
+}
+.play-list li > button:disabled {
+  opacity: 0.65;
+}
+.embedded-coach {
+  background: #111c28;
+  border: 1px solid #334759;
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: min(810px, 86dvh);
+  overflow: auto;
+}
+.embedded-coach > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  gap: 8px;
+}
+.embedded-coach.expanded {
+  position: fixed;
+  inset: 2dvh 3vw;
+  height: 96dvh;
+  z-index: 500;
+  padding-inline: clamp(10px, 6vw, 120px);
+  box-shadow: 0 0 0 100vmax #060e18ee;
+}
+.embedded-coach .coach-chat-layout {
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-height: 300px;
+}
+.embedded-coach .coach-chat-main {
+  min-height: 0;
+}
+.embedded-coach .coach-chat-scroll {
+  height: auto;
+  min-height: 80px;
+  max-height: none;
+}
+.embedded-coach .coach-chat-loading {
+  min-height: 80px;
+}
+.embedded-coach .coach-chat-connection {
+  padding: 8px;
+  margin: 6px 0;
+  flex-wrap: wrap;
+}
+.embedded-coach .coach-chat-connection-copy p,
+.embedded-coach .coach-chat-footnote,
+.embedded-coach .coach-chat-connection-icon {
+  display: none;
+}
+.embedded-coach .coach-chat-connection-actions {
+  padding: 0;
+  flex-wrap: wrap;
+}
+.embedded-coach .coach-chat-composer {
+  margin: 8px;
+}
+.embedded-coach .coach-chat-message-list,
+.coach-intro {
+  padding: 14px;
+}
+.embedded-coach .coach-chat-message-meta,
+.embedded-coach .coach-composer-settings {
+  flex-wrap: wrap;
+}
+.review-grid .review-switch {
+  display: none;
+}
+@media (max-width: 850px) {
+  .review-grid,
+  .review-grid.with-video {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .review-grid .review-switch {
+    display: block;
+  }
+  .review-grid.reading .review-left,
+  .review-grid:not(.reading) .review-chat {
+    display: none;
+  }
+  .review-chat {
+    position: static;
+  }
+}

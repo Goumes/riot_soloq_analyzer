@@ -737,6 +737,8 @@ export class Repository {
       const current = await this.workspace();
       for (const [key, value] of Object.entries(doc.workspace))
         if (
+          key === "coach.contexts" ||
+          key === "coach.pending" ||
           key === "coach.guides" ||
           key === "coach.replayDrafts" ||
           key === "coach.replayModes"

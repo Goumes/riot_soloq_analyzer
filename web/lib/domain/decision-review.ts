@@ -83,6 +83,23 @@ export function decisionWindow(
         (reveal || e.timestamp_seconds < seconds),
     )
     .sort((a, b) => a.timestamp_seconds - b.timestamp_seconds);
+  // Reserve the first window for nearby decisions before inventory churn.
+  if (events.length > 12) {
+    const priority = (e: TimelineEvent) =>
+      /^(CHAMPION_KILL|BUILDING_KILL|ELITE_MONSTER_KILL)$/.test(e.type)
+        ? 2
+        : category(e.type)?.startsWith("ITEM_")
+          ? 0
+          : 1;
+    const ranked = events.toSorted(
+      (a, b) =>
+        priority(b) - priority(a) ||
+        Math.abs(a.timestamp_seconds - seconds) -
+          Math.abs(b.timestamp_seconds - seconds),
+    );
+    const retained = new Set(ranked.slice(0, 12));
+    events.sort((a, b) => Number(retained.has(b)) - Number(retained.has(a)));
+  }
   // Move the anchor to page one without losing the displaced record.
   const selected =
     reveal && point.event_id
@@ -136,4 +153,34 @@ export function decisionWindow(
     omitted: timeline ? Math.max(0, events.length - size) : null,
     pages: timeline ? Math.ceil(events.length / size) : null,
   };
+}
+
+// A request to reveal the outcome applies to this message only.
+export function reviewIntent(text: string) {
+  const request = text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .trim()
+    .replace(/^[¿¡]+|[?!.]+$/g, "")
+    .trim();
+  const reveal =
+    /^(?:por favor,? )?(?:veamos que paso(?: despues)?|que (?:paso|ocurrio|sucedio) despues|(?:muestrame|dime|cuentame) (?:que paso despues|el desenlace|las consecuencias)|(?:contrasta|contrastemos) (?:el resultado|las consecuencias))(?: y que practicarias)?(?:,? por favor)?$/.test(
+      request,
+    );
+  return {
+    phase: reveal ? "contrast" : "initial",
+    method:
+      /(?:no (?:me )?(?:acuerdo|recuerdo)|explicamelo tu|respuesta directa|directamente)/.test(
+        request,
+      )
+        ? "direct"
+        : /\bpista\b/.test(request)
+          ? "hint"
+          : /preguntame/.test(request)
+            ? "question"
+            : /practicar|entrenar/.test(request)
+              ? "practice"
+              : "explain",
+  } as const;
 }

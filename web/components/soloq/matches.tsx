@@ -686,6 +686,12 @@ export function MatchDetailView(
             )}
             {tab === "replay" && (
               <ReplayPanel
+                key={JSON.stringify([
+                  props.data.active_profile_id,
+                  match.match_id,
+                  props.initial?.review,
+                  planGoal?.agreement?.id,
+                ])}
                 goalId={planGoal?.id}
                 initialThread={props.initial?.review}
                 onSelect={setSelectedTime}

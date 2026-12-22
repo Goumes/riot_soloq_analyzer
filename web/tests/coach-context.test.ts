@@ -74,7 +74,9 @@ async function setup(t: { after(fn: () => void): void }, games = 40) {
       return new Response(
         JSON.stringify({
           type: "done",
-          text: "Respuesta sintética, sin hechos inventados.",
+          text: String(value.prompt).endsWith("¿Salgo al dragón?")
+            ? "¿Hacia dónde iba la oleada?"
+            : "Respuesta sintética, sin hechos inventados.",
         }) + "\n",
       );
     },
@@ -1144,6 +1146,7 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
     deaths: 0,
     assists: 0,
     game_duration_seconds: 1800,
+    evidence_version: "v1",
     timeline: {
       ...timeline,
       data_quality: { valid_for_event_metrics: true },
@@ -1235,6 +1238,7 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
   assert.deepEqual(await repo.context(), plan);
   event.killer_team_id = 200;
   detail.win = !detail.win;
+  detail.evidence_version = "v2";
   assert.equal(await ask("initial"), first);
   assert.notEqual(await ask("contrast"), contrast);
   for (const method of ["explain", "question", "hint"] as const) {
@@ -1258,7 +1262,50 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
     "direct",
     "Quería cubrir la retirada. No recuerdo la oleada.",
   );
-  assert.doesNotMatch(clarification, /congelación|pelea|770|780/);
+  assert.doesNotMatch(clarification, /770|780/);
+  assert.match(clarification, /congelación/);
+  const natural = async (content: string, id = thread.id) => {
+    await (
+      await sendChatMessage(deps, id, {
+        client_request_id: crypto.randomUUID(),
+        content,
+      })
+    ).text();
+    return JSON.parse(
+      String(calls.at(-1)!.prompt)
+        .split("<coaching_data_json>")[1]
+        .split("</coaching_data_json>")[0],
+    ).packet;
+  };
+  const other = await createChatThread(deps, { review });
+  await natural("¿Salgo al dragón?");
+  await natural("Otra jugada", other.id);
+  const memory = await natural("No me acuerdo");
+  assert.equal(memory.dialogue.at(-1).coach, "¿Hacia dónde iba la oleada?");
+  assert.doesNotMatch(JSON.stringify(memory), /Otra jugada/);
+  assert.equal((await natural("Dame una pista")).decision.method, "hint");
+  assert.equal((await natural("Explícamelo tú")).decision.method, "direct");
+  const later = await natural("Veamos qué pasó");
+  assert.equal(later.decision.phase, "contrast");
+  assert.equal(later.window.after.timestamp_seconds, 780);
+  const resumed = await natural("No me acuerdo");
+  assert.doesNotMatch(
+    JSON.stringify(resumed),
+    /Otra jugada|770|780|Veamos qué pasó|FUTURO/,
+  );
+  assert.match(JSON.stringify(resumed), /cubrir la retirada/);
+  assert.equal(
+    (await natural("No me digas qué pasó después")).decision.phase,
+    "initial",
+  );
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, {
+      content: "lista",
+      client_request_id: crypto.randomUUID(),
+      suggest_moments: "all",
+    }),
+    /retrospectiva/,
+  );
   const dense = {
     ...detail,
     deaths: 1,
@@ -1298,8 +1345,19 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
   assert.equal(decisionWindow(twelfth, point, true).omitted, 0);
   assert.equal(
     decisionWindow(dense, point, true, 1).events[0].timestamp_seconds,
-    711,
+    700,
   );
+  const burst = structuredClone(dense);
+  burst.timeline.events.push(
+    ...Array.from({ length: 47 }, (_, i) => ({
+      event_id: "buy" + i,
+      type: "ITEM_PURCHASED",
+      timestamp_seconds: 751 + i / 20,
+    })),
+  );
+  const prior = decisionWindow(burst, point, false);
+  assert.equal(prior.events.length, 12);
+  assert.ok(prior.events.some((e) => e.timestamp_seconds === 711));
   t.diagnostic(
     JSON.stringify({
       initialBytes: Buffer.byteLength(first),

@@ -106,7 +106,7 @@ export const chatMessageInputSchema = chatSelectionSchema
     evolution_scope: evolutionScopeSchema.optional(),
     training_turn: z
       .strictObject({
-        mode: z.enum(["discover", "brief", "session"]),
+        mode: z.enum(["discover", "brief", "session", "prepare"]),
         agreementId: identifier.optional(),
       })
       .optional(),

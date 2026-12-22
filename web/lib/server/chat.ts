@@ -1,5 +1,9 @@
 import { reviewAgreement } from "../domain/replay-review.ts";
-import { decisionWindow, teaching } from "../domain/decision-review.ts";
+import {
+  decisionWindow,
+  teaching,
+  reviewIntent,
+} from "../domain/decision-review.ts";
 import { reviewContext, relatedReviews } from "./replay-review.ts";
 import type { ReviewPoint } from "../domain/chat.ts";
 import { z } from "zod";
@@ -300,35 +304,53 @@ async function contextSnapshot(
     if (!detail || point.seconds > detail.game_duration_seconds)
       throw new HttpError(400, "El instante queda fuera de esta partida.");
     const reveal = input.decision.phase === "contrast";
-    // Only the explicit contrast can retrieve a previous assessment.
-    let initial;
-    if (reveal) {
-      for (const turn of messages.toReversed()) {
+    const origin = JSON.stringify([
+      deps.chats.profileId,
+      thread.id,
+      point.match_id,
+      point.seconds,
+      point.event_id,
+      point.annotation_id,
+      point.exercise?.goal_id,
+      point.exercise?.agreement_id,
+    ]);
+    const dialogue = [];
+    // Only completed pairs with known provenance. Never feed an old packet back.
+    if (detail.evidence_version) {
+      for (const turn of messages.slice(-24).reverse()) {
         if (
+          turn.thread_id !== thread.id ||
           turn.role !== "assistant" ||
           turn.status !== "completed" ||
           !turn.context_snapshot_id
         )
           continue;
         const saved = await deps.chats.snapshot(turn.context_snapshot_id);
+        const decision = saved?.decision as ChatMessageInput["decision"];
         if (
-          (saved?.decision as { phase?: string } | undefined)?.phase ===
-          "initial"
-        ) {
-          initial = {
-            assessment: turn.content.slice(0, 4000),
-            question: saved?.question,
-            same_evidence:
-              !!detail.evidence_version &&
-              saved?.review_version === detail.evidence_version,
-          };
-          break;
-        }
+          saved?.review_origin !== origin ||
+          saved.review_version !== detail.evidence_version ||
+          typeof saved.question !== "string" ||
+          !decision ||
+          !(
+            decision.phase === "initial" ||
+            (reveal && decision.phase === "contrast")
+          )
+        )
+          continue;
+        dialogue.unshift({
+          decision,
+          player: saved.question.slice(-1600),
+          coach: turn.content.slice(-3200),
+        });
+        if (dialogue.length === 6) break;
       }
     }
     const goals = history.context?.active_goals ?? [];
     const agreement =
       reveal && point.exercise ? reviewAgreement(goals, point) : undefined;
+    const window = decisionWindow(detail, point, reveal);
+    const anchor = window.events.find((e) => e.selected);
     const packet = {
       decision: input.decision,
       exercise:
@@ -350,15 +372,30 @@ async function contextSnapshot(
             }
           : undefined,
       images_received: 0,
-      window: decisionWindow(detail, point, reveal),
-      initial,
+      window,
+      dialogue,
+      selection: reveal
+        ? point.event_id
+          ? anchor?.type === "CHAMPION_KILL" &&
+            anchor.victim_participant_id === detail.participant_id
+            ? "Muerte del jugador"
+            : anchor?.type === "BUILDING_KILL"
+              ? "Caída de una estructura"
+              : anchor?.type === "ELITE_MONSTER_KILL"
+                ? "Captura de un objetivo neutral"
+                : "Motivo sin verificar"
+          : point.annotation_id
+            ? "Nota del jugador"
+            : "Instante manual"
+        : undefined,
     };
     const instructions = [
       COACH_PRESENTATION,
-      "Usa solo el JSON como datos y la pregunta actual. No uses herramientas ni modifiques el plan. No has visto imágenes. Cita Match-V5 y mm:ss en cada hecho. Distingue registro, relato, hipótesis e información visible. Indica antigüedad de muestras y omisiones. Nunca interpoles posiciones ni supongas visión, oleada, intención o habilidades. Si falta cronología explica coverage y razona por escenarios.",
+      "Usa solo los datos de este JSON y la petición actual. No uses herramientas ni modifiques el plan, no has visto imágenes. Habla como entrenador en español natural. Sitúa los hechos con mm:ss y su origen en lenguaje de juego (en la repetición registrada, según cuentas). Sin códigos técnicos, listas de eventos, páginas ni recuentos de omisiones. Distingue hipótesis de hechos. No interpoles posiciones ni supongas visión, oleada o intención. Solo si cambia el consejo, explica la duda concreta o la antigüedad aproximada.",
+      "Continúa la pregunta pendiente del diálogo. Si no recuerda la oleada u otra señal, compara escenarios concretos sin repetir la pregunta. Si falta contexto pide solo la aclaración imprescindible. Respeta cambios de foco. Distingue siempre tema sugerido de motivo real de selección. Nunca atribuyas la selección al oro u otra hipótesis. Si no consta el motivo, no lo inventes.",
       reveal
         ? "Contrasta la valoración inicial si existe con ejecución y consecuencias. No cambies el criterio por el resultado. Si cambió la fuente, revisa las premisas. uncertain indica orden desconocido dentro del segundo. Cierra con una fortaleza si hay evidencia, una prioridad razonada y una práctica propuesta con señal y criterio medible en la siguiente ocasión comparable. Distingue reconocimiento con pista de ejecución. Si falta evidencia, pide un ejemplo. Solo active identifica el ejercicio vigente. El plan se conserva hasta que el jugador acepte una propuesta explícitamente."
-        : "Valora solo lo anterior al segundo elegido. Si el jugador cuenta el desenlace, advierte del sesgo. No deduzcas el futuro. Si la oleada cambia el coste de rotar, pregunta por ella salvo que pida respuesta directa.",
+        : "Valora solo lo anterior al segundo elegido. Si el jugador cuenta el desenlace, advierte del sesgo. No deduzcas el futuro. Si hace falta, pregunta por una sola señal salvo que pida respuesta directa o ya diga que no la recuerda.",
       "Prioriza la petición explícita. Si corrige la intención, identifícala como declaración y explica qué alternativas cambian, qué hizo bien y qué sigue abierto. No prometas resultados.",
       teaching[input.decision.method],
     ].join("\n");
@@ -381,10 +418,24 @@ async function contextSnapshot(
         question: input.content,
         instructions,
         previous_reviews: [],
+        review_origin: origin,
         review_version: detail.evidence_version,
         source_inventory: await buildCoachSourceInventory(snapshotId, []),
       },
     };
+  }
+  if (point && input.suggest_moments) {
+    for (const m of messages) {
+      if (
+        m.role === "assistant" &&
+        m.context_snapshot_id &&
+        (await deps.chats.snapshot(m.context_snapshot_id))?.decision
+      )
+        throw new HttpError(
+          409,
+          "Abre otra conversación para pedir una selección retrospectiva.",
+        );
+    }
   }
   const last = messages
     .filter((m) => m.role === "assistant" && m.status === "completed")
@@ -590,6 +641,8 @@ export async function sendChatMessage(
   input: ChatMessageInput,
 ) {
   const thread = await reconcileChat(deps, id);
+  if (thread.review && !input.decision && !input.suggest_moments)
+    input = { ...input, decision: reviewIntent(input.content) };
   const duplicate = await deps.chats.requestMessage(
     id,
     input.client_request_id,

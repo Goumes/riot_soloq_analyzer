@@ -4,19 +4,22 @@ Usa una compilación Windows x64 que incluya esta rama y una cuenta estándar. H
 
 ## Recorrido sin consultas
 
-1. Abre una partida en Vídeo y elige «Rotaciones» en «Foco de la guía». Pulsa «Preparar guía». Comprueba que explica la falta de oportunidades verificables sin penalizarte. Un objetivo registrado no demuestra que pudieras rotar.
-2. Fija 0:00 y añade la jugada a la guía. Repite con 12:34 en una partida suficientemente larga. Escribe una pregunta sin enviarla. Elige «Dame una pista».
-3. Fija otro instante a mano y escribe otra pregunta. Vuelve al punto pendiente. Comprueba el tiempo, el texto y la modalidad. Espera al guardado, cierra y abre la aplicación. Retoma la guía y después la consulta libre. Comprueba que no se mezclan las preguntas.
-4. Si tienes otro perfil de prueba, comprueba que al cambiar de perfil no aparecen estos borradores. No compartas la copia, identificadores ni historial.
+Usa el [candidato comprobado en Windows](../../../docs/desktop-local.md#abrir-la-build-comprobada-por-ci) con el código del mismo SHA que figura en su manifiesto. Mantén separado el perfil de prueba.
+
+1. Abre Vídeo en una partida terminada. Comienza la revisión sin abrir un vídeo. Antes de elegir una jugada, explica qué quieres observar y por qué. Anota si dos opciones te parecen indistinguibles o si alguna anticipa el resultado.
+2. Abre una jugada y escribe una pregunta sin enviarla. Marca 0:00 y después dos consultas distintas a 12:34 si la partida es suficientemente larga. Escribe algo diferente en cada una. Vuelve a la primera y comprueba el borrador.
+3. Quita una jugada, recupérala y comprueba su lugar y su pregunta. Vuelve a quitarla, espera al guardado, cierra la aplicación y prueba a recuperarla después de regenerar la guía.
+4. Si tienes un vídeo, ábrelo y comprueba que puedes leer y escribir junto al reproductor. Estrecha la ventana y usa el teclado para volver a la lista y al chat. Si tienes otro perfil de prueba, comprueba que sus borradores son independientes.
 
 ## Con el Coach conectado
 
-Estas preguntas sí pueden consumir cuota. Anota el modelo y el esfuerzo si aparecen. Deja el coste como desconocido si no se muestra.
+Estas consultas pueden consumir cuota. Anota el modelo y el esfuerzo si aparecen. Deja el coste como desconocido si no se muestra.
 
-1. En «Valorar sin desenlace», pregunta «Quería ir al dragón. ¿Qué coste tenía dejar la línea?». Prueba «Pregúntame primero» y «Respuesta directa». El primer modo debería pedir una señal relevante y el segundo comparar opciones sin exigir respuestas previas. En esta fase cada consulta es independiente. Incluye el contexto que quieras compartir en la pregunta actual.
-2. Prueba «No recuerdo la oleada. Quería cubrir la retirada, ¿qué opciones tenía?». Comprueba si distingue tu relato de la cronología y admite lo desconocido. Una muestra a 12:00 tiene 34 s de antigüedad a 12:34.
-3. Elige «Contrastar consecuencias» y pregunta «¿Qué ocurrió después y qué practicarías?». Comprueba que diferencia una decisión razonable de un resultado favorable y que el plan sigue intacto.
-4. En otra partida, anota si identificaste la señal sin ayuda, con pista o si faltó una ocasión comparable. Esta última opción deja la ejecución sin evaluar.
+1. Escribe «Quería ir al dragón. ¿Qué coste tenía dejar la línea?». Si te pide conectar ChatGPT, hazlo sin salir de la jugada. Comprueba que queda el texto y que tienes que enviarlo tú. Amplía el chat mientras responde y vuelve. Comprueba si puedes seguir leyendo donde estabas.
+2. Si el Coach pregunta por la oleada, visita otra jugada y vuelve. Responde «No me acuerdo» sin repetir la premisa. Comprueba si compara alternativas sin inventar el estado de la línea. Prueba «Dame una pista» y «Explícamelo tú».
+3. Pregunta por qué se eligió el instante. Distingue la señal previa del motivo de selección. Pide «Veamos qué pasó» y comprueba si el Coach separa la decisión del resultado. Vuelve a preguntar por la decisión inicial desde Coach de IA.
+4. Prueba «Quiero practicar rotaciones» y «Quita el foco». Comprueba si puedes seguir con tus consultas anteriores y si el plan permanece intacto. En Inicio, Entrenamiento y Evolución comprueba que el contexto corresponde a cada pantalla.
+5. En una partida posterior anota si identificaste la señal sin ayuda, con pista o si faltó una ocasión comparable. Esta última opción deja la ejecución sin evaluar.
 
 ## Respuesta para retomar
 

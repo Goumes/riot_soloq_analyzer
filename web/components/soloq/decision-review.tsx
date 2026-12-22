@@ -1,134 +1,86 @@
-"use client";
-import { useState } from "react";
-import type { ChatMessageInput, ReviewPoint } from "@/lib/domain/chat";
-import type { MatchDetail } from "@/lib/domain/types";
 import { decisionWindow } from "@/lib/domain/decision-review";
-import { Button, Field, clock } from "./shared";
+import type { MatchDetail } from "@/lib/domain/types";
+import type { ReviewPoint } from "@/lib/domain/chat";
+import { clock } from "./shared";
 
-export type Decision = NonNullable<ChatMessageInput["decision"]>;
+export function questionAt(match: MatchDetail, seconds: number) {
+  const window = decisionWindow(match, { seconds }, false);
+  const gold = window.before?.player?.current_gold;
+  const last = window.events.findLast((e) =>
+    [
+      "WARD_PLACED",
+      "CHAMPION_KILL",
+      "BUILDING_KILL",
+      "ELITE_MONSTER_KILL",
+    ].includes(e.type ?? ""),
+  );
+  if (last?.type === "BUILDING_KILL")
+    return "Cayó una estructura. ¿Por qué ruta podías recoger la siguiente oleada?";
+  if (last?.type === "ELITE_MONSTER_KILL")
+    return "Ya se había tomado un objetivo. ¿Podías aprovechar para comprar o convenía empujar?";
+  if (last?.type === "CHAMPION_KILL")
+    return "Tras la pelea, ¿quién podía cubrirte si avanzabas?";
+  if (last?.type === "WARD_PLACED")
+    return "Se colocó un guardián. ¿Qué ruta podías comprobar antes de avanzar?";
+  if (typeof gold === "number" && gold >= 900)
+    return (
+      "Tenías " +
+      gold +
+      " de oro en la última muestra. ¿Podías volver a base sin perder la oleada?"
+    );
+  if (window.before?.player?.cs != null)
+    return "¿Hacia dónde iba la oleada y cuánto te costaba salir de línea?";
+  return "¿Qué querías conseguir y qué rival te preocupaba?";
+}
 
 export function DecisionReview({
   match,
   point,
-  decision,
-  change,
-  disabled,
 }: {
   match: MatchDetail;
   point: ReviewPoint;
-  decision?: Decision;
-  change: (value?: Decision) => void;
-  disabled: boolean;
 }) {
-  const [page, setPage] = useState(0);
-  const reveal = decision?.phase === "contrast";
-  const evidence = decision && decisionWindow(match, point, reveal, page);
+  const evidence = decisionWindow(match, point, false);
+  const sample = evidence.before;
   return (
-    <>
-      <div className="vod-actions">
-        <Field label="Contexto de la pregunta">
-          <select
-            disabled={disabled}
-            value={decision?.phase ?? "open"}
-            onChange={(e) => {
-              setPage(0);
-              const phase = e.target.value;
-              change(
-                phase === "initial" || phase === "contrast"
-                  ? { phase, method: decision?.method ?? "direct" }
-                  : undefined,
-              );
-            }}
-          >
-            <option value="open">Conversación con historial</option>
-            <option value="initial">Valorar sin desenlace</option>
-            <option value="contrast">Contrastar consecuencias</option>
-          </select>
-        </Field>
-        {decision && (
-          <Field label="Cómo quieres aprender">
-            <select
-              disabled={disabled}
-              value={decision.method}
-              onChange={(e) =>
-                change({
-                  ...decision,
-                  method: e.target.value as Decision["method"],
-                })
-              }
-            >
-              <option value="direct">Respuesta directa</option>
-              <option value="explain">Explicación con ejemplo</option>
-              <option value="question">Pregúntame primero</option>
-              <option value="hint">Dame una pista</option>
-              <option value="practice">Practicar la ejecución</option>
-            </select>
-          </Field>
-        )}
-      </div>
-      {evidence && (
-        <details open>
-          <summary>Match-V5 · {clock(point.seconds)} · Sin imágenes</summary>
-          <p>
-            {reveal
-              ? "Se incluye la última valoración inicial disponible. Los hechos del mismo segundo tienen orden incierto."
-              : "El Coach solo recibirá tu pregunta y los datos anteriores al instante. Incluye tu intención y evita contar el resultado."}
-          </p>
-          <p>
-            {evidence.before
-              ? "Última muestra a " +
-                clock(evidence.before.timestamp_seconds) +
-                " (hace " +
-                -evidence.before.offset_seconds +
-                " s). La posición pudo cambiar."
-              : "Sin muestra previa."}{" "}
-            {evidence.coverage !== "verified" &&
-              {
-                missing: "Falta la cronología.",
-                scoreboard: "La cronología contradice el marcador.",
-                coverage: "La cronología está incompleta.",
-                unverified: "Cronología sin verificar.",
-              }[
-                evidence.coverage as
-                  "missing" | "scoreboard" | "coverage" | "unverified"
-              ] + " Puedes contar lo que recuerdas."}
-          </p>
-          {evidence.selected_unavailable && (
-            <p>El evento seleccionado ya no se puede verificar.</p>
-          )}
-          {!!evidence.pages && (
-            <details>
-              <summary>
-                Eventos en los 90 s previos{reveal && " y posteriores"} · Página{" "}
-                {page + 1} de {evidence.pages}
-              </summary>
-              <p>
-                El Coach recibe la primera página. Quedan fuera{" "}
-                {evidence.omitted} eventos.
-              </p>
-              <ul>
-                {evidence.events.map((e, i) => (
-                  <li key={i}>
-                    {clock(e.timestamp_seconds)} ·{" "}
-                    {e.type ?? "Evento sin tipo conocido"}{" "}
-                    {e.selected && "· Selección"}{" "}
-                    {e.phase === "uncertain" && "· Orden incierto"}
-                  </li>
-                ))}
-              </ul>
-              <Button disabled={!page} onClick={() => setPage(page - 1)}>
-                Página anterior
-              </Button>
-              <Button
-                disabled={page + 1 >= evidence.pages}
-                onClick={() => setPage(page + 1)}
-              >
-                Página siguiente
-              </Button>
-            </details>
-          )}
-        </details>
+    <details>
+      <summary>¿En qué se apoya esta pregunta?</summary>
+      {sample ? (
+        <p>
+          La partida registra tu situación a {clock(sample.timestamp_seconds)},
+          unos {Math.round(-sample.offset_seconds)} s antes. Tu posición pudo
+          cambiar.
+          {sample.player?.current_gold != null &&
+            " Tenías " + sample.player.current_gold + " de oro."}
+        </p>
+      ) : (
+        <p>
+          No podemos comprobar tu posición antes de este instante. Puedes contar
+          lo que recuerdas.
+        </p>
       )}
-    </>
+      {evidence.events
+        .filter((e) =>
+          [
+            "WARD_PLACED",
+            "CHAMPION_KILL",
+            "BUILDING_KILL",
+            "ELITE_MONSTER_KILL",
+          ].includes(e.type ?? ""),
+        )
+        .map((e, i) => (
+          <p key={i}>
+            {clock(e.timestamp_seconds)} ·{" "}
+            {e.type === "ELITE_MONSTER_KILL"
+              ? "Se tomó un objetivo"
+              : e.type === "BUILDING_KILL"
+                ? "Cayó una estructura"
+                : e.type === "WARD_PLACED"
+                  ? "Se colocó un guardián"
+                  : "Cayó un campeón"}
+          </p>
+        ))}
+      <p>Para comparar con el resultado, escribe «Veamos qué pasó».</p>
+    </details>
   );
 }

@@ -70,6 +70,7 @@ export function Guide({
   save,
   open,
   busy,
+  videoOptions,
 }: {
   match: MatchDetail;
   guide: ReviewGuide;
@@ -78,6 +79,7 @@ export function Guide({
   save: (value: ReviewGuide) => void;
   open: (i: number) => void;
   busy: boolean;
+  videoOptions: React.ReactNode;
 }) {
   const [removed, setRemoved] = useState<number>();
 
@@ -93,32 +95,31 @@ export function Guide({
     <section className="play-list" aria-label="Jugadas de la revisión">
       <div className="review-options">
         <h3>Jugadas</h3>
-        {guide.steps.length > 0 && (
-          <details>
-            <summary>Opciones de revisión</summary>
-            <Button
-              disabled={busy}
-              variant="ghost"
-              onClick={() => save(regenerate(match, guide, guide.focus))}
-            >
-              Regenerar guía
-            </Button>
-            {discarded.length > 0 &&
-              guide.steps.map(
-                (s, i) =>
-                  s.hidden && (
-                    <Button
-                      key={i}
-                      disabled={busy}
-                      variant="secondary"
-                      onClick={() => hide(i, false)}
-                    >
-                      Restaurar {clock(s.seconds)} · Jugada {i + 1}
-                    </Button>
-                  ),
-              )}
-          </details>
-        )}
+        <details>
+          <summary>Opciones de revisión</summary>
+          <Button
+            disabled={busy}
+            variant="ghost"
+            onClick={() => save(regenerate(match, guide, guide.focus))}
+          >
+            Regenerar guía
+          </Button>
+          {discarded.length > 0 &&
+            guide.steps.map(
+              (s, i) =>
+                s.hidden && (
+                  <Button
+                    key={i}
+                    disabled={busy}
+                    variant="secondary"
+                    onClick={() => hide(i, false)}
+                  >
+                    Restaurar {clock(s.seconds)} · Jugada {i + 1}
+                  </Button>
+                ),
+            )}
+          {videoOptions}
+        </details>
         {removed !== undefined && guide.steps[removed]?.hidden && (
           <Button
             disabled={busy}

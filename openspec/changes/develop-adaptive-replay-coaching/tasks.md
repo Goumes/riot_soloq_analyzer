@@ -29,6 +29,8 @@ Tras el [ensayo del jugador](windows.md#ensayo-del-jugador-del-22-de-diciembre-d
 
 - [ ] 3.8 Integrar guía automática, avance y retorno, exploración por cronología e instante y notas en Revisión. Verificar enlaces anteriores, ventanas estrechas, teclado, recuperación de borradores y ausencia de consultas automáticas. Repetir el recorrido en Windows.
 
+- [ ] 3.9 Simplificar la ficha tras el nuevo ensayo de Windows. Comprobar dos pestañas, grabación opcional, notas de una frase, contexto automático, edición previa y revisión posterior sin consultas implícitas. Recoger la valoración del jugador.
+
 ## 4. Seguimiento y persistencia
 
 - [ ] 4.1 Versionar observaciones y rectificaciones por perfil. Probar duplicados, reintentos, casos asistidos y autónomos, cambio de perfil durante un turno y corrección de fuentes. Revisar todas las conclusiones afectadas.

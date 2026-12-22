@@ -41,6 +41,14 @@ Esquema de referencia con contenido sintético. Las etiquetas ilustran decisione
 
 En escritorio, mantener la conversación a la derecha y el vídeo sobre la lista a la izquierda. Desplazar el historial dejando la entrada a mano. Sin vídeo, dar el espacio libre al chat y mantener el marcado manual. Con poco ancho, permitir alternar entre la lista y la conversación con el instante visible y retorno por teclado. Expresar el estado de cada jugada con una etiqueta accesible además del indicador visual.
 
+### Captura rápida tras la prueba de Revisión
+
+La ficha presenta Resumen y Revisión. Los enlaces antiguos a datos completos llegan a Resumen. Conservar la exportación del perfil. Reservar la grabación aportada para Opciones de revisión y mantener el acceso a grabaciones guardadas. La repetición oficial depende de la verificación de Windows del cambio anterior.
+
+Una nota requiere solo texto. Usar partida y selección confirmada, incluido 0:00, y el objetivo de entrada si lo hay. Desglosar localmente frases explícitas de intención y alternativa, detectar preguntas y conservar el relato original. Mantener el origen como declaración del jugador. Sin inferencias silenciosas ni atribución de práctica o acierto. Permitir corregir el contexto, editar las notas anteriores y revisar una nota con minuto desde su conversación.
+
+Separar los borradores por hilo o, en ausencia de hilo, por objetivo e instante. Al contrastar una nota, recuperar únicamente su texto, intención y alternativa en el perfil y momento verificados. Conservar para lectura los contrastes de una nota modificada sin reutilizarlos como contexto. La valoración inicial sigue excluyendo el relato retrospectivo.
+
 ### 1. Conservar dos recorridos dentro de la misma sesión
 
 El jugador elige iniciar una guía, consultar un instante o practicar un ejercicio. En la guía, el Coach ofrece una lista breve y editable de jugadas con motivo, fuente y relación con el objetivo. Incluir aciertos cuando estén respaldados. Evitar seleccionar únicamente muertes o derrotas. Si no hay objetivo, explicar el criterio empleado y permitir cambiarlo.

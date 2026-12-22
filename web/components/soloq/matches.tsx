@@ -5,10 +5,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowLeft,
   BookOpen,
-  Code2,
   Coins,
   Crosshair,
-  Download,
   Info,
   LoaderCircle,
   Search,
@@ -27,7 +25,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { api, downloadJson } from "@/lib/client/api";
+import { api } from "@/lib/client/api";
 import type { JsonRecord, MatchDetail } from "@/lib/domain/types";
 import {
   axisStyle,
@@ -406,7 +404,7 @@ export function MatchesView({
   );
 }
 
-type DetailTab = "summary" | "review" | "raw";
+type DetailTab = "summary" | "review";
 export function MatchDetailView(
   props: ViewProps & {
     matchId: string;
@@ -489,7 +487,6 @@ export function MatchDetailView(
   const tabs: { id: DetailTab; label: string; icon: typeof Swords }[] = [
     { id: "summary", label: "Resumen", icon: Swords },
     { id: "review", label: "Revisión", icon: BookOpen },
-    { id: "raw", label: "Datos completos", icon: Code2 },
   ];
   return (
     <div
@@ -655,26 +652,6 @@ export function MatchDetailView(
                 match={match}
                 selectedTime={selectedTime}
               />
-            )}
-            {tab === "raw" && (
-              <Panel>
-                <PanelTitle
-                  title="Datos originales de la partida"
-                  subtitle="La fuente completa para auditar cada observación."
-                  action={
-                    <Button
-                      variant="secondary"
-                      onClick={() => downloadJson(`${matchId}.json`, match)}
-                    >
-                      <Download size={15} />
-                      Descargar JSON
-                    </Button>
-                  }
-                />
-                <pre className="json-inspector">
-                  {JSON.stringify(match, null, 2)}
-                </pre>
-              </Panel>
             )}
           </div>
         </div>

@@ -102,16 +102,9 @@ export function ReplayPanel({
       goalId={goalId}
       selectedThread={selectedThread}
       initialTool={initialTool}
-
-      selectedTime={selectedTime}
-      onSelect={onSelect}
-      readClock={() =>
-        video.current ? Math.floor(video.current.currentTime - offset) : null
-      }
-    >
-      <Panel className="review-video">
+      videoOptions={
         <details>
-          <summary>Vincular vídeo</summary>
+          <summary>Grabación propia</summary>
           <PanelTitle
             title="Tu vídeo de la partida"
             subtitle="Vincula un VOD o abre un vídeo local para revisar y tomar notas."
@@ -162,38 +155,51 @@ export function ReplayPanel({
             </label>
           </div>
         </details>
-        {selectedTime !== null && source && directVideo && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              if (video.current)
-                video.current.currentTime = Math.max(0, selectedTime + offset);
-            }}
-          >
-            <FlagIcon />
-            Ir a {clock(selectedTime)}
-          </Button>
-        )}
-        {source && directVideo ? (
-          <video
-            ref={video}
-            className="vod-player"
-            controls
-            src={source}
-            preload="metadata"
-          />
-        ) : safeUrl ? (
-          <a
-            href={safeUrl}
-            className="external-vod"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <ExternalLink size={18} />
-            Abrir VOD en su plataforma
-          </a>
-        ) : null}
-      </Panel>
+      }
+      selectedTime={selectedTime}
+      onSelect={onSelect}
+      readClock={() =>
+        video.current ? Math.floor(video.current.currentTime - offset) : null
+      }
+    >
+      {source && (
+        <Panel className="review-video">
+          {selectedTime !== null && source && directVideo && (
+            <Button
+              variant="ghost"
+              onClick={() => {
+                if (video.current)
+                  video.current.currentTime = Math.max(
+                    0,
+                    selectedTime + offset,
+                  );
+              }}
+            >
+              <FlagIcon />
+              Ir a {clock(selectedTime)}
+            </Button>
+          )}
+          {source && directVideo ? (
+            <video
+              ref={video}
+              className="vod-player"
+              controls
+              src={source}
+              preload="metadata"
+            />
+          ) : safeUrl ? (
+            <a
+              href={safeUrl}
+              className="external-vod"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <ExternalLink size={18} />
+              Abrir VOD en su plataforma
+            </a>
+          ) : null}
+        </Panel>
+      )}
     </ReplayReview>
   );
 }

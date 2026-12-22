@@ -1371,3 +1371,54 @@ test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contras
     }),
   );
 });
+
+test("una nota solo entra en el contraste de su instante y se revisa tras una corrección", async (t) => {
+  const { repo, seed, deps, calls } = await setup(t, 1);
+  const match_id = seed.matches[0].match_id;
+  const stamp = new Date().toISOString();
+  const note = {
+    id: "note-zero",
+    match_id,
+    event_id: null,
+    goal_id: null,
+    timestamp_seconds: 0,
+    kind: "reflection" as const,
+    body: "PERDIMOS_RÍO",
+    decision: "INTENCIÓN_PROPIA",
+    exercise_applied: null,
+    vod_url: "https://example.org/privado",
+    vod_offset_seconds: 0,
+    created_at: stamp,
+    updated_at: stamp,
+  };
+  await repo.saveAnnotation(note);
+  const thread = await createChatThread(deps, {
+    review: { version: 1, match_id, seconds: 0, annotation_id: note.id },
+  });
+  async function ask(phase: "initial" | "contrast", content: string) {
+    const response = await sendChatMessage(deps, thread.id, {
+      content,
+      client_request_id: crypto.randomUUID(),
+      decision: { phase, method: "direct" },
+    });
+    await response.text();
+    return String(calls.at(-1)!.prompt);
+  }
+  assert.doesNotMatch(
+    await ask("initial", "¿Qué opciones tenía?"),
+    /PERDIMOS|INTENCIÓN_PROPIA|privado/,
+  );
+  const contrast = await ask("contrast", "CONTRASTE_ANTIGUO");
+  assert.match(contrast, /PERDIMOS_RÍO/);
+  assert.match(contrast, /INTENCIÓN_PROPIA/);
+  assert.doesNotMatch(contrast, /privado/);
+  await repo.saveAnnotation({ ...note, body: "CORRECCIÓN" });
+  const updated = await ask("contrast", "¿Qué pasó después?");
+  assert.match(updated, /CORRECCIÓN/);
+  assert.doesNotMatch(updated, /PERDIMOS|CONTRASTE_ANTIGUO/);
+  await repo.saveAnnotation({ ...note, timestamp_seconds: 1 });
+  assert.doesNotMatch(
+    await ask("contrast", "Revisa de nuevo"),
+    /PERDIMOS|CORRECCIÓN|INTENCIÓN_PROPIA/,
+  );
+});

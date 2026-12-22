@@ -39,9 +39,15 @@ test("el historial importado permite revisar una partida y preparar el contexto 
   await expect(detail.locator(".loading-screen")).toHaveCount(0);
   await detail.getByRole("button", { name: /^Notas/ }).click();
   await expect(
-    detail.getByRole("heading", { name: "Tu biblioteca de decisiones" }),
+    detail.getByRole("textbox", { name: "Nota rápida" }),
   ).toBeVisible();
-  await detail.getByText("Vincular vídeo", { exact: true }).click();
+  await expect(detail.getByRole("tab")).toHaveCount(2);
+  await expect(detail.getByText("Vincular vídeo")).toHaveCount(0);
+  await expect(
+    detail.getByText("Grabación propia", { exact: true }),
+  ).toBeHidden();
+  await detail.getByText("Opciones de revisión", { exact: true }).click();
+  await detail.getByText("Grabación propia", { exact: true }).click();
   await expect(
     detail.getByRole("button", { name: "Guardar VOD", exact: true }),
   ).toBeVisible();

@@ -542,7 +542,7 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
   await detail.getByRole("button", { name: /^Notas/ }).click();
   await detail
-    .getByLabel("¿Qué ocurrió y qué información tenías?", { exact: true })
+    .getByLabel("Nota rápida", { exact: true })
     .fill("Reflexión de la principal que no debe mezclarse con mid");
   await detail
     .getByRole("button", { name: "Cerrar detalle", exact: true })
@@ -553,7 +553,7 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
   await detail.getByRole("button", { name: /^Notas/ }).click();
   await expect(
-    detail.getByLabel("¿Qué ocurrió y qué información tenías?", {
+    detail.getByLabel("Nota rápida", {
       exact: true,
     }),
   ).toHaveValue("");
@@ -566,12 +566,12 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
   await detail.getByRole("button", { name: /^Notas/ }).click();
   await expect(
-    detail.getByLabel("¿Qué ocurrió y qué información tenías?", {
+    detail.getByLabel("Nota rápida", {
       exact: true,
     }),
   ).toHaveValue("Reflexión de la principal que no debe mezclarse con mid");
   await detail
-    .getByRole("button", { name: "Guardar reflexión", exact: true })
+    .getByRole("button", { name: "Guardar nota", exact: true })
     .click();
   await expect(
     detail.getByText(
@@ -579,7 +579,8 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
       { exact: true },
     ),
   ).toBeVisible();
-  await detail.getByText("Vincular vídeo", { exact: true }).click();
+  await detail.getByText("Opciones de revisión", { exact: true }).click();
+  await detail.getByText("Grabación propia", { exact: true }).click();
 
   await detail
     .getByRole("textbox", { name: "URL del VOD", exact: true })

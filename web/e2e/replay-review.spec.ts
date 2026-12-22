@@ -10,7 +10,8 @@ test("fijar una jugada por teclado conserva el reloj de juego y no consulta al C
   });
   await page.goto("/#matches?match=EUW1_9000001&tab=replay");
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  await detail.getByText("Vincular vídeo", { exact: true }).click();
+  await detail.getByText("Opciones de revisión", { exact: true }).click();
+  await detail.getByText("Grabación propia", { exact: true }).click();
   const offset = detail.getByLabel("Desfase vídeo", { exact: false });
   await offset.fill("12");
   const time = detail.getByLabel("Instante de juego", { exact: false });
@@ -94,7 +95,8 @@ test("una repetición verificada usa el reloj oficial sin aplicar el desfase ni 
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
   const click = (name: string) =>
     detail.getByRole("button", { name, exact: true }).click();
-  await detail.getByText("Vincular vídeo", { exact: true }).click();
+  await detail.getByText("Opciones de revisión", { exact: true }).click();
+  await detail.getByText("Grabación propia", { exact: true }).click();
   await detail.getByLabel("Desfase vídeo", { exact: false }).fill("12");
   expect(actions).toEqual([]);
   await click("Vincular repetición oficial");
@@ -276,8 +278,8 @@ test("una sola revisión enlaza la guía, el reloj, las notas y el chat por tecl
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
   const button = (name: RegExp) => detail.getByRole("button", { name });
   const draft = detail.getByLabel("Pregunta al Coach");
-  const note = detail.getByLabel("¿Qué ocurrió y qué información tenías?");
-  await expect(detail.getByRole("tab")).toHaveCount(3);
+  const note = detail.getByLabel("Nota rápida");
+  await expect(detail.getByRole("tab")).toHaveCount(2);
   await button(/^Primera jugada/).press("Enter");
   await expect(draft).toBeVisible();
   await button(/^Siguiente jugada/).press("Enter");
@@ -297,10 +299,24 @@ test("una sola revisión enlaza la guía, el reloj, las notas y el chat por tecl
   await button(/^Notas/).press("Enter");
   await expect(note).toHaveValue("");
   await expect(detail.getByLabel("Minuto (mm:ss)")).toHaveValue("9:50");
-  await note.fill("Preparé la compra antes de salir.");
-  await button(/^Guardar reflexión$/).press("Enter");
   await expect(
-    detail.getByText("Preparé la compra antes de salir.", { exact: true }),
+    detail.locator(".reflection-form-panel").getByRole("textbox"),
+  ).toHaveCount(1);
+  const post = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/annotations"),
+  );
+  await note.fill("Quería rotar. Podría haber esperado.");
+  await note.press("Control+Enter");
+  expect((await post).postDataJSON()).toMatchObject({
+    body: "Quería rotar. Podría haber esperado.",
+    decision: "Quería rotar.",
+    alternative: "Podría haber esperado.",
+    timestamp_seconds: 590,
+    event_id: expect.any(String),
+    exercise_applied: null,
+  });
+  await expect(
+    detail.getByText("Quería rotar. Podría haber esperado.", { exact: true }),
   ).toBeVisible();
   await button(/^Retomar guía/).press("Enter");
   await expect(page).toHaveURL(guided);
@@ -357,4 +373,57 @@ test("enlace antiguo y conversación ausente permiten explorar en ventana estrec
   await expect(
     detail.getByRole("button", { name: /Ver conversación/ }),
   ).toBeFocused();
+});
+
+test("una duda general se puede corregir y retomar desde 0:00 sin enviar mensajes", async ({
+  page,
+}) => {
+  let turns = 0;
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/messages")) turns++;
+  });
+  await page.goto("/#matches?match=EUW1_9000001&tab=review");
+  const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+  const notes = detail.getByRole("button", { name: /^Notas/ });
+  await notes.click();
+  const post = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/annotations"),
+  );
+  await detail.getByLabel("Nota rápida").fill("¿Cuándo salgo de base?");
+  await detail.getByRole("button", { name: "Guardar nota" }).click();
+  expect((await post).postDataJSON()).toMatchObject({
+    timestamp_seconds: null,
+    goal_id: null,
+    event_id: null,
+    exercise_applied: null,
+    kind: "question",
+  });
+  const row = detail
+    .locator(".saved-note")
+    .filter({ hasText: "¿Cuándo salgo de base?" });
+  await row.getByText("Editar", { exact: true }).click();
+  await detail.getByText("Ajustar detalles", { exact: true }).click();
+  await detail.getByLabel("Minuto (mm:ss)").fill("0:00");
+  await detail
+    .getByLabel("Editar nota", { exact: true })
+    .fill("Quería salir de base.");
+  await detail.getByRole("button", { name: "Guardar cambios" }).click();
+  const review = detail
+    .locator(".saved-note")
+    .filter({ hasText: "Quería salir de base." })
+    .getByRole("button", { name: "Revisar nota de 0:00" });
+  await expect(review).toBeVisible();
+  await page.reload();
+  await notes.click();
+  await review.click();
+  await expect(detail.getByText("Jugada fijada · 0:00")).toBeVisible();
+  const url = page.url();
+  await detail.getByLabel("Pregunta al Coach").fill("¿A qué lado voy?");
+  await notes.click();
+  await review.click();
+  await expect(page).toHaveURL(url);
+  await expect(detail.getByLabel("Pregunta al Coach")).toHaveValue(
+    "¿A qué lado voy?",
+  );
+  expect(turns).toBe(0);
 });

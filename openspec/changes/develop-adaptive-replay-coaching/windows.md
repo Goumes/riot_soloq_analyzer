@@ -11,6 +11,12 @@ Para iterar en el clon preparado, cierra SoloQ y abre `.\.tools\SoloQ.cmd` despu
 3. Quita una jugada, recupérala y comprueba su lugar y su pregunta. Vuelve a quitarla, espera al guardado, cierra la aplicación y prueba a recuperarla después de regenerar la guía.
 4. Si tienes un vídeo, ábrelo y comprueba que puedes leer y escribir junto al reproductor. Estrecha la ventana y usa el teclado para volver a la lista y al chat. Si tienes otro perfil de prueba, comprueba que sus borradores son independientes.
 
+## Segunda iteración de la ficha
+
+El jugador confirmó que la revisión integrada mejoró el recorrido. Pidió retirar el acceso principal al vídeo manual, reducir la captura de notas y suprimir la pestaña técnica. Queda pendiente el enlace a una repetición oficial real.
+
+Prueba una nota general y otra desde una jugada. Escribe «Quería rotar. Podría haber esperado.» sin rellenar otros campos. Reabre la ficha y revisa la nota guardada. Comprueba si puedes retomar lo importante sin volver a explicar el contexto. Prueba también a editar la duda general, asignarle 0:00 y pulsar «Revisar». Escribe una pregunta sin enviarla y vuelve a la misma nota para comprobar el borrador. Con el Coach conectado, pide primero valorar la decisión y después «veamos qué pasó». Solo en ese segundo paso debe usar tu nota retrospectiva.
+
 ## Con el Coach conectado
 
 Estas consultas pueden consumir cuota. Anota el modelo y el esfuerzo si aparecen. Deja el coste como desconocido si no se muestra.

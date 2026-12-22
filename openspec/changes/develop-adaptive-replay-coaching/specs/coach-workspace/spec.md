@@ -33,6 +33,13 @@ La revisión SHALL reunir las jugadas guiadas y manuales en una lista única. Ca
 - **THEN** puede distinguir la jugada activa, las pendientes y las revisadas y elegir por la decisión propuesta sin consultar una segunda lista de hilos
 - **AND** el Coach distingue el motivo real de selección de la interpretación posterior y reserva los motivos que revelan el desenlace hasta que el jugador pida conocerlo
 
+#### Scenario: Revisar una nota sin anticipar el resultado
+
+- **WHEN** el jugador abre la conversación de una nota y pide valorar una decisión
+- **THEN** la valoración inicial excluye la nota retrospectiva
+- **AND** al pedir las consecuencias se puede usar el relato actual de esa nota si corresponde al perfil, partida e instante
+- **AND** una rectificación invalida los contrastes anteriores basados en la versión sustituida
+
 #### Scenario: Recuperar un punto eliminado por accidente
 
 - **WHEN** el jugador quita un punto desde una acción secundaria

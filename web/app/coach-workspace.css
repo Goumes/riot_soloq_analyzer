@@ -683,3 +683,29 @@
 .replay-review > .panel-title {
   margin-bottom: 14px;
 }
+.note-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.note-actions > span {
+  flex: 1 1 100px;
+  color: #acc3d1;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.review-options > details[open] {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.review-options .vod-form .field {
+  min-width: 0;
+  flex: 1 1 100%;
+}
+.note-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}

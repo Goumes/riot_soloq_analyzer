@@ -28,6 +28,7 @@ Se apoya en [review-replays-with-coach](../review-replays-with-coach/tasks.md) 1
 
 ### Modified Capabilities
 
+- [player-workspace](../../specs/player-workspace/spec.md) reduce la ficha a Resumen y Revisión, organiza las notas desde una frase y reserva el vídeo aportado para opciones secundarias.
 - [match-analysis](../../specs/match-analysis/spec.md) separa las fuentes anteriores a la decisión de sus consecuencias.
 - [coach-workspace](../../specs/coach-workspace/spec.md) incorpora chat contextual reutilizable, dirección compartida, enseñanza adaptativa y seguimiento longitudinal.
 - [private-data-persistence](../../specs/private-data-persistence/spec.md) conserva la sesión y la evolución de competencias de cada perfil.

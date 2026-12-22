@@ -33,10 +33,12 @@ export function ReplayReview({
   onSelect,
   readClock,
   children,
+  videoOptions,
   hasVideo,
   ...view
 }: ViewProps & {
   children: React.ReactNode;
+  videoOptions: React.ReactNode;
   hasVideo: boolean;
   match: MatchDetail;
   goalId?: string;
@@ -343,9 +345,13 @@ export function ReplayReview({
             </div>
           )}
           <div id="review-notes" hidden={tool !== "notes"}>
-            {tool === "notes" && (
+            {tool === "notes" && !(active && loading) && (
               <ReviewNotes
-                key={active}
+                key={JSON.stringify([
+                  active,
+                  goalId,
+                  point?.seconds ?? selectedTime,
+                ])}
                 data={data}
                 match={match}
                 reload={view.reload}
@@ -430,6 +436,7 @@ export function ReplayReview({
           </form>
           {error && <p role="alert">{error}</p>}
           <Guide
+            videoOptions={videoOptions}
             match={match}
             guide={guide}
             active={active}

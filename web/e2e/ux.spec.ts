@@ -223,13 +223,14 @@ test("revisar una decisión abre el objetivo correcto y prepara el coach sin bor
     profile.goalId,
   );
   await detail
-    .getByLabel("¿Qué ocurrió y qué información tenías?", { exact: true })
+    .getByLabel("Nota rápida", { exact: true })
     .fill("Revisé las amenazas antes de avanzar y elegí retirarme.");
+  await detail.getByText("Ajustar detalles", { exact: true }).click();
   await detail
     .getByLabel("¿Aplicaste el ejercicio?", { exact: true })
     .selectOption("yes");
   await detail
-    .getByRole("button", { name: "Guardar reflexión", exact: true })
+    .getByRole("button", { name: "Guardar nota", exact: true })
     .click();
   await expect(
     detail.getByText(

@@ -383,7 +383,7 @@
 }
 .review-chat {
   position: sticky;
-  top: 8px;
+  top: 74px;
 }
 .review-left .vod-form {
   display: flex;
@@ -528,4 +528,7 @@
   .review-chat {
     position: static;
   }
+}
+.review-chat:has(.embedded-coach.expanded) {
+  z-index: 6;
 }

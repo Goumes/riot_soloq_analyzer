@@ -249,7 +249,10 @@ test("una respuesta progresiva se puede ampliar y detener sin otro envío", asyn
   await expect(message).toBeVisible();
   await page.getByRole("button", { name: "Ampliar", exact: true }).click();
   await expect(message).toBeVisible();
-  await page.getByRole("button", { name: "Volver", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Coach ampliado" })
+    .getByRole("button", { name: "Volver", exact: true })
+    .click();
   await expect(message).toBeVisible();
   await page.getByRole("button", { name: "Detener", exact: true }).click();
   await expect(

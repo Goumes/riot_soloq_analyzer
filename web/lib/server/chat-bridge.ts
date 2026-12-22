@@ -54,6 +54,17 @@ export class HttpCoachBridge implements CoachBridge {
         503,
         "La conexión interna necesita recuperarse. Pulsa Reparar conexión.",
       );
+    const body = value === undefined ? undefined : JSON.stringify(value);
+    // Keep in sync with coach_bridge.config.MAX_BODY, including non-ASCII text.
+    if (
+      path === "/turn" &&
+      body &&
+      new TextEncoder().encode(body).byteLength > 2_000_000
+    )
+      throw new HttpError(
+        413,
+        "El turno supera el límite del Coach. Reduce el contexto antes de enviarlo.",
+      );
     let response: Response;
     try {
       response = await this.fetcher(this.baseUrl + path, {
@@ -63,7 +74,7 @@ export class HttpCoachBridge implements CoachBridge {
           Authorization: `Bearer ${this.token}`,
           "Content-Type": "application/json",
         },
-        ...(value !== undefined ? { body: JSON.stringify(value) } : {}),
+        ...(body !== undefined ? { body } : {}),
         signal: AbortSignal.timeout(timeout),
       });
     } catch {

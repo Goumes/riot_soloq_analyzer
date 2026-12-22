@@ -125,7 +125,21 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
     );
     return { time, paused, speed };
   }
+  // Only the server can supply a review scope. A timestamp alone cannot
+  // distinguish two threads opened on the same play.
+  function reviewScope(target) {
+    requireValid(
+      typeof target.thread === "string" &&
+        target.thread.trim().length > 0 &&
+        target.thread.length <= 150 &&
+        Number.isSafeInteger(target.seconds) &&
+        target.seconds >= 0 &&
+        target.seconds <= target.duration,
+    );
+    return { thread: target.thread, seconds: target.seconds };
+  }
   async function prepare(target, link, times, signal) {
+    const scope = reviewScope(target);
     const session = active;
     requireValid(
       windowAdapter &&
@@ -177,6 +191,7 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
       });
       const { previews, discard, cancel } = session.frames;
       session.frames.id = randomUUID();
+      session.frames.scope = scope;
       return { previews, discard, cancel, selectionId: session.frames.id };
     } finally {
       session.busy = false;
@@ -199,7 +214,9 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
         session.match === target.match &&
         session.duration === target.duration &&
         session.frames &&
-        session.frames.id === selectionId,
+        session.frames.id === selectionId &&
+        target.thread === session.frames.scope.thread &&
+        target.seconds === session.frames.scope.seconds,
     );
     session.busy = true;
     const selection = session.frames;
@@ -211,6 +228,11 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
       );
       requireValid(Array.isArray(times) && times.length <= 3);
       const confirmed = [...times];
+      requireValid(
+        target.phase === "contrast" ||
+          (target.phase === "initial" &&
+            confirmed.every((time) => time < selection.scope.seconds)),
+      );
       stop = AbortSignal.any([
         signal,
         session.controller.signal,

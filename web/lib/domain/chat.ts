@@ -93,6 +93,12 @@ export const chatThreadInputSchema = chatSelectionSchema
 export const chatMessageInputSchema = chatSelectionSchema
   .extend({
     content: z.string().trim().min(1).max(20000),
+    decision: z
+      .strictObject({
+        phase: z.enum(["initial", "contrast"]),
+        method: z.enum(["explain", "question", "hint", "direct", "practice"]),
+      })
+      .optional(),
     suggest_moments: z
       .enum(["all", "player_deaths", "late_player_deaths", "objective_events"])
       .optional(),
@@ -100,7 +106,7 @@ export const chatMessageInputSchema = chatSelectionSchema
     evolution_scope: evolutionScopeSchema.optional(),
     training_turn: z
       .strictObject({
-        mode: z.enum(["discover", "brief", "session"]),
+        mode: z.enum(["discover", "brief", "session", "prepare"]),
         agreementId: identifier.optional(),
       })
       .optional(),

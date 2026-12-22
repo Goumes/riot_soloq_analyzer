@@ -86,3 +86,15 @@ La selección queda en el host, ligada a perfil, partida, duración, vínculo e 
 Para el ensayo se reduce cada imagen por vecino más próximo, sin ampliar, a un máximo de 480 × 270. Se exige opacidad en cada píxel enviado. El objeto contiene únicamente time, width, height y rgb, con tres bytes por píxel en base64 sin relleno. Así se acota el tamaño incluso con ruido. El puente valida la lista, contrasta los segundos confirmados y construye PNG sin metadatos ni rutas. La cadena de base64 y los bytes inmutables de Python se liberan al perder sus referencias. No se garantiza el sobrescrito de esas copias.
 
 Antes de conectar el servicio hay que comprobar la legibilidad, medir el cuerpo completo en UTF-8 contra MAX_BODY (2 000 000 bytes), enlazar el inventario autorizado del turno y evitar que el contenido llegue a errores, registros o mecanismos de reintento. El tamaño real debe proceder del lector HTTP. Si se supera el límite, ofrecer retirar imágenes o seguir por texto sin envío automático. El ensayo no añade rutas, no habilita capacidades y no llama al proveedor.
+
+### Acompañamiento manual y prueba del servicio local
+
+Sin verificador, ofrecer una referencia manual para ver el tramo previo a una jugada en el reproductor oficial abierto por el jugador. El inicio sugerido se limita a diez segundos antes de la decisión y al comienzo de la partida. El jugador mueve y pausa el reproductor. No hay reloj estimado ni acceso al juego. La indicación de revisión manual es temporal, excluye la actualización al volver y termina al salir de la revisión. Con vínculo verificado, ofrecer el mismo salto por orden explícita y mantener el instante de la conversación.
+
+El ensayo de integración inyecta el runtime en el servicio local solo durante su vida útil, con inspección y transporte sintéticos. El candidato sigue sin suministrar el adaptador. Al cerrar el servicio se invalida la sesión. Las peticiones sin cuerpo deben conservar esa propiedad al pasar de HTTP a Fetch, incluido el borrado de notas.
+
+### Aislamiento de capturas entre conversaciones
+
+La preparación y la confirmación deben pertenecer al mismo hilo e instante de decisión, incluso si hay dos conversaciones en el mismo segundo. La fase inicial solo permite instantes estrictamente anteriores. El contraste permite hasta tres instantes dentro de la partida. Una confirmación en una fase incompatible descarta la selección. Los identificadores y la fase se obtendrán del hilo del servidor, nunca del texto libre ni de metadatos de una imagen. La referencia temporal del turno contiene el segundo enviado y la partida, sin píxeles, miniaturas, enlaces externos ni rutas. La lectura posterior explica que la imagen se descartó.
+
+Medir el JSON completo en bytes UTF-8 antes de llamar al puente, con el límite vigente de 2 000 000 bytes. El ensayo usa datos sintéticos y comprueba el rechazo sin reintento. El puente real sigue sin admitir imágenes y el host de distribución sigue sin capturador.

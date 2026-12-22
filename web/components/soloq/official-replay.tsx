@@ -5,17 +5,61 @@ import { reviewingReplay } from "@/lib/client/history-return";
 import type { ReplayCommand, ReplayState } from "@/lib/domain/replay-control";
 import { Button, clock } from "./shared";
 
+function leadIn(seconds: number) {
+  return Math.max(0, seconds - 10);
+}
+
+export function ManualReplay({ selected }: { selected?: number }) {
+  const [watching, setWatching] = useState(false);
+  useEffect(() => {
+    if (!watching) return;
+    reviewingReplay(true);
+    return () => reviewingReplay(false);
+  }, [watching]);
+  return (
+    <div className="manual-replay">
+      <Button
+        variant="ghost"
+        aria-expanded={watching}
+        onClick={() => setWatching(!watching)}
+      >
+        {watching ? "Terminar revisión manual" : "Estoy viendo la repetición"}
+      </Button>
+      {watching && (
+        <div role="status">
+          <p>
+            Control manual · SoloQ no está conectado al reproductor de League.
+          </p>
+          <p>
+            {selected === undefined
+              ? "Elige una jugada o pausa la repetición e introduce el minuto que ves en pantalla."
+              : selected === 0
+                ? "Pausa en 0:00 para revisar cómo empezaste la partida."
+                : "Mira desde " +
+                  clock(leadIn(selected)) +
+                  " y pausa en " +
+                  clock(selected) +
+                  ". ¿Qué opciones tenías?"}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function OfficialReplay({
   profile,
   match,
   selected,
   busy,
+  setPinning,
   mark,
 }: {
   profile: string;
   match: string;
   selected?: number;
   busy: boolean;
+  setPinning: (value: boolean) => void;
   mark: (time: number) => Promise<void>;
 }) {
   const endpoint = "/api/replay/" + encodeURIComponent(match);
@@ -28,6 +72,7 @@ export function OfficialReplay({
   useEffect(() => {
     function close() {
       queued.current = null;
+      setPinning(false);
       pending.current?.abort();
       pending.current = null;
       const link = current.current;
@@ -54,10 +99,11 @@ export function OfficialReplay({
       window.removeEventListener("pagehide", hide);
       close();
     };
-  }, [endpoint, profile]);
+  }, [endpoint, profile, setPinning]);
 
   async function run(command: ReplayCommand, pin = false) {
     if (currentProfileId() !== profile) return;
+    if (pin) setPinning(true);
     if (pending.current) {
       if (command.action !== "read" || pin) {
         queued.current = () => {
@@ -87,7 +133,8 @@ export function OfficialReplay({
       setState(next);
       setError("");
       if (!next) reviewingReplay(false);
-      if (pin && next) void mark(Math.floor(next.playback.time));
+      if (pin && next && next.source !== "pending")
+        await mark(Math.floor(next.playback.time));
     } catch {
       if (controller.signal.aborted) return;
       reviewingReplay(false);
@@ -102,6 +149,7 @@ export function OfficialReplay({
         setWaiting(false);
         const next = queued.current;
         queued.current = null;
+        setPinning(false);
         next?.();
       }
     }
@@ -157,6 +205,21 @@ export function OfficialReplay({
               >
                 {state.playback.paused ? "Reanudar" : "Pausar"}
               </Button>
+              {selected !== undefined && selected > 0 && (
+                <Button
+                  variant="secondary"
+                  disabled={waiting}
+                  onClick={() =>
+                    run({
+                      action: "seek",
+                      link: state.link,
+                      time: leadIn(selected),
+                    })
+                  }
+                >
+                  Ver desde {clock(leadIn(selected))}
+                </Button>
+              )}
               {selected !== undefined && (
                 <Button
                   disabled={waiting}

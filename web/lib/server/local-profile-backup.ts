@@ -143,7 +143,7 @@ function backupRelations() {
   }
   let context: CoachingContext | undefined;
   const finish = () => validatePersonalReferences(context, population, []);
-  function check(
+  async function check(
     section: BackupSection,
     doc: ImportDocument,
     records: unknown[],
@@ -191,7 +191,7 @@ function backupRelations() {
         throw new ValidationError(
           "El segmento de chat debe contener una conversación.",
         );
-      validateChatBackupReferences(doc.chat, matchIds, goalIds);
+      await validateChatBackupReferences(doc.chat, matchIds, goalIds);
       for (const thread of doc.chat.threads)
         addId(chatIds, "thread:" + thread.id);
       for (const message of doc.chat.messages)
@@ -229,7 +229,7 @@ export async function exportSegmentedProfile(
           rows,
         );
         const doc = parseBackupRecords(section, rows, player!);
-        validateRelations.check(section, doc, rows);
+        await validateRelations.check(section, doc, rows);
         if (restoreStatementCount(doc) > MAX_BACKUP_STATEMENTS)
           throw new HttpError(
             413,
@@ -465,7 +465,7 @@ export async function restoreSegmentedProfile(
             );
           player = doc.player;
         }
-        validateRelations.check(segment.section, doc, segment.records);
+        await validateRelations.check(segment.section, doc, segment.records);
         const result = await repo.importDocument(doc);
         counts.imported += result.imported;
         counts.updated += result.updated;

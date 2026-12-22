@@ -217,7 +217,8 @@ try {
     await page.getByRole("navigation").getByRole("button", { name: "Mis partidas", exact: true }).click();
     await expect(page.locator(".history-panel .match-row")).toHaveCount(1, { timeout: 15_000 });
     await page.locator(".history-panel .match-row").first().click();
-    await page.getByRole("tab", { name: "Cronología", exact: true }).click();
+    await page.getByRole("tab", { name: "Revisión", exact: true }).click();
+    await page.getByRole("button", { name: "Cronología", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Eventos de la partida", exact: true })).toBeVisible();
     assert.deepEqual(await exportBackup(page), backup);
   });

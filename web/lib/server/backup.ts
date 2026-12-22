@@ -81,7 +81,8 @@ export async function exportProfileBackup(
         .get(id)
         ?.timeline?.events.some((event) => event.event_id === eventId) ?? false,
   );
-  if (parsed.chat) validateChatBackupReferences(parsed.chat, matchIds, goalIds);
+  if (parsed.chat)
+    await validateChatBackupReferences(parsed.chat, matchIds, goalIds);
   if (restoreStatementCount(parsed) > MAX_BACKUP_STATEMENTS)
     throw new HttpError(
       413,

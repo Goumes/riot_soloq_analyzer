@@ -18,6 +18,7 @@ import type { CoachingContext, Goal } from "../domain/types.ts";
 import { HttpError } from "./http.ts";
 import {
   inventorySources,
+  validReplayReferences,
   verifyCoachCitations,
   type CoachSourceInventory,
 } from "./coach-evidence.ts";
@@ -49,7 +50,7 @@ function publicThread(row: ThreadRow): ChatThread {
     updated_at: row.updated_at,
   };
 }
-export function validateChatBackupReferences(
+export async function validateChatBackupReferences(
   backup: ChatBackup,
   matchIds: ReadonlySet<string>,
   goalIds: ReadonlySet<string>,
@@ -126,6 +127,9 @@ export function validateChatBackupReferences(
               p.goal_ids.some((id) => !goalIds.has(id))))))
     )
       throw new HttpError(400, "Una propuesta contiene referencias inválidas.");
+  const reviewByThread = new Map(
+    backup.threads.map((thread) => [thread.id, thread.review]),
+  );
   for (const s of backup.snapshots) {
     if (!threadIds.has(s.thread_id))
       throw new HttpError(
@@ -133,6 +137,14 @@ export function validateChatBackupReferences(
         "Una instantánea referencia una conversación inexistente.",
       );
     const sources = inventorySources(s.data as Record<string, unknown>, s.id);
+    if (
+      !(await validReplayReferences(
+        s.data,
+        s.id,
+        reviewByThread.get(s.thread_id),
+      ))
+    )
+      throw new HttpError(400, "Las capturas no corresponden a la jugada.");
     if (
       sources.some((source) =>
         source.match_ids?.some((id) => !matchIds.has(id)),
@@ -980,7 +992,7 @@ export class ChatRepository {
     matchIds: Set<string>,
     goalIds: Set<string>,
   ) {
-    validateChatBackupReferences(backup, matchIds, goalIds);
+    await validateChatBackupReferences(backup, matchIds, goalIds);
     const statements: D1PreparedStatement[] = [];
     const snapshots = new Map(
       backup.snapshots.map((snapshot) => [snapshot.id, snapshot.data]),

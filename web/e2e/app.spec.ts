@@ -31,13 +31,23 @@ test("el historial importado permite revisar una partida y preparar el contexto 
   await expect(
     detail.getByRole("tab", { name: "Resumen", exact: true }),
   ).toBeVisible();
-  await detail.getByRole("tab", { name: "Cronología", exact: true }).click();
-  await expect(detail.locator(".loading-screen")).toHaveCount(0);
-  await detail.getByRole("tab", { name: "Revisión y notas" }).click();
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
+  await detail.getByRole("button", { name: "Cronología", exact: true }).click();
   await expect(
-    detail.getByRole("heading", { name: "Tu biblioteca de decisiones" }),
+    detail.getByRole("heading", { name: "Eventos de la partida" }),
   ).toBeVisible();
-  await detail.getByRole("tab", { name: "Vídeo" }).click();
+  await expect(detail.locator(".loading-screen")).toHaveCount(0);
+  await detail.getByRole("button", { name: /^Notas/ }).click();
+  await expect(
+    detail.getByRole("textbox", { name: "Nota rápida" }),
+  ).toBeVisible();
+  await expect(detail.getByRole("tab")).toHaveCount(2);
+  await expect(detail.getByText("Vincular vídeo")).toHaveCount(0);
+  await expect(
+    detail.getByText("Grabación propia", { exact: true }),
+  ).toBeHidden();
+  await detail.getByText("Opciones de revisión", { exact: true }).click();
+  await detail.getByText("Grabación propia", { exact: true }).click();
   await expect(
     detail.getByRole("button", { name: "Guardar VOD", exact: true }),
   ).toBeVisible();

@@ -724,3 +724,20 @@ Si descargaste solo el script, abre PowerShell en su carpeta y ejecuta lo siguie
 Comunica únicamente la tabla y, si lo sabes, qué tipo de sesión cerraste en cada posición. Orden 1 es la más reciente por nombre de carpeta. InicioUnico indica si apareció exactamente una línea de inicio reconocible. ArchivoRofl, Espectador y Conexion son hipótesis según extensión, palabra de arranque o dirección IPv4 y puerto. Las menciones sueltas pueden corresponder a recursos compartidos. Conflicto, Desconocido o Sin resultado mantienen la incertidumbre.
 
 Comparar con sesiones conocidas y ya terminadas de la misma versión. Descartar el criterio si falta el marcador, se confunden modos o las señales discrepan. Incluso si discrimina los casos, antes de integrar hace falta demostrar procedencia y asociación a la instancia que posee el socket, descartar sustitución y registros antiguos, verificar versión y contrastar la partida. Una coincidencia de hora es insuficiente. No habilitar controles a partir de archivos editables ni incorporar otra API sin revisar el diseño y la ficha de Riot.
+
+## Revisión manual en el clon y ensayo aislado de escritorio
+
+En el clon preparado, cerrar SoloQ y volver a abrir `.\.tools\SoloQ.cmd`. En una partida terminada, entrar en **Revisión** y elegir **Estoy viendo la repetición**. Abrir una jugada y mover el reproductor oficial a la hora sugerida. Por ejemplo, para 12:34 se propone observar desde 12:24. En los primeros diez segundos se empieza en 0:00. El minuto de la conversación se conserva mientras se mueve el reproductor. Para otra consulta, pausar en League e introducir su hora de juego al marcar la nueva jugada. Finalizar con **Terminar revisión manual**.
+
+El modo manual no pulsa botones en League, no abre la repetición y no comparte la pantalla. La [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) documenta la lectura y el cambio del reloj. La página consultada el 22 de diciembre de 2026 no aporta una comprobación anterior a HTTP que acredite el modo para la instancia concreta. Se mantiene la comprobación pendiente de [auditoría en el portal](https://developer.riotgames.com/policies/general). No utilizar una respuesta HTTP para decidir si está permitido enviar esa primera petición.
+
+Para repetir la prueba automatizada desde la raíz, usar Node x64 22.20 o posterior y las dependencias de desarrollo de la web. El servicio crea una base SQLite temporal con dos cuentas sintéticas, prueba los controles y borra la base al terminar.
+
+```powershell
+npm run build
+if ($LASTEXITCODE -eq 0) {
+    node --experimental-transform-types experiments/desktop-replay/review.mjs
+}
+```
+
+La prueba usa el servidor del candidato y la web compilada. Sustituye la inspección de la instancia y el transporte al juego por funciones locales. El lanzador Windows no recibe ese adaptador. El diagnóstico de registros cerrados sigue siendo exploratorio y no habilita controles.

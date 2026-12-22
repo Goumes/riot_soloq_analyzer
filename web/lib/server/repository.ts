@@ -297,6 +297,14 @@ export class Repository {
     ).all<SummaryRow>();
     return rows.results.map(storedMatchSummary);
   }
+  // The replay clock is polled every second. Never load a full timeline to validate a tick.
+  async replayMatch(id: string) {
+    const row = await this.query(
+      "SELECT summary,review_status,payload_key FROM matches WHERE matches.profile_id=(SELECT profile_id FROM current_profile) AND id=?",
+      id,
+    ).first<SummaryRow>();
+    return row ? storedMatchSummary(row) : null;
+  }
   async assessmentEvidence(role: string, goalIds: string[]) {
     const [matches, annotations, version] = await this.db.batch([
       this.query(
@@ -736,7 +744,21 @@ export class Repository {
     if (doc.workspace) {
       const current = await this.workspace();
       for (const [key, value] of Object.entries(doc.workspace))
-        if (!(key in current)) statements.push(meta(`workspace:${key}`, value));
+        if (
+          key === "coach.contexts" ||
+          key === "coach.pending" ||
+          key === "coach.guides" ||
+          key === "coach.replayDrafts" ||
+          key === "coach.replayModes"
+        ) {
+          statements.push(
+            meta(`workspace:${key}`, {
+              ...doc.workspace[key],
+              ...current[key],
+            }),
+          );
+        } else if (!(key in current))
+          statements.push(meta(`workspace:${key}`, value));
     }
     const currentContext = contextForNotes || null;
     if (!existingContext)

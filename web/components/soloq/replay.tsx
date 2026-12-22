@@ -34,13 +34,16 @@ export function ReplayPanel({
   notify,
   selectedTime,
   goalId,
-  initialThread,
+  selectedThread,
+  initialTool,
   onSelect,
   openMatch,
+  navigate,
 }: ViewProps & {
   goalId?: string;
-  initialThread?: string;
-  onSelect: (time: number) => void;
+  selectedThread?: string;
+  initialTool?: "timeline" | "notes";
+  onSelect: (time: number, threadId?: string) => void;
   match: MatchDetail;
   selectedTime: number | null;
 }) {
@@ -92,57 +95,76 @@ export function ReplayPanel({
   const source = localUrl || safeUrl;
   const directVideo = localUrl || /\.(mp4|webm|ogg)(\?|$)/i.test(url);
   return (
-    <>
-      <Panel>
-        <PanelTitle
-          title="Tu vídeo de la partida"
-          subtitle="Vincula un VOD o abre un vídeo local para revisar y tomar notas."
-        />
-        <form onSubmit={save} onChange={capture} className="vod-form">
-          <Field label="URL del VOD">
-            <input
-              name="vod_url"
-              maxLength={2048}
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              type="url"
-              placeholder="https://…/partida.mp4"
-            />
-          </Field>
-          <Field
-            label="Desfase vídeo / juego (segundos)"
-            hint="Tiempo del vídeo cuando empieza la partida."
-          >
-            <input
-              name="vod_offset_seconds"
-              type="number"
-              value={offset}
-              onChange={(e) => setOffset(Number(e.target.value))}
-            />
-          </Field>
-          <Button loading={saving} type="submit" variant="secondary">
-            Guardar VOD
-          </Button>
-        </form>
-        <div className="vod-actions">
-          <label className="btn btn-secondary">
-            <Video size={16} />
-            Abrir vídeo local
-            <input
-              type="file"
-              accept="video/mp4,video/webm,video/ogg"
-              hidden
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                if (localRef.current) URL.revokeObjectURL(localRef.current);
-                const next = URL.createObjectURL(f);
-                localRef.current = next;
-                setLocalUrl(next);
-              }}
-            />
-          </label>
-          {selectedTime !== null && (
+    <ReplayReview
+      match={match}
+      {...{ data, reload, openMatch, notify, navigate }}
+      hasVideo={!!(source && directVideo)}
+      goalId={goalId}
+      selectedThread={selectedThread}
+      initialTool={initialTool}
+      videoOptions={
+        <details>
+          <summary>Grabación propia</summary>
+          <PanelTitle
+            title="Tu vídeo de la partida"
+            subtitle="Vincula un VOD o abre un vídeo local para revisar y tomar notas."
+          />
+          <form onSubmit={save} onChange={capture} className="vod-form">
+            <Field label="URL del VOD">
+              <input
+                name="vod_url"
+                maxLength={2048}
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                type="url"
+                placeholder="https://…/partida.mp4"
+              />
+            </Field>
+            <Field
+              label="Desfase vídeo / juego (segundos)"
+              hint="Tiempo del vídeo cuando empieza la partida."
+            >
+              <input
+                name="vod_offset_seconds"
+                type="number"
+                value={offset}
+                onChange={(e) => setOffset(Number(e.target.value))}
+              />
+            </Field>
+            <Button loading={saving} type="submit" variant="secondary">
+              Guardar VOD
+            </Button>
+          </form>
+          <div className="vod-actions">
+            <label className="btn btn-secondary local-file">
+              <Video size={16} />
+              Abrir vídeo local
+              <input
+                type="file"
+                accept="video/mp4,video/webm,video/ogg"
+                className="local-file-input"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (!f) return;
+                  if (localRef.current) URL.revokeObjectURL(localRef.current);
+                  const next = URL.createObjectURL(f);
+                  localRef.current = next;
+                  setLocalUrl(next);
+                }}
+              />
+            </label>
+          </div>
+        </details>
+      }
+      selectedTime={selectedTime}
+      onSelect={onSelect}
+      readClock={() =>
+        video.current ? Math.floor(video.current.currentTime - offset) : null
+      }
+    >
+      {source && (
+        <Panel className="review-video">
+          {selectedTime !== null && source && directVideo && (
             <Button
               variant="ghost"
               onClick={() => {
@@ -157,46 +179,28 @@ export function ReplayPanel({
               Ir a {clock(selectedTime)}
             </Button>
           )}
-        </div>
-        {source && directVideo ? (
-          <video
-            ref={video}
-            className="vod-player"
-            controls
-            src={source}
-            preload="metadata"
-          />
-        ) : safeUrl ? (
-          <a
-            href={safeUrl}
-            className="external-vod"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <ExternalLink size={18} />
-            Abrir VOD en su plataforma
-          </a>
-        ) : (
-          <p className="muted">
-            Los archivos MP4 y WebM se reproducen aquí. Los enlaces de otras
-            plataformas se abren en una pestaña nueva. El vídeo local permanece
-            en tu dispositivo.
-          </p>
-        )}
-      </Panel>
-      <ReplayReview
-        match={match}
-        data={data}
-        goalId={goalId}
-        initialThread={initialThread}
-        openMatch={openMatch}
-        selectedTime={selectedTime}
-        onSelect={onSelect}
-        readClock={() =>
-          video.current ? Math.floor(video.current.currentTime - offset) : null
-        }
-      />
-    </>
+          {source && directVideo ? (
+            <video
+              ref={video}
+              className="vod-player"
+              controls
+              src={source}
+              preload="metadata"
+            />
+          ) : safeUrl ? (
+            <a
+              href={safeUrl}
+              className="external-vod"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <ExternalLink size={18} />
+              Abrir VOD en su plataforma
+            </a>
+          ) : null}
+        </Panel>
+      )}
+    </ReplayReview>
   );
 }
 function FlagIcon() {

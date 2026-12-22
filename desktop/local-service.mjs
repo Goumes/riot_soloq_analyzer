@@ -110,6 +110,8 @@ export async function withLocalService(directory, session, visit, {
   riotKey,
   riotSync,
   startCoach,
+  // Supplied only by the host. No configuration flag can enable playback.
+  replay,
   fetchRiotAsset = globalThis.fetch,
   upstream = globalThis.fetch,
 } = {}) {
@@ -147,6 +149,7 @@ export async function withLocalService(directory, session, visit, {
   let riotAssets;
   try {
     env.DB = db;
+    if (replay) env.SOLOQ_REPLAY = replay;
     if (riotKey) env.RIOT_API_KEY = riotKey;
     if (riotSync) env.SOLOQ_RIOT_SYNC = riotSync;
     env.SOLOQ_DESKTOP_SESSION = session;
@@ -177,6 +180,8 @@ export async function withLocalService(directory, session, visit, {
           for (const item of [value].flat()) if (item !== undefined) headers.append(name, item);
         }
         const method = incoming.method;
+        // Preserve the absence of a body, particularly for DELETE without JSON.
+        const hasBody = headers.has("transfer-encoding") || Number(headers.get("content-length")) > 0;
         const controller = new AbortController();
         outgoing.once("close", () => {
           if (!outgoing.writableFinished) controller.abort();
@@ -185,7 +190,7 @@ export async function withLocalService(directory, session, visit, {
           signal: controller.signal,
           method,
           headers,
-          ...(!["GET", "HEAD"].includes(method) && { body: requestBody(incoming), duplex: "half" }),
+          ...(hasBody && !["GET", "HEAD"].includes(method) && { body: requestBody(incoming), duplex: "half" }),
         });
         const response = await worker.fetch(request, env);
         if (!incoming.complete) outgoing.setHeader("Connection", "close");
@@ -217,6 +222,8 @@ export async function withLocalService(directory, session, visit, {
     return await visit(app, db);
   } finally {
     try {
+      delete env.SOLOQ_REPLAY;
+      replay?.reset();
       coachStartup.abort();
       await env.SOLOQ_COACH_READY;
       await coach?.close();

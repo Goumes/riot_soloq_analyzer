@@ -539,9 +539,10 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
     .click();
   await page.locator(".history-panel .match-row").first().click();
   let detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  await detail.getByRole("tab", { name: "Revisión y notas" }).click();
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
+  await detail.getByRole("button", { name: /^Notas/ }).click();
   await detail
-    .getByLabel("¿Qué ocurrió y qué información tenías?", { exact: true })
+    .getByLabel("Nota rápida", { exact: true })
     .fill("Reflexión de la principal que no debe mezclarse con mid");
   await detail
     .getByRole("button", { name: "Cerrar detalle", exact: true })
@@ -549,9 +550,10 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await chooseAccount(page, mid.label);
   await page.locator(".history-panel .match-row").first().click();
   detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  await detail.getByRole("tab", { name: "Revisión y notas" }).click();
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
+  await detail.getByRole("button", { name: /^Notas/ }).click();
   await expect(
-    detail.getByLabel("¿Qué ocurrió y qué información tenías?", {
+    detail.getByLabel("Nota rápida", {
       exact: true,
     }),
   ).toHaveValue("");
@@ -561,14 +563,15 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
   await chooseAccount(page, primary.label);
   await page.locator(".history-panel .match-row").first().click();
   detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  await detail.getByRole("tab", { name: "Revisión y notas" }).click();
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
+  await detail.getByRole("button", { name: /^Notas/ }).click();
   await expect(
-    detail.getByLabel("¿Qué ocurrió y qué información tenías?", {
+    detail.getByLabel("Nota rápida", {
       exact: true,
     }),
   ).toHaveValue("Reflexión de la principal que no debe mezclarse con mid");
   await detail
-    .getByRole("button", { name: "Guardar reflexión", exact: true })
+    .getByRole("button", { name: "Guardar nota", exact: true })
     .click();
   await expect(
     detail.getByText(
@@ -576,7 +579,8 @@ test("goal and review drafts, saved reflections, sessions and replay links remai
       { exact: true },
     ),
   ).toBeVisible();
-  await detail.getByRole("tab", { name: "Vídeo", exact: true }).click();
+  await detail.getByText("Opciones de revisión", { exact: true }).click();
+  await detail.getByText("Grabación propia", { exact: true }).click();
 
   await detail
     .getByRole("textbox", { name: "URL del VOD", exact: true })
@@ -1004,4 +1008,71 @@ test("al volver solo consulta el perfil que lo pidió y respeta una pausa entre 
   await expect(manual).toBeEnabled();
   expect(steps).toBe(1);
   expect(turns).toBe(0);
+});
+
+test("una respuesta en Inicio queda en el perfil que la pidió", async ({
+  page,
+  request,
+}) => {
+  const { primary, mid } = await createProfilePair(request);
+  let sent = 0;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/coach/status", (route) =>
+    route.fulfill({
+      json: {
+        connected: true,
+        authenticated: true,
+        models: [
+          {
+            model: "test",
+            display_name: "Prueba",
+            efforts: [],
+            default_effort: null,
+            is_default: true,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/coach/threads/*/messages", async (route) => {
+    sent++;
+    expect(route.request().headers()[PROFILE_HEADER.toLowerCase()]).toBe(
+      primary.id,
+    );
+    expect(route.request().postDataJSON().match_ids).toEqual([]);
+    await wait;
+    await route.fulfill({
+      contentType: "application/x-ndjson",
+      body:
+        JSON.stringify({
+          type: "error",
+          message: "Respuesta del primer perfil",
+        }) + "\n",
+    });
+  });
+  await page.goto("/");
+  const open = page.getByRole("button", {
+    name: "Conversar con el Coach",
+    exact: true,
+  });
+  await open.click();
+  const draft = page.getByLabel("Tu mensaje al coach");
+  await draft.fill("Primer perfil");
+  expect(sent).toBe(0);
+  await page.getByRole("button", { name: "Enviar mensaje al coach" }).click();
+  await expect.poll(() => sent).toBe(1);
+  await draft.fill("Otra duda del primer perfil");
+  await chooseAccount(page, mid.label);
+  release();
+  await open.click();
+  await expect(draft).toHaveValue("");
+  await draft.fill("Borrador del segundo perfil");
+  await expect(page.getByText("Respuesta del primer perfil")).toHaveCount(0);
+  await chooseAccount(page, primary.label);
+  await open.click();
+  await expect(draft).toHaveValue("Otra duda del primer perfil");
+  expect(sent).toBe(1);
 });

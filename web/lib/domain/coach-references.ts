@@ -31,7 +31,7 @@ export interface CoachEvidenceSample {
   through?: number | null;
 }
 export interface CoachEvidenceSource extends ReferenceLabel {
-  type: "riot" | "metric" | "player" | "public";
+  type: "riot" | "metric" | "player" | "public" | "replay";
   version: string;
   path: (string | number)[];
   context?: Record<string, unknown>;

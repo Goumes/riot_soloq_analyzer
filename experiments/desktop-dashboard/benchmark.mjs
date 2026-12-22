@@ -53,13 +53,13 @@ async function timeHistoryAction(locator, { expectedCount, query }) {
 async function checkReview(page, matchIds, videoFixture) {
   await page.locator(matchRows).first().click();
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  const timeline = detail.getByRole("tab", { name: "Cronología", exact: true });
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
+  const timeline = detail.getByRole("button", { name: "Cronología", exact: true });
   await timeline.click();
-  await expect(timeline).toHaveAttribute("aria-selected", "true");
+  await expect(timeline).toHaveAttribute("aria-expanded", "true");
   await expect(
     detail.getByRole("heading", { name: "Eventos de la partida", exact: true }),
   ).toBeVisible();
-  await detail.getByRole("tab", { name: "Vídeo", exact: true }).click();
   const localFile = detail.locator('input[type="file"]');
   await expect(localFile).toBeAttached();
   const backup = await page.evaluate(async () => {

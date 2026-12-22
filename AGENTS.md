@@ -33,6 +33,12 @@ Prioriza la eficiencia de cuota. El agente principal lleva la exploración, plan
 
 La verificación habitual de web es `npm run typecheck`, `npm run lint` y `npm test`. Prepara el escáner con `npm run repo:setup` en cada clon. Ejecuta `npm run build` antes de `npm run test:e2e`. Para el puente, instala el paquete con Python 3.12 y ejecuta `python -m unittest discover -s tests`. Los checks de GitHub reúnen las comprobaciones del producto y de OpenSpec.
 
+## Pruebas locales en Windows
+
+Conserva `.tools/SoloQ.cmd` y su entorno local. El lanzador espera Node.js x64 22.20 o posterior en `.tools/soloq-windows/node.exe` y el host de Windows en `desktop/target/x86_64-pc-windows-msvc/release`. Para iterar con el usuario, reutiliza el ejecutable compatible de Tauri. Si cambia la web, ejecuta `npm run build` en el clon que abre Windows y comprueba `web/dist/client/index.html` y `web/dist/server/index.js`. Los módulos de escritorio en JavaScript y el puente Python se leen del clon al arrancar. Revisa las dependencias si cambian.
+
+Indica al usuario que cierre SoloQ y vuelva a abrir `.\.tools\SoloQ.cmd`. El lanzador usa el perfil persistente del candidato. Evita generar otro ejecutable o ZIP en cada iteración. Prepara una compilación Windows cuando cambie el host nativo, falte un binario compatible o se necesite validar el artefacto exacto. Distingue la prueba local de la validación del paquete en cualquier registro de evidencia.
+
 ## Operaciones largas y continuidad
 
 - Resume Git, OpenSpec, PR y bloqueos con `node scripts/project-status.mjs`. Usa `--offline` para el estado local. Reserva la consulta remota y la espera para integraciones que las necesiten.

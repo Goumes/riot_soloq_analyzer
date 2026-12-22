@@ -80,6 +80,9 @@ dist/
 release/
 node_modules/
 .tools/
+!/.tools/
+/.tools/*
+!/.tools/SoloQ.cmd
 .npm/
 .next/
 .vinext/

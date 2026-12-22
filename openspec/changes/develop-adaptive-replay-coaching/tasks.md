@@ -14,9 +14,18 @@
 
 ## 3. Sesión y pedagogía
 
+Tras el [ensayo del jugador](windows.md#ensayo-del-jugador-del-22-de-diciembre-de-2026), priorizar 3.4–3.7 antes de repetir 3.1–3.3 y 5.1. Conservar los identificadores de las pruebas anteriores. La primera entrega parcial documenta el comportamiento que se debe revisar.
+
 - [ ] 3.1 Probar con teclado guía, interrupción libre, foco sin oportunidades, reapertura y retorno al punto pendiente. Verificar cero inferencias por navegación, cero imágenes y continuidad sin reproductor.
 - [ ] 3.2 Comparar explicación, pregunta, pista y petición directa en la misma jugada. Probar una intención corregida, respuesta desconocida y acierto con mal resultado. Evaluar las respuestas con la rúbrica del experimento A y registrar versión de modelo y coste disponible.
 - [ ] 3.3 Verificar que el cierre identifica fortalezas y prioridad cuando hay evidencia, propone una práctica medible y conserva el plan hasta aceptación. Probar rechazo, propuesta pendiente y acuerdo sustituido.
+
+### Rediseño acordado para la siguiente entrega
+
+- [ ] 3.4 Extraer la conversación compartida de Coach de IA. Probar formato, referencias, escritura siempre accesible, respuesta progresiva, conexión desde el borrador, cancelación, recuperación y reintento. Ampliar y volver con un turno activo sin duplicar solicitudes. Conservar las propuestas y la selección de modelo del chat principal.
+- [ ] 3.5 Integrar el chat junto al vídeo y la lista única del [diseño aprobado](design.md#conversación-compartida-y-distribución-en-vídeo). Probar con y sin vídeo, teclado y ancho reducido. Abrir una jugada, añadir una consulta manual, quitar por accidente, deshacer, restaurar tras recargar y regenerar. Verificar orden, motivo, estado accesible, borrador e identidad de cada hilo, incluidos dos del mismo segundo y una guía v1 restaurada.
+- [ ] 3.6 Inspeccionar con proveedor simulado la pregunta por la oleada y «no me acuerdo» tras cambiar de punto y volver. Probar pista, explicación directa y petición de consecuencias por texto. Repetir 2.2 al ampliar al chat principal y volver tras un contraste. Excluir fugas entre fases, versiones, herramientas, hilos y perfiles. En una ventana densa comprobar que una ráfaga de compras no desplaza una señal previa decisiva. Separar motivo real y tema sugerido. Verificar lenguaje natural, trazabilidad consultable y ausencia de listados técnicos en mensajes y guía.
+- [ ] 3.7 Reutilizar la conversación en Entrenamiento, Inicio y Evolución con su contexto correspondiente. Comprobar que la navegación no inicia inferencias, que cambiar de perfil durante un turno no mezcla respuestas ni borradores y que el plan sigue requiriendo aceptación explícita.
 
 ## 4. Seguimiento y persistencia
 
@@ -27,6 +36,7 @@
 ## 5. Aceptación
 
 - [ ] 5.1 Recorrer en Windows con cuenta estándar una sesión guiada y otra focalizada sin imágenes. Registrar el dictamen del jugador sobre utilidad, libertad para intervenir y aplicación posterior. Revisar el experimento C únicamente si hay evidencia autorizada y dejar explícitos los límites visuales.
+  - En la nueva compilación, sustituir los pasos del ensayo anterior basados en selectores por peticiones conversacionales. Pedir al jugador que elija una jugada y explique qué quiere observar antes de abrirla, recupere un descarte y continúe tras «no me acuerdo» sin repetir la premisa. Registrar si puede hacerlo sin instrucciones sobre controles internos.
 - [ ] 5.2 Registrar SHA, entorno, muestras y revisión independiente de contratos, aislamiento y sesgos. Ejecutar quality, typecheck, lint, npm test, build antes de E2E, pruebas del puente si cambia y npm run spec:check. Verificar checks e integración antes de archivar.
 
 ## Continuidad de la implementación

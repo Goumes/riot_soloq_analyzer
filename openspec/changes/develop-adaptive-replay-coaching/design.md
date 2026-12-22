@@ -12,13 +12,44 @@ La [propuesta](proposal.md) amplía el recorrido por texto de [review-replays-wi
 
 ## Decisions
 
-Las siguientes decisiones de diseño son propuestas comprobables. Quedan abiertos el formato físico de almacenamiento, los umbrales de evidencia y las fuentes adicionales.
+La distribución y la interacción del chat se acordaron tras el [ensayo en Windows](windows.md). Quedan abiertos el formato físico de almacenamiento, los umbrales de evidencia y las fuentes adicionales.
+
+### Conversación compartida y distribución en Vídeo
+
+Extraer de `CoachChat` un `CoachChatWidget` con historial, formato de mensajes, referencias, respuesta progresiva, entrada de texto, conexión, cancelación y reintento. Compartir la gestión del turno y del borrador por perfil e hilo entre la vista compacta y la ampliada. Al ampliar, conservar el texto, el foco y la posición de lectura. Una respuesta en curso mantiene un único envío y solo puede actualizar el hilo de origen.
+
+Cada pantalla aporta el contexto pertinente. Coach de IA mantiene el explorador de conversaciones y el plan. Vídeo fija la partida y la jugada. Entrenamiento aporta la versión del ejercicio, Evolución su selección de datos e Inicio el perfil para una consulta breve. Al abrir la misma conversación desde dos pantallas se conserva su alcance, incluida la protección del desenlace. La configuración de modelo y consumo sigue disponible en acciones secundarias.
+
+Esquema de referencia con contenido sintético. Las etiquetas ilustran decisiones que deben estar respaldadas por la partida.
+
+```text
+┌─────────────────────────────────────┬──────────────────────────────────┐
+│ Tristana · Revisión de partida      │ Coach                  Ampliar ⋯ │
+│                                     │                                  │
+│             Reproductor             │ Tienes oro para gastar. ¿Cómo    │
+│                                     │ estaba la oleada al decidir      │
+│ ▶ ━━━━━━━━━━━●━━━━━━━━━━━━ 30:09    │ si volver a base?                │
+├─────────────────────────────────────┤                                  │
+│ Jugadas de la revisión              │                  No me acuerdo.  │
+│ ✓ 26:40  Dónde colocarte            │                                  │
+│ ● 30:09  Cuándo volver a base       │ Veamos qué cambiaría si venía    │
+│ ○ 32:34  Preparar el objetivo       │ hacia ti.                        │
+│                                     │                                  │
+│ + Marcar jugada                     │ [ Escribe al Coach…     Enviar ] │
+└─────────────────────────────────────┴──────────────────────────────────┘
+```
+
+En escritorio, mantener la conversación a la derecha y el vídeo sobre la lista a la izquierda. Desplazar el historial dejando la entrada a mano. Sin vídeo, dar el espacio libre al chat y mantener el marcado manual. Con poco ancho, permitir alternar entre la lista y la conversación con el instante visible y retorno por teclado. Expresar el estado de cada jugada con una etiqueta accesible además del indicador visual.
 
 ### 1. Conservar dos recorridos dentro de la misma sesión
 
 El jugador elige iniciar una guía, consultar un instante o practicar un ejercicio. En la guía, el Coach ofrece una lista breve y editable de jugadas con motivo, fuente y relación con el objetivo. Incluir aciertos cuando estén respaldados. Evitar seleccionar únicamente muertes o derrotas. Si no hay objetivo, explicar el criterio empleado y permitir cambiarlo.
 
-Guardar el orden, la posición de retorno, la pregunta pendiente y las referencias a los hilos por punto. La exploración libre puede abrir un hilo diferente. Volver restaura la guía sin mezclar mensajes. El foco en una competencia filtra la selección y puede retirarse. Preparar o preguntar requiere una acción explícita. Navegar solo recupera información local.
+Una sola entrada por jugada abre o retoma su hilo. Integrar las consultas manuales en la misma lista. Conservar hilos distintos aunque compartan segundo. Distinguir el punto activo, los pendientes y los ya revisados. Abrir una jugada no acredita aprendizaje. El jugador puede marcar otra sin perder la posición de retorno, la pregunta ni el borrador anterior.
+
+Separar abrir de quitar. Llevar quitar y regenerar al menú secundario. Ofrecer deshacer inmediato y restauración posterior con orden, motivo e hilo originales. Al regenerar, reutilizar los vínculos vigentes, respetar los descartes y dejar accesibles las conversaciones anteriores. Marcar referencias invalidadas sin reasignarlas a otra jugada.
+
+Comenzar la revisión o marcar un instante son las entradas principales. Acordar o retirar el foco conversando. Interpretar «dame una pista», «explícamelo tú» y «veamos qué pasó» en el hilo activo sin exigir configurar selectores. Ante ambigüedad, mantener oculto el desenlace. Reservar la confirmación para conclusiones relevantes. Preparar la selección local, navegar, conectar y reabrir no envían preguntas. Si falta conexión, permitir iniciarla desde el chat y conservar el borrador hasta el envío explícito.
 
 ### 2. Separar decisión, ejecución y desenlace
 
@@ -33,6 +64,12 @@ Guardar el orden, la posición de retorno, la pregunta pendiente y las referenci
 El servidor filtra antes de invocar al modelo. Una instrucción de ignorar el resultado sería insuficiente. Distinguir precisión del evento y del punto en segundos. Si no puede establecerse el orden dentro de un segundo, marcarlo como incierto. Una selección motivada por una muerte futura puede revelar el desenlace en su título. Ofrecer un título neutral en la fase inicial y explicar la selección al contrastar. Si el propio jugador ya contó el resultado, reconocer ese límite.
 
 ### 3. Adaptar el diálogo sin encasillar al jugador
+
+**Memoria de la jugada.** Separar lo que el jugador puede releer de lo que recibe el modelo. El servidor reconstruye el diálogo previo compatible con el perfil, hilo, punto, versión de evidencia y fase. Conservar la pregunta pendiente, la intención declarada, correcciones y ayudas previas. Ante «no me acuerdo», recuperar a qué se refería la pregunta. Excluir turnos retrospectivos, valoraciones de otra jugada y datos de versiones invalidadas. Si no se conoce la procedencia de un turno antiguo, conservarlo para lectura y pedir solo la aclaración imprescindible. Cambiar de vista nunca amplía el acceso a herramientas ni a hechos posteriores.
+
+**Explicación de la selección.** Distinguir la razón registrada para elegir un instante de una hipótesis pedagógica posterior. Si la razón revela el resultado, ofrecer una pregunta basada en señales previas y reservar la razón completa para el contraste. Si la guía eligió el punto por una muerte, el oro disponible puede sugerir hablar de una compra, pero no justifica afirmar que motivó la selección.
+
+**Lenguaje de juego.** Priorizar señales pertinentes y próximas al punto dentro de la fase permitida. Evitar que una ráfaga de compras desplace un hecho decisivo. Conservar fuentes, tiempos, recortes y versiones para verificación. Permitir consultar la evidencia adicional vinculada a la jugada con referencias legibles. La conversación y la guía prescinden de códigos, paginación, recuentos de omisiones y mensajes técnicos rutinarios. Expresar la antigüedad de forma aproximada solo si afecta al consejo. Por ejemplo, «Hace medio minuto estabas en línea. ¿Seguías allí cuando empezó la pelea?».
 
 Priorizar la petición actual. Ante un concepto nuevo, explicar la señal y dar un ejemplo. Si ya hay reconocimiento con ayuda, preguntar qué haría antes de ofrecer pistas. Si comprende la alternativa pero le cuesta ejecutarla, practicar la acción. Usar experiencia con campeón y posición solo cuando esté documentada. Pedir aclaraciones de una en una cuando cambien el análisis. Permitir pasar a una respuesta directa y cuestionar cualquier conclusión.
 

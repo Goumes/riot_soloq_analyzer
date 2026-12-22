@@ -1,5 +1,44 @@
 ## ADDED Requirements
 
+### Requirement: Conversación integrada en la tarea del jugador
+
+El Coach SHALL ofrecer la misma experiencia de conversación en la vista completa y en las vistas integradas. SHALL conservar el contexto autorizado del hilo, el historial, el borrador y la respuesta en curso al ampliar o volver. El jugador SHALL poder conectar su cuenta, escribir, leer la respuesta progresiva con formato, cancelar y reintentar desde la conversación.
+
+#### Scenario: Conversar junto al vídeo
+
+- **WHEN** el jugador abre una jugada en una ventana de escritorio con espacio suficiente
+- **THEN** ve el vídeo encima de la lista de jugadas y el chat a su lado con la entrada de texto accesible mientras lee el historial
+- **AND** sin vídeo puede dedicar ese espacio a conversar y seguir marcando instantes manualmente
+- **AND** en una ventana estrecha puede alternar entre la lista y el chat por teclado conservando el punto activo
+
+#### Scenario: Ampliar sin duplicar la conversación
+
+- **WHEN** el jugador amplía el chat de una jugada mientras se genera una respuesta y vuelve a la revisión
+- **THEN** conserva el hilo, la jugada, el borrador y el avance de una sola respuesta sin repetir el envío ni revelar hechos posteriores
+- **AND** puede interrumpir la respuesta y recuperar el turno tras una desconexión sin duplicar mensajes
+
+#### Scenario: Conectar antes del primer envío
+
+- **WHEN** el jugador escribe desde una jugada sin sesión de ChatGPT
+- **THEN** el chat ofrece iniciar la conexión allí mismo y al volver conserva el punto y el texto
+- **AND** solo envía la pregunta cuando el jugador lo pide
+
+### Requirement: Lista única de jugadas recuperables
+
+La revisión SHALL reunir las jugadas guiadas y manuales en una lista única. Cada entrada SHALL mostrar el instante, qué observar y su estado en lenguaje de juego. El jugador SHALL poder retomar, descartar, recuperar y regenerar la selección conservando sus conversaciones.
+
+#### Scenario: Elegir una jugada sin conocer el resultado
+
+- **WHEN** el jugador consulta la guía antes de iniciar la conversación
+- **THEN** puede distinguir la jugada activa, las pendientes y las revisadas y elegir por la decisión propuesta sin consultar una segunda lista de hilos
+- **AND** el Coach distingue el motivo real de selección de la interpretación posterior y reserva los motivos que revelan el desenlace hasta que el jugador pida conocerlo
+
+#### Scenario: Recuperar un punto eliminado por accidente
+
+- **WHEN** el jugador quita un punto desde una acción secundaria
+- **THEN** puede deshacerlo o recuperarlo tras reabrir la sesión con su orden, motivo, conversación y borrador
+- **AND** regenerar la guía conserva las conversaciones y evita repetir entradas o fusionar hilos distintos del mismo segundo
+
 ### Requirement: Dirección compartida de la revisión
 
 El jugador SHALL poder preparar a petición una revisión guiada, explorar libremente y centrarse en una competencia o ejercicio. La sesión SHALL conservar el recorrido, el punto y las preguntas pendientes al cambiar de modalidad. El recorrido por texto SHALL funcionar sin imágenes ni conexión con el reproductor.
@@ -18,6 +57,18 @@ El jugador SHALL poder preparar a petición una revisión guiada, explorar libre
 ### Requirement: Enseñanza adaptativa y diálogo sobre alternativas
 
 El Coach SHALL combinar explicación y preguntas según la preferencia actual, el conocimiento demostrado, el contexto y la dificultad. SHALL permitir pedir una respuesta directa, cuestionar supuestos y comparar alternativas con costes, riesgos e incertidumbre.
+
+#### Scenario: Responder sin repetir la pregunta pendiente
+
+- **WHEN** el Coach pregunta por la oleada y el jugador responde «no me acuerdo» tras consultar otro instante y volver
+- **THEN** continúa con alternativas condicionales para esa oleada sin exigir repetir la situación ni usar el desenlace o los mensajes de la otra jugada
+- **AND** el jugador puede pedir una pista, una explicación directa o el contraste posterior en el chat sin configurar la modalidad
+
+#### Scenario: Explicar solo las limitaciones que afectan al consejo
+
+- **WHEN** hay más hechos previos de los que caben en la consulta
+- **THEN** el Coach prioriza los pertinentes para la decisión y explica en lenguaje de juego qué desconoce si eso cambia la recomendación
+- **AND** el jugador puede consultar el respaldo de una afirmación sin que la guía o los mensajes muestren códigos técnicos, páginas de eventos ni recuentos de omisiones
 
 #### Scenario: Una misma jugada con necesidades diferentes
 

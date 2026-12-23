@@ -125,7 +125,7 @@ export function describeSchema(doc) {
     }
     if (!value?.$ref) return value;
   }
-  function describe(route, method) {
+  function describe(route, method, detected) {
     const operation = doc.paths[route]?.[method];
     if (!operation) return "ausente";
     const source = resolve(
@@ -150,25 +150,38 @@ export function describeSchema(doc) {
         fields.find((field) => field.toLowerCase() === name.toLowerCase()),
       )
       .filter(Boolean);
+    if (detected) for (const name of known) detected.add(name);
     return [...known, "otros=" + (names.length - known.length)].join(" ");
+  }
+  // Inspect declarations only. Never fetch extra endpoints or print their
+  // names, examples, or arbitrary field names from the local service.
+  const additional = Object.keys(doc.paths).filter(
+    (path) =>
+      path.startsWith("/replay/") &&
+      ![
+        "/replay/game",
+        "/replay/playback",
+        "/replay/render",
+        "/replay/sequence",
+        "/replay/recording",
+      ].includes(path),
+  );
+  const detected = new Set();
+  let unreadable = 0;
+  let reads = 0;
+  for (const path of additional) {
+    if (!doc.paths[path]?.get) continue;
+    reads++;
+    if (describe(path, "get", detected) === "sin detalle") unreadable++;
   }
   return [
     "OpenAPI v3",
     "GET game: " + describe("/replay/game", "get"),
     "GET playback: " + describe("/replay/playback", "get"),
     "POST playback (entrada): " + describe("/replay/playback", "post"),
-    "Otras rutas de replay: " +
-      Object.keys(doc.paths).filter(
-        (path) =>
-          path.startsWith("/replay/") &&
-          ![
-            "/replay/game",
-            "/replay/playback",
-            "/replay/render",
-            "/replay/sequence",
-            "/replay/recording",
-          ].includes(path),
-      ).length,
+    "Otras rutas de replay: " + additional.length,
+    "GET adicionales: " + reads + " sin detalle=" + unreadable,
+    "Campos reconocidos adicionales: " + ([...detected].join(" ") || "ninguno"),
   ].join("\n");
 }
 

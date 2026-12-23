@@ -1,5 +1,32 @@
 # Verificación de la repetición oficial
 
+## Preparación automática en el candidato
+
+Desde el 23 de diciembre de 2026 este procedimiento sustituye las pruebas de edición manual. La [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) documenta la opción en General. La gestión temporal y la recuperación son decisiones de SoloQ. El estado general del producto no confirma que Riot haya revisado esta función.
+
+1. Con cuenta estándar de Windows x64, cierra SoloQ y cualquier partida o repetición. Puede quedar abierto el cliente. Abre `.\.tools\SoloQ.cmd` y entra en **Vídeo** en una partida terminada del perfil activo.
+2. Pulsa **Preparar repetición en League**. Si la opción ya estaba activa, debe conservarse. Si faltaba o estaba desactivada, SoloQ la activa temporalmente. Ante un error, comparte solo el mensaje. No edites la configuración ni eleves permisos.
+3. Tras confirmar la preparación, deja la ficha abierta y abre la repetición descargada en League. Para el ensayo de contrato, ejecuta `node experiments/desktop-replay/schema.mjs` con Node 22.23 en Windows x64. En el clon del ensayo se puede usar `.\.tools\ReplaySchema.cmd`. Confirma con REPLAY únicamente si estás viendo una repetición descargada. El diagnóstico externo consulta solo el [esquema OpenAPI](https://developer.riotgames.com/docs/lol#game-client-api_swagger) tras verificar el proceso, la escucha, TLS y el propietario de la conexión. Comparte solo el resumen o la etapa.
+4. Cierra la repetición y pulsa **Terminar revisión oficial**. Comprueba que se restauró o conservó el ajuste. Si sales antes de cerrar la repetición, SoloQ aplaza la restauración y vuelve a intentarlo mientras sigue abierto o al arrancar de nuevo. Ante conflicto, no sobrescribe la clave.
+
+El candidato utiliza la instalación predeterminada o una raíz local preconfigurada por el entorno de ensayo en `.tools/league-install.txt`, fuera de Git. La interfaz no recibe rutas. El instalador no incorpora esta prueba. La gestión de la opción no arranca League ni acredita el modo, la versión o la partida. El control permanece desactivado.
+
+### Primera observación de OpenAPI
+
+En Windows, antes de la preparación automática, el jugador obtuvo OpenAPI v3 sin GET de game o playback, sin POST de playback y con cero rutas adicionales de replay detectadas. El prototipo aislado aún no tenía SHA y no midió el ajuste efectivo. El resultado es compatible con una API desactivada, pero por sí solo no identifica la causa. Se contrastó el esquema después de preparar la opción y abrir de nuevo la repetición.
+
+### Resultado de preparación y contrato en Windows
+
+El 23 de diciembre, en el clon conjunto de ensayo `eb9610f40028f38898fe352a1c55ec6aa69f73a3` de Windows x64, el jugador comunicó `EnableReplayApi = 1` durante la revisión. El diagnóstico externo leyó OpenAPI v3. La ficha terminó con «Ajuste de League restaurado». El clon comparte el gestor y diagnóstico con `2aee794d7ba1ae3f157833ab91f4b0f5af63c7e4` de la PR #96. La prueba corresponde al candidato del clon, no al instalador ni al artefacto de CI.
+
+| Operación declarada | Propiedades reconocidas | Otras propiedades |
+| --- | --- | --- |
+| GET game | processID | 0 |
+| GET playback | length, paused, seeking, speed, time | 0 |
+| POST playback, entrada | length, paused, seeking, speed, time | 0 |
+
+El esquema acredita las declaraciones. No se leyó el estado del juego ni se envió POST. Las propiedades observadas carecen de un identificador de partida o de modo. La confirmación humana de partida solo procede tras acreditar el modo. Se contaron dos rutas de replay adicionales a las cinco [documentadas](https://developer.riotgames.com/docs/lol#replay-api). [League Director](https://github.com/RiotGames/leaguedirector/blob/master/leaguedirector/api.py) utiliza también particles, pero el recuento no identifica esas rutas. El diagnóstico posterior resume también las propiedades reconocidas de sus declaraciones GET sin llamarlas y sin exponer nombres arbitrarios. Una declaración sin detalle no significa ausencia de datos.
+
 ## Situación de la integración
 
 El 21 de diciembre de 2026 se revisaron las [políticas generales de Riot](https://developer.riotgames.com/policies/general), las [políticas de League of Legends](https://developer.riotgames.com/docs/lol#game-policy) y la [Replay API](https://developer.riotgames.com/docs/lol#replay-api). Riot pide registrar el producto y auditar los cambios en el Developer Portal.
@@ -18,7 +45,7 @@ Texto de referencia preparado para la actualización. El contenido exacto enviad
 
 1. Con una cuenta estándar de Windows y League of Legends abierto, selecciona una repetición descargada de una partida terminada guardada en el perfil. Cualquier posición sirve. Abre la repetición desde el cliente.
 2. En PowerShell sin elevar permisos, desde la raíz del repositorio ejecuta `./desktop/check-replay.ps1`. Si el juego está en otro disco, añade `-GameConfig 'D:\Riot Games\League of Legends\Config\game.cfg'` con tu ubicación local. El diagnóstico lee la opción de configuración y comprueba la escucha local IPv4. No envía solicitudes ni modifica archivos. Basta comunicar los cuatro valores que muestra.
-3. Un valor ausente o 0 indica que falta la opción explícita. Para el ensayo manual autorizado por el responsable, sigue la [comparación de configuración](#comparar-la-opción-de-reproducción). La activación en el producto mantiene sus requisitos de revisión. La presencia de un puerto abierto no acredita una repetición.
+3. Un valor ausente o 0 indica que falta la opción explícita. Usa la [preparación automática](#preparación-automática-en-el-candidato). La activación en el producto mantiene sus requisitos de revisión. La presencia de un puerto abierto no acredita una repetición.
 
 ## Criterios para activar y probar
 
@@ -447,7 +474,7 @@ El resultado fue idéntico. En este equipo se descarta Restart Manager para iden
 
 **Solo para una repetición descargada de una partida terminada que ya estás viendo en el reproductor oficial.** Nunca durante una partida en curso, en modo espectador ni si tienes dudas sobre la sesión. El ensayo es independiente del producto. No habilita el adaptador, no envía órdenes y no determina el modo automáticamente.
 
-1. Deja `EnableReplayApi=0` para la primera prueba. En el reproductor de League of Legends, avanza hasta 03:00 o más y pausa. Espera a que termine el salto.
+1. En la primera prueba histórica se esperaba `EnableReplayApi=0`. En el reproductor de League of Legends, avanza hasta 03:00 o más y pausa. Espera a que termine el salto.
 2. En una ventana nueva de Windows PowerShell sin elevar permisos, pega el bloque completo. Escribe `REPLAY` cuando lo pida para autorizar una lectura del reloj. Si termina con un código HTTP, comparte solo ese código. Un rechazo con la opción desactivada es un resultado útil.
 3. Solo si aparece la segunda pregunta, vuelve al mismo reproductor, retrocede aproximadamente un minuto y deja la repetición pausada. Espera a que se estabilice el reloj. Vuelve a PowerShell y escribe `LISTO`. Cualquier otra respuesta cancela la segunda lectura. No cambies de repetición durante el ensayo.
 4. Si hay un error, comparte solo Etapa, Paso y Socket. Si el bloque termina con un código HTTP o los indicadores del reloj, comparte únicamente esa salida resumida. No copies el cuerpo de la respuesta, rutas, capturas ni datos de cuenta. Ante un error no eleves permisos ni desactives la validación TLS.
@@ -670,14 +697,7 @@ Se obtuvo un estado HTTP tras verificar el propietario de la conexión y TLS. El
 
 ### Comparar la opción de reproducción
 
-El responsable autorizó continuar los ensayos mientras espera la respuesta de Riot. Esta comparación manual sigue las [instrucciones de configuración de Riot](https://developer.riotgames.com/docs/lol#replay-api). No instala un adaptador en SoloQ Lab.
-
-1. Cierra la repetición y el cliente. Localiza el archivo de la instalación utilizada, habitualmente `C:\Riot Games\League of Legends\Config\game.cfg`. Conserva una copia local fuera del repositorio. Anota el valor inicial. Si no coincide con el previsto, indícalo al comunicar el resultado.
-2. En la sección `[General]`, cambia la línea existente a `EnableReplayApi=1`. Si la clave estaba ausente, añádela una sola vez. No dupliques la sección ni la clave. Si hay entradas contradictorias o no puedes editar el archivo sin elevar permisos, detén la prueba.
-3. Guarda y vuelve a abrir la misma repetición descargada. Repite el [ensayo manual de pausa y retroceso](#ensayo-manual-de-pausa-y-retroceso) con el valor 1 en lugar del 0 de la primera prueba. Mantén el resto de condiciones. Si termina en la primera lectura, no fuerces la segunda.
-4. Comparte únicamente la salida resumida y, si lo comprobaste, el valor de la opción. No compartas el archivo. Tras el ensayo, incluso si falla, cierra la repetición y el cliente y restaura el valor anterior. Si la clave estaba ausente, retira solo la línea añadida.
-
-Si aparece HTTP 200, comprobar si hay dos pausas y un retroceso de al menos 30 segundos con la misma instancia. Si se repite el 404, comprobar que el valor sigue siendo 1 en la instalación utilizada antes de investigar la compatibilidad del cliente. Mantener el acceso del producto desactivado en ambos casos hasta verificar de forma independiente el modo.
+La comparación del 21 de diciembre buscaba contrastar la lectura de playback con la opción inicialmente desactivada y después activada. Se retiran los pasos de edición manual. Para repetir el ensayo de configuración se utiliza la [preparación automática](#preparación-automática-en-el-candidato).
 
 ### Respuesta HTTP 200 y decimales en Windows PowerShell 5
 

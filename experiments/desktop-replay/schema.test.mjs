@@ -41,6 +41,8 @@ test("solo devuelve claves reconocidas y recuentos, sin resolver URL externas", 
       "GET playback: time paused otros=1",
       "POST playback (entrada): time speed otros=0",
       "Otras rutas de replay: 1",
+      "GET adicionales: 0 sin detalle=0",
+      "Campos reconocidos adicionales: ninguno",
     ].join("\n"),
   );
   for (const ref of ["https://example.invalid", "#/components/schemas/Game"]) {
@@ -49,6 +51,27 @@ test("solo devuelve claves reconocidas y recuentos, sin resolver URL externas", 
     assert.match(describeSchema(doc), /GET game: sin detalle/);
   }
   assert.throws(() => describeSchema({}));
+});
+
+test("resume declaraciones adicionales sin revelar rutas ni valores", () => {
+  const doc = structuredClone(document);
+  doc.paths["/replay/private-name"] = {
+    get: {
+      responses: {
+        200: json({
+          properties: {
+            isReplay: { example: "private-value" },
+            unknown: {},
+          },
+        }),
+      },
+    },
+  };
+  doc.paths["/replay/unresolved"] = { get: { responses: {} } };
+  const summary = describeSchema(doc);
+  assert.match(summary, /GET adicionales: 2 sin detalle=1/);
+  assert.match(summary, /Campos reconocidos adicionales: isReplay$/);
+  assert.doesNotMatch(summary, /private|unknown|unresolved/);
 });
 
 async function probe({

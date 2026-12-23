@@ -17,9 +17,35 @@ La [documentación de League Client API](https://developer.riotgames.com/docs/lo
 
 ### Primera apertura desde SoloQ Lab
 
-El 23 de diciembre de 2026 el jugador probó el candidato conjunto de Windows x64 `62e0f63ba0d61bdf6c47ff80f79000b06800dfd0` con el código de apertura de `3cf74b3e707b39f080a56ac8512c27ffec74a8a3`. League aceptó la solicitud y el jugador confirmó que se abrió la repetición correcta, ya descargada. Tras terminar, la ficha informó de la restauración. En esa versión el mensaje acreditaba la aceptación. No se midieron los indicadores posteriores a la solicitud ni una descarga real. El jugador no tiene otra SoloQ sin descargar disponible. No borrar archivos ni incorporar Flex al historial de entrenamiento para forzar la prueba.
+El 23 de diciembre de 2026 el jugador probó el candidato conjunto de Windows x64 `62e0f63ba0d61bdf6c47ff80f79000b06800dfd0` con el código de apertura de `3cf74b3e707b39f080a56ac8512c27ffec74a8a3`. League aceptó la solicitud y el jugador confirmó que se abrió la repetición correcta, ya descargada. Tras terminar, la ficha informó de la restauración. En esa versión el mensaje acreditaba la aceptación. No se midieron los indicadores posteriores a la solicitud ni una descarga real. En ese perfil no quedaban otras SoloQ disponibles sin descargar. No borrar archivos ni incorporar Flex al historial de entrenamiento para forzar la prueba.
 
 La siguiente versión comprueba hasta cinco veces GET /lol-replays/v1/configuration durante los diez segundos posteriores a la aceptación. Distingue la señal del cliente con versión estable de un estado ausente o contradictorio. Se compara la versión que informa el cliente antes y después, sin acreditar la versión del ejecutable ni su identidad. No se envía HTTP al juego.
+
+### Reproducción indicada por el cliente tras abrir
+
+En el candidato conjunto de Windows x64 `8d3ca5a709a4a242192e3f98edaa7f38d3bcb80d`, con la lógica de `d104ab73137821eec7615078fa89dd8cd4607ee1` de la PR #96, el jugador obtuvo «League indica que está reproduciendo una repetición. Comprueba que sea la partida elegida. El control sigue desactivado». La solicitud correspondía a la misma SoloQ ya descargada de la prueba anterior.
+
+Ese mensaje requiere una transición de ambos indicadores inactivos a `isPlayingReplay=true` e `isPlayingGame=false` con `gameVersion` presente y sin cambios en el mismo cliente. La aplicación no muestra la versión, el PID ni la identidad del jugador. La señal procede del cliente de League. El proceso que atiende la API del juego en el puerto 2999 es distinto. La comprobación de TLS anterior no se puede atribuir a este arranque. No se verificó la identidad del proceso del juego durante la transición ni la ausencia de esa combinación en un espectador en directo.
+
+Para reanudar, contrastar la semántica con una señal discriminante de espectador y diseñar el vínculo entre la solicitud de la partida terminada, el arranque nuevo del juego y el propietario de cada conexión. Revalidar la misma instancia inmediatamente antes del envío. No repetir la apertura de la misma descarga como prueba de exclusión. No usar inferencias, capturas ni comandos al reproductor para investigar el modo.
+
+### Descarga y apertura desde una segunda cuenta
+
+El 23 de diciembre de 2026 el jugador probó una SoloQ sin descargar de otra cuenta de ADC en el clon conjunto de Windows x64 `4890983a53f4d2be6364bc2f2c84d6fca55ca810`. El código de apertura era el de `8d3ca5a709a4a242192e3f98edaa7f38d3bcb80d`, correspondiente a `d104ab73137821eec7615078fa89dd8cd4607ee1` de la PR #96.
+
+El jugador confirmó que **Abrir repetición** descargó y abrió la partida. La ficha mostró la misma indicación de reproducción del cliente y, al terminar, «Ajuste de League restaurado». El control siguió desactivado. Se registra un solo ensayo. No se midió el número de solicitudes en el cliente real ni se volvió a leer el archivo de configuración. La comprobación de una sola orden de descarga por acción corresponde al ensayo automatizado.
+
+### Repetición incompatible en Windows
+
+En la misma sesión de pruebas del 23 de diciembre, con el mismo código del candidato de Windows x64, el jugador intentó abrir una partida antigua desde SoloQ Lab. La ficha respondió «La repetición no es compatible con esta versión de League. Puedes revisar la partida por texto». Esta observación acredita el aviso de incompatibilidad. El caso de caducidad o ausencia (`missingOrExpired`) y el estado desconocido se probaron por separado con respuestas simuladas.
+
+### Límites del esquema para identificar al espectador
+
+El 23 de diciembre, en Linux x64 con Node 22.23.4, se contrastaron las respuestas declaradas en el [esquema comunitario de League Client API](https://www.mingweisamuel.com/lcu-schema/lcu/openapi.json) usado para la apertura, SHA-256 `f0378fd40c1c95a0353ee075f3205ad01e347eef1aae1aa660ee471cafc63d3d`. La revisión se hizo sobre el archivo local sin consultar otra ruta en el equipo del jugador.
+
+- La configuración de repeticiones declara los dos indicadores observados, sin PID ni indicador específico de espectador. La fase de juego carece de valores separados para espectador y repetición.
+- En el esquema de sesión de juego, `gameClient` declara si el juego se está ejecutando y si es visible, sin PID ni modo de reproducción. `gameData` incluye la opción de permitir espectadores, que no identifica al usuario como espectador. La sesión contiene además datos ajenos a esta comprobación. Se descarta añadir esa consulta para resolver 2.1.
+- La [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) describe el proceso en `GET /replay/game`. Esa consulta ya requiere HTTP al juego y no sirve como comprobación previa al primer envío.
 
 ## Preparación automática en el candidato
 

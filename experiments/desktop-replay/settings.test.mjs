@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   mkdtemp,
+  realpath,
   mkdir,
   readFile,
   writeFile,
@@ -26,7 +27,11 @@ function run(host, action = "start", token = "one", scope = target) {
   );
 }
 async function fixture(t, content) {
-  const root = await mkdtemp(join(tmpdir(), "soloq-cfg-"));
+  // Windows may expose TEMP through a short name or a redirected directory.
+  // Use the canonical location of our own fixture, never relax the host guard.
+  const root = await realpath(
+    await mkdtemp(join(process.env.RUNNER_TEMP || tmpdir(), "soloq-cfg-")),
+  );
   await mkdir(join(root, "Config"));
   await mkdir(join(root, "Game"));
   await writeFile(join(root, "Game", "League of Legends.exe"), "synthetic");

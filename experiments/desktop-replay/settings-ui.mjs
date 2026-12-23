@@ -1,4 +1,11 @@
-import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
+import {
+  mkdtemp,
+  rm,
+  mkdir,
+  writeFile,
+  readFile,
+  realpath,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -10,7 +17,9 @@ const { chromium } = createRequire(
 const { syntheticDocument } = await import("../desktop-dashboard/worker.mjs");
 const { withLocalService } = await import("../../desktop/local-service.mjs");
 const doc = await syntheticDocument(["EUW1_9000001"]);
-const dir = await mkdtemp(join(tmpdir(), "soloq-browser-replay-"));
+const dir = await realpath(
+  await mkdtemp(join(tmpdir(), "soloq-browser-replay-")),
+);
 const client = fetch;
 const session = randomBytes(32).toString("hex");
 let count = 0;

@@ -25,6 +25,8 @@ El 23 de diciembre, en el clon conjunto de ensayo `eb9610f40028f38898fe352a1c55e
 | GET playback | length, paused, seeking, speed, time | 0 |
 | POST playback, entrada | length, paused, seeking, speed, time | 0 |
 
+Tras terminar, una lectura independiente de la configuración real dio `EnableReplayApi = 0`. En el mismo equipo, el jugador obtuvo `Ajustes sinteticos: OK` al ejecutar `node --test experiments/desktop-replay/settings.test.mjs` en la versión compartida por `eb9610f` y `f83d218`. Se probaron siete casos en carpetas temporales con el reemplazo nativo de Windows. Incluyen activación previa, clave ausente, cambios ajenos, enlaces, salida adelantada, cambio de perfil, cierre y recuperación. Los estados de proceso y la interrupción de la aplicación se simularon. El paso de 1 a 0 y el mensaje de la ficha corresponden a la instalación real.
+
 El esquema acredita las declaraciones. No se leyó el estado del juego ni se envió POST. Las propiedades observadas carecen de un identificador de partida o de modo. La confirmación humana de partida solo procede tras acreditar el modo. Se contaron dos rutas de replay adicionales a las cinco [documentadas](https://developer.riotgames.com/docs/lol#replay-api). [League Director](https://github.com/RiotGames/leaguedirector/blob/master/leaguedirector/api.py) utiliza también particles, pero el recuento no identifica esas rutas. El diagnóstico posterior resume también las propiedades reconocidas de sus declaraciones GET sin llamarlas y sin exponer nombres arbitrarios. Una declaración sin detalle no significa ausencia de datos.
 
 ## Situación de la integración

@@ -111,3 +111,46 @@ test("una repetición verificada usa el reloj oficial sin aplicar el desfase ni 
   ).toBeEnabled();
   expect(turns).toBe(0);
 });
+
+test("el diagnóstico requiere una acción y TLS no concede control", async ({
+  page,
+}) => {
+  let checks = 0;
+  let other = 0;
+  page.on("request", (request) => {
+    if (/\/api\/replay\/|\/messages$/.test(request.url())) other++;
+  });
+  await page.route("**/api/bootstrap", async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.settings.replay_check = true;
+    await route.fulfill({ response, json: data });
+  });
+  await page.route("**/api/replay-check/EUW1_9000001", async (route) => {
+    expect(route.request().method()).toBe("POST");
+    expect(route.request().postDataJSON()).toEqual({});
+    checks++;
+    await route.fulfill({
+      json: { status: checks === 1 ? "certificate" : "tls" },
+    });
+  });
+  await page.goto("/#matches?match=EUW1_9000001&tab=replay");
+  const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+  const button = detail.getByRole("button", {
+    name: "Comprobar conexión con League",
+  });
+  await expect(button).toBeVisible();
+  expect(checks).toBe(0);
+  await button.click();
+  await expect(
+    detail.getByText(/No se pudo validar la conexión TLS/),
+  ).toBeVisible();
+  await button.click();
+  await expect(
+    detail.getByText(/El modo y la partida siguen sin verificar/),
+  ).toBeVisible();
+  await expect(detail.getByRole("button", { name: /Vincular/ })).toHaveCount(0);
+  await detail.getByLabel("Instante de juego", { exact: false }).fill("12:34");
+  expect(checks).toBe(2);
+  expect(other).toBe(0);
+});

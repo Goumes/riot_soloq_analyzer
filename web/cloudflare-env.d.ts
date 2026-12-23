@@ -1,5 +1,6 @@
 declare namespace Cloudflare {
   interface Env {
+    SOLOQ_REPLAY_CHECK?: (signal: AbortSignal) => Promise<unknown>;
     SOLOQ_REPLAY?: import("./lib/server/replay-control.ts").ReplayRuntime;
     DB?: D1Database;
     ASSETS?: Fetcher;

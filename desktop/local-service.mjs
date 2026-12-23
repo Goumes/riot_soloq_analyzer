@@ -110,6 +110,7 @@ export async function withLocalService(directory, session, visit, {
   riotKey,
   riotSync,
   startCoach,
+  checkReplay,
   fetchRiotAsset = globalThis.fetch,
   upstream = globalThis.fetch,
 } = {}) {
@@ -147,6 +148,8 @@ export async function withLocalService(directory, session, visit, {
   let riotAssets;
   try {
     env.DB = db;
+    if (checkReplay) env.SOLOQ_REPLAY_CHECK = (signal) =>
+      checkReplay(AbortSignal.any([signal, coachStartup.signal]));
     if (riotKey) env.RIOT_API_KEY = riotKey;
     if (riotSync) env.SOLOQ_RIOT_SYNC = riotSync;
     env.SOLOQ_DESKTOP_SESSION = session;
@@ -230,6 +233,7 @@ export async function withLocalService(directory, session, visit, {
       delete env.SOLOQ_COACH_BRIDGE_URL;
       delete env.SOLOQ_COACH_BRIDGE_TOKEN;
       delete env.SOLOQ_COACH_READY;
+      delete env.SOLOQ_REPLAY_CHECK;
       delete env.DB;
       delete env.RIOT_API_KEY;
       delete env.SOLOQ_RIOT_SYNC;

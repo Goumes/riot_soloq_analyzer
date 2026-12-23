@@ -1,4 +1,5 @@
 "use client";
+import { ReplayDiagnostic } from "./replay-diagnostic";
 import { OfficialReplay } from "./official-replay";
 import { useEffect, useRef, useState } from "react";
 import { api, currentProfileId } from "@/lib/client/api";
@@ -226,6 +227,13 @@ export function ReplayReview({
           "Marca el tiempo de juego. Solo enviar una pregunta consume una consulta."
         }
       />
+      {data.settings.replay_check && !data.settings.replay_control && (
+        <ReplayDiagnostic
+          key={JSON.stringify([profile, match.match_id])}
+          profile={profile}
+          match={match.match_id}
+        />
+      )}
       {data.settings.replay_control ? (
         <OfficialReplay
           key={JSON.stringify([profile, match.match_id])}

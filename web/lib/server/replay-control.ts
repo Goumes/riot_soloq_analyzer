@@ -1,3 +1,4 @@
+import { connectionStatus } from "../domain/replay-control.ts";
 import {
   replayCommand,
   type ReplayCommand,
@@ -26,17 +27,7 @@ export async function controlReplay(
   const input = replayCommand.safeParse(await body(request, 1024));
   if (!input.success)
     throw new HttpError(400, "Control de reproducción inválido.");
-  const match = await repo.match(id);
-  if (
-    !match ||
-    match.match_id !== id ||
-    !Number.isSafeInteger(match.game_start_timestamp) ||
-    match.game_start_timestamp <= 0 ||
-    !Number.isFinite(match.game_duration_seconds) ||
-    match.game_duration_seconds <= 0 ||
-    match.game_start_timestamp + match.game_duration_seconds * 1000 > Date.now()
-  )
-    throw new HttpError(409, "Selecciona una partida terminada de tu perfil.");
+  const match = await finishedMatch(repo, id);
   if (
     input.data.action === "seek" &&
     input.data.time > match.game_duration_seconds
@@ -62,4 +53,31 @@ export async function controlReplay(
       "No se pudo verificar la repetición. Comprueba la partida y la conexión o continúa manualmente.",
     );
   }
+}
+
+async function finishedMatch(repo: Repository, id: string) {
+  const match = await repo.match(id);
+  if (
+    !match ||
+    match.match_id !== id ||
+    !Number.isSafeInteger(match.game_start_timestamp) ||
+    match.game_start_timestamp <= 0 ||
+    !Number.isFinite(match.game_duration_seconds) ||
+    match.game_duration_seconds <= 0 ||
+    match.game_start_timestamp + match.game_duration_seconds * 1000 > Date.now()
+  )
+    throw new HttpError(409, "Selecciona una partida terminada de tu perfil.");
+  return match;
+}
+
+export async function diagnoseReplay(
+  request: Request,
+  repo: Repository,
+  id: string,
+  check: (signal: AbortSignal) => Promise<unknown>,
+) {
+  await finishedMatch(repo, id);
+  request.signal.throwIfAborted();
+  const result = connectionStatus.safeParse(await check(request.signal));
+  return json({ status: result.success ? result.data : "unavailable" });
 }

@@ -724,3 +724,20 @@ Si descargaste solo el script, abre PowerShell en su carpeta y ejecuta lo siguie
 Comunica únicamente la tabla y, si lo sabes, qué tipo de sesión cerraste en cada posición. Orden 1 es la más reciente por nombre de carpeta. InicioUnico indica si apareció exactamente una línea de inicio reconocible. ArchivoRofl, Espectador y Conexion son hipótesis según extensión, palabra de arranque o dirección IPv4 y puerto. Las menciones sueltas pueden corresponder a recursos compartidos. Conflicto, Desconocido o Sin resultado mantienen la incertidumbre.
 
 Comparar con sesiones conocidas y ya terminadas de la misma versión. Descartar el criterio si falta el marcador, se confunden modos o las señales discrepan. Incluso si discrimina los casos, antes de integrar hace falta demostrar procedencia y asociación a la instancia que posee el socket, descartar sustitución y registros antiguos, verificar versión y contrastar la partida. Una coincidencia de hora es insuficiente. No habilitar controles a partir de archivos editables ni incorporar otra API sin revisar el diseño y la ficha de Riot.
+
+## Comprobación desde la ficha del candidato
+
+Solo para el clon Windows x64 con la web compilada. Cierra SoloQ y vuelve a abrir `.\.tools\SoloQ.cmd` sin elevar permisos. Abre manualmente una repetición descargada en League, entra en Vídeo en la partida terminada del perfil activo y pulsa **Comprobar conexión con League**. Comparte únicamente la frase bajo el botón. No hace falta enviar capturas ni datos de la partida.
+
+Cada pulsación inicia como máximo una ejecución de Windows PowerShell, sin perfil y con límite de 15 segundos. Usa el [protocolo TLS](#comprobar-tls-sin-consultar-la-reproducción) con la misma raíz pública incorporada al script y comprobada por SHA-256. No descarga ni instala la raíz. Windows podría consultar emisores durante la validación. Comprueba la instancia y el propietario del extremo servidor mediante la pareja de puertos antes y después de autenticar TLS. No utiliza HTTP con el juego. La prueba no cambia la configuración ni inicia el Coach.
+
+- Si no identifica una única instancia, comprueba que la repetición está abierta en el juego. El lobby por sí solo no basta.
+- El fallo de puerto, propietario o certificado indica la fase que no pudo verificarse. No demuestra que la API esté deshabilitada.
+- Si no termina la comprobación, conserva la política de ejecución de Windows. Es posible que haya vencido el plazo o que PowerShell no haya podido ejecutar el script.
+- TLS verificado solo acredita esa conexión. No identifica la versión, el modo, el ejecutable firmado ni la partida. El control sigue desactivado y el marcado manual sigue disponible.
+
+Para los [indicios de arranque](#indicios-de-arranque-con-el-juego-cerrado) cierra el juego. Si falla la carpeta predeterminada usa la raíz que contiene Game y Config sin compartirla. El script indica en qué etapa se detuvo y descarta las filas parciales.
+
+```powershell
+.\desktop\check-replay-mode.ps1 -Install (Read-Host 'Carpeta de League of Legends') | Format-Table -AutoSize
+```

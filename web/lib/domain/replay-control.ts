@@ -23,3 +23,14 @@ export type ReplayState = {
   source: "manual" | "verified" | "pending";
   playback: Playback;
 };
+
+export const connectionStatus = z.enum([
+  "process",
+  "elevated",
+  "connection",
+  "owner",
+  "certificate",
+  "tls",
+  "unavailable",
+]);
+export type ConnectionStatus = z.infer<typeof connectionStatus>;

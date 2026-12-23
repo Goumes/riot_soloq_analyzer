@@ -37,6 +37,7 @@ try {
     const syncConfig = installed ? await readRiotSyncConfiguration() : undefined;
     const riotSync = syncConfig && createRiotSyncSession(syncConfig, directory);
     const riotKey = syncConfig !== undefined ? undefined : await readRiotCredential(directory);
+    const checkReplay = installed ? undefined : (await import("./replay-connection.mjs")).connectionCheck();
     await withLocalService(directory, session, async (url) => {
       if (!process.connected) return;
       console.log(`SoloQ Lab · ${url.href} · PID ${process.pid}`);
@@ -56,7 +57,7 @@ try {
       } finally {
         await terminate(native);
       }
-    }, { riotKey, riotSync, startCoach: (app, { signal }) => startCoachProvider(app, directory, { installed, signal }) });
+    }, { riotKey, riotSync, checkReplay, startCoach: (app, { signal }) => startCoachProvider(app, directory, { installed, signal }) });
   }
 } finally {
   await new Promise((done) => instance.close(done));

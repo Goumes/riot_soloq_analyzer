@@ -23,6 +23,10 @@ export function runtimeSecret(name: string): string | undefined {
   );
 }
 
+export function replayCheck() {
+  return env.SOLOQ_REPLAY_CHECK;
+}
+
 export function replayRuntime() {
   return env.SOLOQ_REPLAY;
 }

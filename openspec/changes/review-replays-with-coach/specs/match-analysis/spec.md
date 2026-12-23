@@ -24,3 +24,9 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 
 - **WHEN** se cierra una repetición vinculada y se vuelve a SoloQ Lab tras un minuto con la actualización al volver activada
 - **THEN** se desvincula la sesión y ese cierre no inicia consultas a Riot ni turnos del Coach
+
+#### Scenario: Comprobar la conexión antes del vínculo
+
+- **WHEN** el jugador solicita el diagnóstico del candidato desde una partida terminada de su perfil activo
+- **THEN** el host limita la prueba a la conexión local y TLS, sin HTTP al juego, y muestra solo un estado sin datos privados
+- **AND** incluso con TLS válido conserva el marcado manual sin habilitar control, captura ni inferencia

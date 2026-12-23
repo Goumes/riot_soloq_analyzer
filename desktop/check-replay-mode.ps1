@@ -53,29 +53,38 @@ function Assert-LocalItem([string]$Path) {
     }
 }
 
+$stage = "Windows"
 try {
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'Windows' }
+    $stage = "Cuenta (usa PowerShell sin elevar permisos)"
     $user = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
     if ($user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Permisos' }
+    $stage = "Proceso (cierra el juego)"
     if (Get-Process -Name 'League of Legends' -ErrorAction SilentlyContinue) { throw 'Juego abierto' }
+    $stage = "Disco (usa una instalacion local en disco fijo)"
     if ($Install -notmatch '^[A-Za-z]:\\[^:]+$' -or
         [IO.DriveInfo]::new($Install.Substring(0,3)).DriveType -ne 'Fixed') { throw 'Disco' }
+    $stage = "Carpeta Logs/GameLogs (comprueba -Install y que no haya enlaces)"
     $root = [IO.Path]::GetFullPath("$Install\Logs\GameLogs")
     $current = [IO.Path]::GetPathRoot($root)
     foreach ($segment in $root.Substring($current.Length).Split('\')) {
         $current = [IO.Path]::Combine($current, $segment)
         Assert-LocalItem $current
     }
+    $stage = "Carpetas de sesion (sin fechas reconocibles o sin acceso)"
     $folders = @(Get-ChildItem -LiteralPath $root -Directory |
         Where-Object { $_.Name -match '^\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d$' } |
         Sort-Object Name -Descending | Select-Object -First 3)
     if (!$folders.Count) { throw 'Sin registros' }
     $index = 0
-    foreach ($folder in $folders) {
+    $rows = foreach ($folder in $folders) {
         $index++
+        $stage = "Carpeta de sesion $index (enlace o acceso denegado)"
         Assert-LocalItem $folder.FullName
         $path = [IO.Path]::Combine($folder.FullName, $folder.Name + '_r3dlog.txt')
+        $stage = "Archivo r3dlog de sesion $index (ausente, enlace o sin acceso)"
         Assert-LocalItem $path
+        $stage = "Lectura de sesion $index"
         $stream = [IO.File]::Open($path, 'Open', 'Read', 'Read')
         try {
             $bytes = [byte[]]::new(65536)
@@ -87,6 +96,7 @@ try {
             Measure-LaunchMarkers $prefix | Select-Object @{n='Orden';e={$index}}, *
         } finally { $stream.Dispose() }
     }
+    $rows
 } catch {
-    Write-Output 'Sin resultado. Comprueba Windows sin elevar permisos, juego cerrado, carpeta y registros locales.'
+    Write-Output "Sin resultado. Etapa: $stage."
 }

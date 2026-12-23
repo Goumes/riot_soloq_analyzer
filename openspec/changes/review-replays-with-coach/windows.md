@@ -1,5 +1,19 @@
 # Verificación de la repetición oficial
 
+## Contrastar repetición y espectador sin controlar el juego
+
+Ensayo puntual de 2.1 para el clon de Windows x64, con cuenta estándar. Se busca saber si el mismo cliente muestra indicadores distintos al ver una repetición descargada y al observar una partida en directo. También se contrasta si Windows permite relacionar el proceso de League con el de la escucha local. No hace falta jugar una partida, editar archivos, elevar permisos ni instalar certificados.
+
+1. Abre SoloQ y una **repetición ya descargada** desde su ficha. Espera a que se vea el mapa. Con la repetición abierta, ejecuta `.\experiments\desktop-replay\ReplayMode.cmd` y escribe `REPLAY`. En el clon local también puedes usar el acceso directo `.\.tools\ReplayMode.cmd`. La ventana espera una tecla al final.
+2. Comparte únicamente la tabla de categorías o el mensaje de etapa. Cierra la repetición y pulsa **Terminar revisión oficial** para que SoloQ restituya el ajuste. Si la prueba falla, conserva la configuración y los permisos.
+3. En otro momento, solo si tienes disponible la opción de **observar** una partida en directo en League, entra como espectador desde League. Con la partida cargada, ejecuta el mismo diagnóstico y escribe `ESPECTADOR`. Si no tienes esa opción, basta el primer resultado. No ejecutar mientras juegas.
+
+El lanzador usa Node del clon y lee dos veces solo la configuración de repeticiones y la fase del cliente mediante TLS local. El host comprueba la identidad de la conexión del cliente antes de transmitir. Windows contrasta las instancias y la escucha del juego antes y después, sin conectarse a ese puerto. Solo el lanzador debe invocar el auxiliar interno de PowerShell. No compartir rutas, registros, archivos, capturas ni identificadores. No se guardan las muestras.
+
+`Repeticion` y `Partida` recogen indicadores declarados por League. `Proceso padre` compara con el cliente identificado en esa instalación. `Version exacta` compara cuatro componentes del archivo con la versión declarada por League cuando ambas están disponibles. La comparación del archivo en disco no acredita la imagen en ejecución. `Desconocido` significa que falta evidencia. Una escucha estable tampoco acredita la propiedad de una conexión TLS futura.
+
+Con resultados iguales, descartar esa combinación para excluir espectador. Si difieren, evaluar la semántica y reproducibilidad por versión, la relación con la apertura solicitada y la comprobación de la instancia antes del primer envío. No habilitar el control con la etiqueta declarada, una tabla o una sola observación. Las comprobaciones de modo del candidato y la validación del instalador siguen pendientes por separado.
+
 ## Abrir desde la ficha con el cliente de League iniciado
 
 1. Cierra SoloQ, las partidas y las repeticiones. Deja abierto el cliente de League, con la cuenta del perfil y fuera de cola. Abre `.\.tools\SoloQ.cmd` sin elevación y entra en **Vídeo** en una partida terminada.
@@ -13,7 +27,7 @@ En el candidato el host utiliza exclusivamente la sesión local del cliente abie
 
 La [documentación de League Client API](https://developer.riotgames.com/docs/lol#league-client-api) pide declarar operaciones y finalidad. El [esquema comunitario](https://www.mingweisamuel.com/lcu-schema/lcu/openapi.json) y el [índice de rutas](https://lcu.kebs.dev/) son referencias de implementación sujetas a cambios. El estado general del producto no confirma revisión de estas operaciones. Texto preparado para añadir a la ficha del producto, pendiente de envío por el responsable.
 
-> SoloQ Lab is a private Windows app for reviewing my completed matches. On an explicit request to open a replay, the local host checks the signed-in League client with GET /riotclient/region-locale, /lol-summoner/v1/current-summoner, /lol-gameflow/v1/gameflow-phase and /lol-replays/v1/configuration. It compares the profile and checks that the client is idle. It uses GET /lol-replays/v1/metadata/{gameId}, POST /lol-replays/v2/metadata/{gameId}/create if metadata is absent, and POST /lol-replays/v1/rofls/{gameId}/download and /watch as needed. The client handles the file and launches the replay. The app briefly checks the same replay configuration endpoint for the transition to replay mode. The app temporarily enables EnableReplayApi in game.cfg if needed and restores the previous setting after review. Local client credentials stay in the host. This flow does not automate gameplay or provide live assistance.
+> SoloQ Lab is a private Windows app for reviewing my completed matches. On an explicit request to open a replay, the local host checks the signed-in League client with GET /riotclient/region-locale, /lol-summoner/v1/current-summoner, /lol-gameflow/v1/gameflow-phase and /lol-replays/v1/configuration. It compares the profile and checks that the client is idle. It uses GET /lol-replays/v1/metadata/{gameId}, POST /lol-replays/v2/metadata/{gameId}/create if metadata is absent, and POST /lol-replays/v1/rofls/{gameId}/download and /watch as needed. The client handles the file and launches the replay. The app briefly checks the same replay configuration endpoint for the transition to replay mode. A separate opt-in diagnostic compares the replay flags and gameflow phase twice in a downloaded replay or spectator session. It reads no participant information and never connects to the game. The app temporarily enables EnableReplayApi in game.cfg if needed and restores the previous setting after review. Local client credentials stay in the host. This flow does not automate gameplay or provide live assistance.
 
 ### Primera apertura desde SoloQ Lab
 

@@ -91,10 +91,14 @@ const connect = async () => ({
 const playback = [];
 const clock = { time: 754.5, paused: false, speed: 1 };
 let closed = 0;
+let simulateFailure = true;
 const replay = candidateReplay(settings, {
   connect,
   owner: () => ({
-    check: () => "42-123",
+    check() {
+      if (simulateFailure) throw new Error("private-path-123");
+      return "42-123";
+    },
     close() {
       closed++;
     },
@@ -208,6 +212,14 @@ try {
         assert.equal(count, 1);
         assert.deepEqual(playback, []);
         await link.click({ timeout: 5000 });
+        await page
+          .getByText(/No se pudo vincular. El verificador de Windows/)
+          .waitFor({ timeout: 5000 });
+        assert.equal(await page.getByText(/private-path-123/).count(), 0);
+        assert.equal(closed, 1);
+        assert.deepEqual(playback, []);
+        simulateFailure = false;
+        await link.click({ timeout: 5000 });
         const confirm = page.getByRole("button", {
           name: "Sí, corresponde a esta partida",
         });
@@ -237,7 +249,7 @@ try {
           .waitFor({ timeout: 20000 });
         assert.equal(await linked.count(), 0);
         assert.equal(await link.count(), 0);
-        assert.equal(closed, 1);
+        assert.equal(closed, 2);
         console.log(
           "OK · apertura, diagnóstico sin lectura, confirmación manual, pausa y cierre",
         );

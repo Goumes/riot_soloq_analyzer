@@ -21,11 +21,17 @@ export function guardReplayRequest(req, socket, reject) {
 }
 
 // The CA and verifier belong to the desktop host, never to the WebView.
-export function replayTransport(ca, ownsConnection, send = request) {
+export function replayTransport(
+  ca,
+  ownsConnection,
+  send = request,
+  stage = () => {},
+) {
   if (!ca || !ca.length) throw new Error("Falta la raíz de confianza de Riot.");
   return (change, signal, instance, reverify) =>
     new Promise((resolve, reject) => {
       const stop = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
+      stage("tls");
       let sent = false;
       const payload = change ? JSON.stringify(change) : undefined;
       const req = send(
@@ -38,7 +44,11 @@ export function replayTransport(ca, ownsConnection, send = request) {
           rejectUnauthorized: true,
           agent: false,
           signal: stop,
-          headers: payload ? { "Content-Type": "application/json" } : {},
+          headers: {
+            Accept: "application/json",
+            "Accept-Encoding": "identity",
+            ...(payload && { "Content-Type": "application/json" }),
+          },
         },
         (response) => {
           const fail = () => {
@@ -47,9 +57,11 @@ export function replayTransport(ca, ownsConnection, send = request) {
           };
           response.on("error", reject);
           if (!sent || stop.aborted || response.statusCode !== 200) {
+            stage(response.statusCode === 404 ? "missing" : "http");
             if (!sent) req.destroy();
             return fail();
           }
+          stage("json");
           const parts = [];
           let size = 0;
           response.on("data", (chunk) => {
@@ -59,6 +71,7 @@ export function replayTransport(ca, ownsConnection, send = request) {
           });
           response.on("end", () => {
             try {
+              if (!response.complete || stop.aborted) return fail();
               resolve(JSON.parse(Buffer.concat(parts).toString("utf8")));
             } catch {
               fail();
@@ -73,14 +86,17 @@ export function replayTransport(ca, ownsConnection, send = request) {
         const ready = guardReplayRequest(req, socket, reject);
         socket.once("secureConnect", async () => {
           try {
+            stage("socket");
             requireValid(
               socket.authorized &&
                 instance &&
                 (await ownsConnection(instance, socket, stop)) === true,
+              "socket",
             );
             stop.throwIfAborted();
-            requireValid(!socket.destroyed && !req.destroyed);
+            requireValid(!socket.destroyed && !req.destroyed, "socket");
             await reverify();
+            stage("http");
             stop.throwIfAborted();
             ready();
             sent = true;
@@ -93,8 +109,15 @@ export function replayTransport(ca, ownsConnection, send = request) {
     });
 }
 
-function requireValid(value) {
-  if (!value) throw new Error("Repetición sin verificar.");
+export class ReplayError extends Error {
+  constructor(stage) {
+    super("Repetición sin verificar.");
+    this.replayStage = stage;
+  }
+}
+
+function requireValid(value, stage = undefined) {
+  if (!value) throw new ReplayError(stage);
 }
 
 // inspect must independently attest replay mode, process generation and version.
@@ -134,27 +157,29 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
     );
   }
   async function readPlayback(session, stop, change) {
-    const result = await exchange(
-      change,
-      stop,
-      session.instance,
-      () => verify(session, stop),
+    const result = await exchange(change, stop, session.instance, () =>
+      verify(session, stop),
     );
     await verify(session, stop);
     // A changed schema (including any new identity field) needs a new review.
+    requireValid(result && typeof result === "object", "schema");
     const { time, paused, speed, length, seeking } = result;
     requireValid(
       Object.keys(result).every((key) =>
         ["time", "paused", "speed", "length", "seeking"].includes(key),
       ) &&
         (length === undefined || (Number.isFinite(length) && length >= 0)) &&
-        (seeking === undefined || typeof seeking === "boolean") &&
-        Number.isFinite(time) &&
+        (seeking === undefined || typeof seeking === "boolean"),
+      "schema",
+    );
+    requireValid(
+      Number.isFinite(time) &&
         time >= 0 &&
         time <= session.duration &&
         typeof paused === "boolean" &&
         Number.isFinite(speed) &&
         speed > 0,
+      "clock",
     );
     return { time, paused, speed };
   }

@@ -21,6 +21,55 @@ export interface ReplayRuntime {
   reset(): void;
 }
 
+// Only fixed messages cross the host boundary. Never relay an exception or a response body.
+const playbackFailures = new Map([
+  [
+    "opening",
+    "La apertura ya no está disponible. Cierra la repetición, termina la revisión y vuelve a abrirla desde esta ficha.",
+  ],
+  [
+    "client",
+    "No se pudo reconectar al cliente de League que abrió la repetición.",
+  ],
+  ["status", "No se pudo consultar el estado del cliente de League."],
+  [
+    "mode",
+    "League no confirmó el modo de repetición o indicó una partida activa.",
+  ],
+  ["changedVersion", "La versión del cliente de League ha cambiado."],
+  [
+    "worker",
+    "El verificador de Windows no pudo iniciar la comunicación local.",
+  ],
+  [
+    "process",
+    "Windows no pudo asociar el proceso y la versión del juego a esta apertura.",
+  ],
+  [
+    "listener",
+    "Windows no pudo verificar la escucha del reproductor. Espera a ver el mapa y vuelve a vincular.",
+  ],
+  [
+    "socket",
+    "Windows no pudo confirmar que la conexión pertenece al reproductor.",
+  ],
+  ["tls", "No se pudo establecer la conexión TLS con Replay API."],
+  ["http", "Replay API no completó la solicitud de reproducción."],
+  [
+    "missing",
+    "Replay API no ofrece el control de reproducción en esta sesión.",
+  ],
+  ["json", "Replay API devolvió una respuesta incompleta o ilegible."],
+  [
+    "schema",
+    "La respuesta del reproductor no coincide con el formato esperado.",
+  ],
+  [
+    "clock",
+    "El reloj de League no es válido para esta partida. Espera a que empiece y vuelve a vincular.",
+  ],
+]);
+
 export async function controlReplay(
   request: Request,
   repo: Repository,
@@ -51,10 +100,17 @@ export async function controlReplay(
         request.signal,
       ),
     );
-  } catch {
+  } catch (error) {
+    const stage =
+      error instanceof Error && "replayStage" in error
+        ? error.replayStage
+        : undefined;
+    const message =
+      typeof stage === "string" ? playbackFailures.get(stage) : undefined;
     throw new HttpError(
       409,
-      "No se pudo verificar la repetición. Comprueba la partida y la conexión o continúa manualmente.",
+      message ??
+        "No se pudo verificar la repetición. Comprueba la partida y la conexión o continúa manualmente.",
     );
   }
 }

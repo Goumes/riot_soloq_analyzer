@@ -193,7 +193,16 @@ test("un cambio durante TLS impide enviar y una respuesta contradictoria invalid
 });
 
 test("la tubería acepta una respuesta fragmentada y descarta errores, respuestas tardías o de otro puerto", async () => {
-  for (const error of ["abort", "exit", "wrong", "long", "duplicate", "pipe"]) {
+  for (const error of [
+    "abort",
+    "exit",
+    "lateFailure",
+    "lateProof",
+    "wrong",
+    "long",
+    "duplicate",
+    "pipe",
+  ]) {
     const child = Object.assign(new EventEmitter(), {
       stdin: new PassThrough(),
       stdout: new PassThrough(),
@@ -202,7 +211,12 @@ test("la tubería acepta una respuesta fragmentada y descarta errores, respuesta
       },
     });
     let count = 0;
-    const worker = ownerPipe(child, () => count++);
+    const failures = [];
+    const worker = ownerPipe(
+      child,
+      () => count++,
+      (value) => failures.push(value),
+    );
     const first = worker.check(0, signal);
     assert.equal(child.stdin.read().toString(), "0\n");
     child.stdout.write("0:42-");
@@ -211,7 +225,13 @@ test("la tubería acepta una respuesta fragmentada y descarta errores, respuesta
     const controller = new AbortController();
     const pending = worker.check(55555, controller.signal);
     if (error === "abort") controller.abort();
-    if (error === "exit") child.emit("exit", 1);
+    const exited = ["exit", "lateFailure", "lateProof"].includes(error);
+    if (exited) {
+      child.emit("exit", 1);
+      if (error === "lateFailure") child.stdout.write("!listener\n");
+      if (error === "lateProof") child.stdout.write("55555:42-123\n");
+      child.stdout.emit("end");
+    }
     if (error === "wrong") child.stdout.write("0:42-123\n");
     if (error === "long") child.stdout.write("0".repeat(65));
     if (error === "duplicate")
@@ -221,6 +241,98 @@ test("la tubería acepta una respuesta fragmentada y descarta errores, respuesta
     child.stdout.write("55555:42-123\n");
     await assert.rejects(worker.check(55555, signal));
     assert.equal(count, 1);
-    assert.ok(child.killed);
+    assert.equal(Boolean(child.killed), !exited);
+    assert.deepEqual(failures, error === "lateFailure" ? ["listener"] : []);
   }
 });
+
+test("el primer vínculo distingue la fase, la versión, el formato y el reloj sin repetir el envío", async () => {
+  for (const [stage, patch] of [
+    [
+      "mode",
+      (s) => {
+        s.phase = "InProgress";
+      },
+    ],
+    [
+      "changedVersion",
+      (s) => {
+        s.config.gameVersion = "0.0.0.1";
+      },
+    ],
+    [
+      "schema",
+      (s) => {
+        s.clock.unexpected = "private";
+      },
+    ],
+    [
+      "clock",
+      (s) => {
+        s.clock.time = -2;
+      },
+    ],
+  ]) {
+    const { state, run, sent } = fixture();
+    patch(state);
+    await assert.rejects(run("link"), (error) => {
+      assert.equal(error.replayStage, stage);
+      assert.doesNotMatch(error.message, /private|InProgress|0\.0\.0\.1/);
+      return true;
+    });
+    assert.equal(sent.length, ["schema", "clock"].includes(stage) ? 1 : 0);
+  }
+});
+
+test(
+  "Node y PowerShell intercambian varias comprobaciones por las mismas tuberías",
+  {
+    skip: process.platform !== "win32" && !process.env.SOLOQ_TEST_PWSH,
+  },
+  async () => {
+    const { spawn } = await import("node:child_process");
+    const { fileURLToPath } = await import("node:url");
+    const { join } = await import("node:path");
+    const shell =
+      process.platform === "win32"
+        ? join(
+            process.env.SystemRoot,
+            "System32",
+            "WindowsPowerShell",
+            "v1.0",
+            "powershell.exe",
+          )
+        : process.env.SOLOQ_TEST_PWSH;
+    const child = spawn(
+      shell,
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-File",
+        fileURLToPath(new URL("./mode-snapshot.ps1", import.meta.url)),
+        "-PipeTest",
+      ],
+      { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] },
+    );
+    const errors = [];
+    const worker = ownerPipe(
+      child,
+      () => {},
+      (value) => errors.push(value),
+    );
+    const stop = AbortSignal.timeout(15000);
+    try {
+      for (const port of [0, 55222, 0])
+        assert.equal(
+          await worker.check(port, stop),
+          "42-" +
+            (BigInt(Date.parse("2026-01-01T10:00:10Z")) + 11644473600000n) *
+              10000n,
+        );
+      await assert.rejects(worker.check(55223, stop));
+      assert.deepEqual(errors, ["socket"]);
+    } finally {
+      worker.close();
+    }
+  },
+);

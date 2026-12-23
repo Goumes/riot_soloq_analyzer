@@ -11,6 +11,12 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **AND** si falta el identificador de partida, tras una lectura inicial SHALL esperar confirmación explícita de correspondencia antes de sondear el reloj o aceptar cambios
 - **AND** cerrar, cambiar de perfil, perder la instancia o terminar la preparación SHALL cancelar las operaciones y liberar el vínculo sin activar capturas
 
+#### Scenario: No se logra el primer vínculo
+
+- **WHEN** la apertura se confirmó pero falla una comprobación al vincular
+- **THEN** la ficha SHALL indicar la etapa mediante un mensaje predefinido y conservar la revisión manual sin revelar la respuesta de League, los errores internos ni datos de la instalación
+- **AND** el host SHALL liberar los recursos de verificación sin reintentar órdenes
+
 #### Scenario: Seleccionar y fijar un punto
 
 - **WHEN** el jugador salta a una jugada sugerida o elige manualmente el instante 12:34

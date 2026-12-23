@@ -176,7 +176,7 @@ test("TLS exige la raíz fijada y rechaza el certificado inválido sin reintenta
     rejectUnauthorized: true,
     agent: false,
     signal: (attempts[0] as { signal: AbortSignal }).signal,
-    headers: {},
+    headers: { Accept: "application/json", "Accept-Encoding": "identity" },
   });
 });
 
@@ -257,10 +257,11 @@ test("no transmite una orden si el socket ya pertenece a otro proceso", async ()
     });
   }) as unknown as typeof request;
   const transport = replayTransport("root", () => false, send);
-  await assert.rejects(
-    transport({ paused: true }, signal, "one", () => {}),
-    /verificar/,
-  );
+  for (const payload of [undefined, { paused: true }]) {
+    await assert.rejects(transport(payload, signal, "one", () => {}), {
+      replayStage: "socket",
+    });
+  }
   assert.equal(sent, 0);
 });
 
@@ -283,6 +284,7 @@ function simulatePlayback(status: number, onOwnership = () => {}) {
         requests.push({ method: options.method, path: options.path, body });
         const response = Object.assign(new PassThrough(), {
           statusCode: status,
+          complete: true,
         });
         receive(response);
         if (!response.destroyed) {

@@ -4,37 +4,50 @@ import { fileURLToPath } from "node:url";
 import { connectLeagueStatus } from "./league-client.mjs";
 import { launchEnvironment, replayStatus } from "./replay-connection.mjs";
 import { riotRoot, sameOwner } from "./replay-windows.mjs";
-import { replayRuntime, replayTransport } from "./replay.mjs";
+import { ReplayError, replayRuntime, replayTransport } from "./replay.mjs";
 
 function requireReplay(condition) {
   if (!condition) throw new Error("Repetición sin verificar.");
 }
 
 // One outstanding request. A late reply must never authorize the next socket.
-export function ownerPipe(child, invalidate) {
+export function ownerPipe(child, invalidate, stage = () => {}) {
   let pending;
   let closed = false;
+  let exited = false;
   function close() {
     if (closed) return;
     closed = true;
-    child.kill();
+    if (!exited) child.kill();
     pending?.reject(new Error("Proceso sin verificar."));
     invalidate();
   }
   for (const stream of [child, child.stdin, child.stdout])
     stream.on("error", close);
-  child.once("exit", close);
+  child.once("exit", () => {
+    // The final failure line can still be buffered. Never accept a proof after exit.
+    exited = true;
+    if (!pending) close();
+  });
+  child.once("close", close);
   child.stdout.once("end", close);
   child.stdout.setEncoding("utf8");
   child.stdout.on("data", (chunk) => {
-    if (!pending) return close();
+    if (closed || !pending) return close();
     pending.buffer += chunk;
     if (pending.buffer.length > 64) return close();
     if (!pending.buffer.includes("\n")) return;
+    const failure = /^!(process|client|listener|socket)\r?\n$/.exec(
+      pending.buffer,
+    );
+    if (failure) {
+      stage(failure[1]);
+      return close();
+    }
     const match = /^(\d+):([1-9]\d{0,9}-[1-9]\d{0,18})\r?\n$/.exec(
       pending.buffer,
     );
-    if (!match || match[1] !== String(pending.port)) return close();
+    if (exited || !match || match[1] !== String(pending.port)) return close();
     pending.resolve(match[2]);
     pending = undefined;
   });
@@ -42,6 +55,7 @@ export function ownerPipe(child, invalidate) {
     signal.throwIfAborted();
     requireReplay(
       !closed &&
+        !exited &&
         !pending &&
         Number.isInteger(port) &&
         port >= 0 &&
@@ -60,7 +74,7 @@ export function ownerPipe(child, invalidate) {
   return { check, close };
 }
 
-function windowsOwner(env, invalidate) {
+function windowsOwner(env, invalidate, stage) {
   requireReplay(process.platform === "win32" && process.arch === "x64");
   const shell = join(
     process.env.SystemRoot,
@@ -77,13 +91,24 @@ function windowsOwner(env, invalidate) {
       env: { ...process.env, ...env },
     }),
     invalidate,
+    stage,
   );
 }
 
-async function playbackTransport(check) {
-  return replayTransport(await riotRoot(), (instance, socket, signal) =>
-    sameOwner(instance, socket, signal, check),
+async function playbackTransport(check, stage) {
+  return replayTransport(
+    await riotRoot(),
+    (instance, socket, signal) => sameOwner(instance, socket, signal, check),
+    undefined,
+    stage,
   );
+}
+
+async function verifyClient(session, signal) {
+  session.stage = "status";
+  const reason = await replayStatus(session.client, session.opening, signal);
+  if (reason) throw new ReplayError(reason);
+  signal.throwIfAborted();
 }
 
 // Only an observed watch from this profile can start a verification session.
@@ -119,23 +144,34 @@ export function candidateReplay(
     const launch = launchEnvironment(opening);
     requireReplay(launch);
     const stop = AbortSignal.any([signal, AbortSignal.timeout(45000)]);
+    session.stage = "client";
     const { client, root } = await connect(opening.identity, stop);
     if (stop.aborted) {
       client.close();
       stop.throwIfAborted();
     }
     session.client = client;
-    requireReplay(!(await replayStatus(client, opening, stop)));
-    stop.throwIfAborted();
-    session.worker = owner({ ...launch, SOLOQ_GAME_DIR: root }, invalidate);
+    await verifyClient(session, stop);
+    const stage = (value) => {
+      session.stage = value;
+    };
+    stage("worker");
+    session.worker = owner(
+      { ...launch, SOLOQ_GAME_DIR: root },
+      invalidate,
+      stage,
+    );
     const { check } = session.worker;
     const instance = await check(0, stop);
-    const exchange = await transport(check);
+    stage("tls");
+    const exchange = await transport(check, stage);
     stop.throwIfAborted();
     session.runtime = replayRuntime(async (request) => {
       requireReplay(settings.openingFor(target) === opening);
+      stage("listener");
       requireReplay((await check(0, request)) === instance);
-      requireReplay(!(await replayStatus(client, opening, request)));
+      await verifyClient(session, request);
+      stage("opening");
       requireReplay(settings.openingFor(target) === opening);
       return {
         instance,
@@ -151,11 +187,13 @@ export function candidateReplay(
   async function execute(target, command, signal) {
     signal.throwIfAborted();
     const opening = settings.openingFor(target);
-    requireReplay(opening && !opening.controller.signal.aborted);
+    if (!opening || opening.controller.signal.aborted)
+      throw new ReplayError("opening");
     if (command.action === "link") {
       reset();
       const session = {
         opening,
+        stage: "opening",
         controller: new AbortController(),
         invalidate() {
           if (active === session) reset();
@@ -189,7 +227,8 @@ export function candidateReplay(
       return result;
     } catch (error) {
       session.invalidate();
-      throw error;
+      if (error instanceof ReplayError) throw error;
+      throw new ReplayError(session.stage);
     } finally {
       session.busy = false;
     }

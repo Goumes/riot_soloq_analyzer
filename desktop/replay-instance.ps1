@@ -63,17 +63,55 @@ public static class SoloQImagePath {
 }
 
 function Get-ReplayOwner($Port, $Client, $Game, $Started) {
-    $games = @(Get-Process -Name 'League of Legends')
-    if ($games.Count -ne 1 -or $games[0].Id -ne $Game.Id -or $games[0].StartTime -ne $Started) { throw 'instance' }
+    # Query fresh process objects just as in the standalone mode comparison.
+    # A previous Process object may have lost access to a protected image.
+    try {
+        $games = @(Get-Process -Name 'League of Legends')
+        if ($games.Count -ne 1 -or $games[0].Id -ne $Game.Id) { throw 'instance' }
+        $current = $games[0]
+        if ($current.StartTime -ne $Started) { throw 'instance' }
+    } catch { throw 'process' }
+    try {
+        $launcher = Get-Process -Id $Client.Id
+        $since = $launcher.StartTime
+        if ($launcher.ProcessName -ne 'LeagueClient' -or
+            $since.ToFileTimeUtc() -ne [long]$env:SOLOQ_CLIENT_STARTED) { throw 'client' }
+    } catch { throw 'client' }
     if ($Port -eq 0) {
         $peers = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 2999 -State Listen)
     } else {
         $peers = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 2999 -RemoteAddress '127.0.0.1' -RemotePort $Port -State Established)
     }
-    $Game.Refresh()
-    $Client.Refresh()
-    if ($peers.Count -ne 1 -or $peers[0].OwningProcess -ne $Game.Id -or
-        $Game.HasExited -ne $false -or $Game.StartTime -ne $Started -or
-        $Client.HasExited -ne $false -or $Client.StartTime.ToFileTimeUtc() -ne [long]$env:SOLOQ_CLIENT_STARTED) { throw 'owner' }
-    return '{0}-{1}' -f $Game.Id,$Started.ToFileTimeUtc()
+    if ($peers.Count -ne 1 -or $peers[0].OwningProcess -ne $current.Id) { throw 'socket' }
+    try {
+        $launcher.Refresh()
+        if ($launcher.HasExited -ne $false -or $launcher.StartTime -ne $since) { throw 'client' }
+    } catch { throw 'client' }
+    try {
+        $current.Refresh()
+        if ($current.HasExited -ne $false -or $current.StartTime -ne $Started) { throw 'process' }
+        return '{0}-{1}' -f $current.Id,$Started.ToFileTimeUtc()
+    } catch { throw 'process' }
+}
+
+# Use explicit ASCII pipes. Interactive console settings must not affect framing.
+function Invoke-ReplayOwner($Client, $Game, $Started) {
+    $reader = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]::ASCII)
+    $writer = [IO.StreamWriter]::new([Console]::OpenStandardOutput(), [Text.Encoding]::ASCII)
+    $writer.AutoFlush = $true
+    $stage = 'process'
+    try {
+        while ($null -ne ($line = $reader.ReadLine())) {
+            if ($line -notmatch '^(0|[1-9][0-9]{0,4})$' -or [int]$line -gt 65535) { throw 'port' }
+            $stage = if ($line -eq '0') { 'listener' } else { 'socket' }
+            $owner = Get-ReplayOwner ([int]$line) $client $game $started
+            $writer.WriteLine(('{0}:{1}' -f $line,$owner))
+        }
+    } catch {
+        if ($_.Exception.Message -in 'process','client','socket') { $stage = $_.Exception.Message }
+        $writer.WriteLine('!' + $stage)
+    } finally {
+        $writer.Dispose()
+        $reader.Dispose()
+    }
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { api, currentProfileId } from "@/lib/client/api";
+import { api, ApiError, currentProfileId } from "@/lib/client/api";
 import { reviewingReplay } from "@/lib/client/history-return";
 import type { ReplayCommand, ReplayState } from "@/lib/domain/replay-control";
 import { Button, clock } from "./shared";
@@ -71,7 +71,10 @@ export function OfficialReplay({
     const controller = new AbortController();
     pending.current = controller;
     if (command.action !== "read" || pin) setWaiting(true);
-    if (command.action === "link") reviewingReplay(true);
+    if (command.action === "link") {
+      setError("");
+      reviewingReplay(true);
+    }
     try {
       const next = await api<ReplayState | null>(
         endpoint,
@@ -88,13 +91,19 @@ export function OfficialReplay({
       setError("");
       if (!next) reviewingReplay(false);
       if (pin && next) void mark(Math.floor(next.playback.time));
-    } catch {
+    } catch (error) {
       if (controller.signal.aborted) return;
       reviewingReplay(false);
       current.current = null;
       setState(null);
+      const reason =
+        error instanceof ApiError && error.status === 409
+          ? error.message
+          : "No se pudo contactar con el servicio local.";
       setError(
-        "Se perdió el vínculo o no se pudo verificar la repetición. Puedes seguir por texto.",
+        (command.action === "link"
+          ? "No se pudo vincular. "
+          : "Se perdió el vínculo. ") + reason,
       );
     } finally {
       if (pending.current === controller) {

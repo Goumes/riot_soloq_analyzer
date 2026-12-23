@@ -1,5 +1,5 @@
 # Internal helper. No command line inspection, game data or outbound connections.
-param([switch]$SelfTest)
+param([switch]$SelfTest, [switch]$PipeTest)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 function Get-Snapshot($client, $since, $game, $start, $peers, $parent, $version) {
@@ -16,7 +16,7 @@ function Get-Snapshot($client, $since, $game, $start, $peers, $parent, $version)
     } | ConvertTo-Json -Compress
 }
 
-if ($SelfTest) {
+if ($SelfTest -or $PipeTest) {
     $since = [datetime]'2026-01-01T10:00:00Z'
     $start = $since.AddSeconds(10)
     $client = [pscustomobject]@{ HasExited = $false; StartTime = $since }
@@ -71,11 +71,21 @@ if ($SelfTest) {
     & {
         $fake = [pscustomobject]@{ HasExited = $false; StartTime = $start; Id = 42 }
         $fake | Add-Member ScriptMethod Refresh {}
-        function Get-Process($Name) { if ($Name -eq 'League of Legends') { $fake } }
+        $client | Add-Member NoteProperty Id 9
+        $client | Add-Member NoteProperty ProcessName 'LeagueClient'
+        function Get-Process($Name, $Id) {
+            if ($Name -eq 'League of Legends') { return $fake }
+            if ($Id -eq 9) { return $client }
+        }
         function Get-NetTCPConnection($LocalAddress,$LocalPort,$RemoteAddress,$RemotePort,$State) {
             if ($LocalAddress -ne '127.0.0.1' -or $LocalPort -ne 2999) { throw 'address' }
             if ($State -eq 'Listen' -and !$RemotePort) { return $listener }
             if ($State -eq 'Established' -and $RemoteAddress -eq '127.0.0.1' -and $RemotePort -eq 55222) { return $listener }
+        }
+        if ($PipeTest) {
+            if (![Console]::IsOutputRedirected -or ![Console]::IsInputRedirected) { exit 1 }
+            Invoke-ReplayOwner $client $fake $start
+            return
         }
         foreach ($port in 0,55222) {
             if ((Get-ReplayOwner $port $client $fake $start) -ne ('42-' + $start.ToFileTimeUtc())) { throw 'port' }
@@ -86,12 +96,13 @@ if ($SelfTest) {
             $port = if ($case -eq 'peer') { 55223 } else { 55222 }
             $fake.HasExited = $case -eq 'game'
             try {
+                $expected = if ($case -eq 'game') { 'process' } elseif ($case -eq 'client') { 'client' } else { 'socket' }
                 $null = Get-ReplayOwner $port $client $fake $start
                 throw 'unexpected acceptance'
-            } catch { if ($_.Exception.Message -ne 'owner') { throw } }
+            } catch { if ($_.Exception.Message -ne $expected) { throw } }
         }
     }
-    'OK - synthetic process and listener checks'
+    if (!$PipeTest) { 'OK - synthetic process and listener checks' }
     return
 }
 

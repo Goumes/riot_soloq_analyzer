@@ -34,3 +34,16 @@ export const connectionStatus = z.enum([
   "unavailable",
 ]);
 export type ConnectionStatus = z.infer<typeof connectionStatus>;
+
+export const preparationStatus = z.enum([
+  "enabled",
+  "already",
+  "running",
+  "pending",
+  "restored",
+  "unchanged",
+  "conflict",
+  "busy",
+  "unavailable",
+]);
+export type PreparationStatus = z.infer<typeof preparationStatus>;

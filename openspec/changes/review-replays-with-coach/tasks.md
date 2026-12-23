@@ -10,6 +10,7 @@
 
 - [ ] 2.1 Implementar y documentar el acceso local restringido a Replay API. Registrar revisión de las políticas de Riot y ensayo en Windows con cuenta estándar. Probar certificado inválido, API desactivada, partida discordante, identificación manual, sesión en curso, espectador y cambio de modo durante TLS. Mantener el acceso desactivado donde falte verificación.
 - [ ] 2.2 Enlazar reloj, pausa, salto y reanudación con los puntos de revisión. Probar pérdida de conexión y cambio de perfil, conservar la consulta manual y comprobar que cerrar la repetición vinculada y volver a SoloQ Lab no solicita partidas a Riot, incluso tras un minuto con la opción activa.
+- [ ] 2.3 Gestionar automáticamente la activación temporal de Replay API desde la ficha del candidato. Verificar en Windows con cuenta estándar el ajuste previo activo, desactivado o ausente, conflicto, cierre, cambio de perfil, recuperación y conservación del resto del archivo.
 
 ## 3. Capturas opcionales
 

@@ -28,6 +28,7 @@ import {
   localBackupRuntime,
   replayRuntime,
   replayCheck,
+  replaySettings,
 } from "./resources.ts";
 import { buildBootstrap } from "./bootstrap.ts";
 import {
@@ -187,6 +188,8 @@ export const handler = route(
       runtimeSecret("SOLOQ_DESKTOP_PERSISTENT") === "1";
     const replay = persistentDesktop ? replayRuntime() : undefined;
     const diagnostic = persistentDesktop && !replay ? replayCheck() : undefined;
+    const settings = persistentDesktop ? replaySettings() : undefined;
+    const settingsGeneration = settings?.generation;
     const generation = replay?.generation;
     const profiles = profilesRepository(owner);
     if (resource === "profiles" && !identifier && method === "GET")
@@ -202,6 +205,7 @@ export const handler = route(
       );
       await profiles.select(input.id);
       replay?.reset();
+      await settings?.reset();
       return json({ ok: true });
     }
     if (resource === "profiles" && !identifier && method === "POST") {
@@ -227,17 +231,24 @@ export const handler = route(
       return json(await profiles.update(profileId, await body(request)));
     const repo = repository(profileId, owner);
     if (
-      resource === "replay-check" &&
+      (resource === "replay-check" || resource === "replay-settings") &&
       identifier &&
       path.length === 2 &&
       method === "POST"
     ) {
-      if (!diagnostic) throw new HttpError(404, "Diagnóstico no disponible.");
-      parse(z.object({}).strict(), await body(request, 128));
+      if (resource === "replay-check" ? !diagnostic : !settings)
+        throw new HttpError(404, "Preparación no disponible.");
       if (candidate !== profileId || profileId !== (await profiles.preferred()))
         throw new HttpError(409, "Vuelve a seleccionar tu perfil.");
-      const { diagnoseReplay } = await import("./replay-control.ts");
-      return diagnoseReplay(request, repo, identifier, diagnostic);
+      const { prepareReplay } = await import("./replay-control.ts");
+      return prepareReplay(
+        request,
+        repo,
+        identifier,
+        resource === "replay-check"
+          ? { diagnostic }
+          : { settings, generation: settingsGeneration },
+      );
     }
     if (
       resource === "replay" &&

@@ -30,3 +30,10 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **WHEN** el jugador solicita el diagnóstico del candidato desde una partida terminada de su perfil activo
 - **THEN** el host limita la prueba a la conexión local y TLS, sin HTTP al juego, y muestra solo un estado sin datos privados
 - **AND** incluso con TLS válido conserva el marcado manual sin habilitar control, captura ni inferencia
+
+#### Scenario: Preparar y restituir Replay API sin editar archivos a mano
+
+- **WHEN** el jugador inicia la revisión oficial de una partida terminada en el candidato
+- **THEN** SoloQ SHALL preparar automáticamente el ajuste antes de abrir la repetición y conservar intacta una activación previa
+- **AND** al terminar, salir o cambiar de perfil SHALL restituir su propio cambio, con recuperación tras interrupción y sin reemplazar otros ajustes
+- **AND** ante instalación ambigua, archivo ocupado o juego abierto SHALL conservar la revisión manual y explicar el impedimento sin elevar permisos ni habilitar el control

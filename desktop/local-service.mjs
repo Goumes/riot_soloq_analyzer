@@ -111,6 +111,7 @@ export async function withLocalService(directory, session, visit, {
   riotSync,
   startCoach,
   checkReplay,
+  settings,
   fetchRiotAsset = globalThis.fetch,
   upstream = globalThis.fetch,
 } = {}) {
@@ -148,6 +149,10 @@ export async function withLocalService(directory, session, visit, {
   let riotAssets;
   try {
     env.DB = db;
+    if (settings) {
+      await settings.reset();
+      env.SOLOQ_REPLAY_SETTINGS = settings;
+    }
     if (checkReplay) env.SOLOQ_REPLAY_CHECK = (signal) =>
       checkReplay(AbortSignal.any([signal, coachStartup.signal]));
     if (riotKey) env.RIOT_API_KEY = riotKey;
@@ -191,6 +196,12 @@ export async function withLocalService(directory, session, visit, {
           ...(!["GET", "HEAD"].includes(method) && { body: requestBody(incoming), duplex: "half" }),
         });
         const response = await worker.fetch(request, env);
+        // A reload can cancel the outgoing page's keepalive before it arrives.
+        // Only a successful authenticated top-level navigation ends its lease.
+        if (settings && response.ok && method === "GET" &&
+            headers.get("sec-fetch-dest") === "document" &&
+            ["/", "/index.html"].includes(new URL(request.url).pathname))
+          await settings.reset();
         if (!incoming.complete) outgoing.setHeader("Connection", "close");
         outgoing.writeHead(response.status, Object.fromEntries(response.headers));
         if (response.body) await pipeline(Readable.fromWeb(response.body), outgoing);
@@ -220,7 +231,9 @@ export async function withLocalService(directory, session, visit, {
     return await visit(app, db);
   } finally {
     try {
+      delete env.SOLOQ_REPLAY_SETTINGS;
       coachStartup.abort();
+      await settings?.close();
       await env.SOLOQ_COACH_READY;
       await coach?.close();
     } finally {

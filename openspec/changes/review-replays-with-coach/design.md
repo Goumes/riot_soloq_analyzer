@@ -20,7 +20,7 @@ Reutilizar la anotación y los turnos existentes para abrir el intercambio desde
 
 ### Repetición oficial en Windows
 
-El jugador abre la repetición en League of Legends y la vincula desde SoloQ Lab. Ofrecer instrucciones para habilitar manualmente la [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) mediante `EnableReplayApi=1` en `game.cfg` si hace falta. Verificar las [políticas de Riot](https://developer.riotgames.com/policies/general), el estado de revisión del producto y la compatibilidad de la versión antes de habilitar la integración.
+El jugador abre la repetición en League of Legends y la vincula desde SoloQ Lab. El candidato prepara la [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) a petición del jugador antes de abrir la repetición. Gestiona únicamente `EnableReplayApi` en la sección General de game.cfg. Verificar las [políticas de Riot](https://developer.riotgames.com/policies/general), el estado de revisión del producto y la compatibilidad de la versión antes de habilitar la integración.
 
 El host Tauri limita la conexión a la dirección local de Replay API con certificado validado. Admitir únicamente lectura y control de reproducción mediante GET y POST de `/replay/playback`, con parámetros validados. Consultar el reloj solo durante la revisión activa. El puerto abierto por sí solo resulta insuficiente para acreditar una repetición. Verificar el modo y contrastar la partida si hay identificador. Si falta el identificador, pedir al jugador confirmar la correspondencia y mostrar el origen manual. Bloquear control y captura ante discrepancia, sesión ambigua, juego en curso o pérdida de vínculo. Conservar la revisión manual del historial.
 
@@ -90,3 +90,9 @@ Antes de conectar el servicio hay que comprobar la legibilidad, medir el cuerpo 
 ### Diagnóstico de conexión del candidato
 
 En el clon Windows, antes del vínculo, el jugador puede solicitar una comprobación puntual desde una partida terminada. Separar esta capacidad del control. El servicio local valida sesión, perfil activo y partida y ejecuta el protocolo TLS con cuenta estándar, raíz pública fijada y propietario del extremo servidor comprobado antes y después. No sondear automáticamente, transmitir HTTP al juego ni deducir modo, versión o identidad de partida del resultado. Devolver solo un estado cerrado y mantener el marcado manual. El instalador queda fuera del ensayo.
+
+### Preparación automática y reversible del candidato
+
+El jugador inicia la revisión explícitamente desde una partida terminada. Navegar por la ficha no cambia League. Limitar la operación a la instalación local del host y al perfil activo. La web nunca propone archivos, rutas ni valores de configuración. No elevar permisos. No editar mientras se ejecuta el juego. Conservar una activación preexistente. Si se cambia un cero o se añade una clave ausente, guardar primero una marca local recuperable, vinculada a la instalación y sin copiar el archivo al perfil. Conservar los demás ajustes, codificación y saltos de línea. Ante ambigüedad, enlaces o conflicto, abstenerse de escribir.
+
+Al terminar, salir de la revisión o cambiar de perfil, restaurar solo el cambio propio. Si el juego sigue abierto o el archivo está ocupado, reintentar con SoloQ abierto o en el siguiente inicio. Una solicitud atrasada no debe terminar otra revisión. La configuración pertenece a la instalación y es independiente del vínculo. La activación no prueba el modo, la versión, la identidad de la partida ni la disponibilidad efectiva en un proceso ya iniciado. Mantener el marcado manual.

@@ -1,0 +1,146 @@
+import { mkdtemp, rm, mkdir, writeFile, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { randomBytes, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import assert from "node:assert/strict";
+const { chromium } = createRequire(
+  new URL("../../web/package.json", import.meta.url),
+)("@playwright/test");
+const { syntheticDocument } = await import("../desktop-dashboard/worker.mjs");
+const { withLocalService } = await import("../../desktop/local-service.mjs");
+const doc = await syntheticDocument(["EUW1_9000001"]);
+const dir = await mkdtemp(join(tmpdir(), "soloq-browser-replay-"));
+const client = fetch;
+const session = randomBytes(32).toString("hex");
+let count = 0;
+const { replaySettings } = await import("../../desktop/replay-settings.mjs");
+await mkdir(dir + "/Config");
+await mkdir(dir + "/Game");
+await writeFile(dir + "/Game/League of Legends.exe", "synthetic");
+const cfg = dir + "/Config/game.cfg";
+const original = "[General]\r\nEnableReplayApi=0\r\nOther=abc";
+await writeFile(cfg, original);
+const settings = replaySettings(
+  dir,
+  async () => dir,
+  async () => "closed",
+);
+try {
+  await withLocalService(
+    dir,
+    session,
+    async (entry) => {
+      const headers = { "X-SoloQ-Desktop-Session": session };
+      const imported = await client(new URL("api/import", entry), {
+        method: "POST",
+        headers: {
+          ...headers,
+          Origin: entry.origin,
+          "Content-Type": "application/json",
+          "X-SoloQ-Profile": "default",
+        },
+        body: JSON.stringify(doc),
+      });
+      assert.equal(imported.status, 200);
+      const prepare = async (
+        payload,
+        profile = "default",
+        match = "EUW1_9000001",
+      ) => {
+        const result = await client(
+          new URL("api/replay-settings/" + match, entry),
+          {
+            method: "POST",
+            headers: {
+              ...headers,
+              Origin: entry.origin,
+              "Content-Type": "application/json",
+              "X-SoloQ-Profile": profile,
+            },
+            body: JSON.stringify(payload),
+          },
+        );
+        await result.body.cancel();
+        return result.status;
+      };
+      const command = { action: "start", token: randomUUID() };
+      assert.equal(await prepare({ ...command, path: "unexpected" }), 400);
+      assert.equal(await prepare(command, ""), 409);
+      assert.equal(await prepare(command, "default", "EUW1_9000002"), 409);
+      assert.equal(await readFile(cfg, "utf8"), original);
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage();
+        await page.route("**/*", (route) =>
+          new URL(route.request().url()).origin === entry.origin
+            ? route.continue({
+                headers: { ...route.request().headers(), ...headers },
+              })
+            : route.abort(),
+        );
+        await page.goto(entry.href + "#matches?match=EUW1_9000001&tab=replay");
+        const button = page.getByRole("button", {
+          name: "Comprobar conexión con League",
+        });
+        await button.waitFor({ timeout: 15000 });
+        assert.equal(count, 0);
+        const start = page.getByRole("button", {
+          name: "Preparar repetición en League",
+        });
+        await start.click({ timeout: 5000 });
+        await page
+          .getByText(/Replay API activada temporalmente/)
+          .waitFor({ timeout: 20000 });
+        assert.equal(
+          await readFile(cfg, "utf8"),
+          original.replace("Api=0", "Api=1"),
+        );
+        await button.click();
+        await page
+          .getByText(/El modo y la partida siguen sin verificar/)
+          .waitFor({ timeout: 8000 });
+        assert.equal(count, 1);
+        assert.equal(
+          await page
+            .getByRole("button", { name: "Vincular repetición oficial" })
+            .count(),
+          0,
+        );
+        await page
+          .getByLabel("Instante de juego", { exact: false })
+          .fill("12:34", { timeout: 5000 });
+        await page
+          .getByRole("button", { name: "Terminar revisión oficial" })
+          .click();
+        await page
+          .getByText(/Ajuste de League restaurado/)
+          .waitFor({ timeout: 20000 });
+        assert.equal(await readFile(cfg, "utf8"), original);
+        await start.click();
+        await page
+          .getByText(/Replay API activada temporalmente/)
+          .waitFor({ timeout: 20000 });
+        await page.reload();
+
+        assert.equal(await readFile(cfg, "utf8"), original);
+        console.log("OK · activación y restauración en ficha y tras recargar");
+        console.log(
+          "OK · Chromium → servicio compilado → comprobación simulada, marcado manual",
+        );
+      } finally {
+        await browser.close();
+      }
+    },
+    {
+      settings,
+      checkReplay: async () => {
+        count++;
+        return "tls";
+      },
+      fetchRiotAsset: async () => new Response(null, { status: 404 }),
+    },
+  );
+} finally {
+  await rm(dir, { recursive: true, force: true });
+}

@@ -1,4 +1,8 @@
-import { connectionStatus } from "../domain/replay-control.ts";
+import { z } from "zod";
+import {
+  connectionStatus,
+  preparationStatus,
+} from "../domain/replay-control.ts";
 import {
   replayCommand,
   type ReplayCommand,
@@ -70,14 +74,63 @@ async function finishedMatch(repo: Repository, id: string) {
   return match;
 }
 
-export async function diagnoseReplay(
+const preparation = z
+  .object({
+    action: z.enum(["start", "finish"]),
+    token: z.string().uuid(),
+  })
+  .strict();
+
+export interface ReplaySettings {
+  readonly generation: number;
+  execute(
+    target: { profile: string; match: string },
+    command: z.infer<typeof preparation>,
+    signal: AbortSignal,
+    generation: number,
+  ): Promise<unknown>;
+  reset(): Promise<unknown>;
+}
+
+export async function prepareReplay(
   request: Request,
   repo: Repository,
   id: string,
-  check: (signal: AbortSignal) => Promise<unknown>,
+  runtime: {
+    diagnostic?: (signal: AbortSignal) => Promise<unknown>;
+    settings?: ReplaySettings;
+    generation?: number;
+  },
 ) {
-  await finishedMatch(repo, id);
-  request.signal.throwIfAborted();
-  const result = connectionStatus.safeParse(await check(request.signal));
+  const data = await body(request, 128);
+  const input = preparation.safeParse(data);
+  const { diagnostic, settings, generation } = runtime;
+  if (
+    diagnostic ? !z.object({}).strict().safeParse(data).success : !input.success
+  )
+    throw new HttpError(400, "Solicitud de preparación inválida.");
+  if (!input.success || input.data.action !== "finish") {
+    await finishedMatch(repo, id);
+    request.signal.throwIfAborted();
+  }
+  if (diagnostic) {
+    const result = connectionStatus.safeParse(await diagnostic(request.signal));
+    return json({ status: result.success ? result.data : "unavailable" });
+  }
+  if (
+    !settings ||
+    !input.success ||
+    generation === undefined ||
+    generation !== settings.generation
+  )
+    throw new HttpError(409, "La sesión de revisión cambió.");
+  const result = preparationStatus.safeParse(
+    await settings.execute(
+      { profile: repo.profileId, match: id },
+      input.data,
+      request.signal,
+      generation,
+    ),
+  );
   return json({ status: result.success ? result.data : "unavailable" });
 }

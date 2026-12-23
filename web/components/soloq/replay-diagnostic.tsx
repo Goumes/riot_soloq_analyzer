@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, currentProfileId } from "@/lib/client/api";
 import type { ConnectionStatus } from "@/lib/domain/replay-control";
+import { ReplayPreparation } from "./replay-preparation";
 import { Button } from "./shared";
 
 const messages: Record<ConnectionStatus, string> = {
@@ -51,9 +52,10 @@ export function ReplayDiagnostic({
 
   return (
     <div>
-      <p>
-        Abre una repetición descargada en League. Esta prueba solo comprueba la
-        conexión local. No lee ni controla la partida.
+      <ReplayPreparation profile={profile} match={match} />
+      <p className="muted">
+        Con la repetición abierta, puedes comprobar la conexión sin leer ni
+        controlar la partida.
       </p>
       <Button variant="ghost" disabled={busy} onClick={check}>
         {busy ? "Comprobando…" : "Comprobar conexión con League"}

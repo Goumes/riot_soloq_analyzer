@@ -36,7 +36,7 @@ const baseSettings = replaySettings(
   async () => "closed",
 );
 const { withReplayLaunch } = await import("../../desktop/replay-launch.mjs");
-let available = "missingOrExpired";
+let available;
 const operations = [];
 const settings = withReplayLaunch(
   baseSettings,
@@ -128,11 +128,25 @@ try {
           exact: true,
         });
         assert.deepEqual(operations, []);
-        await launch.click({ timeout: 5000 });
-        await page
-          .getByText(/League indica que la repetición/)
-          .waitFor({ timeout: 6000 });
-        assert.equal(await readFile(cfg, "utf8"), original);
+        for (const [state, message] of [
+          [
+            "missingOrExpired",
+            /League indica que la repetición no está disponible/,
+          ],
+          ["incompatible", /La repetición no es compatible con esta versión/],
+          ["unknown", /League no pudo confirmar la disponibilidad/],
+        ]) {
+          available = state;
+          await launch.click({ timeout: 5000 });
+          await page.getByText(message).waitFor({ timeout: 6000 });
+          assert.equal(await readFile(cfg, "utf8"), original);
+          assert.ok(
+            !operations.some((op) =>
+              ["create", "download", "watch"].includes(op),
+            ),
+          );
+          assert.ok(await launch.isEnabled());
+        }
         available = "download";
         await launch.click();
         await page
@@ -152,7 +166,7 @@ try {
           .waitFor({ timeout: 20000 });
         assert.equal(await readFile(cfg, "utf8"), original);
         console.log(
-          "OK · indisponibilidad, descarga única, apertura y restauración en ficha",
+          "OK · indisponibilidad, incompatibilidad, estado desconocido, descarga única, apertura y restauración en ficha",
         );
         const start = page.getByRole("button", {
           name: "Preparar para abrir manualmente",

@@ -1,5 +1,13 @@
 # Verificación de la repetición oficial
 
+## Resultado positivo de la apertura en Windows
+
+El 23 de diciembre de 2026, en el clon conjunto de Windows x64 `711775f69954136705e938e2c3282e3038ff0123` con el código de `14c377db405fa4fcc4af01a429b57299182a01fd`, el jugador comunicó el resultado de **Comprobar conexión con League** desde la ficha.
+
+> La conexión TLS, el proceso y la versión coinciden con la apertura. League indica repetición. La partida sigue sin identificar y el control está desactivado.
+
+La respuesta `linkedTls` exige la misma instancia del cliente, fase None, reproducción afirmativa y partida negativa antes y después de la prueba, inicio del juego dentro del intervalo de la orden, padre coincidente, ruta esperada, versión del archivo coincidente con League y comprobación del propietario de la conexión TLS. Se resuelve la incertidumbre de versión para esta apertura. La prueba no registra el número de versión ni acredita la identidad del contenido, una conexión posterior, un comando de reproducción, capturas o el instalador. No hace falta repetir estos ensayos para pasar al adaptador.
+
 ## Comprobar el proceso desde la ficha después de abrir
 
 Este ensayo del 23 de diciembre sustituye la necesidad de volver a ejecutar el contraste externo en este equipo. Usar el clon conjunto de Windows x64 `14c377db405fa4fcc4af01a429b57299182a01fd` con los cambios de `ee7209a4839a695c944b6364bb908c49e1876b80` de la PR #96.

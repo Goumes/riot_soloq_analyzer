@@ -174,6 +174,7 @@ async function open(
   settings,
   connect,
   wait,
+  remember,
 ) {
   const known = scope(target);
   if (!known) return "metadata";
@@ -220,9 +221,22 @@ async function open(
         failure = "metadata";
       else {
         await call("watch");
+        const sent = client.watchSentAt;
         signal.throwIfAborted();
         const result = await observeOpening(client, version, signal, wait);
         signal.throwIfAborted();
+        if (
+          result === "replayReported" &&
+          client.identity &&
+          Number.isSafeInteger(sent)
+        ) {
+          remember({
+            sent,
+            observed: Date.now(),
+            identity: client.identity,
+            version,
+          });
+        }
         if (result !== "gameReported") return result;
         failure = result;
       }
@@ -261,16 +275,33 @@ export function withReplayLaunch(
   wait = delay,
 ) {
   let pending;
+  let opening;
+  function forget() {
+    opening?.controller.abort();
+    opening = undefined;
+  }
   let closed = false;
   const retired = new Set();
   return {
     get generation() {
       return settings.generation;
     },
+    openingFor(target) {
+      if (
+        !opening ||
+        !settings.prepared ||
+        !target ||
+        !same(opening, target) ||
+        opening.generation !== settings.generation
+      )
+        return;
+      return opening;
+    },
     async execute(target, command, signal, expected) {
       const { action, token } = command;
       if (closed || expected !== settings.generation) return "unavailable";
       if (action === "finish") {
+        if (opening?.token === token && same(opening, target)) forget();
         retired.add(token);
         if (retired.size > 256) retired.delete(retired.values().next().value);
         const cancelling =
@@ -304,17 +335,37 @@ export function withReplayLaunch(
           settings,
           connect,
           wait,
+          (evidence) => {
+            if (
+              closed ||
+              stop.aborted ||
+              expected !== settings.generation ||
+              !settings.prepared
+            )
+              return;
+            forget();
+            opening = {
+              ...evidence,
+              profile: target.profile,
+              match: target.match,
+              token,
+              generation: expected,
+              controller: new AbortController(),
+            };
+          },
         );
       } finally {
         pending = undefined;
       }
     },
     reset() {
+      forget();
       pending?.controller.abort();
       return settings.reset();
     },
     close() {
       closed = true;
+      forget();
       pending?.controller.abort();
       return settings.close();
     },

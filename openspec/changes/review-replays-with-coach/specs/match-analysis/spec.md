@@ -37,6 +37,12 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **THEN** el host limita la prueba a la conexión local y TLS, sin HTTP al juego, y muestra solo un estado sin datos privados
 - **AND** incluso con TLS válido conserva el marcado manual sin habilitar control, captura ni inferencia
 
+#### Scenario: Comprobar la apertura desde la misma ficha
+
+- **WHEN** el jugador comprueba la conexión tras abrir una repetición desde SoloQ Lab
+- **THEN** el host SHALL contrastar el cliente y el modo antes y después de TLS, la relación temporal y de proceso con la apertura, el propietario de la conexión y la versión, sin enviar HTTP al juego
+- **AND** SHALL descartar la referencia al terminar o cambiar de perfil y no atribuir un resultado a otra partida ni habilitar controles con el diagnóstico
+
 #### Scenario: Preparar y restituir Replay API sin editar archivos a mano
 
 - **WHEN** el jugador inicia la revisión oficial de una partida terminada en el candidato

@@ -246,7 +246,7 @@ export const handler = route(
         repo,
         identifier,
         resource === "replay-check"
-          ? { diagnostic }
+          ? { diagnostic, settings, generation: settingsGeneration }
           : { settings, generation: settingsGeneration },
       );
     }

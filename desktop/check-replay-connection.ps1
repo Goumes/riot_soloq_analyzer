@@ -1,4 +1,5 @@
 # Windows candidate only. No HTTP, system trust changes or application data.
+param([switch]$Linked)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 function Test-Owner($Tcp, $Game, $Started) {
@@ -68,6 +69,13 @@ public static class SoloQReplayTlsV1 {
     }
 }
 '@
+        $result = 'tls'
+        if ($Linked) {
+            $stage = 'launchProcess'
+            . (Join-Path $PSScriptRoot 'replay-instance.ps1')
+            $result = Get-LaunchStatus $game $started
+            if ($result -in 'launchProcess','imageMismatch') { return $result }
+        }
         $stage = 'connection'
         $tcp = [Net.Sockets.TcpClient]::new()
         if (!$tcp.ConnectAsync([Net.IPAddress]::Loopback, 2999).Wait(3000)) { return $stage }
@@ -77,7 +85,7 @@ public static class SoloQReplayTlsV1 {
         $ssl = [SoloQReplayTlsV1]::Connect($tcp, $der)
         $stage = 'owner'
         if (!(Test-Owner $tcp $game $started)) { return $stage }
-        return 'tls'
+        return $result
     } catch { return $stage }
     finally {
         if ($ssl) { $ssl.Dispose() }

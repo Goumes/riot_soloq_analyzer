@@ -34,9 +34,10 @@ function harness(states, overrides = {}, restore = "restored") {
       events.push(command.action);
       if (command.action === "start") {
         this.prepared = true;
+        this.token = command.token;
         return "enabled";
       }
-      if (!this.prepared) return "unavailable";
+      if (!this.prepared || this.token !== command.token) return "unavailable";
       this.prepared = false;
       return restore;
     },
@@ -51,6 +52,10 @@ function harness(states, overrides = {}, restore = "restored") {
   const connect = async (id) => {
     assert.equal(id, "123");
     return {
+      identity: { pid: "1234", started: "14444", port: 4567 },
+      get watchSentAt() {
+        return overrides.stamp ? overrides.stamp() : Date.now();
+      },
       async call(name, signal, fields) {
         signal.throwIfAborted();
         events.push(name);
@@ -203,7 +208,7 @@ test("solo permite una sesión del cliente en HTTPS y operaciones acotadas", asy
     Buffer.from("LeagueClient:12:2345:synthetic:https"),
   );
   const signal = new AbortController().signal;
-  for (const mode of ["valid", "untrusted", "owner", "early"]) {
+  for (const mode of ["valid", "untrusted", "owner", "early", "changedOwner"]) {
     const seen = [];
     const send = (options, callback) => {
       assert.equal(options.hostname, "127.0.0.1");
@@ -241,10 +246,13 @@ test("solo permite una sesión del cliente en HTTPS y operaciones acotadas", asy
       "test",
       async () => mode !== "owner" && "instance",
       send,
+      mode === "changedOwner" ? "another instance" : undefined,
     );
     await assert.rejects(transport.call("other", signal));
     if (mode === "valid") {
+      assert.equal(transport.watchSentAt, undefined);
       assert.equal(await transport.call("watch", signal), true);
+      assert.ok(Number.isSafeInteger(transport.watchSentAt));
       assert.deepEqual(seen, [
         "Authorization",
         "Content-Type",
@@ -252,6 +260,7 @@ test("solo permite una sesión del cliente en HTTPS y operaciones acotadas", asy
       ]);
     } else {
       await assert.rejects(transport.call("watch", signal));
+      assert.equal(transport.watchSentAt, undefined);
       assert.deepEqual(seen, []);
     }
     transport.close();
@@ -301,4 +310,40 @@ test("si League informa de partida activa cierra y avisa de la restauración pen
   );
   assert.equal(await run(), "gamePending");
   assert.equal(events.at(-1), "finish");
+});
+
+test("una apertura observada pertenece solo a la ficha y vida de la preparación", async () => {
+  for (const end of ["finish", "reset", "close", "missing"]) {
+    let accepted = false;
+    const { host, run } = harness(["watch"], {
+      watch: () => {
+        accepted = true;
+      },
+      stamp: () => (end === "missing" ? undefined : Date.now()),
+      config: () => ({
+        ...config,
+        gameVersion: "16.1.1.1",
+        isPlayingReplay: accepted,
+      }),
+    });
+    assert.equal(host.openingFor(target), undefined);
+    assert.equal(await run(), "replayReported");
+    assert.equal(host.openingFor({ ...target, match: "EUW1_234" }), undefined);
+    assert.equal(host.openingFor({ ...target, profile: "other" }), undefined);
+    const ref = host.openingFor(target);
+    if (end === "missing") {
+      assert.equal(ref, undefined);
+      continue;
+    }
+    assert.equal(ref.version, "16.1.1.1");
+    assert.equal(ref.identity.pid, "1234");
+    if (end === "finish") {
+      await run("finish", "another");
+      assert.equal(ref.controller.signal.aborted, false);
+      assert.equal(host.openingFor(target), ref);
+      await run("finish");
+    } else await host[end]();
+    assert.equal(ref.controller.signal.aborted, true);
+    assert.equal(host.openingFor(target), undefined);
+  }
 });

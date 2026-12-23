@@ -82,9 +82,11 @@ function send(
 export function ReplayPreparation({
   profile,
   match,
+  onPreparing,
 }: {
   profile: string;
   match: string;
+  onPreparing: (busy: boolean) => void;
 }) {
   const endpoint = "/api/replay-settings/" + encodeURIComponent(match);
   const review = useRef<string | null>(null);
@@ -125,6 +127,7 @@ export function ReplayPreparation({
     const controller = new AbortController();
     pending.current = controller;
     review.current = token;
+    onPreparing(true);
     setBusy(action);
     setMessage("");
     reviewingReplay(true, window, token);
@@ -172,6 +175,7 @@ export function ReplayPreparation({
       if (pending.current === controller) {
         pending.current = null;
         setBusy(null);
+        onPreparing(false);
       }
     }
   }

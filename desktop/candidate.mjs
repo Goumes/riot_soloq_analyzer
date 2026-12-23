@@ -37,10 +37,10 @@ try {
     const syncConfig = installed ? await readRiotSyncConfiguration() : undefined;
     const riotSync = syncConfig && createRiotSyncSession(syncConfig, directory);
     const riotKey = syncConfig !== undefined ? undefined : await readRiotCredential(directory);
-    const checkReplay = installed ? undefined : (await import("./replay-connection.mjs")).connectionCheck();
     const settings = installed ? undefined : (await import("./replay-launch.mjs")).withReplayLaunch(
       (await import("./replay-settings.mjs")).replaySettings(directory),
     );
+    const checkReplay = installed ? undefined : (await import("./replay-connection.mjs")).connectionCheck(undefined, settings);
     await withLocalService(directory, session, async (url) => {
       if (!process.connected) return;
       console.log(`SoloQ Lab · ${url.href} · PID ${process.pid}`);

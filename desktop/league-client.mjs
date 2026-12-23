@@ -113,6 +113,7 @@ export function clientTransport(
   ca,
   verify = verifyPeer,
   send = request,
+  expectedStart,
 ) {
   const agent = new Agent({
     keepAlive: true,
@@ -120,8 +121,16 @@ export function clientTransport(
     maxCachedSessions: 0,
   });
   const verified = new WeakSet();
-  let instance;
+  let instance = expectedStart;
+  let watchSentAt;
   return {
+    get watchSentAt() {
+      return watchSentAt;
+    },
+    get identity() {
+      if (!instance) return undefined;
+      return { pid: session.pid, port: session.port, started: instance };
+    },
     close: () => agent.destroy(),
     async call(name, signal, fields) {
       signal.throwIfAborted();
@@ -204,7 +213,9 @@ export function clientTransport(
               if (data) req.setHeader("Content-Type", "application/json");
               stage = "clientProtocol";
               sent = true;
-              req.end(data ? JSON.stringify(data) : undefined);
+              const body = data ? JSON.stringify(data) : undefined;
+              if (name === "watch") watchSentAt = Date.now();
+              req.end(body);
             } catch {
               req.destroy();
               reject(new ClientError(stage));
@@ -221,10 +232,38 @@ export function clientTransport(
 export async function connectLeague(id, signal) {
   const root = await installation();
   if ((await checkWindows(root)) !== "closed") return "running";
+  return openSession(root, id, signal);
+}
+
+export async function connectLeagueStatus(identity, signal) {
+  const root = await installation();
+  check((await checkWindows(root)) === "running");
+  const client = await openSession(root, null, signal, identity);
+  return { client, root };
+}
+
+async function openSession(root, id, signal, identity) {
   const bytes = await readLocalFile(join(root, "lockfile"));
   try {
     signal.throwIfAborted();
-    return clientTransport(clientSession(bytes), id, await riotRoot());
+    const session = clientSession(bytes);
+    check(session.port !== 2999);
+    if (id === null)
+      check(
+        identity &&
+          identity.pid === session.pid &&
+          identity.port === session.port &&
+          typeof identity.started === "string" &&
+          /^[1-9]\d{0,18}$/.test(identity.started),
+      );
+    return clientTransport(
+      session,
+      id,
+      await riotRoot(),
+      verifyPeer,
+      request,
+      identity?.started,
+    );
   } finally {
     bytes.fill(0);
   }

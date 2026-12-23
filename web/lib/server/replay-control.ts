@@ -106,7 +106,10 @@ export async function prepareReplay(
   repo: Repository,
   id: string,
   runtime: {
-    diagnostic?: (signal: AbortSignal) => Promise<unknown>;
+    diagnostic?: (
+      signal: AbortSignal,
+      target: { profile: string; match: string },
+    ) => Promise<unknown>;
     settings?: ReplaySettings;
     generation?: number;
   },
@@ -123,7 +126,13 @@ export async function prepareReplay(
     request.signal.throwIfAborted();
   }
   if (diagnostic) {
-    const result = connectionStatus.safeParse(await diagnostic(request.signal));
+    if (settings && settings.generation !== generation)
+      throw new HttpError(409, "La sesión de revisión cambió.");
+    const result = connectionStatus.safeParse(
+      await diagnostic(request.signal, { profile: repo.profileId, match: id }),
+    );
+    if (settings && settings.generation !== generation)
+      throw new HttpError(409, "La sesión de revisión cambió.");
     return json({ status: result.success ? result.data : "unavailable" });
   }
   if (

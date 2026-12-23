@@ -44,6 +44,30 @@ if ($SelfTest) {
             throw 'Unexpected acceptance'
         } catch { if ($_.Exception.Message -ne 'unstable') { throw } }
     }
+    . (Join-Path $PSScriptRoot '../../desktop/replay-instance.ps1')
+    $env:SOLOQ_CLIENT_PID = '9'
+    $env:SOLOQ_CLIENT_STARTED = [string]$since.ToFileTimeUtc()
+    $env:SOLOQ_SENT = [string]$start.ToFileTimeUtc()
+    $env:SOLOQ_OBSERVED_END = [string]$start.AddSeconds(1).ToFileTimeUtc()
+    if (!(Test-LaunchWindow $since $start 9) -or
+        (Test-LaunchWindow $since $start.AddTicks(-1) 9) -or
+        (Test-LaunchWindow $since $start.AddSeconds(1) 9) -or
+        (Test-LaunchWindow $since.AddSeconds(1) $start 9) -or
+        (Test-LaunchWindow $since $start 8)) { throw 'Launch bounds' }
+    $version = [pscustomobject]@{ FileMajorPart=16; FileMinorPart=1; FileBuildPart=7; FilePrivatePart=3 }
+    if ((Get-ImageStatus 'file' 'file' $version '16.1.7.3') -ne 'linkedTls' -or
+        (Get-ImageStatus 'other' 'file' $version '16.1.7.3') -ne 'imageMismatch' -or
+        (Get-ImageStatus $null 'file' $version '16.1.7.3') -ne 'imageUnknown' -or
+        (Get-ImageStatus 'file' 'file' $null '16.1.7.3') -ne 'versionFile' -or
+        (Get-ImageStatus 'file' 'file' $version '16.1') -ne 'versionFormat' -or
+        (Get-ImageStatus 'file' 'file' $version '16.1.7.4') -ne 'versionMismatch') { throw 'Image status' }
+    $source = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot '../../desktop/replay-instance.ps1')
+    Add-Type -TypeDefinition ($source.Split([string[]]@("Add-Type -TypeDefinition @'"), 'None')[1].Split([string[]]@("'@"), 'None')[0])
+    if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
+        $currentPath = [SoloQImagePath]::Read($PID)
+        $expectedPath = (Get-Process -Id $PID).Path
+        if (!$currentPath -or !$expectedPath -or $currentPath -ne $expectedPath) { throw 'Synthetic process path' }
+    }
     'OK - synthetic process and listener checks'
     return
 }

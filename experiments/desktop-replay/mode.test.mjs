@@ -1,3 +1,4 @@
+import { connectionCheck } from "../../desktop/replay-connection.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clientTransport } from "../../desktop/league-client.mjs";
@@ -148,5 +149,120 @@ test("una sesión sin partida solo admite los dos GET previstos", async () => {
     ]);
   } finally {
     transport.close();
+  }
+});
+
+async function probe({
+  first = {},
+  second = {},
+  phases = ["None", "None"],
+  result = "linkedTls",
+  cancel = false,
+  linked = true,
+} = {}) {
+  const events = [];
+  const opening = {
+    sent: 1000,
+    observed: 1500,
+    version: config.gameVersion,
+    identity: { pid: "1234", started: "100", port: 4567 },
+    controller: new AbortController(),
+  };
+  const queue = [first, second];
+  const check = connectionCheck(
+    async (_shell, args, { env }) => {
+      events.push(args.includes("-Linked") ? "linked" : "basic");
+      if (linked) {
+        assert.equal(env.SOLOQ_SENT, "116444736010000000");
+        assert.equal(env.SOLOQ_OBSERVED_END, "116444736015010000");
+        assert.equal(env.SOLOQ_CLIENT_STARTED, "100");
+        assert.equal(env.SOLOQ_EXPECTED_VERSION, config.gameVersion);
+      }
+      if (cancel) opening.controller.abort();
+      return { stdout: result };
+    },
+    { openingFor: () => (linked ? opening : undefined) },
+    async (identity) => {
+      assert.equal(identity, opening.identity);
+      return {
+        root: "synthetic",
+        client: {
+          async call(name) {
+            events.push(name);
+            return name === "phase"
+              ? phases.shift()
+              : { ...config, isReplaysEnabled: true, ...queue.shift() };
+          },
+          close() {
+            events.push("close");
+          },
+        },
+      };
+    },
+  );
+  return {
+    events,
+    result: await check(new AbortController().signal, {
+      profile: "default",
+      match: "EUW1_123",
+    }),
+  };
+}
+
+test("la comprobación liga la ventana de apertura y rodea TLS con dos lecturas del cliente", async () => {
+  const linked = await probe();
+  assert.equal(linked.result, "linkedTls");
+  assert.deepEqual(linked.events, [
+    "config",
+    "phase",
+    "linked",
+    "config",
+    "phase",
+    "close",
+  ]);
+  for (const reason of [
+    "versionFormat",
+    "versionFile",
+    "imageMismatch",
+    "versionMismatch",
+    "imageUnknown",
+    "launchProcess",
+    "owner",
+    "certificate",
+  ]) {
+    assert.equal((await probe({ result: reason })).result, reason);
+  }
+  assert.deepEqual(await probe({ linked: false }), {
+    result: "unavailable",
+    events: ["basic"],
+  });
+  assert.equal((await probe({ result: "tls" })).result, "unavailable");
+  assert.equal((await probe({ result: "private" })).result, "unavailable");
+  assert.equal((await probe({ cancel: true })).result, "unavailable");
+});
+test("el estado observado como espectador, el directo y la falta de datos bloquean antes y después de TLS", async () => {
+  for (const patch of [
+    { isPlayingReplay: false, isPlayingGame: true },
+    { isPlayingGame: true },
+    { isPlayingReplay: undefined },
+    { isPlayingGame: null },
+    { isLoggedIn: false },
+    { isPatching: true },
+    { isReplaysEnabled: false },
+    { gameVersion: "16.1.7.4" },
+  ]) {
+    const expected = patch.gameVersion ? "changedVersion" : "mode";
+    const before = await probe({ first: patch });
+    assert.equal(before.result, expected);
+    assert.deepEqual(before.events, ["config", "close"]);
+    const after = await probe({ second: patch });
+    assert.equal(after.result, expected);
+    assert.ok(after.events.includes("linked"));
+  }
+  for (const phase of ["InProgress", "Lobby", null]) {
+    const before = await probe({ phases: [phase, "None"] });
+    assert.equal(before.result, "mode");
+    assert.ok(!before.events.includes("linked"));
+    assert.equal((await probe({ phases: ["None", phase] })).result, "mode");
   }
 });

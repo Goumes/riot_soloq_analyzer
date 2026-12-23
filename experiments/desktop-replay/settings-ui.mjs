@@ -35,12 +35,17 @@ const baseSettings = replaySettings(
   async () => dir,
   async () => "closed",
 );
+const { connectionCheck } = await import("../../desktop/replay-connection.mjs");
 const { withReplayLaunch } = await import("../../desktop/replay-launch.mjs");
 let available;
 const operations = [];
 const settings = withReplayLaunch(
   baseSettings,
   async (id) => ({
+    identity: { pid: "1234", started: "100", port: 4567 },
+    get watchSentAt() {
+      return Date.now();
+    },
     async call(name) {
       operations.push(name);
       if (name === "download") available = "watch";
@@ -52,7 +57,7 @@ const settings = withReplayLaunch(
           config: {
             isPlayingGame: false,
             isPlayingReplay: operations.includes("watch"),
-            gameVersion: "16.1.1",
+            gameVersion: "16.1.1.1",
             isPatching: false,
             isLoggedIn: true,
             isReplaysEnabled: true,
@@ -154,6 +159,19 @@ try {
           .waitFor({ timeout: 20000 });
         assert.equal(operations.filter((x) => x === "download").length, 1);
         assert.equal(operations.filter((x) => x === "watch").length, 1);
+        assert.equal(count, 0);
+        await button.click();
+        const linked = page.getByText(
+          /el proceso y la versión coinciden con la apertura/,
+        );
+        await linked.waitFor({ timeout: 8000 });
+        assert.equal(count, 1);
+        assert.equal(
+          await page
+            .getByRole("button", { name: "Vincular repetición oficial" })
+            .count(),
+          0,
+        );
         assert.equal(
           await readFile(cfg, "utf8"),
           original.replace("Api=0", "Api=1"),
@@ -164,6 +182,7 @@ try {
         await page
           .getByText(/Ajuste de League restaurado/)
           .waitFor({ timeout: 20000 });
+        assert.equal(await linked.count(), 0);
         assert.equal(await readFile(cfg, "utf8"), original);
         console.log(
           "OK · indisponibilidad, incompatibilidad, estado desconocido, descarga única, apertura y restauración en ficha",
@@ -183,7 +202,7 @@ try {
         await page
           .getByText(/El modo y la partida siguen sin verificar/)
           .waitFor({ timeout: 8000 });
-        assert.equal(count, 1);
+        assert.equal(count, 2);
         assert.equal(
           await page
             .getByRole("button", { name: "Vincular repetición oficial" })
@@ -217,10 +236,31 @@ try {
     },
     {
       settings,
-      checkReplay: async () => {
-        count++;
-        return "tls";
-      },
+      checkReplay: connectionCheck(
+        async (_shell, args) => {
+          count++;
+          return { stdout: args.includes("-Linked") ? "linkedTls" : "tls" };
+        },
+        settings,
+        async () => ({
+          root: dir,
+          client: {
+            async call(name) {
+              return name === "phase"
+                ? "None"
+                : {
+                    isLoggedIn: true,
+                    isPatching: false,
+                    isReplaysEnabled: true,
+                    isPlayingGame: false,
+                    isPlayingReplay: true,
+                    gameVersion: "16.1.1.1",
+                  };
+            },
+            close() {},
+          },
+        }),
+      ),
       fetchRiotAsset: async () => new Response(null, { status: 404 }),
     },
   );

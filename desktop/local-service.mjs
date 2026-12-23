@@ -155,8 +155,8 @@ export async function withLocalService(directory, session, visit, {
       await settings.reset();
       env.SOLOQ_REPLAY_SETTINGS = settings;
     }
-    if (checkReplay) env.SOLOQ_REPLAY_CHECK = (signal) =>
-      checkReplay(AbortSignal.any([signal, coachStartup.signal]));
+    if (checkReplay) env.SOLOQ_REPLAY_CHECK = (signal, target) =>
+      checkReplay(AbortSignal.any([signal, coachStartup.signal]), target);
     if (replay) env.SOLOQ_REPLAY = replay;
     if (riotKey) env.RIOT_API_KEY = riotKey;
     if (riotSync) env.SOLOQ_RIOT_SYNC = riotSync;

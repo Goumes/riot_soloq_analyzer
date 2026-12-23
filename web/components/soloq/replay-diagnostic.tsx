@@ -6,6 +6,22 @@ import { ReplayPreparation } from "./replay-preparation";
 import { Button } from "./shared";
 
 const messages: Record<ConnectionStatus, string> = {
+  linkedTls:
+    "La conexión TLS, el proceso y la versión coinciden con la apertura. League indica repetición. La partida sigue sin identificar y el control está desactivado.",
+  mode: "No se pudo descartar una partida en curso o el modo espectador. El control sigue desactivado.",
+  launchProcess:
+    "No se pudo asociar el proceso del juego a la apertura solicitada. Cierra la repetición y vuelve a abrirla desde esta ficha.",
+  changedVersion:
+    "La versión del cliente de League ha cambiado desde la apertura.",
+  imageMismatch:
+    "El juego se ejecuta desde otra ubicación. No se pudo verificar esta instalación.",
+  imageUnknown:
+    "La versión instalada coincide con League, pero Windows no confirmó la ruta del proceso activo.",
+  versionFormat:
+    "League no proporcionó los cuatro componentes de la versión del juego.",
+  versionFile: "No se pudo leer la versión del ejecutable instalado.",
+  versionMismatch:
+    "La versión del archivo instalado y la indicada por League son distintas.",
   process: "No se pudo identificar una única instancia del juego.",
   elevated: "Abre SoloQ sin permisos de administrador.",
   connection: "League no respondió en el puerto local.",
@@ -26,10 +42,33 @@ export function ReplayDiagnostic({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
+  const [preparing, setPreparing] = useState(false);
+  useEffect(() => {
+    function hide() {
+      pending.current?.abort();
+      pending.current = null;
+      setMessage("");
+      setPreparing(false);
+      setBusy(false);
+    }
+    window.addEventListener("pagehide", hide);
+    return () => {
+      pending.current?.abort();
+      window.removeEventListener("pagehide", hide);
+    };
+  }, []);
+  function preparationChanged(value: boolean) {
+    setPreparing(value);
+    if (value) {
+      pending.current?.abort();
+      pending.current = null;
+      setBusy(false);
+      setMessage("");
+    }
+  }
 
   async function check() {
-    if (pending.current || currentProfileId() !== profile) return;
+    if (preparing || pending.current || currentProfileId() !== profile) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
@@ -45,19 +84,26 @@ export function ReplayDiagnostic({
     } catch {
       if (!controller.signal.aborted) setMessage(messages.unavailable);
     } finally {
-      pending.current = null;
-      if (!controller.signal.aborted) setBusy(false);
+      if (pending.current === controller) {
+        pending.current = null;
+        setBusy(false);
+      }
     }
   }
 
   return (
     <div>
-      <ReplayPreparation profile={profile} match={match} />
+      <ReplayPreparation
+        profile={profile}
+        match={match}
+        onPreparing={preparationChanged}
+      />
       <p className="muted">
-        Con la repetición abierta, puedes comprobar la conexión sin leer ni
-        controlar la partida.
+        Con el mapa visible, comprueba la conexión. Si League confirmó el inicio
+        desde esta ficha, SoloQ también contrastará el modo y la versión. En los
+        demás casos solo comprobará la conexión TLS.
       </p>
-      <Button variant="ghost" disabled={busy} onClick={check}>
+      <Button variant="ghost" disabled={busy || preparing} onClick={check}>
         {busy ? "Comprobando…" : "Comprobar conexión con League"}
       </Button>
       <p role="status">{message}</p>

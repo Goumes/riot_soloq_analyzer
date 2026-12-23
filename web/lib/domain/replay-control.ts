@@ -25,6 +25,15 @@ export type ReplayState = {
 };
 
 export const connectionStatus = z.enum([
+  "linkedTls",
+  "mode",
+  "launchProcess",
+  "changedVersion",
+  "imageMismatch",
+  "imageUnknown",
+  "versionFormat",
+  "versionFile",
+  "versionMismatch",
   "process",
   "elevated",
   "connection",

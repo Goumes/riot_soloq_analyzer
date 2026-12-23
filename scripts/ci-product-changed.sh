@@ -90,7 +90,7 @@ while IFS= read -r -d '' path; do
       windows=true
       installer=true
       ;;
-    desktop/*|.github/workflows/windows-desktop.yml|experiments/desktop-riot/*|experiments/desktop-coach/*|experiments/desktop-security/*|experiments/desktop-dashboard/test-webview2.ps1)
+    desktop/*|.github/workflows/windows-desktop.yml|experiments/desktop-riot/*|experiments/desktop-replay/*|experiments/desktop-coach/*|experiments/desktop-security/*|experiments/desktop-dashboard/test-webview2.ps1)
       use_full_plan
       windows=true
       ;;

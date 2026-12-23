@@ -37,7 +37,8 @@ async function setup(verification?: Promise<boolean>) {
         Object.assign(state, change);
       }
       return {
-        ...state,
+        paused: state.paused,
+        speed: state.speed,
         time: state.wrongTime && state.paused ? state.time + 10 : state.time,
       };
     },

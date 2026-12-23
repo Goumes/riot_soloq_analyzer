@@ -6,7 +6,9 @@ El jugador quiere discutir una jugada mientras mira su repetición oficial y rec
 
 ## What Changes
 
-- Revisar en Windows una repetición abierta por el jugador en League of Legends. Saltar a momentos sugeridos por el Coach o fijar un instante libre durante la reproducción.
+- Preparar automáticamente Replay API al iniciar una revisión oficial en Windows y restituir el ajuste previo al terminar, incluso tras una interrupción.
+- Ofrecer en el candidato Windows un diagnóstico voluntario de conexión local sin acceder a playback. Si SoloQ abrió la repetición, comprobar a petición del jugador si el modo, el proceso y la versión son coherentes con aquella apertura. Contrastar por separado y a petición del jugador los indicadores locales en una repetición y como espectador, sin consultar al juego.
+- Permitir al jugador abrir la repetición desde la ficha de Windows con el cliente de League abierto. Comprobar la disponibilidad, solicitar la descarga a League cuando proceda y explicar si no se puede revisar. Distinguir la aceptación del lanzamiento de la indicación de reproducción del cliente. Mantener la apertura manual. Tras un inicio confirmado desde SoloQ, ofrecer un vínculo voluntario al reproductor en el candidato Windows. Verificar cada petición y pedir al jugador confirmar la partida si falta su identificador. Saltar a momentos sugeridos por el Coach o fijar un instante libre durante la reproducción.
 - Conversar junto a la repetición con texto y cronología por defecto. Permitir añadir a una pregunta una secuencia breve de capturas elegidas por el jugador.
 - Guardar preguntas, respuestas y conclusiones por jugada, incluso cuando falte la grabación. En cada revisión solicitada recuperar automáticamente solo los antecedentes pertinentes del perfil, distinguir hipótesis de acuerdos confirmados y pedir aprobación antes de modificar el plan.
 
@@ -27,4 +29,4 @@ Iniciar tras la aceptación individual de la base en [`validate-strategic-outcom
 
 ## Impact
 
-Host Windows, ficha de partida, chat, almacenamiento local, copias y puente Python. Se conservan el reproductor local y las notas existentes. Quedan fuera la observación continua, la asistencia durante partidas en curso, la descarga de repeticiones y el análisis de plataformas externas.
+Host Windows, ficha de partida, chat, almacenamiento local, copias y puente Python. Se conservan el reproductor local y las notas existentes. Quedan fuera la observación continua, la asistencia durante partidas en curso, la descarga en segundo plano sin petición del jugador y el análisis de plataformas externas.

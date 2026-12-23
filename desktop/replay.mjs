@@ -2,11 +2,31 @@ import { prepareFrames } from "./replay-frames.mjs";
 import { request } from "node:https";
 import { randomUUID } from "node:crypto";
 
+// The server must not send application bytes while local checks are pending.
+// Also reject partial headers and informational responses before req.end().
+export function guardReplayRequest(req, socket, reject) {
+  let failed = false;
+  function early() {
+    failed = true;
+    reject(new Error("Respuesta anticipada del reproductor."));
+    req.destroy();
+  }
+  socket.prependOnceListener("data", early);
+  req.once("information", early);
+  return () => {
+    requireValid(!failed && !socket.destroyed && !req.destroyed);
+    socket.off("data", early);
+    req.off("information", early);
+  };
+}
+
 // The CA and verifier belong to the desktop host, never to the WebView.
 export function replayTransport(ca, ownsConnection, send = request) {
   if (!ca || !ca.length) throw new Error("Falta la raíz de confianza de Riot.");
   return (change, signal, instance, reverify) =>
     new Promise((resolve, reject) => {
+      const stop = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
+      let sent = false;
       const payload = change ? JSON.stringify(change) : undefined;
       const req = send(
         {
@@ -17,7 +37,7 @@ export function replayTransport(ca, ownsConnection, send = request) {
           ca,
           rejectUnauthorized: true,
           agent: false,
-          signal: AbortSignal.any([signal, AbortSignal.timeout(2000)]),
+          signal: stop,
           headers: payload ? { "Content-Type": "application/json" } : {},
         },
         (response) => {
@@ -26,7 +46,10 @@ export function replayTransport(ca, ownsConnection, send = request) {
             response.destroy();
           };
           response.on("error", reject);
-          if (response.statusCode !== 200) return fail();
+          if (!sent || stop.aborted || response.statusCode !== 200) {
+            if (!sent) req.destroy();
+            return fail();
+          }
           const parts = [];
           let size = 0;
           response.on("data", (chunk) => {
@@ -47,16 +70,20 @@ export function replayTransport(ca, ownsConnection, send = request) {
       // A verified process can exit between inspection and TLS connection.
       // Send no HTTP bytes until this exact connection belongs to the replay.
       req.once("socket", (socket) => {
+        const ready = guardReplayRequest(req, socket, reject);
         socket.once("secureConnect", async () => {
           try {
             requireValid(
               socket.authorized &&
                 instance &&
-                (await ownsConnection(instance, socket, signal)) === true,
+                (await ownsConnection(instance, socket, stop)) === true,
             );
-            await reverify();
-            signal.throwIfAborted();
+            stop.throwIfAborted();
             requireValid(!socket.destroyed && !req.destroyed);
+            await reverify();
+            stop.throwIfAborted();
+            ready();
+            sent = true;
             req.end(payload);
           } catch (error) {
             req.destroy(error);
@@ -71,7 +98,6 @@ function requireValid(value) {
 }
 
 // inspect must independently attest replay mode, process generation and version.
-// No verifier is installed until the Windows and Riot checks are complete.
 /**
  * @param {Function} inspect
  * @param {Function} exchange
@@ -108,15 +134,22 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
     );
   }
   async function readPlayback(session, stop, change) {
-    const { time, paused, speed } = await exchange(
+    const result = await exchange(
       change,
       stop,
       session.instance,
       () => verify(session, stop),
     );
     await verify(session, stop);
+    // A changed schema (including any new identity field) needs a new review.
+    const { time, paused, speed, length, seeking } = result;
     requireValid(
-      Number.isFinite(time) &&
+      Object.keys(result).every((key) =>
+        ["time", "paused", "speed", "length", "seeking"].includes(key),
+      ) &&
+        (length === undefined || (Number.isFinite(length) && length >= 0)) &&
+        (seeking === undefined || typeof seeking === "boolean") &&
+        Number.isFinite(time) &&
         time >= 0 &&
         time <= session.duration &&
         typeof paused === "boolean" &&
@@ -264,7 +297,7 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
     const stop = AbortSignal.any([
       signal,
       session.controller.signal,
-      AbortSignal.timeout(5000),
+      AbortSignal.timeout(12000),
     ]);
     try {
       await verify(session, stop);

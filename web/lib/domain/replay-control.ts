@@ -23,3 +23,55 @@ export type ReplayState = {
   source: "manual" | "verified" | "pending";
   playback: Playback;
 };
+
+export const connectionStatus = z.enum([
+  "linkedTls",
+  "mode",
+  "launchProcess",
+  "changedVersion",
+  "imageMismatch",
+  "imageUnknown",
+  "versionFormat",
+  "versionFile",
+  "versionMismatch",
+  "process",
+  "elevated",
+  "connection",
+  "owner",
+  "certificate",
+  "tls",
+  "unavailable",
+]);
+export type ConnectionStatus = z.infer<typeof connectionStatus>;
+
+export const preparationStatus = z.enum([
+  "opening",
+  "replayReported",
+  "uncertainReplay",
+  "gameReported",
+  "gamePending",
+  "client",
+  "clientTls",
+  "clientOwner",
+  "clientProtocol",
+  "region",
+  "account",
+  "accountUnknown",
+  "clientBusy",
+  "metadata",
+  "incompatible",
+  "expired",
+  "downloading",
+  "launchFailed",
+  "cancelled",
+  "enabled",
+  "already",
+  "running",
+  "pending",
+  "restored",
+  "unchanged",
+  "conflict",
+  "busy",
+  "unavailable",
+]);
+export type PreparationStatus = z.infer<typeof preparationStatus>;

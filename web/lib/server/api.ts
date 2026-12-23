@@ -27,6 +27,8 @@ import {
   runtimeSecret,
   localBackupRuntime,
   replayRuntime,
+  replayCheck,
+  replaySettings,
 } from "./resources.ts";
 import { buildBootstrap } from "./bootstrap.ts";
 import {
@@ -180,12 +182,14 @@ export const handler = route(
       method === "GET"
     )
       return json(analysisProvenanceCounters());
-    const replay =
+    const persistentDesktop =
       desktop &&
       !owner.hosted &&
-      runtimeSecret("SOLOQ_DESKTOP_PERSISTENT") === "1"
-        ? replayRuntime()
-        : undefined;
+      runtimeSecret("SOLOQ_DESKTOP_PERSISTENT") === "1";
+    const replay = persistentDesktop ? replayRuntime() : undefined;
+    const diagnostic = persistentDesktop ? replayCheck() : undefined;
+    const settings = persistentDesktop ? replaySettings() : undefined;
+    const settingsGeneration = settings?.generation;
     const generation = replay?.generation;
     const profiles = profilesRepository(owner);
     if (resource === "profiles" && !identifier && method === "GET")
@@ -201,6 +205,7 @@ export const handler = route(
       );
       await profiles.select(input.id);
       replay?.reset();
+      await settings?.reset();
       return json({ ok: true });
     }
     if (resource === "profiles" && !identifier && method === "POST") {
@@ -225,6 +230,26 @@ export const handler = route(
     )
       return json(await profiles.update(profileId, await body(request)));
     const repo = repository(profileId, owner);
+    if (
+      (resource === "replay-check" || resource === "replay-settings") &&
+      identifier &&
+      path.length === 2 &&
+      method === "POST"
+    ) {
+      if (resource === "replay-check" ? !diagnostic : !settings)
+        throw new HttpError(404, "Preparación no disponible.");
+      if (candidate !== profileId || profileId !== (await profiles.preferred()))
+        throw new HttpError(409, "Vuelve a seleccionar tu perfil.");
+      const { prepareReplay } = await import("./replay-control.ts");
+      return prepareReplay(
+        request,
+        repo,
+        identifier,
+        resource === "replay-check"
+          ? { diagnostic, settings, generation: settingsGeneration }
+          : { settings, generation: settingsGeneration },
+      );
+    }
     if (
       resource === "replay" &&
       identifier &&
@@ -290,6 +315,7 @@ export const handler = route(
           Boolean(localBackup),
           Boolean(riotSync),
           Boolean(replay),
+          Boolean(diagnostic),
         ),
       );
     if (resource === "matches" && identifier && method === "GET") {

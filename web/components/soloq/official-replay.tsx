@@ -119,9 +119,15 @@ export function OfficialReplay({
   return (
     <div>
       {error && <p role="status">{error}</p>}
+      {!state && (
+        <p className="muted">
+          Cuando veas el mapa, vincula la repetición para consultar el reloj y
+          controlar la reproducción.
+        </p>
+      )}
       {!state ? (
         <Button disabled={waiting} onClick={() => run({ action: "link" })}>
-          Vincular repetición oficial
+          {waiting ? "Verificando repetición…" : "Vincular repetición oficial"}
         </Button>
       ) : (
         <div className="vod-actions">

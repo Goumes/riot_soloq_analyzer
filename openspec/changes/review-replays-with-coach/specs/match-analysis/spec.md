@@ -4,6 +4,13 @@
 
 El jugador SHALL poder asociar explícitamente una repetición oficial abierta en Windows a una partida terminada de su perfil, consultar el tiempo de juego, pausar, reanudar, saltar a un punto sugerido y marcar cualquier instante válido en segundos. Navegar por la repetición SHALL funcionar sin capturas ni turnos de inferencia.
 
+#### Scenario: Solicitar control tras una apertura confirmada
+
+- **WHEN** la ficha de Windows conserva la apertura confirmada del perfil y el jugador solicita vincular el reproductor
+- **THEN** el host SHALL verificar en cada operación la misma instancia, versión, modo y propiedad de la conexión utilizada, con comprobación previa al envío y tras la respuesta
+- **AND** si falta el identificador de partida, tras una lectura inicial SHALL esperar confirmación explícita de correspondencia antes de sondear el reloj o aceptar cambios
+- **AND** cerrar, cambiar de perfil, perder la instancia o terminar la preparación SHALL cancelar las operaciones y liberar el vínculo sin activar capturas
+
 #### Scenario: Seleccionar y fijar un punto
 
 - **WHEN** el jugador salta a una jugada sugerida o elige manualmente el instante 12:34
@@ -20,7 +27,50 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **THEN** el host bloquea el envío a playback y la captura, invalida el vínculo y conserva la revisión manual
 - **AND** la confirmación de partida nunca sustituye la verificación automática de una repetición descargada
 
+#### Scenario: Contrastar el modo sin controlar el juego
+
+- **WHEN** el jugador inicia el ensayo externo ante una repetición descargada o como espectador
+- **THEN** el ensayo SHALL limitar las lecturas del cliente a la fase y configuración de repeticiones, contrastar la estabilidad de la instancia local y mostrar solo un resumen sin identificadores
+- **AND** una muestra inestable SHALL descartarse sin conectar al juego, guardar datos ni habilitar control o capturas
+
 #### Scenario: Cerrar la repetición con actualización al volver activa
 
 - **WHEN** se cierra una repetición vinculada y se vuelve a SoloQ Lab tras un minuto con la actualización al volver activada
 - **THEN** se desvincula la sesión y ese cierre no inicia consultas a Riot ni turnos del Coach
+
+#### Scenario: Comprobar la conexión antes del vínculo
+
+- **WHEN** el jugador solicita el diagnóstico del candidato desde una partida terminada de su perfil activo
+- **THEN** el host limita la prueba a la conexión local y TLS, sin HTTP al juego, y muestra solo un estado sin datos privados
+- **AND** incluso con TLS válido conserva el marcado manual sin habilitar control, captura ni inferencia
+
+#### Scenario: Comprobar la apertura desde la misma ficha
+
+- **WHEN** el jugador comprueba la conexión tras abrir una repetición desde SoloQ Lab
+- **THEN** el host SHALL contrastar el cliente y el modo antes y después de TLS, la relación temporal y de proceso con la apertura, el propietario de la conexión y la versión, sin enviar HTTP al juego
+- **AND** SHALL descartar la referencia al terminar o cambiar de perfil y no atribuir un resultado a otra partida ni habilitar controles con el diagnóstico
+
+#### Scenario: Preparar y restituir Replay API sin editar archivos a mano
+
+- **WHEN** el jugador inicia la revisión oficial de una partida terminada en el candidato
+- **THEN** SoloQ SHALL preparar automáticamente el ajuste antes de abrir la repetición y conservar intacta una activación previa
+- **AND** al terminar, salir o cambiar de perfil SHALL restituir su propio cambio, con recuperación tras interrupción y sin reemplazar otros ajustes
+- **AND** ante instalación ambigua, archivo ocupado o juego abierto SHALL conservar la revisión manual y explicar el impedimento sin elevar permisos ni habilitar el control
+
+#### Scenario: Abrir o descargar desde una partida terminada
+
+- **WHEN** el jugador pide abrir la repetición de su perfil en el candidato con el cliente correcto disponible
+- **THEN** SoloQ SHALL pedir a League una sola descarga si hace falta, esperar a que esté disponible y preparar la API justo antes de solicitar la apertura
+- **AND** SHALL conservar el ajuste previo, restaurar su propio cambio al terminar y mantener separado el control del reproductor
+
+#### Scenario: Repetición inaccesible o sesión cancelada
+
+- **WHEN** el cliente indica caducidad o incompatibilidad, no se puede confirmar la disponibilidad, cambia la cuenta o el jugador sale de la revisión
+- **THEN** SoloQ SHALL distinguir la indisponibilidad confirmada de la incertidumbre, impedir nuevas órdenes de apertura y conservar la revisión por texto
+- **AND** SHALL cancelar esperas y recuperar el ajuste propio ante fallo o salida, sin exponer datos del cliente
+
+#### Scenario: Contrastar la apertura con el cliente
+
+- **WHEN** League acepta la petición de abrir la repetición
+- **THEN** SoloQ SHALL distinguir la aceptación de una indicación de reproducción sin partida activa y con versión estable en el mismo cliente
+- **AND** ante datos ausentes o contradictorios SHALL conservar la incertidumbre sin repetir la apertura ni conceder control

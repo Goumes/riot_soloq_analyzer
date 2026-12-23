@@ -95,7 +95,11 @@ test("la descarga y la apertura son únicas, el ajuste solo se cambia al estar l
       states[0] === "download" ? 1 : 0,
     );
     assert.ok(events.indexOf("metadata") < events.indexOf("start"));
-    assert.deepEqual(events.slice(-3), ["metadata", "watch", "close"]);
+    assert.equal(events.filter((x) => x === "watch").length, 1);
+    assert.deepEqual(events.slice(events.indexOf("watch") + 1), [
+      ...Array(5).fill("config"),
+      "close",
+    ]);
     assert.equal(await run("finish"), "restored");
   }
 });
@@ -252,4 +256,49 @@ test("solo permite una sesión del cliente en HTTPS y operaciones acotadas", asy
     }
     transport.close();
   }
+});
+
+test("la indicación de reproducción necesita versión estable y ausencia explícita de partida", async () => {
+  for (const [patch, result] of [
+    [{}, "replayReported"],
+    [{ gameVersion: "16.2.1" }, "uncertainReplay"],
+    [{ gameVersion: null }, "uncertainReplay"],
+    [{ isPlayingGame: true }, "gameReported"],
+    [{ isPlayingGame: undefined }, "uncertainReplay"],
+    [{ isLoggedIn: false }, "opening"],
+    [null, "opening"],
+  ]) {
+    let accepted = false;
+    const { events, run } = harness(["watch"], {
+      watch: () => {
+        accepted = true;
+      },
+      config: () => {
+        const idle = { ...config, gameVersion: "16.1.1" };
+        if (!accepted) return idle;
+        if (!patch) throw new Error();
+        return { ...idle, isPlayingReplay: true, ...patch };
+      },
+    });
+    assert.equal(await run(), result);
+    assert.equal(events.filter((e) => e === "watch").length, 1);
+    if (result === "gameReported") assert.equal(events.at(-1), "finish");
+    else assert.equal(await run("finish"), "restored");
+  }
+});
+
+test("si League informa de partida activa cierra y avisa de la restauración pendiente", async () => {
+  let accepted = false;
+  const { events, run } = harness(
+    ["watch"],
+    {
+      watch: () => {
+        accepted = true;
+      },
+      config: () => ({ ...config, isPlayingGame: accepted }),
+    },
+    "pending",
+  );
+  assert.equal(await run(), "gamePending");
+  assert.equal(events.at(-1), "finish");
 });

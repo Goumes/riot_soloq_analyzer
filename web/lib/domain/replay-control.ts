@@ -37,6 +37,10 @@ export type ConnectionStatus = z.infer<typeof connectionStatus>;
 
 export const preparationStatus = z.enum([
   "opening",
+  "replayReported",
+  "uncertainReplay",
+  "gameReported",
+  "gamePending",
   "client",
   "clientTls",
   "clientOwner",

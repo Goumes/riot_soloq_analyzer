@@ -6,6 +6,14 @@ import type { PreparationStatus } from "@/lib/domain/replay-control";
 import { Button } from "./shared";
 
 const feedback: Record<PreparationStatus, string> = {
+  replayReported:
+    "League indica que está reproduciendo una repetición. Comprueba que sea la partida elegida. El control sigue desactivado.",
+  uncertainReplay:
+    "League indica que hay una repetición, pero no se pudo confirmar la versión o descartar una partida activa.",
+  gamePending:
+    "League indica que hay una partida activa. SoloQ ha cerrado la revisión y restaurará el ajuste cuando se cierre el juego.",
+  gameReported:
+    "League indica que hay una partida activa. No se ha vinculado el reproductor.",
   opening:
     "League aceptó la solicitud de apertura. Cuando acabes, cierra la repetición y termina la revisión aquí.",
   client:
@@ -129,8 +137,13 @@ export function ReplayPreparation({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      const prepared =
-        status === "enabled" || status === "already" || status === "opening";
+      const prepared = [
+        "enabled",
+        "already",
+        "opening",
+        "replayReported",
+        "uncertainReplay",
+      ].includes(status);
       if (!prepared) {
         review.current = null;
         reviewingReplay(false, window, token);

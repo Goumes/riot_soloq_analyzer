@@ -8,7 +8,7 @@ El jugador quiere discutir una jugada mientras mira su repetición oficial y rec
 
 - Preparar automáticamente Replay API al iniciar una revisión oficial en Windows y restituir el ajuste previo al terminar, incluso tras una interrupción.
 - Ofrecer en el candidato Windows un diagnóstico voluntario de conexión local sin acceder a playback.
-- Permitir al jugador abrir la repetición desde la ficha de Windows con el cliente de League abierto. Comprobar la disponibilidad, solicitar la descarga a League cuando proceda y explicar si no se puede revisar. Mantener la apertura manual. Saltar a momentos sugeridos por el Coach o fijar un instante libre durante la reproducción.
+- Permitir al jugador abrir la repetición desde la ficha de Windows con el cliente de League abierto. Comprobar la disponibilidad, solicitar la descarga a League cuando proceda y explicar si no se puede revisar. Distinguir la aceptación del lanzamiento de la indicación de reproducción del cliente. Mantener la apertura manual. Saltar a momentos sugeridos por el Coach o fijar un instante libre durante la reproducción.
 - Conversar junto a la repetición con texto y cronología por defecto. Permitir añadir a una pregunta una secuencia breve de capturas elegidas por el jugador.
 - Guardar preguntas, respuestas y conclusiones por jugada, incluso cuando falte la grabación. En cada revisión solicitada recuperar automáticamente solo los antecedentes pertinentes del perfil, distinguir hipótesis de acuerdos confirmados y pedir aprobación antes de modificar el plan.
 

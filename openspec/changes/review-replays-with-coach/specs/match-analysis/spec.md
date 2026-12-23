@@ -49,3 +49,9 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **WHEN** el cliente indica caducidad o incompatibilidad, no se puede confirmar la disponibilidad, cambia la cuenta o el jugador sale de la revisión
 - **THEN** SoloQ SHALL distinguir la indisponibilidad confirmada de la incertidumbre, impedir nuevas órdenes de apertura y conservar la revisión por texto
 - **AND** SHALL cancelar esperas y recuperar el ajuste propio ante fallo o salida, sin exponer datos del cliente
+
+#### Scenario: Contrastar la apertura con el cliente
+
+- **WHEN** League acepta la petición de abrir la repetición
+- **THEN** SoloQ SHALL distinguir la aceptación de una indicación de reproducción sin partida activa y con versión estable en el mismo cliente
+- **AND** ante datos ausentes o contradictorios SHALL conservar la incertidumbre sin repetir la apertura ni conceder control

@@ -51,7 +51,8 @@ const settings = withReplayLaunch(
           phase: "None",
           config: {
             isPlayingGame: false,
-            isPlayingReplay: false,
+            isPlayingReplay: operations.includes("watch"),
+            gameVersion: "16.1.1",
             isPatching: false,
             isLoggedIn: true,
             isReplaysEnabled: true,
@@ -135,7 +136,7 @@ try {
         available = "download";
         await launch.click();
         await page
-          .getByText(/League aceptó la solicitud/)
+          .getByText(/League indica que está reproduciendo/)
           .waitFor({ timeout: 20000 });
         assert.equal(operations.filter((x) => x === "download").length, 1);
         assert.equal(operations.filter((x) => x === "watch").length, 1);

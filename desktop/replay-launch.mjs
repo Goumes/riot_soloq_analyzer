@@ -126,6 +126,46 @@ async function available(call, target, platform, id, wait) {
   return requested ? "downloading" : "metadata";
 }
 
+// This is an observation of the League client, not proof about a game socket.
+async function observeOpening(client, version, signal, wait) {
+  const stop = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
+  try {
+    for (let i = 0; i < 5; i++) {
+      await wait(1200, undefined, { signal: stop });
+      stop.throwIfAborted();
+      const state = await client.call("config", stop);
+      stop.throwIfAborted();
+      if (
+        state?.isLoggedIn !== true ||
+        state.isPatching !== false ||
+        state.isReplaysEnabled !== true
+      )
+        break;
+      if (state.isPlayingGame === true) return "gameReported";
+      if (state.isPlayingReplay === true) {
+        if (
+          state.isPlayingGame === false &&
+          typeof version === "string" &&
+          /^\d{1,3}(?:\.\d{1,8}){1,4}$/.test(version) &&
+          state.gameVersion === version
+        )
+          return "replayReported";
+        return "uncertainReplay";
+      }
+      if (
+        state.isPlayingReplay !== false ||
+        state.isPlayingGame !== false ||
+        state.gameVersion !== version
+      )
+        break;
+    }
+  } catch {
+    // An accepted launch must never be repeated on a lost observation.
+    signal.throwIfAborted();
+  }
+  return "opening";
+}
+
 async function open(
   target,
   command,
@@ -141,11 +181,14 @@ async function open(
   let client;
   let failure = "client";
   let prepared = false;
+  let version;
 
-  const call = (name, fields) => {
+  const call = async (name, fields) => {
     signal.throwIfAborted();
     if (expected !== settings.generation) throw new Error();
-    return client.call(name, signal, fields);
+    const result = await client.call(name, signal, fields);
+    if (name === "config") version = result?.gameVersion;
+    return result;
   };
   try {
     client = await connect(id, signal);
@@ -178,8 +221,10 @@ async function open(
       else {
         await call("watch");
         signal.throwIfAborted();
-        // Acknowledgement isn't proof of the process, mode or match.
-        return "opening";
+        const result = await observeOpening(client, version, signal, wait);
+        signal.throwIfAborted();
+        if (result !== "gameReported") return result;
+        failure = result;
       }
     }
   } catch (error) {
@@ -199,6 +244,8 @@ async function open(
       signal,
       expected,
     );
+    if (failure === "gameReported" && restored === "pending")
+      return "gamePending";
     if (["pending", "conflict"].includes(restored)) return restored;
   }
   return failure;

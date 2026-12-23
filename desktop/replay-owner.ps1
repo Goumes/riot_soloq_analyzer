@@ -1,4 +1,4 @@
-# Private pipes only. Zero checks the listener, other ports identify a TLS peer.
+# Private pipes only. Zero checks both processes, other ports identify a TLS peer.
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 . (Join-Path $PSScriptRoot 'replay-instance.ps1')

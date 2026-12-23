@@ -3,7 +3,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connectLeagueStatus } from "./league-client.mjs";
 import { launchEnvironment, replayStatus } from "./replay-connection.mjs";
-import { riotRoot, sameOwner } from "./replay-windows.mjs";
+import {
+  owner as windowsListener,
+  riotRoot,
+  sameOwner,
+} from "./replay-windows.mjs";
 import { ReplayError, replayRuntime, replayTransport } from "./replay.mjs";
 
 function requireReplay(condition) {
@@ -37,9 +41,7 @@ export function ownerPipe(child, invalidate, stage = () => {}) {
     pending.buffer += chunk;
     if (pending.buffer.length > 64) return close();
     if (!pending.buffer.includes("\n")) return;
-    const failure = /^!(process|client|listener|socket)\r?\n$/.exec(
-      pending.buffer,
-    );
+    const failure = /^!(process|client|socket)\r?\n$/.exec(pending.buffer);
     if (failure) {
       stage(failure[1]);
       return close();
@@ -117,6 +119,7 @@ export function candidateReplay(
   settings,
   {
     connect = connectLeagueStatus,
+    listener = windowsListener,
     owner = windowsOwner,
     transport = playbackTransport,
   } = {},
@@ -155,6 +158,11 @@ export function candidateReplay(
     const stage = (value) => {
       session.stage = value;
     };
+    // Pin the listener independently, once per user-initiated link, just
+    // as in the standalone schema probe. Never substitute it for a TLS peer.
+    stage("listener");
+    const listening = await listener(0, stop);
+    stop.throwIfAborted();
     stage("worker");
     session.worker = owner(
       { ...launch, SOLOQ_GAME_DIR: root },
@@ -163,12 +171,13 @@ export function candidateReplay(
     );
     const { check } = session.worker;
     const instance = await check(0, stop);
+    if (instance !== listening) throw new ReplayError("process");
     stage("tls");
     const exchange = await transport(check, stage);
     stop.throwIfAborted();
     session.runtime = replayRuntime(async (request) => {
       requireReplay(settings.openingFor(target) === opening);
-      stage("listener");
+      stage("process");
       requireReplay((await check(0, request)) === instance);
       await verifyClient(session, request);
       stage("opening");

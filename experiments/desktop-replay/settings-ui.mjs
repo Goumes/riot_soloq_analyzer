@@ -94,6 +94,7 @@ let closed = 0;
 let simulateFailure = true;
 const replay = candidateReplay(settings, {
   connect,
+  listener: () => "42-123",
   owner: () => ({
     check() {
       if (simulateFailure) throw new Error("private-path-123");

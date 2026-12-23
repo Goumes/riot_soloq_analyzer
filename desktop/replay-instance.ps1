@@ -77,12 +77,10 @@ function Get-ReplayOwner($Port, $Client, $Game, $Started) {
         if ($launcher.ProcessName -ne 'LeagueClient' -or
             $since.ToFileTimeUtc() -ne [long]$env:SOLOQ_CLIENT_STARTED) { throw 'client' }
     } catch { throw 'client' }
-    if ($Port -eq 0) {
-        $peers = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 2999 -State Listen)
-    } else {
+    if ($Port -ne 0) {
         $peers = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 2999 -RemoteAddress '127.0.0.1' -RemotePort $Port -State Established)
+        if ($peers.Count -ne 1 -or $peers[0].OwningProcess -ne $current.Id) { throw 'socket' }
     }
-    if ($peers.Count -ne 1 -or $peers[0].OwningProcess -ne $current.Id) { throw 'socket' }
     try {
         $launcher.Refresh()
         if ($launcher.HasExited -ne $false -or $launcher.StartTime -ne $since) { throw 'client' }
@@ -103,7 +101,7 @@ function Invoke-ReplayOwner($Client, $Game, $Started) {
     try {
         while ($null -ne ($line = $reader.ReadLine())) {
             if ($line -notmatch '^(0|[1-9][0-9]{0,4})$' -or [int]$line -gt 65535) { throw 'port' }
-            $stage = if ($line -eq '0') { 'listener' } else { 'socket' }
+            $stage = if ($line -eq '0') { 'process' } else { 'socket' }
             $owner = Get-ReplayOwner ([int]$line) $client $game $started
             $writer.WriteLine(('{0}:{1}' -f $line,$owner))
         }

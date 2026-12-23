@@ -20,6 +20,7 @@ function fixture() {
   const state = {
     opening,
     instance: "42-123",
+    listener: "42-123",
     phase: "None",
     config: {
       isLoggedIn: true,
@@ -60,6 +61,12 @@ function fixture() {
             },
           },
         };
+      },
+      listener(port) {
+        assert.equal(port, 0);
+        events.push("listen");
+        if (!state.listener) throw new Error();
+        return state.listener;
       },
       owner(env) {
         assert.equal(env.SOLOQ_CLIENT_STARTED, "100");
@@ -105,6 +112,17 @@ test("el diagnóstico y una apertura distinta o caducada no autorizan la conexi�
   assert.deepEqual(events, []);
 });
 
+test("una escucha ausente o de otra instancia impide el primer GET", async () => {
+  for (const listener of [undefined, "42-124", "43-123"]) {
+    const { state, run, sent } = fixture();
+    state.listener = listener;
+    await assert.rejects(run("link"), {
+      replayStage: listener ? "process" : "listener",
+    });
+    assert.deepEqual(sent, []);
+  }
+});
+
 test("GET único y confirmación manual antes de órdenes, con verificación en cada conexión", async () => {
   const { events, sent, run, runtime } = fixture();
   const { link, source, playback } = await run("link");
@@ -114,6 +132,7 @@ test("GET único y confirmación manual antes de órdenes, con verificación en 
     "connect",
     "config",
     "phase",
+    "listen",
     0,
     0,
     "config",
@@ -228,7 +247,7 @@ test("la tubería acepta una respuesta fragmentada y descarta errores, respuesta
     const exited = ["exit", "lateFailure", "lateProof"].includes(error);
     if (exited) {
       child.emit("exit", 1);
-      if (error === "lateFailure") child.stdout.write("!listener\n");
+      if (error === "lateFailure") child.stdout.write("!socket\n");
       if (error === "lateProof") child.stdout.write("55555:42-123\n");
       child.stdout.emit("end");
     }
@@ -242,7 +261,7 @@ test("la tubería acepta una respuesta fragmentada y descarta errores, respuesta
     await assert.rejects(worker.check(55555, signal));
     assert.equal(count, 1);
     assert.equal(Boolean(child.killed), !exited);
-    assert.deepEqual(failures, error === "lateFailure" ? ["listener"] : []);
+    assert.deepEqual(failures, error === "lateFailure" ? ["socket"] : []);
   }
 });
 

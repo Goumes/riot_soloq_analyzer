@@ -20,6 +20,12 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **THEN** el host bloquea el envío a playback y la captura, invalida el vínculo y conserva la revisión manual
 - **AND** la confirmación de partida nunca sustituye la verificación automática de una repetición descargada
 
+#### Scenario: Contrastar el modo sin controlar el juego
+
+- **WHEN** el jugador inicia el ensayo externo ante una repetición descargada o como espectador
+- **THEN** el ensayo SHALL limitar las lecturas del cliente a la fase y configuración de repeticiones, contrastar la estabilidad de la instancia local y mostrar solo un resumen sin identificadores
+- **AND** una muestra inestable SHALL descartarse sin conectar al juego, guardar datos ni habilitar control o capturas
+
 #### Scenario: Cerrar la repetición con actualización al volver activa
 
 - **WHEN** se cierra una repetición vinculada y se vuelve a SoloQ Lab tras un minuto con la actualización al volver activada

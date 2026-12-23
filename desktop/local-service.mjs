@@ -112,6 +112,8 @@ export async function withLocalService(directory, session, visit, {
   startCoach,
   checkReplay,
   settings,
+  // Supplied only by the host. No configuration flag can enable playback.
+  replay,
   fetchRiotAsset = globalThis.fetch,
   upstream = globalThis.fetch,
 } = {}) {
@@ -155,6 +157,7 @@ export async function withLocalService(directory, session, visit, {
     }
     if (checkReplay) env.SOLOQ_REPLAY_CHECK = (signal) =>
       checkReplay(AbortSignal.any([signal, coachStartup.signal]));
+    if (replay) env.SOLOQ_REPLAY = replay;
     if (riotKey) env.RIOT_API_KEY = riotKey;
     if (riotSync) env.SOLOQ_RIOT_SYNC = riotSync;
     env.SOLOQ_DESKTOP_SESSION = session;
@@ -231,6 +234,8 @@ export async function withLocalService(directory, session, visit, {
     return await visit(app, db);
   } finally {
     try {
+      delete env.SOLOQ_REPLAY;
+      replay?.reset();
       delete env.SOLOQ_REPLAY_SETTINGS;
       coachStartup.abort();
       await settings?.close();

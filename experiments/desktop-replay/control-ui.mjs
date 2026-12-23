@@ -1,0 +1,284 @@
+// Linux integration test. Chromium and the compiled service run against an
+// isolated SQLite profile and an ephemeral HTTPS player. Never contact League.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { createServer, request } from "node:https";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { withLocalService } from "../../desktop/local-service.mjs";
+import { replayRuntime, replayTransport } from "../../desktop/replay.mjs";
+import { syntheticDocument } from "../desktop-dashboard/worker.mjs";
+
+const { chromium, expect } = createRequire(
+  new URL("../../web/package.json", import.meta.url),
+)("@playwright/test");
+const directory = await mkdtemp(join(tmpdir(), "soloq-control-"));
+const session = randomBytes(32).toString("hex");
+const headers = { "X-SoloQ-Desktop-Session": session };
+const match = "EUW1_9000001";
+const client = fetch;
+const leadIn = process.argv.includes("--lead-in");
+const proof = {
+  instance: "synthetic",
+  match,
+  downloadedReplay: true,
+  liveSpectator: false,
+  liveGame: false,
+  compatible: true,
+};
+let clock = { time: 754.5, speed: 1, paused: false };
+const posts = [];
+let requests = 0;
+let player;
+try {
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "ec",
+      "-pkeyopt",
+      "ec_paramgen_curve:prime256v1",
+      "-nodes",
+      "-days",
+      "1",
+      "-subj",
+      "/CN=synthetic",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1",
+      "-keyout",
+      "key.pem",
+      "-out",
+      "cert.pem",
+    ],
+    { cwd: directory, stdio: "ignore" },
+  );
+  const cert = await readFile(join(directory, "cert.pem"));
+  player = createServer(
+    { key: await readFile(join(directory, "key.pem")), cert },
+    async (req, res) => {
+      requests++;
+      assert.equal(req.url, "/replay/playback");
+      assert.equal(req.headers.authorization, undefined);
+      assert.equal(req.headers["x-soloq-desktop-session"], undefined);
+      if (req.method === "POST") {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        const change = JSON.parse(body);
+        posts.push(change);
+        clock = { ...clock, ...change };
+      } else assert.equal(req.method, "GET");
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ...clock, length: 1500, seeking: false }));
+    },
+  );
+  player.listen(0, "127.0.0.1");
+  await once(player, "listening");
+  const port = player.address().port;
+  let switched = false;
+  const exchange = replayTransport(
+    cert,
+    (instance, socket) => {
+      if (switched) proof.liveSpectator = true;
+      return instance === "synthetic" && socket.remotePort === port;
+    },
+    (options, cb) => {
+      assert.equal(options.hostname, "127.0.0.1");
+      assert.equal(options.port, 2999);
+      return request({ ...options, port }, cb);
+    },
+  );
+  const replay = replayRuntime(() => proof, exchange);
+  // Switch modes after real TLS but before the runtime may send a request.
+  switched = true;
+  await assert.rejects(
+    replay.execute(
+      { profile: "default", match, duration: 1500 },
+      { action: "link" },
+      new AbortController().signal,
+    ),
+  );
+  assert.equal(proof.liveSpectator, true);
+  assert.equal(requests, 0);
+  switched = proof.liveSpectator = false;
+  const doc = await syntheticDocument([match]);
+  const external = [];
+  await withLocalService(
+    directory,
+    session,
+    async (entry) => {
+      const imported = await client(new URL("api/import", entry), {
+        method: "POST",
+        headers: {
+          ...headers,
+          Origin: entry.origin,
+          "X-SoloQ-Profile": "default",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(doc),
+      });
+      assert.equal(imported.status, 200);
+      await imported.body.cancel();
+      const browser = await chromium.launch();
+      try {
+        const page = await browser.newPage({ serviceWorkers: "block" });
+        page.setDefaultTimeout(10000);
+        const refresh = [];
+        // Mark refreshes at the point of dispatch, even if routing is delayed.
+        await page.addInitScript(() => {
+          const fetch = window.fetch;
+          window.returnPhase = "startup";
+          window.fetch = (input, init) => {
+            const url = new URL(
+              input instanceof Request ? input.url : input,
+              location.href,
+            );
+            if (
+              url.origin === location.origin &&
+              url.pathname === "/api/refresh"
+            ) {
+              const headers = new Headers(
+                init?.headers ??
+                  (input instanceof Request ? input.headers : undefined),
+              );
+              headers.set("X-Test-Phase", window.returnPhase);
+              return fetch(input, { ...init, headers });
+            }
+            return fetch(input, init);
+          };
+        });
+        let turns = 0;
+        await page.clock.install();
+        await page.route("**/*", async (route) => {
+          const req = route.request();
+          const url = new URL(req.url());
+          if (url.origin !== entry.origin) return route.abort();
+          const local = { ...req.headers(), ...headers };
+          if (url.pathname === "/api/bootstrap") {
+            const r = await route.fetch({ headers: local, maxRedirects: 0 });
+            const data = await r.json();
+            data.settings.riot_key_configured = true;
+            data.workspace = { ...data.workspace, "matches.onReturn": true };
+            return route.fulfill({ response: r, json: data });
+          }
+          if (url.pathname.startsWith("/api/refresh")) {
+            const { action } = req.postDataJSON();
+            refresh.push([action, req.headers()["x-test-phase"]]);
+            return route.fulfill({
+              json: {
+                id: "synthetic",
+                profile_id: "default",
+                status: "completed",
+                added: 0,
+                total: 0,
+                errors: [],
+                action,
+              },
+            });
+          }
+          if (req.method() === "POST" && url.pathname.endsWith("/messages"))
+            turns++;
+          return route.continue({ headers: local });
+        });
+        await page.goto(entry.href + "#matches?match=" + match + "&tab=replay");
+        const detail = page.getByRole("dialog", { name: "Detalle de partida" });
+        const click = (name) =>
+          detail.getByRole("button", { name, exact: true }).click();
+        const away = () =>
+          page.evaluate(() => window.dispatchEvent(new Event("blur")));
+        const back = () =>
+          page.evaluate(() => window.dispatchEvent(new Event("focus")));
+        await expect.poll(() => refresh).toEqual([["open", "startup"]]);
+        assert.equal(requests, 0);
+        await click("Vincular repetición oficial");
+        await expect(
+          detail.getByText("Partida verificada · 12:34"),
+        ).toBeVisible();
+        await click("Pausar");
+        await expect.poll(() => clock.paused).toBe(true);
+        await click("Marcar desde la repetición");
+        await expect(detail.getByText("Jugada fijada · 12:34")).toBeVisible();
+        await click("Reanudar");
+        await expect.poll(() => clock.paused).toBe(false);
+        clock.time = 810;
+        await expect(
+          detail.getByText("Partida verificada · 13:30"),
+        ).toBeVisible();
+        if (leadIn) {
+          await click("Ver desde 12:24");
+          await expect.poll(() => clock.time).toBe(744);
+        }
+        await click("Saltar a 12:34");
+        await expect.poll(() => clock.time).toBe(754);
+        assert.deepEqual(posts, [
+          { paused: true },
+          { paused: false },
+          ...(leadIn ? [{ time: 744 }] : []),
+          { time: 754 },
+        ]);
+        await expect(detail.getByText("Jugada fijada · 12:34")).toBeVisible();
+        await page.evaluate(() => {
+          window.returnPhase = "review";
+        });
+        await away();
+        proof.downloadedReplay = false;
+        await expect(detail.getByText(/Se perdió el vínculo/)).toBeVisible();
+        const closed = requests;
+        await page.clock.fastForward(61000);
+        await back();
+        await page.clock.fastForward(65000);
+        await page.evaluate(async () => {
+          const response = await fetch("/api/bootstrap");
+          if (!response.ok)
+            throw new Error("No se pudo completar la comprobación local");
+          await response.json();
+        });
+        assert.deepEqual(refresh, [["open", "startup"]]);
+        assert.equal(requests, closed);
+        assert.equal(turns, 0);
+        // Positive control: an unrelated absence really does trigger a check.
+        await away();
+        await page.clock.fastForward(61000);
+        await page.evaluate(() => {
+          window.returnPhase = "normal";
+        });
+        await back();
+        await expect
+          .poll(() => refresh)
+          .toEqual([
+            ["open", "startup"],
+            ["signal", "normal"],
+          ]);
+        assert.deepEqual(external, []);
+        console.log(
+          "OK · Chromium, SQLite y reproductor HTTPS simulado",
+          JSON.stringify(posts),
+        );
+        console.log(
+          "OK · regreso tras desconexión a 61 s sin consulta ni inferencia y control positivo posterior",
+        );
+      } finally {
+        await browser.close();
+      }
+    },
+    {
+      replay,
+      fetchRiotAsset: async () => new Response(null, { status: 404 }),
+      upstream: async () => {
+        external.push("unexpected");
+        throw new Error();
+      },
+    },
+  );
+} finally {
+  if (player?.listening) {
+    player.close();
+    player.closeAllConnections();
+  }
+  await rm(directory, { force: true, recursive: true });
+}

@@ -80,7 +80,9 @@ if ($peer.Count -ne 1 -or $peer[0].OwningProcess -ne $client.Id -or $client.HasE
 
 // No URL, port, method or JSON from the WebView. Only these operations exist.
 function operation(name, id, fields) {
-  check(/^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)));
+  // The standalone mode comparison has no match and can only read status.
+  if (id === null) check(name === "config" || name === "phase");
+  else check(/^[1-9]\d{0,15}$/.test(id) && Number.isSafeInteger(Number(id)));
   switch (name) {
     case "region":
       return ["/riotclient/region-locale"];

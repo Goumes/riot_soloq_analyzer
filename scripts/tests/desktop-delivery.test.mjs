@@ -81,6 +81,7 @@ test("classifies native and ordinary Git revisions for the Windows result", (t) 
     [".github/workflows/windows-desktop.yml", fullWithoutInstaller],
     ["desktop/run.mjs", fullWithoutInstaller],
     ["experiments/desktop-dashboard/test-webview2.ps1", fullWithoutInstaller],
+    ["experiments/desktop-replay/mode-snapshot.ps1", fullWithoutInstaller],
     ["desktop/src/main.rs", full],
     ["desktop/installed.mjs", full],
     ["scripts/node-runtime.mjs", full],

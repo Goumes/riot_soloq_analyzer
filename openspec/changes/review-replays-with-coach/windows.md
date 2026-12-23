@@ -1,8 +1,25 @@
 # Verificación de la repetición oficial
 
+## Bloqueo de propietario en Windows
+
+**Última sesión del 23 de diciembre de 2026.** El jugador abrió la repetición desde SoloQ, League indicó reproducción y el fallo ocurrió al pulsar **Vincular repetición oficial**, antes de la confirmación manual. En el clon conjunto con el código de `9517d11` comunicó estos dos resultados consecutivos en la misma repetición.
+
+| Acción | Mensaje literal |
+|---|---|
+| Vincular repetición oficial | No se pudo vincular. Windows no pudo verificar la escucha del reproductor. Espera a ver el mapa y vuelve a vincular. |
+| Comprobar conexión con League | No se pudo confirmar que la conexión siga perteneciendo al mismo proceso de League. |
+
+En `2bc94c9` el primer fallo aún era genérico. Una prueba intermedia señaló la escucha. En `7de8015` apareció el aviso de propietario de conexión, que todavía agrupaba escucha y conexión establecida. En `9517d11` se separaron ambas rutas. El fallo de **Vincular** se produce en `desktop/replay-playback.mjs` al llamar a `listener(0, stop)`, antes de iniciar el auxiliar persistente, de conectar a playback y de pedir confirmación. El diagnóstico independiente llega a la comprobación del extremo servidor TCP y comparte una categoría para los controles anterior y posterior a TLS. Ese mensaje no establece cuál falló ni demuestra que el certificado sea incorrecto. Ningún mensaje identifica otro proceso.
+
+### Próximo ensayo pendiente de implementar
+
+1. Aprovechar una sola repetición descargada abierta desde la ficha con cuenta estándar. Revisar la lectura de Windows en ambas rutas. La primera consulta la escucha de `127.0.0.1:2999` mediante `Get-NetTCPConnection`. La segunda contrasta el extremo servidor de la conexión establecida con el puerto efímero del cliente local. El diagnóstico directo también falló, por lo que sustituir solo la comprobación de escucha no resuelve la evidencia disponible.
+2. Distinguir por etapa fallo de consulta, ausencia de filas, varias filas, propietario desconocido o distinto, proceso desaparecido y cambio de hora de inicio. Separar las muestras de escucha, TCP antes de TLS y TCP después de TLS. Contrastar la misma instancia del juego durante todo el ensayo. Conservar únicamente categorías cerradas. No mostrar ni guardar identificadores, puertos efímeros, rutas, registros, credenciales ni respuestas completas. No inspeccionar memoria ni argumentos. No transmitir HTTP al juego en este ensayo.
+3. Si la propiedad no se acredita, conservar la revisión manual y la restauración del ajuste. No elevar permisos, detener otros procesos ni aceptar una confirmación humana como prueba de propiedad. Solo tras resolver el origen del fallo, revalidar el modo y la conexión exacta y seguir el recorrido de abajo. La prueba positiva histórica de TLS, la descarga y la apertura no requieren nuevas muestras por separado.
+
 ## Probar el control desde SoloQ Lab
 
-Prueba pendiente en el candidato conjunto de Windows x64 `2bc94c9f1ca61e2b96968561c118228b26110bf3`. La apertura y el diagnóstico ya se probaron en el mismo equipo. No hace falta repetir los scripts, cambiar archivos ni elevar permisos. El control es voluntario y solo está disponible para una repetición que haya abierto SoloQ desde esa ficha.
+Recorrido pendiente tras resolver el bloqueo anterior. El control es voluntario y solo está disponible para una repetición que haya abierto SoloQ desde esa ficha.
 
 1. Cierra SoloQ y cualquier partida o repetición. Deja abierto el cliente de League en el inicio con la cuenta del perfil. Abre `.\.tools\SoloQ.cmd`.
 2. Elige una SoloQ compatible de más de 13 minutos. En **Revisión → Explorar la partida** pulsa **Abrir repetición**. Cuando League indique reproducción y ya veas el mapa, vuelve a la misma ficha y pulsa **Vincular repetición oficial**. El botón de comprobar la conexión es opcional.

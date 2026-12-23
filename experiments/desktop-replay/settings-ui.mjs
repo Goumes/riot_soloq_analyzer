@@ -36,6 +36,7 @@ const baseSettings = replaySettings(
   async () => "closed",
 );
 const { connectionCheck } = await import("../../desktop/replay-connection.mjs");
+const { candidateReplay } = await import("../../desktop/replay-playback.mjs");
 const { withReplayLaunch } = await import("../../desktop/replay-launch.mjs");
 let available;
 const operations = [];
@@ -69,6 +70,41 @@ const settings = withReplayLaunch(
   }),
   async () => {},
 );
+const connect = async () => ({
+  root: dir,
+  client: {
+    async call(name) {
+      return name === "phase"
+        ? "None"
+        : {
+            isLoggedIn: true,
+            isPatching: false,
+            isReplaysEnabled: true,
+            isPlayingGame: false,
+            isPlayingReplay: true,
+            gameVersion: "16.1.1.1",
+          };
+    },
+    close() {},
+  },
+});
+const playback = [];
+const clock = { time: 754.5, paused: false, speed: 1 };
+let closed = 0;
+const replay = candidateReplay(settings, {
+  connect,
+  owner: () => ({
+    check: () => "42-123",
+    close() {
+      closed++;
+    },
+  }),
+  transport: () => async (change, _signal, _instance, verify) => {
+    await verify();
+    playback.push(change);
+    return Object.assign(clock, change);
+  },
+});
 try {
   await withLocalService(
     dir,
@@ -132,6 +168,10 @@ try {
           name: "Abrir repetición",
           exact: true,
         });
+        const link = page.getByRole("button", {
+          name: "Vincular repetición oficial",
+        });
+        assert.equal(await link.count(), 0);
         assert.deepEqual(operations, []);
         for (const [state, message] of [
           [
@@ -166,12 +206,25 @@ try {
         );
         await linked.waitFor({ timeout: 8000 });
         assert.equal(count, 1);
-        assert.equal(
-          await page
-            .getByRole("button", { name: "Vincular repetición oficial" })
-            .count(),
-          0,
-        );
+        assert.deepEqual(playback, []);
+        await link.click({ timeout: 5000 });
+        const confirm = page.getByRole("button", {
+          name: "Sí, corresponde a esta partida",
+        });
+        await confirm.waitFor({ timeout: 5000 });
+        const pause = page.getByRole("button", { name: "Pausar", exact: true });
+        assert.equal(await pause.count(), 0);
+        await page.waitForTimeout(1200);
+        assert.deepEqual(playback, [undefined]);
+        await confirm.click();
+        await page
+          .getByText("Vínculo manual · 12:34")
+          .waitFor({ timeout: 5000 });
+        await pause.click();
+        await page
+          .getByRole("button", { name: "Reanudar", exact: true })
+          .waitFor({ timeout: 5000 });
+        assert.deepEqual(playback.filter(Boolean), [{ paused: true }]);
         assert.equal(
           await readFile(cfg, "utf8"),
           original.replace("Api=0", "Api=1"),
@@ -183,6 +236,12 @@ try {
           .getByText(/Ajuste de League restaurado/)
           .waitFor({ timeout: 20000 });
         assert.equal(await linked.count(), 0);
+        assert.equal(await link.count(), 0);
+        assert.equal(closed, 1);
+        console.log(
+          "OK · apertura, diagnóstico sin lectura, confirmación manual, pausa y cierre",
+        );
+
         assert.equal(await readFile(cfg, "utf8"), original);
         console.log(
           "OK · indisponibilidad, incompatibilidad, estado desconocido, descarga única, apertura y restauración en ficha",
@@ -242,25 +301,9 @@ try {
           return { stdout: args.includes("-Linked") ? "linkedTls" : "tls" };
         },
         settings,
-        async () => ({
-          root: dir,
-          client: {
-            async call(name) {
-              return name === "phase"
-                ? "None"
-                : {
-                    isLoggedIn: true,
-                    isPatching: false,
-                    isReplaysEnabled: true,
-                    isPlayingGame: false,
-                    isPlayingReplay: true,
-                    gameVersion: "16.1.1.1",
-                  };
-            },
-            close() {},
-          },
-        }),
+        connect,
       ),
+      replay,
       fetchRiotAsset: async () => new Response(null, { status: 404 }),
     },
   );

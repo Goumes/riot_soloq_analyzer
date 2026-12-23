@@ -25,7 +25,7 @@ export function replayTransport(ca, ownsConnection, send = request) {
   if (!ca || !ca.length) throw new Error("Falta la raíz de confianza de Riot.");
   return (change, signal, instance, reverify) =>
     new Promise((resolve, reject) => {
-      const stop = AbortSignal.any([signal, AbortSignal.timeout(2000)]);
+      const stop = AbortSignal.any([signal, AbortSignal.timeout(6000)]);
       let sent = false;
       const payload = change ? JSON.stringify(change) : undefined;
       const req = send(
@@ -98,7 +98,6 @@ function requireValid(value) {
 }
 
 // inspect must independently attest replay mode, process generation and version.
-// No verifier is installed until the Windows and Riot checks are complete.
 /**
  * @param {Function} inspect
  * @param {Function} exchange
@@ -135,15 +134,22 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
     );
   }
   async function readPlayback(session, stop, change) {
-    const { time, paused, speed } = await exchange(
+    const result = await exchange(
       change,
       stop,
       session.instance,
       () => verify(session, stop),
     );
     await verify(session, stop);
+    // A changed schema (including any new identity field) needs a new review.
+    const { time, paused, speed, length, seeking } = result;
     requireValid(
-      Number.isFinite(time) &&
+      Object.keys(result).every((key) =>
+        ["time", "paused", "speed", "length", "seeking"].includes(key),
+      ) &&
+        (length === undefined || (Number.isFinite(length) && length >= 0)) &&
+        (seeking === undefined || typeof seeking === "boolean") &&
+        Number.isFinite(time) &&
         time >= 0 &&
         time <= session.duration &&
         typeof paused === "boolean" &&
@@ -291,7 +297,7 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
     const stop = AbortSignal.any([
       signal,
       session.controller.signal,
-      AbortSignal.timeout(5000),
+      AbortSignal.timeout(12000),
     ]);
     try {
       await verify(session, stop);

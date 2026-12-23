@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, currentProfileId } from "@/lib/client/api";
 import type { ConnectionStatus } from "@/lib/domain/replay-control";
 import { ReplayPreparation } from "./replay-preparation";
@@ -7,8 +7,8 @@ import { Button } from "./shared";
 
 const messages: Record<ConnectionStatus, string> = {
   linkedTls:
-    "La conexión TLS, el proceso y la versión coinciden con la apertura. League indica repetición. La partida sigue sin identificar y el control está desactivado.",
-  mode: "No se pudo descartar una partida en curso o el modo espectador. El control sigue desactivado.",
+    "La conexión TLS, el proceso y la versión coinciden con la apertura. League indica repetición. Esta comprobación no identifica la partida.",
+  mode: "No se pudo descartar una partida en curso o el modo espectador.",
   launchProcess:
     "No se pudo asociar el proceso del juego a la apertura solicitada. Cierra la repetición y vuelve a abrirla desde esta ficha.",
   changedVersion:
@@ -35,10 +35,15 @@ const messages: Record<ConnectionStatus, string> = {
 export function ReplayDiagnostic({
   profile,
   match,
+  controls,
+  fallback,
 }: {
   profile: string;
   match: string;
+  controls?: ReactNode;
+  fallback: ReactNode;
 }) {
+  const [opened, setOpened] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -49,6 +54,7 @@ export function ReplayDiagnostic({
       pending.current = null;
       setMessage("");
       setPreparing(false);
+      setOpened(false);
       setBusy(false);
     }
     window.addEventListener("pagehide", hide);
@@ -60,6 +66,7 @@ export function ReplayDiagnostic({
   function preparationChanged(value: boolean) {
     setPreparing(value);
     if (value) {
+      setOpened(false);
       pending.current?.abort();
       pending.current = null;
       setBusy(false);
@@ -97,11 +104,13 @@ export function ReplayDiagnostic({
         profile={profile}
         match={match}
         onPreparing={preparationChanged}
+        onOpened={() => setOpened(true)}
       />
+      {opened && controls ? controls : fallback}
       <p className="muted">
-        Con el mapa visible, comprueba la conexión. Si League confirmó el inicio
-        desde esta ficha, SoloQ también contrastará el modo y la versión. En los
-        demás casos solo comprobará la conexión TLS.
+        La comprobación de conexión es opcional. Con el mapa visible, SoloQ
+        puede verificar TLS y, si League confirmó la apertura desde esta ficha,
+        el modo y la versión.
       </p>
       <Button variant="ghost" disabled={busy || preparing} onClick={check}>
         {busy ? "Comprobando…" : "Comprobar conexión con League"}

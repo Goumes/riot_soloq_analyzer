@@ -9,7 +9,7 @@ const script = fileURLToPath(
 );
 
 // This comparison is not a playback capability. No match ID is available from the game.
-async function status(client, opening, signal) {
+export async function replayStatus(client, opening, signal) {
   const config = await client.call("config", signal);
   signal.throwIfAborted();
   if (
@@ -27,6 +27,23 @@ async function status(client, opening, signal) {
 
 function fileTime(ms) {
   return String((BigInt(ms) + 11644473600000n) * 10000n);
+}
+
+export function launchEnvironment({ sent, observed, identity, version }) {
+  if (
+    !Number.isSafeInteger(sent) ||
+    !Number.isSafeInteger(observed) ||
+    sent > observed ||
+    observed - sent > 30000
+  )
+    return;
+  return {
+    SOLOQ_EXPECTED_VERSION: version,
+    SOLOQ_CLIENT_PID: identity.pid,
+    SOLOQ_CLIENT_STARTED: identity.started,
+    SOLOQ_SENT: fileTime(sent),
+    SOLOQ_OBSERVED_END: fileTime(observed + 1),
+  };
 }
 
 export function connectionCheck(
@@ -58,29 +75,15 @@ export function connectionCheck(
           AbortSignal.timeout(45000),
         ]);
         stop.throwIfAborted();
-        const { sent, observed, identity, version } = opening;
-        if (
-          !Number.isSafeInteger(sent) ||
-          !Number.isSafeInteger(observed) ||
-          sent > observed ||
-          observed - sent > 30000
-        )
-          return "launchProcess";
-        const peer = await connect(identity, stop);
+        const launch = launchEnvironment(opening);
+        if (!launch) return "launchProcess";
+        const peer = await connect(opening.identity, stop);
         client = peer.client;
         stop.throwIfAborted();
-        const blocked = await status(client, opening, stop);
+        const blocked = await replayStatus(client, opening, stop);
         if (blocked) return blocked;
         args.push("-Linked");
-        env = {
-          ...process.env,
-          SOLOQ_GAME_DIR: peer.root,
-          SOLOQ_EXPECTED_VERSION: version,
-          SOLOQ_CLIENT_PID: identity.pid,
-          SOLOQ_CLIENT_STARTED: identity.started,
-          SOLOQ_SENT: fileTime(sent),
-          SOLOQ_OBSERVED_END: fileTime(observed + 1),
-        };
+        env = { ...process.env, ...launch, SOLOQ_GAME_DIR: peer.root };
       }
       const { stdout } = await run(shell, args, {
         timeout: opening ? 22000 : 15000,
@@ -92,7 +95,7 @@ export function connectionCheck(
       stop.throwIfAborted();
       const result = stdout.trim();
       if (opening) {
-        const blocked = await status(client, opening, stop);
+        const blocked = await replayStatus(client, opening, stop);
         stop.throwIfAborted();
         if (settings.openingFor(target) !== opening) return "unavailable";
         if (blocked) return blocked;

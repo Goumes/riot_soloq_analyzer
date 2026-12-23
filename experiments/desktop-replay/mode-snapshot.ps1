@@ -68,6 +68,29 @@ if ($SelfTest) {
         $expectedPath = (Get-Process -Id $PID).Path
         if (!$currentPath -or !$expectedPath -or $currentPath -ne $expectedPath) { throw 'Synthetic process path' }
     }
+    & {
+        $fake = [pscustomobject]@{ HasExited = $false; StartTime = $start; Id = 42 }
+        $fake | Add-Member ScriptMethod Refresh {}
+        function Get-Process($Name) { if ($Name -eq 'League of Legends') { $fake } }
+        function Get-NetTCPConnection($LocalAddress,$LocalPort,$RemoteAddress,$RemotePort,$State) {
+            if ($LocalAddress -ne '127.0.0.1' -or $LocalPort -ne 2999) { throw 'address' }
+            if ($State -eq 'Listen' -and !$RemotePort) { return $listener }
+            if ($State -eq 'Established' -and $RemoteAddress -eq '127.0.0.1' -and $RemotePort -eq 55222) { return $listener }
+        }
+        foreach ($port in 0,55222) {
+            if ((Get-ReplayOwner $port $client $fake $start) -ne ('42-' + $start.ToFileTimeUtc())) { throw 'port' }
+        }
+        foreach ($case in 'client','peer','owner','game') {
+            $client.HasExited = $case -eq 'client'
+            $listener.OwningProcess = if ($case -eq 'owner') { 43 } else { 42 }
+            $port = if ($case -eq 'peer') { 55223 } else { 55222 }
+            $fake.HasExited = $case -eq 'game'
+            try {
+                $null = Get-ReplayOwner $port $client $fake $start
+                throw 'unexpected acceptance'
+            } catch { if ($_.Exception.Message -ne 'owner') { throw } }
+        }
+    }
     'OK - synthetic process and listener checks'
     return
 }

@@ -7,7 +7,7 @@ import { Button } from "./shared";
 
 const feedback: Record<PreparationStatus, string> = {
   replayReported:
-    "League indica que está reproduciendo una repetición. Comprueba que sea la partida elegida. El control sigue desactivado.",
+    "League indica que está reproduciendo una repetición. Comprueba que sea la partida elegida.",
   uncertainReplay:
     "League indica que hay una repetición, pero no se pudo confirmar la versión o descartar una partida activa.",
   gamePending:
@@ -83,10 +83,12 @@ export function ReplayPreparation({
   profile,
   match,
   onPreparing,
+  onOpened,
 }: {
   profile: string;
   match: string;
   onPreparing: (busy: boolean) => void;
+  onOpened: () => void;
 }) {
   const endpoint = "/api/replay-settings/" + encodeURIComponent(match);
   const review = useRef<string | null>(null);
@@ -152,6 +154,7 @@ export function ReplayPreparation({
         reviewingReplay(false, window, token);
       }
       setActive(prepared);
+      if (status === "replayReported") onOpened();
       setMessage(feedback[status]);
     } catch {
       if (controller.signal.aborted) return;

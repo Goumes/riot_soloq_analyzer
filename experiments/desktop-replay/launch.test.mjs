@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
+import { candidateReplay } from "../../desktop/replay-playback.mjs";
 import { withReplayLaunch } from "../../desktop/replay-launch.mjs";
 import {
   clientSession,
@@ -326,6 +327,8 @@ test("una apertura observada pertenece solo a la ficha y vida de la preparación
         isPlayingReplay: accepted,
       }),
     });
+    const replay = candidateReplay(host);
+    const before = replay.generation;
     assert.equal(host.openingFor(target), undefined);
     assert.equal(await run(), "replayReported");
     assert.equal(host.openingFor({ ...target, match: "EUW1_234" }), undefined);
@@ -335,6 +338,8 @@ test("una apertura observada pertenece solo a la ficha y vida de la preparación
       assert.equal(ref, undefined);
       continue;
     }
+    const opened = replay.generation;
+    assert.ok(opened > before);
     assert.equal(ref.version, "16.1.1.1");
     assert.equal(ref.identity.pid, "1234");
     if (end === "finish") {
@@ -343,6 +348,7 @@ test("una apertura observada pertenece solo a la ficha y vida de la preparación
       assert.equal(host.openingFor(target), ref);
       await run("finish");
     } else await host[end]();
+    assert.ok(replay.generation > opened);
     assert.equal(ref.controller.signal.aborted, true);
     assert.equal(host.openingFor(target), undefined);
   }

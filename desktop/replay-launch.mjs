@@ -276,7 +276,9 @@ export function withReplayLaunch(
 ) {
   let pending;
   let opening;
+  let openingGeneration = 0;
   function forget() {
+    if (opening) openingGeneration++;
     opening?.controller.abort();
     opening = undefined;
   }
@@ -285,6 +287,9 @@ export function withReplayLaunch(
   return {
     get generation() {
       return settings.generation;
+    },
+    get openingGeneration() {
+      return openingGeneration;
     },
     openingFor(target) {
       if (
@@ -344,6 +349,7 @@ export function withReplayLaunch(
             )
               return;
             forget();
+            openingGeneration++;
             opening = {
               ...evidence,
               profile: target.profile,

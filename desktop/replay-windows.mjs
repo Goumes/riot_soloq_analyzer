@@ -3,7 +3,6 @@ import { X509Certificate } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { replayTransport } from "./replay.mjs";
 
 const inspect = String.raw`
 $ErrorActionPreference = 'Stop'
@@ -92,11 +91,4 @@ export async function sameOwner(instance, socket, signal, check = owner) {
     return false;
   const observed = await check(port, signal);
   return !signal.aborted && !socket.destroyed && observed === instance;
-}
-
-// Not registered in the candidate. replayRuntime still needs an independent
-// verifier for mode, version and match before it can use this transport.
-export async function windowsReplayTransport() {
-  if (process.platform !== "win32" || process.arch !== "x64") throw new Error();
-  return replayTransport(await riotRoot(), sameOwner);
 }

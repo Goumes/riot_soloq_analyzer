@@ -4,6 +4,13 @@
 
 El jugador SHALL poder asociar explícitamente una repetición oficial abierta en Windows a una partida terminada de su perfil, consultar el tiempo de juego, pausar, reanudar, saltar a un punto sugerido y marcar cualquier instante válido en segundos. Navegar por la repetición SHALL funcionar sin capturas ni turnos de inferencia.
 
+#### Scenario: Solicitar control tras una apertura confirmada
+
+- **WHEN** la ficha de Windows conserva la apertura confirmada del perfil y el jugador solicita vincular el reproductor
+- **THEN** el host SHALL verificar en cada operación la misma instancia, versión, modo y propiedad de la conexión utilizada, con comprobación previa al envío y tras la respuesta
+- **AND** si falta el identificador de partida, tras una lectura inicial SHALL esperar confirmación explícita de correspondencia antes de sondear el reloj o aceptar cambios
+- **AND** cerrar, cambiar de perfil, perder la instancia o terminar la preparación SHALL cancelar las operaciones y liberar el vínculo sin activar capturas
+
 #### Scenario: Seleccionar y fijar un punto
 
 - **WHEN** el jugador salta a una jugada sugerida o elige manualmente el instante 12:34

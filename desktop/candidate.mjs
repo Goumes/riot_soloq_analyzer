@@ -41,6 +41,7 @@ try {
       (await import("./replay-settings.mjs")).replaySettings(directory),
     );
     const checkReplay = installed ? undefined : (await import("./replay-connection.mjs")).connectionCheck(undefined, settings);
+    const replay = installed ? undefined : (await import("./replay-playback.mjs")).candidateReplay(settings);
     await withLocalService(directory, session, async (url) => {
       if (!process.connected) return;
       console.log(`SoloQ Lab · ${url.href} · PID ${process.pid}`);
@@ -60,7 +61,7 @@ try {
       } finally {
         await terminate(native);
       }
-    }, { riotKey, riotSync, checkReplay, settings, startCoach: (app, { signal }) => startCoachProvider(app, directory, { installed, signal }) });
+    }, { riotKey, riotSync, checkReplay, settings, replay, startCoach: (app, { signal }) => startCoachProvider(app, directory, { installed, signal }) });
   }
 } finally {
   await new Promise((done) => instance.close(done));

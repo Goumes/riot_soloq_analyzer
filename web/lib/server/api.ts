@@ -187,7 +187,7 @@ export const handler = route(
       !owner.hosted &&
       runtimeSecret("SOLOQ_DESKTOP_PERSISTENT") === "1";
     const replay = persistentDesktop ? replayRuntime() : undefined;
-    const diagnostic = persistentDesktop && !replay ? replayCheck() : undefined;
+    const diagnostic = persistentDesktop ? replayCheck() : undefined;
     const settings = persistentDesktop ? replaySettings() : undefined;
     const settingsGeneration = settings?.generation;
     const generation = replay?.generation;

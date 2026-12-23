@@ -218,6 +218,22 @@ export function ReplayReview({
       setBusy(false);
     }
   }
+  const controls = data.settings.replay_control ? (
+    <OfficialReplay
+      key={JSON.stringify([profile, match.match_id])}
+      profile={profile}
+      match={match.match_id}
+      selected={thread?.review?.seconds}
+      busy={busy}
+      mark={mark}
+    />
+  ) : null;
+  const fallback = (
+    <p className="muted">
+      Control de la repetición oficial sin verificar en este equipo. Puedes
+      marcar un instante a mano o desde un vídeo local.
+    </p>
+  );
   return (
     <Panel className="replay-review">
       <PanelTitle
@@ -227,27 +243,16 @@ export function ReplayReview({
           "Marca el tiempo de juego. Solo enviar una pregunta consume una consulta."
         }
       />
-      {data.settings.replay_check && !data.settings.replay_control && (
+      {data.settings.replay_check ? (
         <ReplayDiagnostic
           key={JSON.stringify([profile, match.match_id])}
           profile={profile}
           match={match.match_id}
-        />
-      )}
-      {data.settings.replay_control ? (
-        <OfficialReplay
-          key={JSON.stringify([profile, match.match_id])}
-          profile={profile}
-          match={match.match_id}
-          selected={thread?.review?.seconds}
-          busy={busy}
-          mark={mark}
+          controls={controls}
+          fallback={fallback}
         />
       ) : (
-        <p className="muted">
-          Control de la repetición oficial sin verificar en este equipo. Puedes
-          marcar un instante a mano o desde un vídeo local.
-        </p>
+        (controls ?? fallback)
       )}
       <div className="vod-actions">
         <Field label="Instante de juego (mm:ss)">

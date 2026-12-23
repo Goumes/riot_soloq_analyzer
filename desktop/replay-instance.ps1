@@ -61,3 +61,19 @@ public static class SoloQImagePath {
     } catch { return 'versionFile' }
     return Get-ImageStatus $image $exe $version $env:SOLOQ_EXPECTED_VERSION
 }
+
+function Get-ReplayOwner($Port, $Client, $Game, $Started) {
+    $games = @(Get-Process -Name 'League of Legends')
+    if ($games.Count -ne 1 -or $games[0].Id -ne $Game.Id -or $games[0].StartTime -ne $Started) { throw 'instance' }
+    if ($Port -eq 0) {
+        $peers = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 2999 -State Listen)
+    } else {
+        $peers = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 2999 -RemoteAddress '127.0.0.1' -RemotePort $Port -State Established)
+    }
+    $Game.Refresh()
+    $Client.Refresh()
+    if ($peers.Count -ne 1 -or $peers[0].OwningProcess -ne $Game.Id -or
+        $Game.HasExited -ne $false -or $Game.StartTime -ne $Started -or
+        $Client.HasExited -ne $false -or $Client.StartTime.ToFileTimeUtc() -ne [long]$env:SOLOQ_CLIENT_STARTED) { throw 'owner' }
+    return '{0}-{1}' -f $Game.Id,$Started.ToFileTimeUtc()
+}

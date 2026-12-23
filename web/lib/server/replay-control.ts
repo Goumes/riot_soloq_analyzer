@@ -76,7 +76,7 @@ async function finishedMatch(repo: Repository, id: string) {
 
 const preparation = z
   .object({
-    action: z.enum(["start", "finish"]),
+    action: z.enum(["start", "finish", "launch"]),
     token: z.string().uuid(),
   })
   .strict();
@@ -84,7 +84,16 @@ const preparation = z
 export interface ReplaySettings {
   readonly generation: number;
   execute(
-    target: { profile: string; match: string },
+    target: {
+      profile: string;
+      match: string;
+      platform?: string;
+      riotId?: string;
+      version?: unknown;
+      gameType?: unknown;
+      queue?: unknown;
+      end?: unknown;
+    },
     command: z.infer<typeof preparation>,
     signal: AbortSignal,
     generation: number,
@@ -124,13 +133,29 @@ export async function prepareReplay(
     generation !== settings.generation
   )
     throw new HttpError(409, "La sesión de revisión cambió.");
+  const target = { profile: repo.profileId, match: id };
+  if (input.data.action === "launch") {
+    const [player, match] = await Promise.all([repo.player(), repo.match(id)]);
+    if (
+      !player ||
+      !match ||
+      match.match_id !== id ||
+      !id.startsWith(player.platform.toUpperCase() + "_") ||
+      generation !== settings.generation
+    )
+      throw new HttpError(409, "No se pudo confirmar la cuenta y la partida.");
+    request.signal.throwIfAborted();
+    Object.assign(target, {
+      platform: player.platform,
+      riotId: player.riot_id,
+      version: match.game_version,
+      gameType: match.game_type,
+      queue: match.queue_id,
+      end: match.game_end_timestamp,
+    });
+  }
   const result = preparationStatus.safeParse(
-    await settings.execute(
-      { profile: repo.profileId, match: id },
-      input.data,
-      request.signal,
-      generation,
-    ),
+    await settings.execute(target, input.data, request.signal, generation),
   );
   return json({ status: result.success ? result.data : "unavailable" });
 }

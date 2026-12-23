@@ -91,7 +91,7 @@ async function safeFile(file) {
   requireSafe((await realpath(file)).toLowerCase() === file.toLowerCase());
 }
 
-async function readConfig(path) {
+export async function readLocalFile(path) {
   await safeFile(path);
   const file = await open(path, "r");
   try {
@@ -194,7 +194,7 @@ async function replace(path, before, after, prepare) {
   await writeNew(temp, after);
   try {
     if (prepare) await prepare(await identity(temp));
-    requireSafe((await readConfig(path)).equals(before));
+    requireSafe((await readLocalFile(path)).equals(before));
     if (process.platform === "win32")
       await commitWindows(path, temp, before, after);
     else await rename(temp, path); // Synthetic fixtures only. installation() requires Windows.
@@ -213,7 +213,7 @@ async function saveRecord(path, record) {
   }
 }
 
-async function installation() {
+export async function installation() {
   const hint = new URL("../.tools/league-install.txt", import.meta.url);
   const path = await readFile(hint, "utf8").catch((error) => {
     if (error.code !== "ENOENT") throw error;
@@ -228,7 +228,7 @@ async function installation() {
   return dir;
 }
 
-async function checkWindows(root) {
+export async function checkWindows(root) {
   const shell = join(
     process.env.SystemRoot,
     "System32",
@@ -299,7 +299,7 @@ export function replaySettings(
     const status = await game(root);
     await safeFile(join(root, "Game", "League of Legends.exe"));
     const path = join(root, "Config", "game.cfg");
-    const bytes = await readConfig(path);
+    const bytes = await readLocalFile(path);
     return { path, bytes, status, setting: replaySetting(bytes) };
   }
   async function restore() {
@@ -332,6 +332,9 @@ export function replaySettings(
     }
   }
   return {
+    get prepared() {
+      return Boolean(active);
+    },
     get generation() {
       return generation;
     },

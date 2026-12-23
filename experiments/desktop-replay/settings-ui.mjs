@@ -30,10 +30,38 @@ await writeFile(dir + "/Game/League of Legends.exe", "synthetic");
 const cfg = dir + "/Config/game.cfg";
 const original = "[General]\r\nEnableReplayApi=0\r\nOther=abc";
 await writeFile(cfg, original);
-const settings = replaySettings(
+const baseSettings = replaySettings(
   dir,
   async () => dir,
   async () => "closed",
+);
+const { withReplayLaunch } = await import("../../desktop/replay-launch.mjs");
+let available = "missingOrExpired";
+const operations = [];
+const settings = withReplayLaunch(
+  baseSettings,
+  async (id) => ({
+    async call(name) {
+      operations.push(name);
+      if (name === "download") available = "watch";
+      return (
+        {
+          region: { region: "EUW" },
+          account: { gameName: "Synthetic", tagLine: "TEST" },
+          phase: "None",
+          config: {
+            isPlayingGame: false,
+            isPlayingReplay: false,
+            isPatching: false,
+            isLoggedIn: true,
+            isReplaysEnabled: true,
+          },
+          metadata: { gameId: Number(id), state: available },
+        }[name] ?? true
+      );
+    },
+  }),
+  async () => {},
 );
 try {
   await withLocalService(
@@ -94,8 +122,39 @@ try {
         });
         await button.waitFor({ timeout: 15000 });
         assert.equal(count, 0);
+        const launch = page.getByRole("button", {
+          name: "Abrir repetición",
+          exact: true,
+        });
+        assert.deepEqual(operations, []);
+        await launch.click({ timeout: 5000 });
+        await page
+          .getByText(/League indica que la repetición/)
+          .waitFor({ timeout: 6000 });
+        assert.equal(await readFile(cfg, "utf8"), original);
+        available = "download";
+        await launch.click();
+        await page
+          .getByText(/League aceptó la solicitud/)
+          .waitFor({ timeout: 20000 });
+        assert.equal(operations.filter((x) => x === "download").length, 1);
+        assert.equal(operations.filter((x) => x === "watch").length, 1);
+        assert.equal(
+          await readFile(cfg, "utf8"),
+          original.replace("Api=0", "Api=1"),
+        );
+        await page
+          .getByRole("button", { name: "Terminar revisión oficial" })
+          .click();
+        await page
+          .getByText(/Ajuste de League restaurado/)
+          .waitFor({ timeout: 20000 });
+        assert.equal(await readFile(cfg, "utf8"), original);
+        console.log(
+          "OK · indisponibilidad, descarga única, apertura y restauración en ficha",
+        );
         const start = page.getByRole("button", {
-          name: "Preparar repetición en League",
+          name: "Preparar para abrir manualmente",
         });
         await start.click({ timeout: 5000 });
         await page

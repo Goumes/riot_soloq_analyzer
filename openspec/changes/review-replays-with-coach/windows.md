@@ -1,11 +1,26 @@
 # Verificación de la repetición oficial
 
+## Abrir desde la ficha con el cliente de League iniciado
+
+1. Cierra SoloQ, las partidas y las repeticiones. Deja abierto el cliente de League, con la cuenta del perfil y fuera de cola. Abre `.\.tools\SoloQ.cmd` sin elevación y entra en **Vídeo** en una partida terminada.
+2. Pulsa **Abrir repetición**. Si está descargada, League puede abrirla directamente. Si está disponible para descargar, el botón solicita una descarga y espera hasta que el cliente indique que se puede abrir. **Cancelar espera** evita enviar nuevas órdenes. Una descarga aceptada por League puede continuar allí.
+3. Comprueba si se abre la partida correcta. El mensaje de solicitud aceptada no garantiza que League haya arrancado el reproductor. Cierra la repetición y pulsa **Terminar revisión oficial**. Comparte solo el mensaje, si se abrió y si hubo descarga. Sin capturas, rutas ni identificadores.
+4. Ensayar por separado una repetición ya descargada y otra disponible sin descargar. Si el cliente indica caducidad o incompatibilidad, debe quedar la revisión por texto. Cuando la disponibilidad sea incierta, conservar la posibilidad de reintentar o usar la preparación manual de abajo.
+
+En el candidato el host utiliza exclusivamente la sesión local del cliente abierto, con TLS de Riot y comprobación del propietario de la conexión antes de transmitir. No se piden datos de inicio de sesión al jugador. El host compara la región y el Riot ID completo, comprueba los estados del cliente antes de solicitar cambios, conserva la API sin modificar durante la descarga y limita la espera a 32 lecturas y un máximo global de 90 segundos. La aplicación no abre ejecutables de League ni consulta la partida en curso.
+
+### Nota para el portal de Riot
+
+La [documentación de League Client API](https://developer.riotgames.com/docs/lol#league-client-api) pide declarar operaciones y finalidad. El [esquema comunitario](https://www.mingweisamuel.com/lcu-schema/lcu/openapi.json) y el [índice de rutas](https://lcu.kebs.dev/) son referencias de implementación sujetas a cambios. El estado general del producto no confirma revisión de estas operaciones. Texto preparado para añadir a la ficha del producto, pendiente de envío por el responsable.
+
+> SoloQ Lab is a private Windows app for reviewing my completed matches. On an explicit request to open a replay, the local host checks the signed-in League client with GET /riotclient/region-locale, /lol-summoner/v1/current-summoner, /lol-gameflow/v1/gameflow-phase and /lol-replays/v1/configuration. It compares the profile and checks that the client is idle. It uses GET /lol-replays/v1/metadata/{gameId}, POST /lol-replays/v2/metadata/{gameId}/create if metadata is absent, and POST /lol-replays/v1/rofls/{gameId}/download and /watch as needed. The client handles the file and launches the replay. The app temporarily enables EnableReplayApi in game.cfg if needed and restores the previous setting after review. Local client credentials stay in the host. This flow does not automate gameplay or provide live assistance.
+
 ## Preparación automática en el candidato
 
 Desde el 23 de diciembre de 2026 este procedimiento sustituye las pruebas de edición manual. La [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) documenta la opción en General. La gestión temporal y la recuperación son decisiones de SoloQ. El estado general del producto no confirma que Riot haya revisado esta función.
 
 1. Con cuenta estándar de Windows x64, cierra SoloQ y cualquier partida o repetición. Puede quedar abierto el cliente. Abre `.\.tools\SoloQ.cmd` y entra en **Vídeo** en una partida terminada del perfil activo.
-2. Pulsa **Preparar repetición en League**. Si la opción ya estaba activa, debe conservarse. Si faltaba o estaba desactivada, SoloQ la activa temporalmente. Ante un error, comparte solo el mensaje. No edites la configuración ni eleves permisos.
+2. Para abrir por tu cuenta desde League, pulsa **Preparar para abrir manualmente**. Si la opción ya estaba activa, debe conservarse. Si faltaba o estaba desactivada, SoloQ la activa temporalmente. Ante un error, comparte solo el mensaje. No edites la configuración ni eleves permisos.
 3. Tras confirmar la preparación, deja la ficha abierta y abre la repetición descargada en League. Para el ensayo de contrato, ejecuta `node experiments/desktop-replay/schema.mjs` con Node 22.23 en Windows x64. En el clon del ensayo se puede usar `.\.tools\ReplaySchema.cmd`. Confirma con REPLAY únicamente si estás viendo una repetición descargada. El diagnóstico externo consulta solo el [esquema OpenAPI](https://developer.riotgames.com/docs/lol#game-client-api_swagger) tras verificar el proceso, la escucha, TLS y el propietario de la conexión. Comparte solo el resumen o la etapa.
 4. Cierra la repetición y pulsa **Terminar revisión oficial**. Comprueba que se restauró o conservó el ajuste. Si sales antes de cerrar la repetición, SoloQ aplaza la restauración y vuelve a intentarlo mientras sigue abierto o al arrancar de nuevo. Ante conflicto, no sobrescribe la clave.
 

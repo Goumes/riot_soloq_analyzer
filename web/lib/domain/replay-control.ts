@@ -36,6 +36,21 @@ export const connectionStatus = z.enum([
 export type ConnectionStatus = z.infer<typeof connectionStatus>;
 
 export const preparationStatus = z.enum([
+  "opening",
+  "client",
+  "clientTls",
+  "clientOwner",
+  "clientProtocol",
+  "region",
+  "account",
+  "accountUnknown",
+  "clientBusy",
+  "metadata",
+  "incompatible",
+  "expired",
+  "downloading",
+  "launchFailed",
+  "cancelled",
   "enabled",
   "already",
   "running",

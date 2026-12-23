@@ -11,6 +11,7 @@
 - [ ] 2.1 Implementar y documentar el acceso local restringido a Replay API. Registrar revisión de las políticas de Riot y ensayo en Windows con cuenta estándar. Probar certificado inválido, API desactivada, partida discordante, identificación manual, sesión en curso, espectador y cambio de modo durante TLS. Mantener el acceso desactivado donde falte verificación.
 - [ ] 2.2 Enlazar reloj, pausa, salto y reanudación con los puntos de revisión. Probar pérdida de conexión y cambio de perfil, conservar la consulta manual y comprobar que cerrar la repetición vinculada y volver a SoloQ Lab no solicita partidas a Riot, incluso tras un minuto con la opción activa.
 - [x] 2.3 Gestionar automáticamente la activación temporal de Replay API desde la ficha del candidato. Verificar en Windows con cuenta estándar el ajuste previo activo, desactivado o ausente, conflicto, cierre, cambio de perfil, recuperación y conservación del resto del archivo.
+- [ ] 2.4 Abrir desde la ficha con el cliente de League ya iniciado. Validar cuenta, región, partida, cliente inactivo, metadatos, descarga única y apertura. Diferenciar caducidad de fallo, cancelar al salir, restituir el ajuste y probar en Windows con y sin descarga. Documentar las operaciones para Riot y mantener el control separado.
 
 ## 3. Capturas opcionales
 
@@ -95,3 +96,10 @@ En Linux x64 con Node 22.23.4 pasaron 35 pruebas de configuración, esquema, tra
 Pasaron typecheck, lint, 334 pruebas web, cinco de repositorio y OpenSpec (18 elementos activos y 32 archivados). En la rama de la PR pasaron también quality y los tres escenarios de Chromium de replay-review tras compilar. En el [ensayo real de Windows](windows.md#resultado-de-preparación-y-contrato-en-windows) se observó la opción activa, el contrato de reproducción y el aviso de restauración. Los campos declarados no distinguen espectador, partida en curso y repetición descargada. El jugador confirmó el valor 0 al cerrar y las siete pruebas sintéticas en Windows con cuenta estándar. Se completa 2.3 para el candidato. Mantener abiertas 2.1 y 2.2 y la PR #96 en borrador sin auto-merge. El siguiente paso es comprobar si el esquema adicional aporta una señal documentada de modo sin incorporar rutas nuevas al producto.
 
 En Linux x64 con Node 22.23.4, la versión ampliada del diagnóstico pasó 36 pruebas en `29d41d2ffae88fcb87a8ca69a01573a2697bf6a0`. Se verificó también la restauración diferida al primer reintento de 15 segundos con el juego simulado cerrado. [En CI](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/51327007838) seis casos con archivos temporales devolvieron indisponibilidad incluso antes de la escritura. Se usa una carpeta temporal canónica en las pruebas para evitar diferencias de rutas en el agente Windows, sin cambiar las protecciones del candidato.
+
+
+### Solicitud de apertura desde SoloQ Lab
+
+La petición del jugador amplía la apertura manual de 2.3 con la tarea 2.4. La [prueba del cliente y la nota para Riot](windows.md#abrir-desde-la-ficha-con-el-cliente-de-league-iniciado) delimitan las operaciones del candidato. La League Client API se emplea para la apertura de la partida terminada que el jugador elige. La Replay API del juego sigue sin recibir comandos de reproducción. La aceptación de watch no identifica el proceso del juego ni habilita controles.
+
+La revisión independiente detectó un posible cambio de cuenta durante la descarga y la pérdida del aviso de restauración pendiente tras fallar la apertura. Se comprueba de nuevo la cuenta antes de preparar la API y de abrir. La recuperación pendiente y el conflicto tienen prioridad sobre el error de apertura. Se probaron también cancelación antes de la preparación y respuestas anticipadas.

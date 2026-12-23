@@ -37,3 +37,15 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **THEN** SoloQ SHALL preparar automáticamente el ajuste antes de abrir la repetición y conservar intacta una activación previa
 - **AND** al terminar, salir o cambiar de perfil SHALL restituir su propio cambio, con recuperación tras interrupción y sin reemplazar otros ajustes
 - **AND** ante instalación ambigua, archivo ocupado o juego abierto SHALL conservar la revisión manual y explicar el impedimento sin elevar permisos ni habilitar el control
+
+#### Scenario: Abrir o descargar desde una partida terminada
+
+- **WHEN** el jugador pide abrir la repetición de su perfil en el candidato con el cliente correcto disponible
+- **THEN** SoloQ SHALL pedir a League una sola descarga si hace falta, esperar a que esté disponible y preparar la API justo antes de solicitar la apertura
+- **AND** SHALL conservar el ajuste previo, restaurar su propio cambio al terminar y mantener separado el control del reproductor
+
+#### Scenario: Repetición inaccesible o sesión cancelada
+
+- **WHEN** el cliente indica caducidad o incompatibilidad, no se puede confirmar la disponibilidad, cambia la cuenta o el jugador sale de la revisión
+- **THEN** SoloQ SHALL distinguir la indisponibilidad confirmada de la incertidumbre, impedir nuevas órdenes de apertura y conservar la revisión por texto
+- **AND** SHALL cancelar esperas y recuperar el ajuste propio ante fallo o salida, sin exponer datos del cliente

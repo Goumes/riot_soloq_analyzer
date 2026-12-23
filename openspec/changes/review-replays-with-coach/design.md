@@ -8,7 +8,7 @@ La [propuesta](proposal.md) amplía la revisión de una partida terminada. `repl
 
 **Objetivos.** Poder completar la revisión por texto con independencia del soporte visual. Conservar un único historial consultable por jugada. Separar el coste de navegar del de consultar al Coach.
 
-**Fuera de alcance.** Grabación continua, análisis durante la partida, lanzamiento o descarga automática de repeticiones, cambios automáticos de configuración y un segundo sistema de objetivos.
+**Fuera de alcance.** Grabación continua, análisis durante la partida, lanzamiento o descarga sin petición del jugador, cambios de configuración ajenos a Replay API y un segundo sistema de objetivos.
 
 ## Decisions
 
@@ -20,11 +20,11 @@ Reutilizar la anotación y los turnos existentes para abrir el intercambio desde
 
 ### Repetición oficial en Windows
 
-El jugador abre la repetición en League of Legends y la vincula desde SoloQ Lab. El candidato prepara la [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) a petición del jugador antes de abrir la repetición. Gestiona únicamente `EnableReplayApi` en la sección General de game.cfg. Verificar las [políticas de Riot](https://developer.riotgames.com/policies/general), el estado de revisión del producto y la compatibilidad de la versión antes de habilitar la integración.
+El jugador solicita la apertura desde SoloQ Lab o abre la repetición en League. El vínculo es una operación independiente. El candidato prepara la [Replay API de Riot](https://developer.riotgames.com/docs/lol#replay-api) a petición del jugador antes de abrir la repetición. Gestiona únicamente `EnableReplayApi` en la sección General de game.cfg. Verificar las [políticas de Riot](https://developer.riotgames.com/policies/general), el estado de revisión del producto y la compatibilidad de la versión antes de habilitar la integración.
 
 El host Tauri limita la conexión a la dirección local de Replay API con certificado validado. Admitir únicamente lectura y control de reproducción mediante GET y POST de `/replay/playback`, con parámetros validados. Consultar el reloj solo durante la revisión activa. El puerto abierto por sí solo resulta insuficiente para acreditar una repetición. Verificar el modo y contrastar la partida si hay identificador. Si falta el identificador, pedir al jugador confirmar la correspondencia y mostrar el origen manual. Bloquear control y captura ante discrepancia, sesión ambigua, juego en curso o pérdida de vínculo. Conservar la revisión manual del historial.
 
-Excluir el regreso asociado al cierre de la repetición vinculada de la comprobación opcional de [sincronización](../archive/2026-12-19-load-match-history-on-demand/design.md). Invalidar la asociación al cerrar o cambiar de perfil. El acceso directo a la memoria y la automatización del cliente quedan excluidos.
+Excluir el regreso asociado al cierre de la repetición vinculada de la comprobación opcional de [sincronización](../archive/2026-12-19-load-match-history-on-demand/design.md). Invalidar la asociación al cerrar o cambiar de perfil. Quedan excluidos el acceso directo a memoria y las acciones en el cliente fuera del flujo de repetición solicitado.
 
 ### Contexto y coste por pregunta
 
@@ -71,7 +71,7 @@ El host instalado usa Tauri con WebView2 y un servicio Node local. El servicio m
 
 La [documentación de Riot](https://developer.riotgames.com/docs/lol#replay-api) describe el reloj y los controles, sin garantizar una prueba de modo ni un identificador estable en playback. El adaptador de verificación y la raíz de confianza deben validarse en Windows antes de instalar el servicio de reproducción. Sin ese adaptador no se publica la capacidad de control ni se sondea el puerto automáticamente. En el candidato, la única conexión al juego es el diagnóstico TLS solicitado por el jugador. El ensayo independiente de OpenAPI queda fuera de la aplicación. La interfaz mantiene el marcado manual. La vuelta desde una revisión vinculada se excluye de la sincronización incluso si se detectó la desconexión antes de recuperar el foco.
 
-El verificador del host debe acreditar por separado reproducción descargada, ausencia de partida en curso y ausencia de espectador en directo en la misma instancia. Una señal ausente o contradictoria invalida el vínculo. Repetir la verificación tras identificar el propietario del socket TLS y antes del primer byte HTTP. Un ensayo independiente puede contrastar marcadores de arranque en registros locales ya cerrados. Esos archivos son modificables y carecen por sí solos de autoridad sobre la conexión actual. No se incorporan al producto ni se consulta la League Client API.
+El verificador del host debe acreditar por separado reproducción descargada, ausencia de partida en curso y ausencia de espectador en directo en la misma instancia. Una señal ausente o contradictoria invalida el vínculo. Repetir la verificación tras identificar el propietario del socket TLS y antes del primer byte HTTP. Un ensayo independiente puede contrastar marcadores de arranque en registros locales ya cerrados. Esos archivos son modificables y carecen por sí solos de autoridad sobre la conexión actual. No se incorporan al producto. Las operaciones permitidas de League Client API se limitan a la preparación y apertura descritas a continuación.
 
 ### Preparación de imágenes sin acceso al escritorio
 
@@ -96,3 +96,13 @@ En el clon Windows, antes del vínculo, el jugador puede solicitar una comprobac
 El jugador inicia la revisión explícitamente desde una partida terminada. Navegar por la ficha no cambia League. Limitar la operación a la instalación local del host y al perfil activo. La web nunca propone archivos, rutas ni valores de configuración. No elevar permisos. No editar mientras se ejecuta el juego. Conservar una activación preexistente. Si se cambia un cero o se añade una clave ausente, guardar primero una marca local recuperable, vinculada a la instalación y sin copiar el archivo al perfil. Conservar los demás ajustes, codificación y saltos de línea. Ante ambigüedad, enlaces o conflicto, abstenerse de escribir.
 
 Al terminar, salir de la revisión o cambiar de perfil, restaurar solo el cambio propio. Si el juego sigue abierto o el archivo está ocupado, reintentar con SoloQ abierto o en el siguiente inicio. Una solicitud atrasada no debe terminar otra revisión. La configuración pertenece a la instalación y es independiente del vínculo. La activación no prueba el modo, la versión, la identidad de la partida ni la disponibilidad efectiva en un proceso ya iniciado. Mantener el marcado manual.
+
+### Abrir la repetición desde el candidato
+
+El jugador pide abrir una repetición de una partida terminada. Usar la [League Client API](https://developer.riotgames.com/docs/lol#league-client-api) del cliente abierto solo para ese flujo. La API del cliente no ofrece garantías de estabilidad. El [esquema comunitario](https://www.mingweisamuel.com/lcu-schema/lcu/openapi.json) orienta las pruebas, sin acreditar compatibilidad. Documentar para el portal las operaciones y su uso. No enviar información a terceros desde el diagnóstico ni incorporar esta capacidad al instalador.
+
+Resolver la partida y la cuenta en el servidor local del perfil activo. Comprobar región, cuenta y disponibilidad en el cliente antes de solicitar acciones. Limitar la conexión al extremo local autenticado del cliente de esa instalación. Mantener la sesión solo en el host, con certificado validado, identidad de proceso comprobada y rutas cerradas. No aceptar comandos, URL, archivos ni credenciales desde la interfaz. No leer argumentos de procesos ni iniciar ejecutables.
+
+Consultar metadatos. Si falta la entrada y existen los datos de partida necesarios, pedir al cliente que la cree. No equiparar una respuesta desconocida o un fallo de transporte con una repetición caducada. Solicitar como máximo una descarga por acción y esperar de forma acotada. Solo preparar Replay API al poder abrir la repetición. Verificar de nuevo el cliente antes de abrir. Cancelar la espera al salir o cambiar de perfil. Una orden ya aceptada por League puede continuar allí. Si falla la apertura, aplicar la recuperación de 2.3. Mantener la apertura manual y la revisión por texto.
+
+La aceptación del lanzamiento, la indicación de reproducción del cliente y el reloj son evidencias distintas. Ninguna por sí sola autoriza playback. Para 2.1 sigue haciendo falta vincular la evidencia al proceso correcto, excluir directo y espectador y validar la versión.

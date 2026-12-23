@@ -1,5 +1,18 @@
 # Verificación de la repetición oficial
 
+## Comprobar el proceso desde la ficha después de abrir
+
+Este ensayo del 23 de diciembre sustituye la necesidad de volver a ejecutar el contraste externo en este equipo. Usar el clon conjunto de Windows x64 `14c377db405fa4fcc4af01a429b57299182a01fd` con los cambios de `ee7209a4839a695c944b6364bb908c49e1876b80` de la PR #96.
+
+1. Cierra SoloQ, la partida y el espectador. Deja abierto el cliente de League en el inicio con la cuenta del perfil. Abre `.\.tools\SoloQ.cmd` sin elevar permisos.
+2. En **Revisión → Explorar la partida** pulsa **Abrir repetición** en una SoloQ que ya esté descargada. Esta vez debe abrirla SoloQ para poder medir el inicio. Espera al aviso de reproducción de League y a que se vea el mapa.
+3. Vuelve a la ficha con la repetición abierta y pulsa **Comprobar conexión con League**. Comparte solo el mensaje de la comprobación. Si League solo aceptó la solicitud sin confirmar la reproducción, indica también ese aviso. No hace falta enviar capturas ni identificadores.
+4. Cierra la repetición y pulsa **Terminar revisión oficial**. El resultado de la comprobación debe desaparecer al terminar. No cambies archivos ni permisos.
+
+El host conserva en memoria el instante de envío de la orden y de la primera confirmación del cliente. Comprueba el mismo proceso del cliente y su estado antes y después de TLS, el proceso hijo de la instalación, su hora de inicio, la versión y el propietario de la conexión del juego. La función [QueryFullProcessImageName de Windows](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew) permite pedir la ruta con derechos de consulta limitada si la propiedad de PowerShell no da resultado. Si Windows no la facilita, se mantiene la incertidumbre aunque coincidan las versiones en disco y en el cliente. No se consultan argumentos ni memoria del juego.
+
+Un resultado positivo acredita coincidencias de la apertura en esa comprobación. No identifica el contenido de la partida. Sin confirmación de inicio en plazo solo hay diagnóstico TLS básico. Cualquier resultado mantiene la revisión manual, sin HTTP al juego ni capturas. No pedir otra partida ni repetir la muestra de espectador para comprobar la versión.
+
 ## Contrastar repetición y espectador sin controlar el juego
 
 Ensayo puntual de 2.1 para el clon de Windows x64, con cuenta estándar. Se busca saber si el mismo cliente muestra indicadores distintos al ver una repetición descargada y al observar una partida en directo. También se contrasta si Windows permite relacionar el proceso de League con el de la escucha local. No hace falta jugar una partida, editar archivos, elevar permisos ni instalar certificados.
@@ -14,6 +27,17 @@ El lanzador usa Node del clon y lee dos veces solo la configuración de repetici
 
 Con resultados iguales, descartar esa combinación para excluir espectador. Si difieren, evaluar la semántica y reproducibilidad por versión, la relación con la apertura solicitada y la comprobación de la instancia antes del primer envío. No habilitar el control con la etiqueta declarada, una tabla o una sola observación. Las comprobaciones de modo del candidato y la validación del instalador siguen pendientes por separado.
 
+### Resultado del contraste en Windows x64
+
+El 23 de diciembre el jugador comunicó estas dos muestras del clon conjunto `fcc3adb9f031e7c0c62ea5f247b8706081d6f7d2` con el ensayo de `667ff31cad7edd0ddba48768d4c6b9c11aa61205`. La PR #96 contiene el mismo diagnóstico en `5d4107c76c0a5425a2da03e76f3d0fc16ac557cb`.
+
+| Muestra indicada | Escucha estable | Repetición | Partida | Fase | Padre | Versión exacta |
+|---|---|---|---|---|---|---|
+| REPLAY | Sí | Sí | No | None | Cliente | Desconocida |
+| ESPECTADOR | Sí | No | Sí | InProgress | Cliente | Desconocida |
+
+Las tres señales del cliente difieren en estas muestras. Tanto la escucha estable como el padre coinciden y no separan los modos. No se deduce el comportamiento de otras versiones ni de una partida jugada. El resultado anterior no distinguía la ausencia de ruta del formato incompleto o la falta de versión del archivo. La prueba vinculada separa esos casos. No se ha medido todavía la correspondencia con el instante de envío de la orden.
+
 ## Abrir desde la ficha con el cliente de League iniciado
 
 1. Cierra SoloQ, las partidas y las repeticiones. Deja abierto el cliente de League, con la cuenta del perfil y fuera de cola. Abre `.\.tools\SoloQ.cmd` sin elevación y entra en **Vídeo** en una partida terminada.
@@ -27,7 +51,7 @@ En el candidato el host utiliza exclusivamente la sesión local del cliente abie
 
 La [documentación de League Client API](https://developer.riotgames.com/docs/lol#league-client-api) pide declarar operaciones y finalidad. El [esquema comunitario](https://www.mingweisamuel.com/lcu-schema/lcu/openapi.json) y el [índice de rutas](https://lcu.kebs.dev/) son referencias de implementación sujetas a cambios. El estado general del producto no confirma revisión de estas operaciones. Texto preparado para añadir a la ficha del producto, pendiente de envío por el responsable.
 
-> SoloQ Lab is a private Windows app for reviewing my completed matches. On an explicit request to open a replay, the local host checks the signed-in League client with GET /riotclient/region-locale, /lol-summoner/v1/current-summoner, /lol-gameflow/v1/gameflow-phase and /lol-replays/v1/configuration. It compares the profile and checks that the client is idle. It uses GET /lol-replays/v1/metadata/{gameId}, POST /lol-replays/v2/metadata/{gameId}/create if metadata is absent, and POST /lol-replays/v1/rofls/{gameId}/download and /watch as needed. The client handles the file and launches the replay. The app briefly checks the same replay configuration endpoint for the transition to replay mode. A separate opt-in diagnostic compares the replay flags and gameflow phase twice in a downloaded replay or spectator session. It reads no participant information and never connects to the game. The app temporarily enables EnableReplayApi in game.cfg if needed and restores the previous setting after review. Local client credentials stay in the host. This flow does not automate gameplay or provide live assistance.
+> SoloQ Lab is a private Windows app for reviewing my completed matches. On an explicit request to open a replay, the local host checks the signed-in League client with GET /riotclient/region-locale, /lol-summoner/v1/current-summoner, /lol-gameflow/v1/gameflow-phase and /lol-replays/v1/configuration. It compares the profile and checks that the client is idle. It uses GET /lol-replays/v1/metadata/{gameId}, POST /lol-replays/v2/metadata/{gameId}/create if metadata is absent, and POST /lol-replays/v1/rofls/{gameId}/download and /watch as needed. The client handles the file and launches the replay. The app briefly checks the same replay configuration endpoint for the transition to replay mode. On an explicit connection check after a confirmed launch, it reads that configuration and gameflow phase before and after a TLS-only game connection to compare the client, process start and game version. A separate opt-in diagnostic compares the replay flags and gameflow phase twice in a downloaded replay or spectator session. It reads no participant information and never connects to the game. The app temporarily enables EnableReplayApi in game.cfg if needed and restores the previous setting after review. Local client credentials stay in the host. This flow does not automate gameplay or provide live assistance.
 
 ### Primera apertura desde SoloQ Lab
 

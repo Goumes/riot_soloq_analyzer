@@ -11,7 +11,30 @@
 
 En `2bc94c9` el primer fallo aún era genérico. Una prueba intermedia señaló la escucha. En `7de8015` apareció el aviso de propietario de conexión, que todavía agrupaba escucha y conexión establecida. En `9517d11` se separaron ambas rutas. El fallo de **Vincular** se produce en `desktop/replay-playback.mjs` al llamar a `listener(0, stop)`, antes de iniciar el auxiliar persistente, de conectar a playback y de pedir confirmación. El diagnóstico independiente llega a la comprobación del extremo servidor TCP y comparte una categoría para los controles anterior y posterior a TLS. Ese mensaje no establece cuál falló ni demuestra que el certificado sea incorrecto. Ningún mensaje identifica otro proceso.
 
+### Resultado de propietario del 29 de diciembre
+
+El jugador comunicó el resultado del ensayo en Windows del clon conjunto (script de `5833dda138ecf6ce442998008867ac1217ec2601`, igual al de `6cadc77` de #96). Proceso fue `Unico` y Escucha fue `OtroPropietario`. TCP, AntesTLS, TLS y DespuesTLS quedaron en `SinProbar`. Windows devolvió una sola fila de escucha con un PID positivo distinto del juego observado. El ensayo se detuvo antes de abrir un socket. La tabla no identifica la aplicación, la duración de la discrepancia ni el resultado de TLS. Tampoco explica por sí sola el fallo de otra sesión el 23.
+
+### Pruebas acumuladas para Windows
+
+El jugador pidió reservar las instrucciones hasta que las solicite. Un único recorrido con cuenta estándar cubre las tres muestras y la restauración. Evitar repetir el ensayo de seis campos, espectador, OpenAPI o una descarga.
+
+1. Con el cliente de League abierto y el juego cerrado, cerrar SoloQ y volver a abrir `.\.tools\SoloQ.cmd`. Desde PowerShell en la raíz del clon iniciar el ensayo y seguir las tres pausas de la misma ventana.
+
+   ```powershell
+   powershell.exe -NoProfile -File .\experiments\desktop-replay\listener-cycle.ps1
+   ```
+
+2. Pulsar Intro con el juego aún cerrado. Esperar al siguiente aviso, abrir desde la ficha una repetición ya descargada y pulsar Intro al ver el mapa. Esperar al tercer aviso. El ensayo es pasivo y nunca abre conexiones. No hace falta vincular ni diagnosticar desde la ficha.
+3. Cerrar la repetición, terminar la revisión oficial y observar si SoloQ restaura el ajuste. Dejar el cliente abierto y pulsar Intro. Compartir solo los ocho campos de la tabla y si terminó la restauración. Si una fase no se puede preparar, interrumpir con Ctrl+C y terminar la revisión.
+
+Cada fase contrasta dos lecturas de la escucha IPv4 de bucle local y dos del juego. `MismoJuego` exige coincidencia de PID e inicio con el único juego observado. Los valores que empiezan por `Nombre` son coincidencias de nombre y `OtroNombre` agrupa todo lo demás. Ningún nombre autoriza una conexión. `MismaInstancia` compara PID e inicio del propietario con la fase de reproducción. `OtraInstancia` incluye el PID reutilizado. `SinComparar` indica falta de identidad estable en alguna de las fases.
+
+Si la misma instancia ajena aparece en las tres fases, investigar una escucha persistente ajena a la vida de esa repetición. Si solo aparece durante el juego, estudiar su relación con el arranque sin confiar en el nombre. Si aparece `MismoJuego`, tratarlo como una muestra nueva, mantener la validación del extremo TCP y volver al recorrido de control solo cuando se pueda verificar la conexión. Un cambio entre las dos lecturas o una consulta fallida deja el origen abierto. No cerrar procesos ajenos, cambiar puertos ni elevar permisos.
+
 ### Ensayo de propietario en Windows
+
+Procedimiento histórico ya realizado el 29 de diciembre.
 
 Con cuenta estándar, abre desde la ficha una repetición ya descargada y espera al mapa. Mantén abierta la revisión. Desde la raíz del clon ejecuta una sola vez en PowerShell lo siguiente.
 

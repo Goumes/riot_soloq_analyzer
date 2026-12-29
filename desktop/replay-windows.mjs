@@ -4,6 +4,8 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import { ReplayError } from "./replay.mjs";
+
 const inspect = String.raw`
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -21,8 +23,11 @@ if ($port) {
     $peers = @(Get-NetTCPConnection -LocalAddress '127.0.0.1' -LocalPort 2999 -State Listen)
 }
 $game.Refresh()
-if ($peers.Count -ne 1 -or $peers[0].OwningProcess -ne $game.Id -or
-    $game.HasExited -ne $false -or $game.StartTime -ne $started) { exit 1 }
+if ($peers.Count -ne 1 -or $game.HasExited -ne $false -or $game.StartTime -ne $started) { exit 1 }
+if ($peers[0].OwningProcess -ne $game.Id) {
+    if (!$port -and $peers[0].OwningProcess -gt 0) { [Console]::Write('!other') }
+    return
+}
 [Console]::Write(('{0}-{1}' -f $game.Id,$started.ToFileTimeUtc()))
 `;
 
@@ -54,7 +59,13 @@ export async function owner(port, signal) {
       env: { ...process.env, SOLOQ_DIAGNOSTIC_PORT: String(port) },
     },
   );
-  if (!/^\d+-\d+$/.test(stdout)) throw new Error();
+  signal.throwIfAborted();
+  return parseOwner(stdout, port);
+}
+
+export function parseOwner(stdout, port) {
+  if (port === 0 && stdout === "!other") throw new ReplayError("otherListener");
+  if (!/^[1-9]\d{0,9}-[1-9]\d{0,18}$/.test(stdout)) throw new Error();
   return stdout;
 }
 

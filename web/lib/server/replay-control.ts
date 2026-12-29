@@ -46,6 +46,10 @@ const playbackFailures = new Map([
     "Windows no pudo asociar el proceso y la versión del juego a esta apertura.",
   ],
   [
+    "otherListener",
+    "Windows indica que otro proceso escucha en el puerto del reproductor. Puedes seguir revisando la partida por texto.",
+  ],
+  [
     "listener",
     "Windows no pudo verificar la escucha del reproductor. Espera a ver el mapa y vuelve a vincular.",
   ],

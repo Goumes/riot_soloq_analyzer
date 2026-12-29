@@ -1,3 +1,4 @@
+import { parseOwner } from "../../desktop/replay-windows.mjs";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -66,7 +67,7 @@ function fixture() {
         assert.equal(port, 0);
         events.push("listen");
         if (!state.listener) throw new Error();
-        return state.listener;
+        return parseOwner(state.listener, port);
       },
       owner(env) {
         assert.equal(env.SOLOQ_CLIENT_STARTED, "100");
@@ -110,6 +111,28 @@ test("el diagnóstico y una apertura distinta o caducada no autorizan la conexi�
   state.opening = undefined;
   await assert.rejects(run("link"));
   assert.deepEqual(events, []);
+});
+
+test("una escucha ajena bloquea el vínculo sin abrir el auxiliar ni enviar datos", async () => {
+  for (const listener of ["!other", "!other\n", "0-123", "42-0", "private"]) {
+    const { state, run, sent, events } = fixture();
+    state.listener = listener;
+    await assert.rejects(run("link"), {
+      replayStage: listener === "!other" ? "otherListener" : "listener",
+    });
+    assert.deepEqual(events, [
+      "connect",
+      "config",
+      "phase",
+      "listen",
+      "client closed",
+    ]);
+    assert.deepEqual(sent, []);
+  }
+  assert.throws(
+    () => parseOwner("!other", 1234),
+    (error) => !error.replayStage,
+  );
 });
 
 test("una escucha ausente o de otra instancia impide el primer GET", async () => {

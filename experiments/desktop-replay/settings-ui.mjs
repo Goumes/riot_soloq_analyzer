@@ -1,3 +1,4 @@
+import { parseOwner } from "../../desktop/replay-windows.mjs";
 import {
   mkdtemp,
   rm,
@@ -92,9 +93,10 @@ const playback = [];
 const clock = { time: 754.5, paused: false, speed: 1 };
 let closed = 0;
 let simulateFailure = true;
+let listenerResult = "!other";
 const replay = candidateReplay(settings, {
   connect,
-  listener: () => "42-123",
+  listener: () => parseOwner(listenerResult, 0),
   owner: () => ({
     check() {
       if (simulateFailure) throw new Error("private-path-123");
@@ -212,6 +214,14 @@ try {
         await linked.waitFor({ timeout: 8000 });
         assert.equal(count, 1);
         assert.deepEqual(playback, []);
+        await link.click({ timeout: 5000 });
+        await page
+          .getByText(/No se pudo vincular. Windows indica que otro proceso/)
+          .waitFor({ timeout: 5000 });
+        assert.equal(closed, 0);
+        assert.deepEqual(playback, []);
+        assert.equal(await page.getByText(/!other/).count(), 0);
+        listenerResult = "42-123";
         await link.click({ timeout: 5000 });
         await page
           .getByText(/No se pudo vincular. El verificador de Windows/)

@@ -17,6 +17,12 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **THEN** la ficha SHALL indicar la etapa mediante un mensaje predefinido y conservar la revisión manual sin revelar la respuesta de League, los errores internos ni datos de la instalación
 - **AND** el host SHALL liberar los recursos de verificación sin reintentar órdenes
 
+#### Scenario: La escucha pertenece a otro proceso
+
+- **WHEN** al solicitar el vínculo Windows devuelve una única escucha con propietario positivo distinto del juego estable
+- **THEN** la ficha SHALL distinguir la discrepancia de una consulta inconclusa y ofrecer revisión manual sin identificar al propietario
+- **AND** el host SHALL interrumpir el vínculo antes de abrir una conexión al reproductor o solicitar confirmación
+
 #### Scenario: Seleccionar y fijar un punto
 
 - **WHEN** el jugador salta a una jugada sugerida o elige manualmente el instante 12:34

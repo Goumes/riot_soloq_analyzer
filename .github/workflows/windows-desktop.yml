@@ -60,7 +60,10 @@ jobs:
         run: node --test experiments/desktop-replay/settings.test.mjs experiments/desktop-replay/schema.test.mjs experiments/desktop-replay/launch.test.mjs experiments/desktop-replay/mode.test.mjs experiments/desktop-replay/playback.test.mjs
       - name: Contrastar la escucha con procesos sintéticos
         shell: powershell
-        run: ./experiments/desktop-replay/mode-snapshot.ps1 -SelfTest
+        run: |
+          ./experiments/desktop-replay/mode-snapshot.ps1 -SelfTest
+          ./experiments/desktop-replay/owner-report.test.ps1
+          ./experiments/desktop-replay/listener-cycle.test.ps1
       - run: node desktop/run.mjs build
         id: build
       - name: Comparar los runtimes locales con WebView2

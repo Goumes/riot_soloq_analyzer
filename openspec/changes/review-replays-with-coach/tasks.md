@@ -19,6 +19,7 @@
 ## 2. Repetición oficial
 
 - [ ] 2.1 Implementar y documentar el acceso local restringido a Replay API. Registrar revisión de las políticas de Riot y ensayo en Windows con cuenta estándar. Probar certificado inválido, API desactivada, partida discordante, identificación manual, sesión en curso, espectador y cambio de modo durante TLS. Mantener el acceso desactivado donde falte verificación.
+  - Distinguir propietario discordante en la ficha. Comparar la escucha antes, durante y después de una repetición sin exponer identificadores.
   - Ensayo realizado. Se contrastaron dos muestras del cliente y del propietario de la escucha durante repetición y espectador. Comprobar la salida mínima, el cambio de instancia y la ausencia de solicitudes al juego.
   - Diagnóstico positivo en Windows. Se comprobaron en la ficha el modo antes y después de TLS, la instancia que arrancó al abrir, la versión y la pérdida de referencia. Mantener el control bloqueado durante este ensayo.
   - El candidato incorpora el verificador por conexión. Las pruebas sintéticas cubren apertura ausente, perfil distinto, respuesta tardía, cambio de instancia y paso a espectador durante TLS. El ensayo de Windows quedó bloqueado al comprobar el propietario antes del primer vínculo.

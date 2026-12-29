@@ -1,5 +1,19 @@
 # Verificación de la repetición oficial
 
+## Control y cierre confirmados en Windows
+
+El 29 de diciembre de 2026 el jugador probó el candidato local de Windows x64 del clon conjunto `5b4691ee4e0151c1c0582351f3438cd0b442ffef` (código `925b87f56ff975f48401b818636b7f3e27f6f722`). La ficha confirmó TLS, proceso, versión y modo de repetición de la apertura. La comprobación no identificó la partida. El jugador confirmó que funcionó el recorrido de vínculo y control solicitado, que incluía reloj, pausa, marcado, salto a 12:34 y reanudación. La confirmación fue global. Al cerrar, comunicó explícitamente la pérdida del vínculo y la restauración del ajuste al terminar la revisión oficial.
+
+Esta prueba acredita el recorrido del clon con League real. No se midieron en Windows el tiempo exacto en segundo plano ni las solicitudes de red. El éxito posterior a la exclusión del puerto 2999 no determina por sí solo la causa de los fallos anteriores. No se ensayó el instalador ni se activaron capturas. No hace falta repetir los diagnósticos de propietario si no reaparece el fallo.
+
+### Comprobaciones automáticas del vínculo y del regreso
+
+El mismo día, en Linux x64 con Node 22.23.4 y PowerShell 7.4.19, se verificaron el clon conjunto anterior y la rama de la [PR #96](https://github.com/Goumes/riot_soloq_analyzer/pull/96) en `a6c534c6c3f9130e6d93a5dff11d1554a93c74fc` (código `14b10ac29b16943aeed2c1f412d4b28e457a4aab`). Los dos árboles comparten el verificador de la apertura, el propietario de la conexión y el adaptador de playback. La interfaz del clon incluye además el trabajo de #95.
+
+- En cada árbol pasaron 32 pruebas de `replay-control.test.ts`, `history-return.test.ts`, `playback.test.mjs` y `mode.test.mjs`. Cubren partida discordante, confirmación manual, API desactivada, cambio de perfil, pérdida del proceso, sesión en curso, espectador y cambio de modo durante TLS. `connection-tls.ps1` comprobó el certificado válido y el rechazo de raíz o dirección incorrectas sin transmitir datos de aplicación.
+- Con la web compilada, Chromium, SQLite y un reproductor HTTPS simulado, `control-ui.mjs` comprobó pausa, marcado, reanudación y salto al segundo 754. Tras la desconexión y 61 segundos simulados fuera de la aplicación con la actualización activa, el regreso y otros 65 segundos no generaron nuevas lecturas, consultas de historial ni turnos del Coach. Una ausencia normal posterior de 61 segundos sí generó la comprobación esperada.
+- Solo en el clon conjunto, `control-ui.mjs --lead-in` comprobó también el salto al segundo 744 sin mover la jugada marcada en 754. Sin vínculo, `replay-review.spec.ts` comprobó que la guía de una jugada en 0:04 empieza en 0:00 sin contactar con el reproductor. `review.mjs` verificó el cambio entre perfiles sintéticos con la misma partida y la invalidación del vínculo.
+
 ## Bloqueo de propietario en Windows
 
 **Última sesión del 23 de diciembre de 2026.** El jugador abrió la repetición desde SoloQ, League indicó reproducción y el fallo ocurrió al pulsar **Vincular repetición oficial**, antes de la confirmación manual. En el clon conjunto con el código de `9517d11` comunicó estos dos resultados consecutivos en la misma repetición.
@@ -35,9 +49,9 @@ En el código de `a11603e` esa primera respuesta del diagnóstico agrupaba la co
 
 El contenedor solo solicitaba reenviar 5173. Ahora se indica `onAutoForward: "ignore"` para 2999 en [la configuración del contenedor](../../../.devcontainer/devcontainer.json). En el clon local se aplicó también a `remote.portsAttributes` en el espacio de trabajo de VS Code, fuera de Git. El [esquema de Dev Containers](https://github.com/devcontainers/spec/blob/main/schemas/devContainer.base.schema.json) admite esa opción y [VS Code la consulta al detectar puertos](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/contrib/remote/browser/remoteExplorer.ts). Solo afecta al reenvío automático del puerto indicado. No cierra reenvíos activos, reserva el puerto en Windows ni impide que lo use otra aplicación.
 
-### Pruebas acumuladas para Windows
+### Si reaparece la discrepancia de propietario
 
-El jugador pidió reservar las instrucciones hasta que las solicite. No repetir el ensayo de tres fases ni reconstruir el contenedor para el clon actual.
+Procedimiento de diagnóstico para una futura incidencia. No repetir el ensayo de tres fases ni reconstruir el contenedor para el clon actual.
 
 1. Cerrar la repetición anterior y pulsar **Terminar revisión oficial**. Dejar abierto el cliente de League. En **Puertos** de VS Code revisar la dirección local de los reenvíos. Si hay uno que usa el puerto local 2999 y pertenece a esta sesión de desarrollo, detener solo ese reenvío. Conservar 5173.
 2. Cerrar SoloQ y volver a abrir `.\.tools\SoloQ.cmd` sin elevar permisos. En la ficha de una partida terminada pulsar **Comprobar conexión con League** con el juego cerrado. Si sigue ocupado, comprobar localmente el propietario en **Monitor de recursos → Red → Puertos de escucha** para TCP, dirección `127.0.0.1` y puerto 2999. Si vuelve a aparecer el editor, observar si también reapareció la fila de reenvío en Puertos. No terminar procesos, desactivar servicios ni compartir capturas, rutas o identificadores. Si no puede aclararse la ocupación, detener aquí el ensayo.
@@ -84,7 +98,7 @@ Conservar la revisión manual si falla cualquier etapa. Si todo coincide, contra
 
 ## Probar el control desde SoloQ Lab
 
-Recorrido pendiente tras resolver el bloqueo anterior. El control es voluntario y solo está disponible para una repetición que haya abierto SoloQ desde esa ficha.
+Recorrido de referencia tras la [confirmación del jugador](#control-y-cierre-confirmados-en-windows). El control es voluntario y solo está disponible para una repetición que haya abierto SoloQ desde esa ficha.
 
 1. Cierra SoloQ y cualquier partida o repetición. Deja abierto el cliente de League en el inicio con la cuenta del perfil. Abre `.\.tools\SoloQ.cmd`.
 2. Elige una SoloQ compatible de más de 13 minutos. En **Revisión → Explorar la partida** pulsa **Abrir repetición**. Cuando League indique reproducción y ya veas el mapa, vuelve a la misma ficha y pulsa **Vincular repetición oficial**. El botón de comprobar la conexión es opcional.

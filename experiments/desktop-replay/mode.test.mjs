@@ -209,6 +209,31 @@ async function probe({
   };
 }
 
+test("los estados sin juego solo se admiten sin referencia de apertura", async () => {
+  for (const result of ["listenerPresent", "noListener"]) {
+    assert.deepEqual(await probe({ linked: false, result }), {
+      result,
+      events: ["basic"],
+    });
+    assert.equal((await probe({ result })).result, "unavailable");
+  }
+  for (const result of ["listenerUnknown", "otherListener", "gameOnIpv6"]) {
+    assert.equal((await probe({ result })).result, result);
+    assert.equal((await probe({ result, linked: false })).result, result);
+    assert.equal((await probe({ result, cancel: true })).result, "unavailable");
+    assert.equal(
+      (await probe({ result, second: { isPlayingGame: true } })).result,
+      "mode",
+    );
+  }
+  for (const result of ["matches", "noListener\nprivate", "otherListener:42"]) {
+    assert.equal(
+      (await probe({ linked: false, result })).result,
+      "unavailable",
+    );
+  }
+});
+
 test("la comprobación liga la ventana de apertura y rodea TLS con dos lecturas del cliente", async () => {
   const linked = await probe();
   assert.equal(linked.result, "linkedTls");

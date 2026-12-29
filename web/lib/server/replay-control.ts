@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   connectionStatus,
+  otherListenerMessage,
   preparationStatus,
 } from "../domain/replay-control.ts";
 import {
@@ -45,10 +46,7 @@ const playbackFailures = new Map([
     "process",
     "Windows no pudo asociar el proceso y la versión del juego a esta apertura.",
   ],
-  [
-    "otherListener",
-    "Windows indica que otro proceso escucha en el puerto del reproductor. Puedes seguir revisando la partida por texto.",
-  ],
+  ["otherListener", otherListenerMessage],
   [
     "listener",
     "Windows no pudo verificar la escucha del reproductor. Espera a ver el mapa y vuelve a vincular.",

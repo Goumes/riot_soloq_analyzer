@@ -64,6 +64,7 @@ jobs:
           ./experiments/desktop-replay/mode-snapshot.ps1 -SelfTest
           ./experiments/desktop-replay/owner-report.test.ps1
           ./experiments/desktop-replay/listener-cycle.test.ps1
+          ./experiments/desktop-replay/connection-listener.test.ps1
       - run: node desktop/run.mjs build
         id: build
       - name: Comparar los runtimes locales con WebView2

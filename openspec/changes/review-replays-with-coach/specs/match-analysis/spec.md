@@ -56,6 +56,18 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **THEN** el host limita la prueba a la conexión local y TLS, sin HTTP al juego, y muestra solo un estado sin datos privados
 - **AND** incluso con TLS válido conserva el marcado manual sin habilitar control, captura ni inferencia
 
+#### Scenario: Comprobar la escucha antes de abrir una repetición
+
+- **WHEN** el jugador pide el diagnóstico desde una partida terminada sin juego abierto ni referencia de apertura
+- **THEN** la ficha SHALL distinguir una escucha local presente, una consulta sin filas y una comprobación inconclusa sin identificar aplicaciones ni asegurar que el puerto quede libre
+- **AND** la comprobación SHALL ser pasiva y no iniciar la preparación, la descarga ni una conexión al juego
+
+#### Scenario: Evitar una conexión de diagnóstico a un proceso ajeno
+
+- **WHEN** el jugador solicita el diagnóstico con el juego abierto y Windows no confirma que la escucha local corresponde al juego
+- **THEN** el host SHALL terminar antes de abrir TCP al juego e informar de la discrepancia solo cuando exista evidencia positiva
+- **AND** una escucha del juego en otra dirección SHALL ser solo un indicio sin habilitar un destino alternativo ni el control
+
 #### Scenario: Comprobar la apertura desde la misma ficha
 
 - **WHEN** el jugador comprueba la conexión tras abrir una repetición desde SoloQ Lab

@@ -24,7 +24,15 @@ export type ReplayState = {
   playback: Playback;
 };
 
+export const otherListenerMessage =
+  "Windows indica que otro proceso escucha en el puerto del reproductor. Puedes consultar el puerto TCP 2999 en el Monitor de recursos de Windows y seguir la revisión por texto.";
+
 export const connectionStatus = z.enum([
+  "listenerPresent",
+  "noListener",
+  "listenerUnknown",
+  "otherListener",
+  "gameOnIpv6",
   "linkedTls",
   "mode",
   "launchProcess",

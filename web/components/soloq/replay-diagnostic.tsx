@@ -1,11 +1,23 @@
 "use client";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, currentProfileId } from "@/lib/client/api";
-import type { ConnectionStatus } from "@/lib/domain/replay-control";
+import {
+  otherListenerMessage,
+  type ConnectionStatus,
+} from "@/lib/domain/replay-control";
 import { ReplayPreparation } from "./replay-preparation";
 import { Button } from "./shared";
 
 const messages: Record<ConnectionStatus, string> = {
+  listenerPresent:
+    "El juego está cerrado y otro proceso ya escucha en el puerto TCP 2999. Consulta Red y Puertos de escucha en el Monitor de recursos de Windows antes de abrir la repetición.",
+  noListener:
+    "El juego está cerrado. Windows no detectó una escucha en 127.0.0.1:2999 en esta comprobación. Puedes abrir la repetición y comprobar de nuevo con el mapa visible.",
+  listenerUnknown:
+    "Windows no pudo confirmar quién escucha en el puerto del reproductor. No se inició la conexión.",
+  otherListener: otherListenerMessage,
+  gameOnIpv6:
+    "Otro proceso escucha en 127.0.0.1:2999. Windows detectó el juego en el mismo puerto de IPv6. SoloQ necesita la dirección IPv4 y no inició la conexión.",
   linkedTls:
     "La conexión TLS, el proceso y la versión coinciden con la apertura. League indica repetición. Esta comprobación no identifica la partida.",
   mode: "No se pudo descartar una partida en curso o el modo espectador.",
@@ -24,7 +36,7 @@ const messages: Record<ConnectionStatus, string> = {
     "La versión del archivo instalado y la indicada por League son distintas.",
   process: "No se pudo identificar una única instancia del juego.",
   elevated: "Abre SoloQ sin permisos de administrador.",
-  connection: "League no respondió en el puerto local.",
+  connection: "No se pudo establecer la conexión local con League.",
   owner:
     "No se pudo confirmar que la conexión siga perteneciendo al mismo proceso de League.",
   certificate: "No se pudo validar la conexión TLS con League.",
@@ -108,9 +120,10 @@ export function ReplayDiagnostic({
       />
       {opened && controls ? controls : fallback}
       <p className="muted">
-        La comprobación de conexión es opcional. Con el mapa visible, SoloQ
-        puede verificar TLS y, si League confirmó la apertura desde esta ficha,
-        el modo y la versión.
+        Con el juego cerrado puedes comprobar si otro proceso escucha en el
+        puerto de la repetición. Con el mapa visible, SoloQ puede verificar TLS
+        y, si League confirmó la apertura desde esta ficha, el modo y la
+        versión.
       </p>
       <Button variant="ghost" disabled={busy || preparing} onClick={check}>
         {busy ? "Comprobando…" : "Comprobar conexión con League"}

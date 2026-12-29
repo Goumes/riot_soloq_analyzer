@@ -59,21 +59,71 @@ function Test-Owner($Tcp, $Game, $Started) {
         $Game.HasExited -eq $false -and $Game.StartTime -eq $Started)
 }
 
+function Get-ReplayGames {
+    try {
+        Get-Process -Name 'League of Legends' -ErrorAction Stop
+    } catch {
+        if ($_.FullyQualifiedErrorId -notlike 'NoProcessFoundForGivenName*') { throw }
+    }
+}
+
+function Get-ReplayListeners($Address) {
+    try {
+        Get-NetTCPConnection -LocalAddress $Address -LocalPort 2999 -State Listen -ErrorAction Stop
+    } catch {
+        if ($_.FullyQualifiedErrorId -notlike 'CmdletizationQuery_NotFound*') { throw }
+    }
+}
+
+# The absence of a filtered row is not a guarantee that the port can be bound.
+function Get-ListenerStatus($Game, $Started) {
+    try { $rows = @(Get-ReplayListeners '127.0.0.1') }
+    catch { return 'listenerUnknown' }
+    if (!$Game) {
+        if (@(Get-ReplayGames).Count) { return 'process' }
+        if (!$rows.Count) { return 'noListener' }
+        if ($rows.Count -eq 1 -and $rows[0].OwningProcess -gt 0) { return 'listenerPresent' }
+        return 'listenerUnknown'
+    }
+    if (!$rows.Count) { return 'connection' }
+    if ($rows.Count -ne 1 -or !($rows[0].OwningProcess -gt 0)) { return 'listenerUnknown' }
+    $result = 'matches'
+    if ($rows[0].OwningProcess -ne $Game.Id) {
+        $result = 'otherListener'
+        # Evidence only. Never connect to a different address.
+        try {
+            $v6 = @(Get-ReplayListeners '::1')
+            if ($v6.Count -eq 1 -and $v6[0].OwningProcess -eq $Game.Id) { $result = 'gameOnIpv6' }
+        } catch { $result = 'otherListener' }
+    }
+    $current = @(Get-ReplayGames)
+    if ($current.Count -ne 1 -or $current[0].Id -ne $Game.Id -or
+        $current[0].StartTime -ne $Started -or $current[0].HasExited -ne $false) { return 'process' }
+    return $result
+}
+
+function Test-ReplayElevated {
+    $user = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    return $user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Start-ReplayTcp($Tcp) {
+    return $Tcp.ConnectAsync([Net.IPAddress]::Loopback, 2999).Wait(3000)
+}
+
 function Test-ReplayConnection {
     $stage = 'unavailable'
     $tcp = $null
     $ssl = $null
     try {
-        $user = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
-        if ($user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { return 'elevated' }
+        if (Test-ReplayElevated) { return 'elevated' }
         $stage = 'process'
-        $games = @(Get-Process -Name 'League of Legends')
+        $games = @(Get-ReplayGames)
+        if (!$games.Count -and !$Linked) { return Get-ListenerStatus $null $null }
         if ($games.Count -ne 1) { return $stage }
         $game = $games[0]
         $started = $game.StartTime
         if ($started -isnot [datetime] -or $game.HasExited -ne $false) { return $stage }
-        $stage = 'unavailable'
-        $der = Initialize-ReplayTls
         $result = 'tls'
         if ($Linked) {
             $stage = 'launchProcess'
@@ -81,9 +131,18 @@ function Test-ReplayConnection {
             $result = Get-LaunchStatus $game $started
             if ($result -in 'launchProcess','imageMismatch') { return $result }
         }
+        $stage = 'process'
+        $listener = Get-ListenerStatus $game $started
+        if ($listener -ne 'matches') { return $listener }
+        $stage = 'unavailable'
+        $der = Initialize-ReplayTls
+        # Compiling the TLS callback can take time. Discard the first sample.
+        $stage = 'process'
+        $listener = Get-ListenerStatus $game $started
+        if ($listener -ne 'matches') { return $listener }
         $stage = 'connection'
         $tcp = [Net.Sockets.TcpClient]::new()
-        if (!$tcp.ConnectAsync([Net.IPAddress]::Loopback, 2999).Wait(3000)) { return $stage }
+        if (!(Start-ReplayTcp $tcp)) { return $stage }
         $stage = 'owner'
         if (!(Test-Owner $tcp $game $started)) { return $stage }
         $stage = 'certificate'

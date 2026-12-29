@@ -111,8 +111,11 @@ export function connectionCheck(
           ].includes(result)
         )
           return result;
-      } else if (result === "tls") return result;
-      return /^(process|elevated|connection|owner|certificate)$/.test(result)
+      } else if (["tls", "noListener", "listenerPresent"].includes(result))
+        return result;
+      return /^(process|elevated|connection|owner|certificate|listenerUnknown|otherListener|gameOnIpv6)$/.test(
+        result,
+      )
         ? result
         : "unavailable";
     } catch {

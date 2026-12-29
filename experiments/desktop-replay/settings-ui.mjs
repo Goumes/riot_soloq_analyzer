@@ -24,6 +24,8 @@ const dir = await realpath(
 const client = fetch;
 const session = randomBytes(32).toString("hex");
 let count = 0;
+const passive = ["listenerPresent", "listenerUnknown", "noListener"];
+const active = ["gameOnIpv6", "linkedTls"];
 const { replaySettings } = await import("../../desktop/replay-settings.mjs");
 await mkdir(dir + "/Config");
 await mkdir(dir + "/Game");
@@ -180,6 +182,18 @@ try {
         });
         assert.equal(await link.count(), 0);
         assert.deepEqual(operations, []);
+        for (const message of [
+          /otro proceso ya escucha en el puerto TCP 2999/,
+          /no pudo confirmar quién escucha/,
+          /Windows no detectó una escucha/,
+        ]) {
+          await button.click();
+          await page.getByText(message).waitFor({ timeout: 5000 });
+          assert.equal(await link.count(), 0);
+          assert.deepEqual(operations, []);
+          assert.deepEqual(playback, []);
+          assert.equal(await readFile(cfg, "utf8"), original);
+        }
         for (const [state, message] of [
           [
             "missingOrExpired",
@@ -206,13 +220,22 @@ try {
           .waitFor({ timeout: 20000 });
         assert.equal(operations.filter((x) => x === "download").length, 1);
         assert.equal(operations.filter((x) => x === "watch").length, 1);
-        assert.equal(count, 0);
+        assert.equal(count, 3);
+        assert.equal(
+          await page.getByText(/Windows no detectó una escucha/).count(),
+          0,
+        );
+        await button.click();
+        await page
+          .getByText(/el mismo puerto de IPv6/)
+          .waitFor({ timeout: 5000 });
+        assert.deepEqual(playback, []);
         await button.click();
         const linked = page.getByText(
           /el proceso y la versión coinciden con la apertura/,
         );
         await linked.waitFor({ timeout: 8000 });
-        assert.equal(count, 1);
+        assert.equal(count, 5);
         assert.deepEqual(playback, []);
         await link.click({ timeout: 5000 });
         await page
@@ -284,7 +307,7 @@ try {
         await page
           .getByText(/El modo y la partida siguen sin verificar/)
           .waitFor({ timeout: 8000 });
-        assert.equal(count, 2);
+        assert.equal(count, 6);
         assert.equal(
           await page
             .getByRole("button", { name: "Vincular repetición oficial" })
@@ -321,7 +344,11 @@ try {
       checkReplay: connectionCheck(
         async (_shell, args) => {
           count++;
-          return { stdout: args.includes("-Linked") ? "linkedTls" : "tls" };
+          return {
+            stdout: args.includes("-Linked")
+              ? active.shift()
+              : (passive.shift() ?? "tls"),
+          };
         },
         settings,
         connect,

@@ -19,6 +19,9 @@
     5173
   ],
   "portsAttributes": {
+    "2999": {
+      "onAutoForward": "ignore"
+    },
     "5173": {
       "label": "SoloQ Lab",
       "onAutoForward": "openBrowser"

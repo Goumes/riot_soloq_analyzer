@@ -1,8 +1,23 @@
 import { connectionCheck } from "../../desktop/replay-connection.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import { clientTransport } from "../../desktop/league-client.mjs";
 import { compareMode } from "./mode.mjs";
+
+test("el contenedor evita el reenvío automático del puerto de League", () => {
+  const config = JSON.parse(
+    readFileSync(
+      new URL("../../.devcontainer/devcontainer.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.equal(config.portsAttributes["2999"].onAutoForward, "ignore");
+  assert.ok(
+    !config.forwardPorts.some((port) => /(^|:)2999$/.test(String(port))),
+  );
+  assert.ok(config.forwardPorts.includes(5173));
+});
 
 const snapshot = {
   instance: "112233-445566",
@@ -217,7 +232,13 @@ test("los estados sin juego solo se admiten sin referencia de apertura", async (
     });
     assert.equal((await probe({ result })).result, "unavailable");
   }
-  for (const result of ["listenerUnknown", "otherListener", "gameOnIpv6"]) {
+  for (const result of [
+    "gameNoListener",
+    "connection",
+    "listenerUnknown",
+    "otherListener",
+    "gameOnIpv6",
+  ]) {
     assert.equal((await probe({ result })).result, result);
     assert.equal((await probe({ result, linked: false })).result, result);
     assert.equal((await probe({ result, cancel: true })).result, "unavailable");

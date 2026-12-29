@@ -25,7 +25,7 @@ const client = fetch;
 const session = randomBytes(32).toString("hex");
 let count = 0;
 const passive = ["listenerPresent", "listenerUnknown", "noListener"];
-const active = ["gameOnIpv6", "linkedTls"];
+const active = ["gameNoListener", "connection", "gameOnIpv6", "linkedTls"];
 const { replaySettings } = await import("../../desktop/replay-settings.mjs");
 await mkdir(dir + "/Config");
 await mkdir(dir + "/Game");
@@ -225,17 +225,21 @@ try {
           await page.getByText(/Windows no detectó una escucha/).count(),
           0,
         );
-        await button.click();
-        await page
-          .getByText(/el mismo puerto de IPv6/)
-          .waitFor({ timeout: 5000 });
-        assert.deepEqual(playback, []);
+        for (const message of [
+          /Windows detectó el juego, pero no encontró una escucha/,
+          /no se pudo abrir la conexión TCP/,
+          /el mismo puerto de IPv6/,
+        ]) {
+          await button.click();
+          await page.getByText(message).waitFor({ timeout: 5000 });
+          assert.deepEqual(playback, []);
+        }
         await button.click();
         const linked = page.getByText(
           /el proceso y la versión coinciden con la apertura/,
         );
         await linked.waitFor({ timeout: 8000 });
-        assert.equal(count, 5);
+        assert.equal(count, 7);
         assert.deepEqual(playback, []);
         await link.click({ timeout: 5000 });
         await page
@@ -307,7 +311,7 @@ try {
         await page
           .getByText(/El modo y la partida siguen sin verificar/)
           .waitFor({ timeout: 8000 });
-        assert.equal(count, 6);
+        assert.equal(count, 8);
         assert.equal(
           await page
             .getByRole("button", { name: "Vincular repetición oficial" })

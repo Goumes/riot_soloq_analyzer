@@ -113,7 +113,7 @@ export function connectionCheck(
           return result;
       } else if (["tls", "noListener", "listenerPresent"].includes(result))
         return result;
-      return /^(process|elevated|connection|owner|certificate|listenerUnknown|otherListener|gameOnIpv6)$/.test(
+      return /^(process|elevated|connection|owner|certificate|gameNoListener|listenerUnknown|otherListener|gameOnIpv6)$/.test(
         result,
       )
         ? result

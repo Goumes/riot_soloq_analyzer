@@ -68,6 +68,12 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **THEN** el host SHALL terminar antes de abrir TCP al juego e informar de la discrepancia solo cuando exista evidencia positiva
 - **AND** una escucha del juego en otra dirección SHALL ser solo un indicio sin habilitar un destino alternativo ni el control
 
+#### Scenario: Falta la escucha con el juego abierto
+
+- **WHEN** la consulta de la escucha del reproductor termina sin filas con la misma instancia del juego abierta
+- **THEN** el diagnóstico SHALL distinguir la ausencia observada del fallo al abrir TCP, de la consulta inconclusa y de un propietario ajeno
+- **AND** SHALL conservar la revisión manual sin atribuir la ausencia a una aplicación concreta ni intentar destinos alternativos
+
 #### Scenario: Comprobar la apertura desde la misma ficha
 
 - **WHEN** el jugador comprueba la conexión tras abrir una repetición desde SoloQ Lab

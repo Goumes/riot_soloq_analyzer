@@ -30,6 +30,7 @@ export const otherListenerMessage =
 export const connectionStatus = z.enum([
   "listenerPresent",
   "noListener",
+  "gameNoListener",
   "listenerUnknown",
   "otherListener",
   "gameOnIpv6",

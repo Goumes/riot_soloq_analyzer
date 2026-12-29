@@ -24,7 +24,7 @@ function Get-Process {
         return
     }
     if ($gameReads -gt 1) {
-        if ($case -eq 'exited') { return }
+        if ($case -in 'exited','noRowsExited') { return }
         if ($case -eq 'reuse') { $fake.StartTime = $fake.StartTime.AddSeconds(1) }
         if ($case -eq 'changed') { $fake.Id++ }
     }
@@ -54,6 +54,12 @@ function Get-NetTCPConnection {
         'closedMultiple' { return $other,$other }
         'closedUnknown' { return [pscustomobject]@{ OwningProcess = 0 } }
         'noRows' { return }
+        'noRowsExited' { return }
+        'noRowsFiltered' { Write-Error -ErrorId CmdletizationQuery_NotFound -Message 'private' }
+        'lostWhilePreparing' {
+            if ($reachedTls) { return }
+            return $gameRow
+        }
         'error' { throw 'private' }
         'multiple' { return $gameRow,$other }
         'unknown' { return [pscustomobject]@{ OwningProcess = $null } }
@@ -81,7 +87,10 @@ $cases = @{
     closedMultiple = 'listenerUnknown'
     closedUnknown = 'listenerUnknown'
     starting = 'process'
-    noRows = 'connection'
+    noRows = 'gameNoListener'
+    noRowsFiltered = 'gameNoListener'
+    noRowsExited = 'process'
+    lostWhilePreparing = 'gameNoListener'
     error = 'listenerUnknown'
     multiple = 'listenerUnknown'
     unknown = 'listenerUnknown'
@@ -101,10 +110,10 @@ foreach ($case in $cases.Keys) {
     $script:addresses = @()
     $output = @(Test-ReplayConnection)
     if ($output.Count -ne 1 -or $output[0] -cne $cases[$case]) { throw "status $case" }
-    if ($reachedTls -ne [int]($case -in 'match','changedWhilePreparing')) { throw "TLS $case" }
+    if ($reachedTls -ne [int]($case -in 'match','changedWhilePreparing','lostWhilePreparing')) { throw "TLS $case" }
     if ($connectCalls -ne [int]($case -eq 'match')) { throw "TCP $case" }
     $expected = if ($case -in 'admin','gameDenied','manyGames','closedLinked') { '' }
-        elseif ($case -eq 'match') { '127.0.0.1 127.0.0.1' }
+        elseif ($case -in 'match','lostWhilePreparing') { '127.0.0.1 127.0.0.1' }
         elseif ($case -eq 'changedWhilePreparing') { '127.0.0.1 127.0.0.1 ::1' }
         elseif ($case -eq 'other' -or $case -like 'ipv6*') { '127.0.0.1 ::1' }
         else { '127.0.0.1' }

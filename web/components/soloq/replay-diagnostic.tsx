@@ -13,6 +13,8 @@ const messages: Record<ConnectionStatus, string> = {
     "El juego está cerrado y otro proceso ya escucha en el puerto TCP 2999. Consulta Red y Puertos de escucha en el Monitor de recursos de Windows antes de abrir la repetición.",
   noListener:
     "El juego está cerrado. Windows no detectó una escucha en 127.0.0.1:2999 en esta comprobación. Puedes abrir la repetición y comprobar de nuevo con el mapa visible.",
+  gameNoListener:
+    "Windows detectó el juego, pero no encontró una escucha en 127.0.0.1:2999. Si ya ves el mapa, termina la revisión y comprueba el puerto con el juego cerrado.",
   listenerUnknown:
     "Windows no pudo confirmar quién escucha en el puerto del reproductor. No se inició la conexión.",
   otherListener: otherListenerMessage,
@@ -36,7 +38,8 @@ const messages: Record<ConnectionStatus, string> = {
     "La versión del archivo instalado y la indicada por League son distintas.",
   process: "No se pudo identificar una única instancia del juego.",
   elevated: "Abre SoloQ sin permisos de administrador.",
-  connection: "No se pudo establecer la conexión local con League.",
+  connection:
+    "Windows confirmó que el juego escuchaba en el puerto 2999, pero no se pudo abrir la conexión TCP.",
   owner:
     "No se pudo confirmar que la conexión siga perteneciendo al mismo proceso de League.",
   certificate: "No se pudo validar la conexión TLS con League.",

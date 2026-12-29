@@ -85,10 +85,10 @@ function Get-ListenerStatus($Game, $Started) {
         if ($rows.Count -eq 1 -and $rows[0].OwningProcess -gt 0) { return 'listenerPresent' }
         return 'listenerUnknown'
     }
-    if (!$rows.Count) { return 'connection' }
-    if ($rows.Count -ne 1 -or !($rows[0].OwningProcess -gt 0)) { return 'listenerUnknown' }
     $result = 'matches'
-    if ($rows[0].OwningProcess -ne $Game.Id) {
+    if (!$rows.Count) { $result = 'gameNoListener' }
+    elseif ($rows.Count -ne 1 -or !($rows[0].OwningProcess -gt 0)) { return 'listenerUnknown' }
+    elseif ($rows[0].OwningProcess -ne $Game.Id) {
         $result = 'otherListener'
         # Evidence only. Never connect to a different address.
         try {

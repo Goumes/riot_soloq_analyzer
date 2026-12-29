@@ -11,11 +11,24 @@
 
 En `2bc94c9` el primer fallo aún era genérico. Una prueba intermedia señaló la escucha. En `7de8015` apareció el aviso de propietario de conexión, que todavía agrupaba escucha y conexión establecida. En `9517d11` se separaron ambas rutas. El fallo de **Vincular** se produce en `desktop/replay-playback.mjs` al llamar a `listener(0, stop)`, antes de iniciar el auxiliar persistente, de conectar a playback y de pedir confirmación. El diagnóstico independiente llega a la comprobación del extremo servidor TCP y comparte una categoría para los controles anterior y posterior a TLS. Ese mensaje no establece cuál falló ni demuestra que el certificado sea incorrecto. Ningún mensaje identifica otro proceso.
 
-### Próximo ensayo pendiente de implementar
+### Ensayo de propietario en Windows
 
-1. Aprovechar una sola repetición descargada abierta desde la ficha con cuenta estándar. Revisar la lectura de Windows en ambas rutas. La primera consulta la escucha de `127.0.0.1:2999` mediante `Get-NetTCPConnection`. La segunda contrasta el extremo servidor de la conexión establecida con el puerto efímero del cliente local. El diagnóstico directo también falló, por lo que sustituir solo la comprobación de escucha no resuelve la evidencia disponible.
-2. Distinguir por etapa fallo de consulta, ausencia de filas, varias filas, propietario desconocido o distinto, proceso desaparecido y cambio de hora de inicio. Separar las muestras de escucha, TCP antes de TLS y TCP después de TLS. Contrastar la misma instancia del juego durante todo el ensayo. Conservar únicamente categorías cerradas. No mostrar ni guardar identificadores, puertos efímeros, rutas, registros, credenciales ni respuestas completas. No inspeccionar memoria ni argumentos. No transmitir HTTP al juego en este ensayo.
-3. Si la propiedad no se acredita, conservar la revisión manual y la restauración del ajuste. No elevar permisos, detener otros procesos ni aceptar una confirmación humana como prueba de propiedad. Solo tras resolver el origen del fallo, revalidar el modo y la conexión exacta y seguir el recorrido de abajo. La prueba positiva histórica de TLS, la descarga y la apertura no requieren nuevas muestras por separado.
+Con cuenta estándar, abre desde la ficha una repetición ya descargada y espera al mapa. Mantén abierta la revisión. Desde la raíz del clon ejecuta una sola vez en PowerShell lo siguiente.
+
+```powershell
+powershell.exe -NoProfile -NonInteractive -File .\experiments\desktop-replay\owner-report.ps1
+```
+
+Comparte únicamente los valores de Proceso, Escucha, TCP, AntesTLS, TLS y DespuesTLS. Después cierra la repetición y termina la revisión para restaurar el ajuste. No hace falta pulsar Vincular ni Comprobar conexión. Este ensayo independiente no envía HTTP al juego ni guarda resultados.
+
+El ensayo reproduce el filtro IPv4 de `owner(0)` y el de la conexión establecida de `Test-Owner` y `Get-ReplayOwner`. Comprueba el proceso por PID y hora de inicio en cada muestra y contrasta también la referencia original. La conexión es propia del ensayo. Los resultados no acreditan el modo, la partida ni otra conexión.
+
+- `SinFilas` indica una consulta vacía. `ConsultaFallida` indica que no se obtuvo la tabla. En ambos casos se prueba por separado el extremo TCP local. Una coincidencia TCP no sustituye la escucha para vincular.
+- `VariasFilas`, `SinPropietario` y `OtroPropietario` distinguen ambigüedad, identificador ausente o cero y discrepancia. `SinExtremo` indica que falta el extremo local de la conexión.
+- `ProcesoTerminado`, `InicioDistinto` y `ProcesoDesconocido` distinguen salida, cambio de instancia y falta de verificación. `ReferenciaInestable` señala que la referencia original falló aunque la consulta nueva coincidiera.
+- TLS exige que AntesTLS sea `Coincide` y reutiliza la validación del candidato. `SinProbar` indica una etapa omitida. Un fallo de TLS por sí solo no identifica la causa.
+
+Conservar la revisión manual si falla cualquier etapa. Si todo coincide, contrastar las diferencias con la ejecución desde el host antes de atribuir una causa. Mantener la verificación de propiedad y modo en cada operación. No elevar permisos ni aceptar una confirmación humana como prueba de propiedad.
 
 ## Probar el control desde SoloQ Lab
 

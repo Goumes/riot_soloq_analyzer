@@ -258,9 +258,12 @@ test("no transmite una orden si el socket ya pertenece a otro proceso", async ()
   }) as unknown as typeof request;
   const transport = replayTransport("root", () => false, send);
   for (const payload of [undefined, { paused: true }]) {
-    await assert.rejects(transport(payload, signal, "one", () => {}), {
-      replayStage: "socket",
-    });
+    await assert.rejects(
+      transport(payload, signal, "one", () => {}),
+      {
+        replayStage: "socket",
+      },
+    );
   }
   assert.equal(sent, 0);
 });

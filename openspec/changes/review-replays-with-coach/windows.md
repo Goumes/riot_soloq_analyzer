@@ -15,9 +15,30 @@ En `2bc94c9` el primer fallo aún era genérico. Una prueba intermedia señaló 
 
 El jugador comunicó el resultado del ensayo en Windows del clon conjunto (script de `5833dda138ecf6ce442998008867ac1217ec2601`, igual al de `6cadc77` de #96). Proceso fue `Unico` y Escucha fue `OtroPropietario`. TCP, AntesTLS, TLS y DespuesTLS quedaron en `SinProbar`. Windows devolvió una sola fila de escucha con un PID positivo distinto del juego observado. El ensayo se detuvo antes de abrir un socket. La tabla no identifica la aplicación, la duración de la discrepancia ni el resultado de TLS. Tampoco explica por sí sola el fallo de otra sesión el 23.
 
+### Misma instancia antes, durante y después
+
+El 29 de diciembre el jugador comunicó el resultado de `listener-cycle.ps1` en Windows (clon conjunto con el script de `c3883daebcd6451837578846dd6f58bb0e978594`, igual al de `86ed5ba` en #96).
+
+| Fase | Juego | Escucha en 127.0.0.1:2999 | Frente a la reproducción |
+|---|---|---|---|
+| Antes | Ausente | OtroNombre | MismaInstancia |
+| Durante | Unico | OtroNombre | Referencia |
+| Después | Ausente | OtroNombre | MismaInstancia |
+
+Windows atribuyó la escucha al mismo PID con la misma hora de inicio en las tres muestras. El juego solo apareció durante la reproducción y no era el propietario. Esperar al mapa no resolvió la discrepancia. Las muestras no prueban continuidad entre lecturas. `OtroNombre` agrupa los nombres distintos de los cuatro reconocidos por el ensayo. No identifica al programa, no demuestra que sea un reenvío ni indica si el juego pudo escuchar en otra dirección. El jugador no comunicó el estado de restauración en esta ejecución. El ensayo no conectó con League.
+
 ### Pruebas acumuladas para Windows
 
-El jugador pidió reservar las instrucciones hasta que las solicite. Un único recorrido con cuenta estándar cubre las tres muestras y la restauración. Evitar repetir el ensayo de seis campos, espectador, OpenAPI o una descarga.
+El jugador pidió reservar las instrucciones hasta que las solicite. No repetir el ensayo de tres fases. Se puede empezar sin cargar una repetición ni usar PowerShell.
+
+1. Dejar abierto el cliente de League, con el juego cerrado. Cerrar SoloQ y volver a abrir `.\.tools\SoloQ.cmd` sin elevar permisos. En la ficha de una partida terminada, pulsar **Comprobar conexión con League** antes de preparar o abrir la repetición.
+2. Si ya hay una escucha, consultar localmente **Monitor de recursos → Red → Puertos de escucha** de Windows. Buscar **TCP**, dirección **127.0.0.1** y puerto **2999**. La columna de imagen sirve para que el jugador reconozca la aplicación en su equipo. No compartir capturas, nombres de proceso, PID, rutas ni otros puertos. Si no se puede consultar sin elevar permisos o no se reconoce al responsable, dejarlo intacto y detener la prueba. No finalizar procesos ni desactivar servicios de seguridad.
+3. Si el jugador identifica un reenvío que configuró o una aplicación propia que puede cerrar sin perder trabajo, puede pausarlo desde la propia aplicación y repetir **Comprobar conexión con League**. Comunicar solo la categoría general si se conoce y si desapareció la escucha. Una consulta inconclusa no indica que el puerto esté disponible.
+4. Solo si la comprobación ya no detecta escucha, abrir desde esa ficha una SoloQ compatible ya descargada de más de 13 minutos. Con el mapa visible, comprobar la conexión. Ante una discrepancia o un aviso de IPv6, conservar el mensaje de la ficha, cerrar la repetición y terminar la revisión. Solo si el proceso, el modo, la versión y TLS coinciden, continuar desde **Vincular repetición oficial** en el [paso 2 del recorrido de control](#probar-el-control-desde-soloq-lab) sin repetir la apertura. Al terminar observar la restauración.
+
+La aplicación solo consulta la escucha a petición del jugador. Sin juego y sin referencia de apertura no abre sockets al juego. Con juego contrasta el propietario IPv4 antes y después de preparar TLS y exige que el extremo servidor de la conexión corresponda a la instancia comprobada antes y después del protocolo TLS. Ante otro propietario, el indicio de `[::1]:2999` se obtiene de la tabla local sin conectar a IPv6. No hay destino alternativo ni autorización de playback en el diagnóstico.
+
+### Procedimiento del ciclo ya realizado
 
 1. Con el cliente de League abierto y el juego cerrado, cerrar SoloQ y volver a abrir `.\.tools\SoloQ.cmd`. Desde PowerShell en la raíz del clon iniciar el ensayo y seguir las tres pausas de la misma ventana.
 

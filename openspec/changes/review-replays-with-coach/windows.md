@@ -1,5 +1,13 @@
 # Verificación de la repetición oficial
 
+## Probar la miniatura local
+
+Cerrar SoloQ y volver a abrir `.\.tools\SoloQ.cmd` en el clon conjunto de Windows x64. Con la repetición vinculada sin bordes, pausar en una jugada reconocible y pulsar **Probar captura local**. Comprobar que la imagen muestra solo la partida y corresponde al reloj indicado. Descartarla y comprobar que desaparece y que la partida sigue pausada en el mismo instante. Basta comunicar el resultado o el mensaje mostrado, sin enviar la imagen ni datos personales. No hace falta minimizar ni repetir los diagnósticos anteriores.
+
+El candidato utiliza [CreateForWindow](https://learn.microsoft.com/en-us/windows/win32/api/windows.graphics.capture.interop/nf-windows-graphics-capture-interop-igraphicscaptureiteminterop-createforwindow) y [SoftwareBitmap](https://learn.microsoft.com/en-us/uwp/api/windows.graphics.imaging.softwarebitmap). El auxiliar comprueba la ventana antes de crear el objeto, al iniciar la captura, tras recibir el primer fotograma y antes de devolver la miniatura. No intenta capturar la pantalla como alternativa. Los pasos de fallo temporales distinguen inicialización de Windows (1), dispositivo gráfico (2), ventana y dimensiones (3), fotograma (4), copia de superficie (5) y conversión (6). No se comunica el error nativo.
+
+La prueba no inicia inferencias ni adjunta archivos. La respuesta local usa `no-store`. El host borra el búfer recibido y el lienzo se limpia al descartar la imagen. Las cadenas temporales quedan sujetas a la recolección de memoria. Eliminar estos controles y mensajes de prueba en 4.2.
+
 ## Comprobar la ventana de la repetición
 
 El 30 de diciembre de 2026 el jugador confirmó que **Comprobar ventana** funciona en una repetición real en modo sin bordes, el único modo que prevé utilizar. El clon de Windows x64 preparado para ese ensayo fue `ca617a4` (código `3d11a6ef`). No pudo minimizar League. La minimización y restauración en League quedan sin verificar. Esta observación acredita la detección de la ventana, sin validar la lectura de imágenes.

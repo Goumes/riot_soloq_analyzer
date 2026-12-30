@@ -146,3 +146,9 @@ Si la consulta IPv4 termina sin filas con el juego abierto, volver a verificar l
 ### Comprobación puntual de ventana antes de activar 3.1
 
 Usar el mismo canal serializado que el reloj y solo un vínculo confirmado. En Windows x64 con cuenta estándar, enumerar dos veces las ventanas superiores del proceso verificado por PID e inicio. Exigir una sola visible, sin minimizar ni ocultar por DWM, con superficie cliente positiva, mismo identificador, hilo y dimensiones. Descartar ventanas auxiliares con propietario o estilo de herramienta. Una consulta fallida impide confirmar. No leer títulos, contenido ni escritorio. Aceptar solo estados cerrados en el host. La comprobación no guarda una selección reutilizable. Antes de capturar habrá que volver a comprobar la ventana, el modo y la instancia dentro de la propia operación y validar los píxeles.
+
+### Interfaz de revisión al cerrar el cambio
+
+Los diagnósticos de conexión, escucha y ventana y los ensayos de captura son temporales. Al terminar las pruebas de los controles, retirar de la ficha y de sus estados secundarios todos los botones, paneles, instrucciones y resultados de prueba, incluidos los accesibles por teclado o lector de pantalla. Mantener las comprobaciones internas de seguridad y las pruebas automatizadas fuera del recorrido del jugador.
+
+En la revisión guiada y libre, mostrar la acción que corresponde al estado actual. Poder abrir, vincular, reproducir, marcar y consultar al Coach sin conocer puertos, TLS ni procesos. Si falla el vínculo, explicar en lenguaje cotidiano qué se puede hacer y ofrecer seguir manualmente sin perder la pregunta. Conservar la confirmación de partida cuando falte identidad y los avisos útiles sobre privacidad, imágenes y consumo. La aceptación de los controles por separado no acredita esta revisión final.

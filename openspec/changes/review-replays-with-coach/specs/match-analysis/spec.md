@@ -6,7 +6,7 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 
 #### Scenario: Comprobar la ventana sin obtener imágenes
 
-- **WHEN** el jugador pide comprobar la ventana tras confirmar el vínculo
+- **WHEN** durante los ensayos del candidato el jugador pide comprobar la ventana tras confirmar el vínculo
 - **THEN** el candidato SHALL contrastar la instancia y el modo antes y después y distinguir una única ventana estable de la ausencia, ambigüedad o incertidumbre sin revelar identificadores
 - **AND** la comprobación SHALL evitar capturas, cambios de reproducción e inferencias y su resultado no autoriza operaciones posteriores
 
@@ -58,31 +58,31 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 
 #### Scenario: Comprobar la conexión antes del vínculo
 
-- **WHEN** el jugador solicita el diagnóstico del candidato desde una partida terminada de su perfil activo
+- **WHEN** durante los ensayos del candidato el jugador solicita el diagnóstico del candidato desde una partida terminada de su perfil activo
 - **THEN** el host limita la prueba a la conexión local y TLS, sin HTTP al juego, y muestra solo un estado sin datos privados
 - **AND** incluso con TLS válido conserva el marcado manual sin habilitar control, captura ni inferencia
 
 #### Scenario: Comprobar la escucha antes de abrir una repetición
 
-- **WHEN** el jugador pide el diagnóstico desde una partida terminada sin juego abierto ni referencia de apertura
+- **WHEN** durante los ensayos del candidato el jugador pide el diagnóstico desde una partida terminada sin juego abierto ni referencia de apertura
 - **THEN** la ficha SHALL distinguir una escucha local presente, una consulta sin filas y una comprobación inconclusa sin identificar aplicaciones ni asegurar que el puerto quede libre
 - **AND** la comprobación SHALL ser pasiva y no iniciar la preparación, la descarga ni una conexión al juego
 
 #### Scenario: Evitar una conexión de diagnóstico a un proceso ajeno
 
-- **WHEN** el jugador solicita el diagnóstico con el juego abierto y Windows no confirma que la escucha local corresponde al juego
+- **WHEN** durante los ensayos del candidato el jugador solicita el diagnóstico con el juego abierto y Windows no confirma que la escucha local corresponde al juego
 - **THEN** el host SHALL terminar antes de abrir TCP al juego e informar de la discrepancia solo cuando exista evidencia positiva
 - **AND** una escucha del juego en otra dirección SHALL ser solo un indicio sin habilitar un destino alternativo ni el control
 
 #### Scenario: Falta la escucha con el juego abierto
 
-- **WHEN** la consulta de la escucha del reproductor termina sin filas con la misma instancia del juego abierta
+- **WHEN** durante los ensayos del candidato la consulta de la escucha del reproductor termina sin filas con la misma instancia del juego abierta
 - **THEN** el diagnóstico SHALL distinguir la ausencia observada del fallo al abrir TCP, de la consulta inconclusa y de un propietario ajeno
 - **AND** SHALL conservar la revisión manual sin atribuir la ausencia a una aplicación concreta ni intentar destinos alternativos
 
 #### Scenario: Comprobar la apertura desde la misma ficha
 
-- **WHEN** el jugador comprueba la conexión tras abrir una repetición desde SoloQ Lab
+- **WHEN** durante los ensayos del candidato el jugador comprueba la conexión tras abrir una repetición desde SoloQ Lab
 - **THEN** el host SHALL contrastar el cliente y el modo antes y después de TLS, la relación temporal y de proceso con la apertura, el propietario de la conexión y la versión, sin enviar HTTP al juego
 - **AND** SHALL descartar la referencia al terminar o cambiar de perfil y no atribuir un resultado a otra partida ni habilitar controles con el diagnóstico
 
@@ -110,3 +110,18 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **WHEN** League acepta la petición de abrir la repetición
 - **THEN** SoloQ SHALL distinguir la aceptación de una indicación de reproducción sin partida activa y con versión estable en el mismo cliente
 - **AND** ante datos ausentes o contradictorios SHALL conservar la incertidumbre sin repetir la apertura ni conceder control
+
+### Requirement: Interfaz de revisión lista para el jugador
+
+Una vez terminadas las pruebas de control y antes de dar por completado el cambio, la revisión SHALL ofrecer un recorrido simple, útil y práctico sin botones ni textos de prueba.
+
+#### Scenario: Revisar una jugada en la interfaz final
+
+- **WHEN** el jugador abre una revisión guiada o libre, controla la repetición, marca una jugada y consulta al Coach
+- **THEN** la ficha SHALL mostrar solo acciones pertinentes y mensajes comprensibles en cada estado, sin diagnósticos de conexión, ventana o captura, instrucciones de ensayo ni resultados técnicos visibles o accesibles por teclado
+- **AND** SHALL conservar las comprobaciones de seguridad, la confirmación de partida cuando proceda y el consentimiento para enviar imágenes
+
+#### Scenario: Continuar cuando el reproductor deja de responder
+
+- **WHEN** la repetición no está disponible o se pierde el vínculo
+- **THEN** la ficha SHALL explicar el siguiente paso en lenguaje cotidiano y permitir la revisión manual sin perder el borrador ni exigir pruebas técnicas

@@ -2,7 +2,7 @@
 
 ## Comprobar la ventana de la repetición
 
-En el clon conjunto de Windows x64, cerrar SoloQ y volver a abrir `.\.tools\SoloQ.cmd`. En una repetición oficial abierta desde la ficha y vinculada, dejar el mapa visible y pulsar **Comprobar ventana**. La ficha debe indicar que se detectó una única ventana estable. Minimizar la ventana de League y repetir la comprobación. Se espera que no encuentre una ventana visible. Restaurarla y comprobar de nuevo. Comunicar solo los mensajes de la ficha y el modo de ventana usado. No hacen falta capturas, títulos ni datos de la partida.
+El 30 de diciembre de 2026 el jugador confirmó que **Comprobar ventana** funciona en una repetición real en modo sin bordes, el único modo que prevé utilizar. El clon de Windows x64 preparado para ese ensayo fue `ca617a4` (código `3d11a6ef`). No pudo minimizar League. La minimización y restauración en League quedan sin verificar. Esta observación acredita la detección de la ventana, sin validar la lectura de imágenes.
 
 Si hay varias ventanas, cambia la selección o Windows no puede comprobarla, conservar el texto y el control mientras el vínculo siga vigente. No elegir por título, ventana activa ni tamaño. En pantalla completa exclusiva volver a SoloQ puede minimizar League. En ese caso repetir en modo ventana sin bordes. El resultado describe únicamente esa comprobación.
 

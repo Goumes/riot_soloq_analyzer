@@ -509,3 +509,23 @@ test("se borran miniaturas inválidas, negras, transparentes y tardías", async 
       );
   }
 });
+
+test("la prueba local solo muestra etapas conocidas y conserva el vínculo", async () => {
+  const { run, state, sent } = fixture();
+  const { link } = await run("link");
+  await run("confirm", link);
+  state.clock.paused = true;
+  for (const step of [
+    0, 1, 6, 7, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 255,
+  ]) {
+    const bytes = Buffer.from([step]);
+    state.probe = () => bytes;
+    const result = await run("preview", link, 754);
+    assert.deepEqual(
+      result.preview,
+      [0, 7, 39, 50, 255].includes(step) ? "unavailable" : { step },
+    );
+    assert.equal(bytes[0], 0);
+  }
+  assert.ok(sent.every((change) => change === undefined));
+});

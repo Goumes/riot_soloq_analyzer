@@ -1,4 +1,4 @@
-param([switch]$SelfTest, [switch]$Preview)
+param([switch]$SelfTest, [switch]$Preview, [switch]$Guard)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -37,11 +37,11 @@ public static class ReplayWindow {
         finally { Marshal.Release(pointer); }
     }
 
-    public static object Device() {
+    public static object Device(bool synthetic) {
         IntPtr gpu = IntPtr.Zero, dxgi = IntPtr.Zero, device = IntPtr.Zero;
         try {
-            // Hardware device with BGRA support. No display output or duplication API.
-            Marshal.ThrowExceptionForHR(D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 32,
+            // Hardware for League, WARP only for the synthetic form in CI.
+            Marshal.ThrowExceptionForHR(D3D11CreateDevice(IntPtr.Zero, synthetic ? 5 : 1, IntPtr.Zero, 32,
                 IntPtr.Zero, 0, 7, out gpu, IntPtr.Zero, IntPtr.Zero));
             Guid iid = new Guid("54EC77FA-1377-44E6-8C32-88FD5F44C84C");
             Marshal.ThrowExceptionForHR(Marshal.QueryInterface(gpu, ref iid, out dxgi));
@@ -74,6 +74,44 @@ public static class ReplayWindow {
         return result;
     }
 
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int command);
+
+    public static bool CanChange(uint expectedPid, uint expectedThread, uint pid, uint thread,
+        bool foreground, bool minimized, bool restore) {
+        return pid == expectedPid && thread != 0 && thread == expectedThread &&
+            !foreground && minimized == restore;
+    }
+
+    public static void Change(uint pid, string key, bool restore) {
+        string[] fields = key.Split(':');
+        IntPtr window = new IntPtr(long.Parse(fields[0]));
+        uint owner;
+        uint thread = GetWindowThreadProcessId(window, out owner);
+        if (!CanChange(pid, uint.Parse(fields[1]), owner, thread, GetForegroundWindow() == window,
+                IsIconic(window), restore)) throw new InvalidOperationException();
+        // This independent process stays responsible if the owner thread is slow.
+        // ShowWindow reports previous visibility, not success. Check the state afterwards.
+        ShowWindow(window, restore ? 4 : 7);
+    }
+
+    public static void Release(object resource) {
+        IDisposable disposable = resource as IDisposable;
+        if (disposable != null) disposable.Dispose();
+    }
+
+    // EOF also ends the lease if Node cancels the capture or the parent exits.
+    public static bool WaitForParent(string key) {
+        IntPtr window = new IntPtr(long.Parse(key.Split(':')[0]));
+        var closed = System.Threading.Tasks.Task.Run(() => Console.ReadLine());
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        do {
+            if (GetForegroundWindow() == window) return false;
+            if (closed.Wait(20)) break;
+        } while (elapsed.ElapsedMilliseconds < 8000);
+        return GetForegroundWindow() != window;
+    }
+
     public static bool StyleKnown(int style, int error) {
         return style != 0 || error == 0;
     }
@@ -99,8 +137,11 @@ public static class ReplayWindow {
             SetLastError(0);
             int style = GetWindowLongW(window, -20); // GWL_EXSTYLE can legitimately be zero.
             if (!StyleKnown(style, Marshal.GetLastWin32Error())) return false;
-            string key = Candidate(expected, pid, thread, window.ToInt64(), IsWindowVisible(window),
-                IsIconic(window), GetWindow(window, 4) != IntPtr.Zero, style,
+            bool minimized = IsIconic(window);
+            string key = minimized && GetWindow(window, 4) == IntPtr.Zero && (style & 0x80) == 0 &&
+                cloaked == 0 && IsWindowVisible(window) ? window.ToInt64() + ":" + thread + ":min" :
+                Candidate(expected, pid, thread, window.ToInt64(), IsWindowVisible(window),
+                minimized, GetWindow(window, 4) != IntPtr.Zero, style,
                 cloaked, rect.Right - rect.Left, rect.Bottom - rect.Top);
             uint current;
             if (GetWindowThreadProcessId(window, out current) != thread || current != expected) return false;
@@ -119,7 +160,154 @@ public static class ReplayWindow {
 }
 '@
 
+function Get-ReplaySample {
+    $games = @(Get-Process -Name 'League of Legends')
+    if ($games.Count -ne 1) { throw 'process' }
+    $game = $games[0]
+    $identity = '{0}-{1}' -f $game.Id,$game.StartTime.ToFileTimeUtc()
+    if ($identity -cne $env:SOLOQ_WINDOW_INSTANCE) { throw 'process' }
+    $sample = [ReplayWindow]::Sample($game.Id)
+    $game.Refresh()
+    if ($game.HasExited -ne $false -or
+        ('{0}-{1}' -f $game.Id,$game.StartTime.ToFileTimeUtc()) -cne $identity) { throw 'process' }
+    return $sample
+}
+
+function Assert-ReplayWindow([string]$key) {
+    if ($SelfTest) {
+        if (!$form.Visible -or !$key.StartsWith($form.Handle.ToInt64().ToString() + ':') -or
+            $key -notin [ReplayWindow]::Sample($PID)) { throw 'fixture' }
+        return
+    }
+    $sample = @(Get-ReplaySample)
+    if ($sample.Count -ne 1 -or $sample[0] -cne $key) { throw 'window' }
+}
+
+function Get-ReplayThumbnail([string]$key) {
+    $script:step = 1
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $itemType = [Windows.Graphics.Capture.GraphicsCaptureItem,Windows.Graphics.Capture,ContentType=WindowsRuntime]
+    $poolType = [Windows.Graphics.Capture.Direct3D11CaptureFramePool,Windows.Graphics.Capture,ContentType=WindowsRuntime]
+    $format = [Windows.Graphics.DirectX.DirectXPixelFormat,Windows.Graphics.DirectX,ContentType=WindowsRuntime]::B8G8R8A8UIntNormalized
+    $bitmapType = [Windows.Graphics.Imaging.SoftwareBitmap,Windows.Graphics.Imaging,ContentType=WindowsRuntime]
+    $null = [Windows.Graphics.DirectX.Direct3D11.IDirect3DDevice,Windows.Graphics.DirectX,ContentType=WindowsRuntime]
+    $factory = [Runtime.InteropServices.WindowsRuntime.WindowsRuntimeMarshal]::GetActivationFactory($itemType)
+    $script:step = 2
+    $device = [ReplayWindow]::Device([bool]$SelfTest)
+    Assert-ReplayWindow $key
+    $script:step = 3
+    $item = [ReplayWindow]::Item($factory,$key)
+    $size = $item.Size
+    if ($size.Width -lt 1 -or $size.Height -lt 1 -or $size.Width -gt 3840 -or $size.Height -gt 2160) { throw 'size' }
+    $pool = $session = $frame = $bitmap = $pixels = $null
+    try {
+        $script:step = 41
+        $pool = $poolType::CreateFreeThreaded($device,$format,2,$size)
+        $script:step = 42
+        $session = $pool.CreateCaptureSession($item)
+        # Cursor exclusion is optional on older systems.
+        try { $session.IsCursorCaptureEnabled = $false } catch { }
+        $script:step = 43
+        Assert-ReplayWindow $key
+        $script:step = 44
+        $session.StartCapture()
+        $script:step = 45
+        for ($i=0; $i -lt 100 -and !$frame; $i++) {
+            Start-Sleep -Milliseconds 15
+            $frame = $pool.TryGetNextFrame()
+        }
+        if (!$frame) { $script:step = 46; throw 'timeout' }
+        $script:step = 47
+        if ($frame.ContentSize.Width -ne $size.Width -or $frame.ContentSize.Height -ne $size.Height) { throw 'frame' }
+        $script:step = 48
+        [ReplayWindow]::Release($session)
+        $session = $null
+        Assert-ReplayWindow $key
+        $script:step = 5
+        $copy = $bitmapType::CreateCopyFromSurfaceAsync($frame.Surface)
+        $method = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+            $_.Name -eq 'AsTask' -and $_.GetParameters().Length -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+        } | Select-Object -First 1
+        $task = $method.MakeGenericMethod($bitmapType).Invoke($null,@($copy))
+        if (!$task.Wait(1500)) { throw 'timeout' }
+        $bitmap = $task.Result
+        if ($bitmap.PixelWidth -ne $size.Width -or $bitmap.PixelHeight -ne $size.Height -or $bitmap.BitmapPixelFormat.ToString() -ne 'Bgra8') { throw 'bitmap' }
+        $script:step = 6
+        $pixels = [byte[]]::new(4 * $size.Width * $size.Height)
+        $buffer = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer($pixels)
+        $bitmap.CopyToBuffer($buffer)
+        Assert-ReplayWindow $key
+        return ,([ReplayWindow]::Thumbnail($pixels,$size.Width,$size.Height))
+    } finally {
+        if ($pixels) { [Array]::Clear($pixels,0,$pixels.Length) }
+        foreach ($resource in @($bitmap,$frame,$session,$pool,$device)) {
+            [ReplayWindow]::Release($resource)
+        }
+    }
+}
+
+function Get-StableWindow {
+    $first = @(Get-ReplaySample)
+    Start-Sleep -Milliseconds 150
+    $second = @(Get-ReplaySample)
+    if ([ReplayWindow]::Compare($first,$second) -ne 'unique') { throw 'window' }
+    return $first[0]
+}
+
+function Wait-WindowState($Identity, $Minimized) {
+    for ($i=0; $i -lt 24; $i++) {
+        Start-Sleep -Milliseconds 40
+        $sample = @(Get-ReplaySample)
+        if ($sample.Count -ne 1 -or !$sample[0].StartsWith($Identity)) { throw 'window' }
+        if ($sample[0].EndsWith(':min') -eq $Minimized) { return }
+    }
+    throw 'window'
+}
+
+function Invoke-WindowGuard {
+    if (![Console]::IsInputRedirected -or ![Console]::IsOutputRedirected) { throw 'pipe' }
+    $key = Get-StableWindow
+    if (!$key.EndsWith(':min') -or [Console]::ReadLine() -cne $key) { throw 'window' }
+    $identity = $key.Substring(0,$key.Length-3)
+    $gameId = [uint32]$env:SOLOQ_WINDOW_INSTANCE.Split('-')[0]
+    Assert-ReplayWindow $key
+    $owned = $true
+    [ReplayWindow]::Change($gameId,$key,$true)
+    try {
+        Wait-WindowState $identity $false
+        [Console]::WriteLine('ready')
+        $owned = [ReplayWindow]::WaitForParent($key)
+    } finally {
+        if (!$owned) { throw 'foreground' }
+        $current = @(Get-ReplaySample)
+        if ($current.Count -ne 1 -or !$current[0].StartsWith($identity)) { throw 'changed' }
+        if (!$current[0].EndsWith(':min')) {
+            [ReplayWindow]::Change($gameId,$key,$false)
+            Wait-WindowState $identity $true
+        }
+    }
+    [Console]::WriteLine('done')
+}
+
+function Start-WindowGuard {
+    $info = [Diagnostics.ProcessStartInfo]::new()
+    $info.FileName = Join-Path $PSHOME 'powershell.exe'
+    $info.Arguments = '-NoProfile -NonInteractive -File "' + $PSCommandPath + '" -Guard'
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.RedirectStandardInput = $true
+    $info.RedirectStandardOutput = $true
+    return [Diagnostics.Process]::Start($info)
+}
+
 if ($SelfTest) {
+    foreach ($restore in @($true,$false)) {
+        if (![ReplayWindow]::CanChange(42,1,42,1,$false,$restore,$restore) -or
+            [ReplayWindow]::CanChange(42,1,43,1,$false,$restore,$restore) -or
+            [ReplayWindow]::CanChange(42,1,42,2,$false,$restore,$restore) -or
+            [ReplayWindow]::CanChange(42,1,42,1,$true,$restore,$restore) -or
+            [ReplayWindow]::CanChange(42,1,42,1,$false,!$restore,$restore)) { throw 'ownership' }
+    }
     $rgb = [ReplayWindow]::Thumbnail([byte[]]@(1,2,3,255),1,1)
     if (($rgb -join ',') -ne '1,0,1,0,3,2,1,255') { throw 'rgba' }
     $large = [ReplayWindow]::Thumbnail([byte[]]::new(4*2560*1440),2560,1440)
@@ -141,6 +329,9 @@ if ($SelfTest) {
         $copy[$index]++
         if ([ReplayWindow]::Compare(@($key),@((Get-TestKey $copy))) -ne 'unstable') { throw 'changed' }
     }
+    if ([ReplayWindow]::Compare(@('7:1:min'),@('7:1:1600:900')) -ne 'unstable' -or
+        [ReplayWindow]::Compare(@('7:1:min'),@('7:2:min')) -ne 'unstable' -or
+        [ReplayWindow]::Compare(@('7:1:min'),@('8:1:min')) -ne 'unstable') { throw 'minimized' }
     if ([ReplayWindow]::Compare(@(),@()) -ne 'missing' -or
         [ReplayWindow]::Compare(@($key),@()) -ne 'unstable' -or
         [ReplayWindow]::Compare(@($key,$key),@($key)) -ne 'multiple') { throw 'count' }
@@ -148,118 +339,98 @@ if ($SelfTest) {
         # Exercise the native declarations with an empty synthetic window.
         Add-Type -AssemblyName System.Windows.Forms
         $form = [Windows.Forms.Form]::new()
+        $cover = [Windows.Forms.Form]::new()
         try {
             $form.Show()
             $prefix = $form.Handle.ToInt64().ToString() + ':'
             $keys = [ReplayWindow]::Sample($PID)
             if (!($keys | Where-Object { $_.StartsWith($prefix) })) { throw 'form' }
-            # Bind only the synthetic window. Do not start a capture in CI.
+            $cover.StartPosition = 'Manual'
+            $cover.Bounds = $form.Bounds
+            $cover.Show()
+            $cover.Activate()
+            $form.WindowState = 'Minimized'
+            [Windows.Forms.Application]::DoEvents()
+            $min = @([ReplayWindow]::Sample($PID) | Where-Object { $_.StartsWith($prefix) })
+            if ($min.Count -ne 1 -or !$min[0].EndsWith(':min')) { throw 'minimize' }
+            [ReplayWindow]::Change($PID,$min[0],$true)
+            [Windows.Forms.Application]::DoEvents()
+            $keys = [ReplayWindow]::Sample($PID)
+            if ($min[0] -in $keys) { throw 'restore' }
+            [ReplayWindow]::Change($PID,$min[0],$false)
+            if ($min[0] -notin [ReplayWindow]::Sample($PID)) { throw 'restore minimum' }
+            [ReplayWindow]::Change($PID,$min[0],$true)
+            $cover.BringToFront()
+            # The only permitted target here is this process's synthetic form.
             if ($PSVersionTable.PSEdition -eq 'Desktop' -and
                 [Windows.Graphics.Capture.GraphicsCaptureSession,Windows.Graphics.Capture,ContentType=WindowsRuntime]::IsSupported()) {
-                Add-Type -AssemblyName System.Runtime.WindowsRuntime
-                $itemType = [Windows.Graphics.Capture.GraphicsCaptureItem,Windows.Graphics.Capture,ContentType=WindowsRuntime]
-                $factory = [Runtime.InteropServices.WindowsRuntime.WindowsRuntimeMarshal]::GetActivationFactory($itemType)
-                $item = [ReplayWindow]::Item($factory,$prefix)
-                if ($item.Size.Width -le 0 -or $item.Size.Height -le 0) { throw 'item' }
+                $form.BackColor = [Drawing.Color]::CornflowerBlue
+                $form.Refresh()
+                [Windows.Forms.Application]::DoEvents()
+                $keys = [ReplayWindow]::Sample($PID)
+                $own = @($keys | Where-Object { $_.StartsWith($prefix) })
+                try {
+                    $result = Get-ReplayThumbnail $own[0]
+                    if ($result.Length -lt 8) { throw 'empty' }
+                    [Array]::Clear($result,0,$result.Length)
+                    'Synthetic capture OK'
+                } catch {
+                    throw "Synthetic capture step $script:step ($($_.Exception.GetBaseException().GetType().Name))"
+                }
+            } else {
+                'Windows Graphics Capture unavailable in this session'
             }
             $form.Hide()
             $keys = [ReplayWindow]::Sample($PID)
             if ($keys | Where-Object { $_.StartsWith($prefix) }) { throw 'hidden' }
-        } finally { $form.Dispose() }
+        } finally { $cover.Dispose(); $form.Dispose() }
     }
     'OK'
     return
 }
 
-function Get-ReplaySample {
-    $games = @(Get-Process -Name 'League of Legends')
-    if ($games.Count -ne 1) { throw 'process' }
-    $game = $games[0]
-    $identity = '{0}-{1}' -f $game.Id,$game.StartTime.ToFileTimeUtc()
-    if ($identity -cne $env:SOLOQ_WINDOW_INSTANCE) { throw 'process' }
-    $sample = [ReplayWindow]::Sample($game.Id)
-    $game.Refresh()
-    if ($game.HasExited -ne $false -or
-        ('{0}-{1}' -f $game.Id,$game.StartTime.ToFileTimeUtc()) -cne $identity) { throw 'process' }
-    return $sample
-}
-
-function Assert-ReplayWindow([string]$key) {
-    $sample = @(Get-ReplaySample)
-    if ($sample.Count -ne 1 -or $sample[0] -cne $key) { throw 'window' }
-}
-
-function Get-ReplayThumbnail([string]$key) {
-    $script:step = 1
-    Add-Type -AssemblyName System.Runtime.WindowsRuntime
-    $itemType = [Windows.Graphics.Capture.GraphicsCaptureItem,Windows.Graphics.Capture,ContentType=WindowsRuntime]
-    $poolType = [Windows.Graphics.Capture.Direct3D11CaptureFramePool,Windows.Graphics.Capture,ContentType=WindowsRuntime]
-    $format = [Windows.Graphics.DirectX.DirectXPixelFormat,Windows.Graphics.DirectX,ContentType=WindowsRuntime]::B8G8R8A8UIntNormalized
-    $bitmapType = [Windows.Graphics.Imaging.SoftwareBitmap,Windows.Graphics.Imaging,ContentType=WindowsRuntime]
-    $null = [Windows.Graphics.DirectX.Direct3D11.IDirect3DDevice,Windows.Graphics.DirectX,ContentType=WindowsRuntime]
-    $factory = [Runtime.InteropServices.WindowsRuntime.WindowsRuntimeMarshal]::GetActivationFactory($itemType)
-    $script:step = 2
-    $device = [ReplayWindow]::Device()
-    Assert-ReplayWindow $key
-    $script:step = 3
-    $item = [ReplayWindow]::Item($factory,$key)
-    $size = $item.Size
-    if ($size.Width -lt 1 -or $size.Height -lt 1 -or $size.Width -gt 3840 -or $size.Height -gt 2160) { throw 'size' }
-    $pool = $session = $frame = $bitmap = $pixels = $null
-    try {
-        $script:step = 4
-        $pool = $poolType::CreateFreeThreaded($device,$format,1,$size)
-        $session = $pool.CreateCaptureSession($item)
-        if ($null -ne $session.PSObject.Properties['IsCursorCaptureEnabled']) { $session.IsCursorCaptureEnabled = $false }
-        Assert-ReplayWindow $key
-        $session.StartCapture()
-        for ($i=0; $i -lt 100 -and !$frame; $i++) {
-            Start-Sleep -Milliseconds 15
-            $frame = $pool.TryGetNextFrame()
-        }
-        if (!$frame -or $frame.ContentSize.Width -ne $size.Width -or $frame.ContentSize.Height -ne $size.Height) { throw 'frame' }
-        $session.Dispose()
-        $session = $null
-        Assert-ReplayWindow $key
-        $script:step = 5
-        $copy = $bitmapType::CreateCopyFromSurfaceAsync($frame.Surface)
-        $method = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-            $_.Name -eq 'AsTask' -and $_.GetParameters().Length -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
-        } | Select-Object -First 1
-        $task = $method.MakeGenericMethod($bitmapType).Invoke($null,@($copy))
-        if (!$task.Wait(1500)) { throw 'timeout' }
-        $bitmap = $task.Result
-        if ($bitmap.PixelWidth -ne $size.Width -or $bitmap.PixelHeight -ne $size.Height -or $bitmap.BitmapPixelFormat.ToString() -ne 'Bgra8') { throw 'bitmap' }
-        $script:step = 6
-        $pixels = [byte[]]::new(4 * $size.Width * $size.Height)
-        $buffer = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer($pixels)
-        $bitmap.CopyToBuffer($buffer)
-        Assert-ReplayWindow $key
-        return ,([ReplayWindow]::Thumbnail($pixels,$size.Width,$size.Height))
-    } finally {
-        if ($pixels) { [Array]::Clear($pixels,0,$pixels.Length) }
-        foreach ($resource in @($bitmap,$frame,$session,$pool,$device)) {
-            if ($resource -is [IDisposable]) { $resource.Dispose() }
-        }
-    }
-}
-
 $user = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if ($user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 1 }
-$first = @(Get-ReplaySample)
-Start-Sleep -Milliseconds 150
-$second = @(Get-ReplaySample)
-$status = [ReplayWindow]::Compare($first,$second)
-if (!$Preview) { [Console]::Write($status); return }
-if ($status -ne 'unique' -or ![Console]::IsOutputRedirected) { exit 1 }
-$script:step = 0
-try { $thumbnail = Get-ReplayThumbnail $first[0] }
-catch {
-    # Diagnostic code only. Never forward a native error or partial image.
-    [Console]::OpenStandardOutput().WriteByte($script:step)
+if ($Guard) { Invoke-WindowGuard; return }
+if (!$Preview) {
+    $first = @(Get-ReplaySample)
+    Start-Sleep -Milliseconds 150
+    $second = @(Get-ReplaySample)
+    $status = [ReplayWindow]::Compare($first,$second)
+    if ($status -eq 'unique' -and $first[0].EndsWith(':min')) { $status = 'missing' }
+    [Console]::Write($status)
     return
 }
+if (![Console]::IsOutputRedirected) { exit 1 }
+$script:step = 40
+$thumbnail = $guardProcess = $null
 try {
-    Assert-ReplayWindow $first[0]
+    $key = Get-StableWindow
+    try {
+        if ($key.EndsWith(':min')) {
+            $guardProcess = Start-WindowGuard
+            $guardProcess.StandardInput.WriteLine($key)
+            if ($guardProcess.StandardOutput.ReadLine() -cne 'ready') { throw 'restore' }
+            $identity = $key.Substring(0,$key.Length-3)
+            $key = Get-StableWindow
+            if (!$key.StartsWith($identity) -or $key.EndsWith(':min')) { throw 'changed' }
+        }
+        $thumbnail = Get-ReplayThumbnail $key
+        Assert-ReplayWindow $key
+    } finally {
+        if ($guardProcess) {
+            $guardProcess.StandardInput.Close()
+            if (!$guardProcess.WaitForExit(2000) -or $guardProcess.ExitCode -ne 0 -or
+                $guardProcess.StandardOutput.ReadLine() -cne 'done') {
+                $script:step = 49
+                throw 'minimize'
+            }
+        }
+    }
     [Console]::OpenStandardOutput().Write($thumbnail,0,$thumbnail.Length)
-} finally { [Array]::Clear($thumbnail,0,$thumbnail.Length) }
+} catch {
+    [Console]::OpenStandardOutput().WriteByte($script:step)
+} finally {
+    if ($thumbnail) { [Array]::Clear($thumbnail,0,$thumbnail.Length) }
+    if ($guardProcess) { $guardProcess.Dispose() }
+}

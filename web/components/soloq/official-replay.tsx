@@ -217,19 +217,25 @@ export function OfficialReplay({
                 Comprobar ventana
               </Button>
               {state.playback.paused && (
-                <Button
-                  variant="ghost"
-                  disabled={waiting}
-                  onClick={() =>
-                    run({
-                      action: "preview",
-                      link: state.link,
-                      time: Math.floor(state.playback.time),
-                    })
-                  }
-                >
-                  Probar captura local
-                </Button>
+                <div>
+                  <Button
+                    variant="ghost"
+                    disabled={waiting}
+                    onClick={() =>
+                      run({
+                        action: "preview",
+                        link: state.link,
+                        time: Math.floor(state.playback.time),
+                      })
+                    }
+                  >
+                    Probar captura local
+                  </Button>
+                  <small>
+                    Si League está minimizado, SoloQ lo restaurará un momento
+                    para capturar la jugada y volverá a minimizarlo.
+                  </small>
+                </div>
               )}
               {preview && (
                 <div role="status">
@@ -237,6 +243,8 @@ export function OfficialReplay({
                     "El reloj cambió. Pausa en el instante que quieres revisar."
                   ) : preview === "unavailable" ? (
                     "No se obtuvo una imagen fiable. Puedes seguir por texto."
+                  ) : "step" in preview && preview.step === 49 ? (
+                    "No se pudo confirmar que League volviera a minimizarse (paso 49). Se descartó la captura."
                   ) : "step" in preview ? (
                     <>
                       Windows no pudo preparar la vista previa (paso{" "}
@@ -249,7 +257,7 @@ export function OfficialReplay({
                       {clock(Math.floor(state.playback.time))}. No se envió al
                       Coach.
                     </>
-                  )}
+                  )}{" "}
                   <Button variant="ghost" onClick={() => setPreview(undefined)}>
                     Descartar vista previa
                   </Button>

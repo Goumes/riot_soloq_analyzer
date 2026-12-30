@@ -4,6 +4,13 @@
 
 El jugador SHALL poder asociar explícitamente una repetición oficial abierta en Windows a una partida terminada de su perfil, consultar el tiempo de juego, pausar, reanudar, saltar a un punto sugerido y marcar cualquier instante válido en segundos. Navegar por la repetición SHALL funcionar sin capturas ni turnos de inferencia.
 
+#### Scenario: Capturar con SoloQ a pantalla completa
+
+- **WHEN** el jugador solicita una captura con la ventana de la repetición vinculada detrás de SoloQ o minimizada
+- **THEN** el host SHALL obtener un fotograma nuevo de esa ventana sin capturar el escritorio ni activar League
+- **AND** si estaba minimizada SHALL restaurarla temporalmente sin activarla y volver a minimizar la misma ventana tras el intento, incluso al fallar o cancelar, salvo intervención del usuario o pérdida de identidad
+- **AND** si no puede confirmar ventana, reloj o restitución SHALL descartar la captura y conservar la consulta por texto
+
 #### Scenario: Probar una miniatura local en pausa
 
 - **WHEN** durante los ensayos del candidato el jugador pide una vista previa de la repetición vinculada y pausada

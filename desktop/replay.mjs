@@ -125,7 +125,10 @@ function requireValid(value, stage = undefined) {
 function previewPixels(bytes) {
   if (!Buffer.isBuffer(bytes)) return;
   try {
-    if (bytes.length === 1 && bytes[0] >= 1 && bytes[0] <= 6)
+    if (
+      bytes.length === 1 &&
+      ((bytes[0] >= 1 && bytes[0] <= 6) || (bytes[0] >= 40 && bytes[0] <= 49))
+    )
       return { step: bytes[0] };
     if (bytes.length < 4) return;
     const width = bytes.readUInt16LE(0);
@@ -362,7 +365,7 @@ export function replayRuntime(inspect, exchange, windowAdapter, probeWindow) {
     const stop = AbortSignal.any([
       signal,
       session.controller.signal,
-      AbortSignal.timeout(12000),
+      AbortSignal.timeout(action === "preview" ? 18000 : 12000),
     ]);
     try {
       await verify(session, stop);

@@ -32,7 +32,7 @@
 
 ## 3. Capturas opcionales
 
-- [ ] 3.1 Preparar en memoria la selección de ventana, instantes y miniaturas con aviso de consumo. Probar en Windows cero a tres capturas, rechazo de una cuarta, restauración de la reproducción, ventana inválida, cancelación y cambio de perfil. Verificar que ninguna de estas acciones invoca al Coach.
+- [ ] 3.1 Preparar en memoria la selección de ventana, instantes y miniaturas con aviso de consumo. Probar en Windows con SoloQ a pantalla completa y League detrás o minimizado, verificar foco y restitución incluso al cancelar o fallar. Probar cero a tres capturas, rechazo de una cuarta, restauración de la reproducción, ventana inválida, cancelación y cambio de perfil. Verificar que ninguna de estas acciones invoca al Coach.
 - [ ] 3.2 Extender el contrato del puente y documentar límites y eliminación local. Probar con fixtures TypeScript y Python capacidad desconocida, adjunto inválido, descarte parcial, réplica textual, desconexión, recuperación única y respuesta tardía. Verificar ausencia de imágenes en registros, caché persistente, historial y copias.
   - Extender el visor y la validación de fuentes del turno. Verificar que se pueden citar los instantes enviados, se rechazan capturas descartadas o de otro perfil y se conserva la referencia sin imagen tras restaurar.
 

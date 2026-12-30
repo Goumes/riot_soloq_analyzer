@@ -54,6 +54,43 @@ public static class ReplayWindow {
         }
     }
 
+    // WinRT returns COM interfaces which PowerShell 5.1 tries to coerce before
+    // dispatch. Let the CLR cast them to the projected method's actual types.
+    static object InvokeStatic(Type type, string name, params object[] arguments) {
+        foreach (var method in type.GetMethods()) {
+            var parameters = method.GetParameters();
+            if (!method.IsStatic || method.Name != name || parameters.Length != arguments.Length) continue;
+            var inputs = new System.Linq.Expressions.Expression[arguments.Length];
+            for (int i = 0; i < inputs.Length; ++i) {
+                var value = System.Linq.Expressions.Expression.Constant(arguments[i], typeof(object));
+                inputs[i] = System.Linq.Expressions.Expression.Convert(value, parameters[i].ParameterType);
+            }
+            var call = System.Linq.Expressions.Expression.Call(method, inputs);
+            var result = System.Linq.Expressions.Expression.Convert(call, typeof(object));
+            return System.Linq.Expressions.Expression.Lambda<Func<object>>(result).Compile()();
+        }
+        throw new MissingMethodException(type.Name, name);
+    }
+
+    public static object FramePool(Type pool, object device, object format, object size) {
+        return InvokeStatic(pool, "CreateFreeThreaded", device, format, 2, size);
+    }
+
+    public static object CopySurface(Type bitmap, Type extensions, object frame) {
+        var surface = frame.GetType().GetProperty("Surface").GetValue(frame, null);
+        var operation = InvokeStatic(bitmap, "CreateCopyFromSurfaceAsync", surface);
+        foreach (var method in extensions.GetMethods()) {
+            var parameters = method.GetParameters();
+            if (method.Name != "AsTask" || parameters.Length != 1 ||
+                parameters[0].ParameterType.Name != "IAsyncOperation`1") continue;
+            var task = (System.Threading.Tasks.Task)method.MakeGenericMethod(bitmap)
+                .Invoke(null, new object[] {operation});
+            if (!task.Wait(1500)) throw new TimeoutException();
+            return task.GetType().GetProperty("Result").GetValue(task, null);
+        }
+        throw new MissingMethodException("AsTask");
+    }
+
     // Little-endian dimensions followed by RGBA. No encoded file or metadata.
     public static byte[] Thumbnail(byte[] bgra, int width, int height) {
         if (width < 1 || height < 1 || width > 3840 || height > 2160 ||
@@ -202,7 +239,7 @@ function Get-ReplayThumbnail([string]$key) {
     $pool = $session = $frame = $bitmap = $pixels = $null
     try {
         $script:step = 41
-        $pool = $poolType::CreateFreeThreaded($device,$format,2,$size)
+        $pool = [ReplayWindow]::FramePool($poolType,$device,$format,$size)
         $script:step = 42
         $session = $pool.CreateCaptureSession($item)
         # Cursor exclusion is optional on older systems.
@@ -224,13 +261,7 @@ function Get-ReplayThumbnail([string]$key) {
         $session = $null
         Assert-ReplayWindow $key
         $script:step = 5
-        $copy = $bitmapType::CreateCopyFromSurfaceAsync($frame.Surface)
-        $method = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
-            $_.Name -eq 'AsTask' -and $_.GetParameters().Length -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
-        } | Select-Object -First 1
-        $task = $method.MakeGenericMethod($bitmapType).Invoke($null,@($copy))
-        if (!$task.Wait(1500)) { throw 'timeout' }
-        $bitmap = $task.Result
+        $bitmap = [ReplayWindow]::CopySurface($bitmapType,[System.WindowsRuntimeSystemExtensions],$frame)
         if ($bitmap.PixelWidth -ne $size.Width -or $bitmap.PixelHeight -ne $size.Height -or $bitmap.BitmapPixelFormat.ToString() -ne 'Bgra8') { throw 'bitmap' }
         $script:step = 6
         $pixels = [byte[]]::new(4 * $size.Width * $size.Height)
@@ -375,7 +406,8 @@ if ($SelfTest) {
                     [Array]::Clear($result,0,$result.Length)
                     'Synthetic capture OK'
                 } catch {
-                    throw "Synthetic capture step $script:step ($($_.Exception.GetBaseException().GetType().Name))"
+                    $failure = $_.Exception.GetBaseException()
+                    throw "Synthetic capture step $script:step ($($failure.GetType().Name)) $($failure.Message)"
                 }
             } else {
                 'Windows Graphics Capture unavailable in this session'

@@ -32,7 +32,7 @@ if ($peers[0].OwningProcess -ne $game.Id) {
 [Console]::Write(('{0}-{1}' -f $game.Id,$started.ToFileTimeUtc()))
 `;
 
-export async function inspectWindow(instance, signal) {
+export async function inspectWindow(instance, signal, preview = false) {
   if (process.platform !== "win32" || process.arch !== "x64") return "unknown";
   const script = fileURLToPath(new URL("./replay-window.ps1", import.meta.url));
   const shell = join(
@@ -44,11 +44,18 @@ export async function inspectWindow(instance, signal) {
   );
   const { stdout } = await promisify(execFile)(
     shell,
-    ["-NoProfile", "-NonInteractive", "-File", script],
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-File",
+      script,
+      ...(preview ? ["-Preview"] : []),
+    ],
     {
       signal,
       timeout: 6000,
-      maxBuffer: 1024,
+      maxBuffer: preview ? 4 + 320 * 180 * 4 : 1024,
+      encoding: preview ? "buffer" : "utf8",
       windowsHide: true,
       env: { ...process.env, SOLOQ_WINDOW_INSTANCE: instance },
     },

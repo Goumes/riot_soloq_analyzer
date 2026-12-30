@@ -4,6 +4,12 @@
 
 El jugador SHALL poder asociar explícitamente una repetición oficial abierta en Windows a una partida terminada de su perfil, consultar el tiempo de juego, pausar, reanudar, saltar a un punto sugerido y marcar cualquier instante válido en segundos. Navegar por la repetición SHALL funcionar sin capturas ni turnos de inferencia.
 
+#### Scenario: Probar una miniatura local en pausa
+
+- **WHEN** durante los ensayos del candidato el jugador pide una vista previa de la repetición vinculada y pausada
+- **THEN** el host SHALL limitarla a la única ventana verificada y al mismo reloj antes y después, sin cambiar la reproducción ni consultar al Coach
+- **AND** SHALL descartar resultados dudosos y permitir borrar la miniatura sin conservarla en el historial
+
 #### Scenario: Comprobar la ventana sin obtener imágenes
 
 - **WHEN** durante los ensayos del candidato el jugador pide comprobar la ventana tras confirmar el vínculo

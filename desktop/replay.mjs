@@ -120,6 +120,44 @@ function requireValid(value, stage = undefined) {
   if (!value) throw new ReplayError(stage);
 }
 
+// Only the private child can produce this bounded thumbnail. Never forward a
+// native error, an opaque file or bytes outside the checked RGBA payload.
+function previewPixels(bytes) {
+  if (!Buffer.isBuffer(bytes)) return;
+  try {
+    if (bytes.length === 1 && bytes[0] >= 1 && bytes[0] <= 6)
+      return { step: bytes[0] };
+    if (bytes.length < 4) return;
+    const width = bytes.readUInt16LE(0);
+    const height = bytes.readUInt16LE(2);
+    if (
+      !width ||
+      !height ||
+      width > 320 ||
+      height > 180 ||
+      bytes.length !== 4 + 4 * width * height
+    )
+      return;
+    let min = 765;
+    let max = 0;
+    let light = 0;
+    let dark = 0;
+    for (let i = 4; i < bytes.length; i += 4) {
+      if (bytes[i + 3] !== 255) return;
+      const brightness = bytes[i] + bytes[i + 1] + bytes[i + 2];
+      min = Math.min(min, brightness);
+      max = Math.max(max, brightness);
+      if (brightness > 96) light++;
+      if (brightness < 640) dark++;
+    }
+    const threshold = (width * height) / 50;
+    if (max - min < 48 || light < threshold || dark < threshold) return;
+    return { width, height, rgba: bytes.toString("base64", 4) };
+  } finally {
+    bytes.fill(0);
+  }
+}
+
 // inspect must independently attest replay mode, process generation and version.
 /**
  * @param {Function} inspect
@@ -182,6 +220,7 @@ export function replayRuntime(inspect, exchange, windowAdapter, probeWindow) {
         speed > 0,
       "clock",
     );
+    session.seeking = seeking === true;
     return { time, paused, speed };
   }
   async function prepare(target, link, times, signal) {
@@ -333,6 +372,42 @@ export function replayRuntime(inspect, exchange, windowAdapter, probeWindow) {
       }
       requireValid(action === "link" || session.source !== "pending");
       let change;
+      if (action === "preview") {
+        const before = await readPlayback(session, stop);
+        const result = {
+          link: session.link,
+          source: session.source,
+          playback: before,
+        };
+        if (
+          session.seeking ||
+          !before.paused ||
+          Math.floor(before.time) !== command.time
+        )
+          return { ...result, preview: /** @type {const} */ ("moved") };
+        let bytes;
+        try {
+          try {
+            bytes = await probeWindow?.(session.instance, stop, true);
+          } catch {
+            // A capture failure is independent of the playback connection.
+          }
+          await verify(session, stop);
+          const playback = await readPlayback(session, stop);
+          stop.throwIfAborted();
+          const stable =
+            !session.seeking &&
+            playback.paused &&
+            playback.time === before.time;
+          /** @type {"moved" | "unavailable" | NonNullable<ReturnType<typeof previewPixels>>} */
+          const preview = stable
+            ? (previewPixels(bytes) ?? "unavailable")
+            : "moved";
+          return { ...result, playback, preview };
+        } finally {
+          if (Buffer.isBuffer(bytes)) bytes.fill(0);
+        }
+      }
       let windowStatus;
       if (action === "window") {
         windowStatus = "unknown";

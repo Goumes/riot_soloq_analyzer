@@ -1,4 +1,4 @@
-param([switch]$SelfTest)
+param([switch]$SelfTest, [switch]$Preview)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -19,6 +19,60 @@ public static class ReplayWindow {
     [DllImport("user32.dll", SetLastError=true, ExactSpelling=true)] static extern int GetWindowLongW(IntPtr window, int index);
     [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out Rect rect);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int key, out int value, int size);
+
+    [ComImport, Guid("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ItemFactory {
+        IntPtr CreateForWindow(IntPtr window, ref Guid iid);
+    }
+    [DllImport("d3d11.dll")]
+    static extern int D3D11CreateDevice(IntPtr adapter, int driver, IntPtr software, uint flags,
+        IntPtr levels, uint count, uint version, out IntPtr device, IntPtr chosen, IntPtr context);
+    [DllImport("d3d11.dll")]
+    static extern int CreateDirect3D11DeviceFromDXGIDevice(IntPtr dxgi, out IntPtr device);
+
+    public static object Item(object factory, string key) {
+        Guid iid = new Guid("79C3F95B-31F7-4EC2-A464-632EF5D30760");
+        IntPtr pointer = ((ItemFactory)factory).CreateForWindow(new IntPtr(long.Parse(key.Split(':')[0])), ref iid);
+        try { return Marshal.GetObjectForIUnknown(pointer); }
+        finally { Marshal.Release(pointer); }
+    }
+
+    public static object Device() {
+        IntPtr gpu = IntPtr.Zero, dxgi = IntPtr.Zero, device = IntPtr.Zero;
+        try {
+            // Hardware device with BGRA support. No display output or duplication API.
+            Marshal.ThrowExceptionForHR(D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 32,
+                IntPtr.Zero, 0, 7, out gpu, IntPtr.Zero, IntPtr.Zero));
+            Guid iid = new Guid("54EC77FA-1377-44E6-8C32-88FD5F44C84C");
+            Marshal.ThrowExceptionForHR(Marshal.QueryInterface(gpu, ref iid, out dxgi));
+            Marshal.ThrowExceptionForHR(CreateDirect3D11DeviceFromDXGIDevice(dxgi, out device));
+            return Marshal.GetObjectForIUnknown(device);
+        } finally {
+            if (device != IntPtr.Zero) Marshal.Release(device);
+            if (dxgi != IntPtr.Zero) Marshal.Release(dxgi);
+            if (gpu != IntPtr.Zero) Marshal.Release(gpu);
+        }
+    }
+
+    // Little-endian dimensions followed by RGBA. No encoded file or metadata.
+    public static byte[] Thumbnail(byte[] bgra, int width, int height) {
+        if (width < 1 || height < 1 || width > 3840 || height > 2160 ||
+            bgra.Length != width * height * 4) throw new ArgumentException();
+        double scale = Math.Min(1, Math.Min(320.0 / width, 180.0 / height));
+        int w = Math.Max(1, (int)(width * scale)), h = Math.Max(1, (int)(height * scale));
+        byte[] result = new byte[4 + w * h * 4];
+        result[0] = (byte)w; result[1] = (byte)(w >> 8); result[2] = (byte)h;
+        for (int y = 0; y < h; y++) {
+            int row = ((2*y+1) * height / (2*h)) * width;
+            for (int x = 0; x < w; x++) {
+                int source = (row + (2*x+1) * width / (2*w)) * 4;
+                int dest = 4 + (y*w+x)*4;
+                for (int c = 0; c < 3; c++) result[dest+c] = bgra[source+2-c];
+                result[dest+3] = bgra[source+3];
+            }
+        }
+        return result;
+    }
 
     public static bool StyleKnown(int style, int error) {
         return style != 0 || error == 0;
@@ -66,6 +120,10 @@ public static class ReplayWindow {
 '@
 
 if ($SelfTest) {
+    $rgb = [ReplayWindow]::Thumbnail([byte[]]@(1,2,3,255),1,1)
+    if (($rgb -join ',') -ne '1,0,1,0,3,2,1,255') { throw 'rgba' }
+    $large = [ReplayWindow]::Thumbnail([byte[]]::new(4*2560*1440),2560,1440)
+    if ($large.Length -ne (4+320*180*4)) { throw 'bounds' }
     if ([ReplayWindow]::StyleKnown(0,5) -or ![ReplayWindow]::StyleKnown(0,0)) { throw 'style' }
     $base = @(42,42,1,7,$true,$false,$false,0,0,1600,900)
     function Get-TestKey($a) {
@@ -95,6 +153,15 @@ if ($SelfTest) {
             $prefix = $form.Handle.ToInt64().ToString() + ':'
             $keys = [ReplayWindow]::Sample($PID)
             if (!($keys | Where-Object { $_.StartsWith($prefix) })) { throw 'form' }
+            # Bind only the synthetic window. Do not start a capture in CI.
+            if ($PSVersionTable.PSEdition -eq 'Desktop' -and
+                [Windows.Graphics.Capture.GraphicsCaptureSession,Windows.Graphics.Capture,ContentType=WindowsRuntime]::IsSupported()) {
+                Add-Type -AssemblyName System.Runtime.WindowsRuntime
+                $itemType = [Windows.Graphics.Capture.GraphicsCaptureItem,Windows.Graphics.Capture,ContentType=WindowsRuntime]
+                $factory = [Runtime.InteropServices.WindowsRuntime.WindowsRuntimeMarshal]::GetActivationFactory($itemType)
+                $item = [ReplayWindow]::Item($factory,$prefix)
+                if ($item.Size.Width -le 0 -or $item.Size.Height -le 0) { throw 'item' }
+            }
             $form.Hide()
             $keys = [ReplayWindow]::Sample($PID)
             if ($keys | Where-Object { $_.StartsWith($prefix) }) { throw 'hidden' }
@@ -116,9 +183,83 @@ function Get-ReplaySample {
         ('{0}-{1}' -f $game.Id,$game.StartTime.ToFileTimeUtc()) -cne $identity) { throw 'process' }
     return $sample
 }
+
+function Assert-ReplayWindow([string]$key) {
+    $sample = @(Get-ReplaySample)
+    if ($sample.Count -ne 1 -or $sample[0] -cne $key) { throw 'window' }
+}
+
+function Get-ReplayThumbnail([string]$key) {
+    $script:step = 1
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime
+    $itemType = [Windows.Graphics.Capture.GraphicsCaptureItem,Windows.Graphics.Capture,ContentType=WindowsRuntime]
+    $poolType = [Windows.Graphics.Capture.Direct3D11CaptureFramePool,Windows.Graphics.Capture,ContentType=WindowsRuntime]
+    $format = [Windows.Graphics.DirectX.DirectXPixelFormat,Windows.Graphics.DirectX,ContentType=WindowsRuntime]::B8G8R8A8UIntNormalized
+    $bitmapType = [Windows.Graphics.Imaging.SoftwareBitmap,Windows.Graphics.Imaging,ContentType=WindowsRuntime]
+    $null = [Windows.Graphics.DirectX.Direct3D11.IDirect3DDevice,Windows.Graphics.DirectX,ContentType=WindowsRuntime]
+    $factory = [Runtime.InteropServices.WindowsRuntime.WindowsRuntimeMarshal]::GetActivationFactory($itemType)
+    $script:step = 2
+    $device = [ReplayWindow]::Device()
+    Assert-ReplayWindow $key
+    $script:step = 3
+    $item = [ReplayWindow]::Item($factory,$key)
+    $size = $item.Size
+    if ($size.Width -lt 1 -or $size.Height -lt 1 -or $size.Width -gt 3840 -or $size.Height -gt 2160) { throw 'size' }
+    $pool = $session = $frame = $bitmap = $pixels = $null
+    try {
+        $script:step = 4
+        $pool = $poolType::CreateFreeThreaded($device,$format,1,$size)
+        $session = $pool.CreateCaptureSession($item)
+        if ($null -ne $session.PSObject.Properties['IsCursorCaptureEnabled']) { $session.IsCursorCaptureEnabled = $false }
+        Assert-ReplayWindow $key
+        $session.StartCapture()
+        for ($i=0; $i -lt 100 -and !$frame; $i++) {
+            Start-Sleep -Milliseconds 15
+            $frame = $pool.TryGetNextFrame()
+        }
+        if (!$frame -or $frame.ContentSize.Width -ne $size.Width -or $frame.ContentSize.Height -ne $size.Height) { throw 'frame' }
+        $session.Dispose()
+        $session = $null
+        Assert-ReplayWindow $key
+        $script:step = 5
+        $copy = $bitmapType::CreateCopyFromSurfaceAsync($frame.Surface)
+        $method = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+            $_.Name -eq 'AsTask' -and $_.GetParameters().Length -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+        } | Select-Object -First 1
+        $task = $method.MakeGenericMethod($bitmapType).Invoke($null,@($copy))
+        if (!$task.Wait(1500)) { throw 'timeout' }
+        $bitmap = $task.Result
+        if ($bitmap.PixelWidth -ne $size.Width -or $bitmap.PixelHeight -ne $size.Height -or $bitmap.BitmapPixelFormat.ToString() -ne 'Bgra8') { throw 'bitmap' }
+        $script:step = 6
+        $pixels = [byte[]]::new(4 * $size.Width * $size.Height)
+        $buffer = [System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions]::AsBuffer($pixels)
+        $bitmap.CopyToBuffer($buffer)
+        Assert-ReplayWindow $key
+        return ,([ReplayWindow]::Thumbnail($pixels,$size.Width,$size.Height))
+    } finally {
+        if ($pixels) { [Array]::Clear($pixels,0,$pixels.Length) }
+        foreach ($resource in @($bitmap,$frame,$session,$pool,$device)) {
+            if ($resource -is [IDisposable]) { $resource.Dispose() }
+        }
+    }
+}
+
 $user = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if ($user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 1 }
 $first = @(Get-ReplaySample)
 Start-Sleep -Milliseconds 150
 $second = @(Get-ReplaySample)
-[Console]::Write([ReplayWindow]::Compare($first,$second))
+$status = [ReplayWindow]::Compare($first,$second)
+if (!$Preview) { [Console]::Write($status); return }
+if ($status -ne 'unique' -or ![Console]::IsOutputRedirected) { exit 1 }
+$script:step = 0
+try { $thumbnail = Get-ReplayThumbnail $first[0] }
+catch {
+    # Diagnostic code only. Never forward a native error or partial image.
+    [Console]::OpenStandardOutput().WriteByte($script:step)
+    return
+}
+try {
+    Assert-ReplayWindow $first[0]
+    [Console]::OpenStandardOutput().Write($thumbnail,0,$thumbnail.Length)
+} finally { [Array]::Clear($thumbnail,0,$thumbnail.Length) }

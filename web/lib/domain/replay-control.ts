@@ -10,7 +10,7 @@ export const replayCommand = z.discriminatedUnion("action", [
     .strict(),
   z
     .object({
-      action: z.literal("seek"),
+      action: z.enum(["seek", "preview"]),
       link: z.string().uuid(),
       time: z.number().int().nonnegative(),
     })
@@ -22,6 +22,11 @@ export type ReplayState = {
   link: string;
   source: "manual" | "verified" | "pending";
   playback: Playback;
+  preview?:
+    | "unavailable"
+    | "moved"
+    | { step: number }
+    | { width: number; height: number; rgba: string };
   windowStatus?: "unique" | "missing" | "multiple" | "unstable" | "unknown";
 };
 

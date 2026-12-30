@@ -152,3 +152,9 @@ Usar el mismo canal serializado que el reloj y solo un vínculo confirmado. En W
 Los diagnósticos de conexión, escucha y ventana y los ensayos de captura son temporales. Al terminar las pruebas de los controles, retirar de la ficha y de sus estados secundarios todos los botones, paneles, instrucciones y resultados de prueba, incluidos los accesibles por teclado o lector de pantalla. Mantener las comprobaciones internas de seguridad y las pruebas automatizadas fuera del recorrido del jugador.
 
 En la revisión guiada y libre, mostrar la acción que corresponde al estado actual. Poder abrir, vincular, reproducir, marcar y consultar al Coach sin conocer puertos, TLS ni procesos. Si falla el vínculo, explicar en lenguaje cotidiano qué se puede hacer y ofrecer seguir manualmente sin perder la pregunta. Conservar la confirmación de partida cuando falte identidad y los avisos útiles sobre privacidad, imágenes y consumo. La aceptación de los controles por separado no acredita esta revisión final.
+
+### Ensayo local de una miniatura en pausa
+
+Antes de conectar adjuntos al Coach, permitir en el candidato una prueba puntual solicitada expresamente con el reproductor en pausa. Windows Graphics Capture se limita a la ventana verificada por el auxiliar. No ofrecer selección de escritorio, monitor o ruta. Repetir las comprobaciones de ventana, modo, instancia y reloj. Ante un cambio, imagen negra, tamaño excesivo o fallo del sistema, descartar. No realizar saltos ni enviar órdenes que alteren la reproducción.
+
+Reducir en el auxiliar la superficie transitoria de hasta 3840 × 2160 a una miniatura RGBA de hasta 320 × 180. Transportar solo la miniatura por el canal local sin caché. Mostrar una sola imagen en memoria, separada del chat, descartable al cerrar, sustituirla, reanudar, saltar o perder el vínculo. Esta prueba temporal de 3.1 no permite adjuntar ni acreditar soporte visual del proveedor. Retirarla con los demás ensayos en 4.2.

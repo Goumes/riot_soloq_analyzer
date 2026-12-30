@@ -47,10 +47,10 @@ function fixture() {
           : undefined,
     },
     {
-      async probeWindow(instance, stop) {
+      async probeWindow(instance, stop, preview) {
         events.push("window", instance);
         stop.throwIfAborted();
-        return state.probe?.();
+        return state.probe?.(preview);
       },
       async connect(identity) {
         assert.equal(identity, opening.identity);
@@ -430,5 +430,82 @@ test("el cambio de instancia, modo o perfil descarta el resultado de ventana", a
     await assert.rejects(run("window", link));
     assert.equal(sent.length, 2);
     await assert.rejects(run("read", link));
+  }
+});
+
+test("la miniatura exige pausa y el mismo instante, sin órdenes ni imágenes en lecturas", async () => {
+  const { run, state, sent } = fixture();
+  const { link } = await run("link");
+  await run("confirm", link);
+  let count = 0;
+  let bytes;
+  state.probe = (preview) => {
+    assert.equal(preview, true);
+    count++;
+    return (bytes = Buffer.from([2, 0, 1, 0, 70, 100, 150, 255, 1, 2, 3, 255]));
+  };
+  assert.equal((await run("preview", link, 754)).preview, "moved");
+  state.clock.paused = true;
+  assert.equal((await run("preview", link, 753)).preview, "moved");
+  state.clock.seeking = true;
+  assert.equal((await run("preview", link, 754)).preview, "moved");
+  state.clock.seeking = false;
+  assert.equal(count, 0);
+  assert.deepEqual((await run("preview", link, 754)).preview, {
+    width: 2,
+    height: 1,
+    rgba: "RmSW/wECA/8=",
+  });
+  assert.ok(bytes.every((x) => x === 0));
+  assert.equal((await run("read", link)).preview, undefined);
+  assert.ok(sent.every((change) => change === undefined));
+  assert.equal(count, 1);
+});
+
+test("se borran miniaturas inválidas, negras, transparentes y tardías", async () => {
+  for (const issue of [
+    "black",
+    "gray",
+    "seeking",
+    "transparent",
+    "truncated",
+    "wide",
+    "clock",
+    "mode",
+    "profile",
+    "error",
+  ]) {
+    const { run, state, runtime } = fixture();
+    const { link } = await run("link");
+    await run("confirm", link);
+    state.clock.paused = true;
+    const bytes = Buffer.from([2, 0, 1, 0, 80, 170, 20, 255, 1, 2, 3, 255]);
+    state.probe = () => {
+      if (issue === "black" || issue === "gray") {
+        bytes.fill(issue === "black" ? 0 : 128, 4, 7);
+        bytes.copy(bytes, 8, 4, 8);
+      }
+      if (issue === "seeking") state.clock.seeking = true;
+      if (issue === "transparent") bytes[7] = 0;
+      if (issue === "truncated") bytes[2] = 2;
+      if (issue === "wide") bytes[1] = 2;
+      if (issue === "clock") state.clock.time += 0.1;
+      if (issue === "mode") state.config.isPlayingGame = true;
+      if (issue === "profile") runtime.reset();
+      if (issue === "error") throw Error("private");
+      return bytes;
+    };
+    const result = run("preview", link, 754);
+    if (issue === "mode" || issue === "profile") await assert.rejects(result);
+    else
+      assert.equal(
+        (await result).preview,
+        issue === "clock" || issue === "seeking" ? "moved" : "unavailable",
+      );
+    if (issue !== "error")
+      assert.ok(
+        bytes.every((x) => x === 0),
+        issue,
+      );
   }
 });

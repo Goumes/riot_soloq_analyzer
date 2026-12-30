@@ -84,7 +84,7 @@ export async function controlReplay(
     throw new HttpError(400, "Control de reproducción inválido.");
   const match = await finishedMatch(repo, id);
   if (
-    input.data.action === "seek" &&
+    (input.data.action === "seek" || input.data.action === "preview") &&
     input.data.time > match.game_duration_seconds
   )
     throw new HttpError(400, "El instante queda fuera de la partida.");

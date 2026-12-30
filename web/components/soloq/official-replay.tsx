@@ -20,6 +20,7 @@ export function OfficialReplay({
 }) {
   const endpoint = "/api/replay/" + encodeURIComponent(match);
   const [state, setState] = useState<ReplayState | null>(null);
+  const [preview, setPreview] = useState<ReplayState["preview"]>();
   const [windowStatus, setWindowStatus] =
     useState<ReplayState["windowStatus"]>();
   const [error, setError] = useState("");
@@ -49,6 +50,7 @@ export function OfficialReplay({
     function hide() {
       close();
       setState(null);
+      setPreview(undefined);
       setWaiting(false);
     }
     window.addEventListener("pagehide", hide);
@@ -70,7 +72,8 @@ export function OfficialReplay({
       }
       return;
     }
-    if (command.action === "window" || command.action === "link")
+    if (command.action !== "read") setPreview(undefined);
+    if (["preview", "window", "link"].includes(command.action))
       setWindowStatus(undefined);
     const controller = new AbortController();
     pending.current = controller;
@@ -91,7 +94,18 @@ export function OfficialReplay({
       );
       if (controller.signal.aborted || currentProfileId() !== profile) return;
       current.current = next?.link ?? null;
-      setState(next);
+      if (next?.preview) {
+        const { preview: image, ...rest } = next;
+        setState(rest);
+        setPreview(image);
+      } else {
+        setState(next);
+        if (
+          !next?.playback.paused ||
+          next.playback.time !== state?.playback.time
+        )
+          setPreview(undefined);
+      }
       if (command.action === "window")
         setWindowStatus(next?.windowStatus ?? "unknown");
       setError("");
@@ -102,6 +116,7 @@ export function OfficialReplay({
       reviewingReplay(false);
       current.current = null;
       setState(null);
+      setPreview(undefined);
       const reason =
         error instanceof ApiError && error.status === 409
           ? error.message
@@ -201,6 +216,45 @@ export function OfficialReplay({
               >
                 Comprobar ventana
               </Button>
+              {state.playback.paused && (
+                <Button
+                  variant="ghost"
+                  disabled={waiting}
+                  onClick={() =>
+                    run({
+                      action: "preview",
+                      link: state.link,
+                      time: Math.floor(state.playback.time),
+                    })
+                  }
+                >
+                  Probar captura local
+                </Button>
+              )}
+              {preview && (
+                <div role="status">
+                  {preview === "moved" ? (
+                    "El reloj cambió. Pausa en el instante que quieres revisar."
+                  ) : preview === "unavailable" ? (
+                    "No se obtuvo una imagen fiable. Puedes seguir por texto."
+                  ) : "step" in preview ? (
+                    <>
+                      Windows no pudo preparar la vista previa (paso{" "}
+                      {preview.step}). Puedes seguir por texto.
+                    </>
+                  ) : (
+                    <>
+                      <ReplayThumbnail image={preview} />
+                      Solo en este dispositivo ·{" "}
+                      {clock(Math.floor(state.playback.time))}. No se envió al
+                      Coach.
+                    </>
+                  )}
+                  <Button variant="ghost" onClick={() => setPreview(undefined)}>
+                    Descartar vista previa
+                  </Button>
+                </div>
+              )}
               {windowStatus && (
                 <p role="status">
                   {
@@ -232,5 +286,37 @@ export function OfficialReplay({
         </div>
       )}
     </div>
+  );
+}
+
+function ReplayThumbnail({
+  image,
+}: {
+  image: Extract<ReplayState["preview"], { rgba: string }>;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
+    const bytes = Uint8ClampedArray.from(atob(image.rgba), (char) =>
+      char.charCodeAt(0),
+    );
+    try {
+      ctx.putImageData(new ImageData(bytes, image.width, image.height), 0, 0);
+    } finally {
+      bytes.fill(0);
+    }
+    return () => ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }, [image]);
+  return (
+    <canvas
+      aria-label="Vista previa de la repetición"
+      role="img"
+      ref={ref}
+      width={image.width}
+      height={image.height}
+      style={{ display: "block", maxWidth: "100%", height: "auto" }}
+    />
   );
 }

@@ -98,7 +98,12 @@ try {
     () => proof,
     exchange,
     undefined,
-    () => (++inspections === 1 ? "unique" : "missing"),
+    (_instance, _signal, preview) =>
+      preview
+        ? Buffer.from([2, 0, 1, 0, 70, 100, 150, 255, 1, 2, 3, 255])
+        : ++inspections === 1
+          ? "unique"
+          : "missing",
   );
   // Switch modes after real TLS but before the runtime may send a request.
   switched = true;
@@ -207,16 +212,39 @@ try {
         ).toBeVisible();
         assert.equal(inspections, 0);
         await click("Comprobar ventana");
-        await expect(detail.getByText(/una única ventana estable/)).toBeVisible();
+        await expect(
+          detail.getByText(/una única ventana estable/),
+        ).toBeVisible();
         await click("Comprobar ventana");
-        await expect(detail.getByText(/No se encontró una ventana/)).toBeVisible();
+        await expect(
+          detail.getByText(/No se encontró una ventana/),
+        ).toBeVisible();
         assert.equal(inspections, 2);
         assert.deepEqual(posts, []);
+        await expect(detail.getByText("Probar captura local")).toHaveCount(0);
         await click("Pausar");
         await expect.poll(() => clock.paused).toBe(true);
+        const image = detail.getByRole("img", {
+          name: "Vista previa de la repetición",
+        });
+        await click("Probar captura local");
+        await expect(image).toBeVisible();
+        await expect
+          .poll(() =>
+            image.evaluate((canvas) =>
+              Array.from(canvas.getContext("2d").getImageData(0, 0, 1, 1).data),
+            ),
+          )
+          .toEqual([70, 100, 150, 255]);
+        await click("Descartar vista previa");
+        await expect(image).toHaveCount(0);
+        await click("Probar captura local");
+        await expect(image).toBeVisible();
+        assert.deepEqual(posts, [{ paused: true }]);
         await click("Marcar desde la repetición");
         await expect(detail.getByText("Jugada fijada · 12:34")).toBeVisible();
         await click("Reanudar");
+        await expect(image).toHaveCount(0);
         await expect.poll(() => clock.paused).toBe(false);
         clock.time = 810;
         await expect(

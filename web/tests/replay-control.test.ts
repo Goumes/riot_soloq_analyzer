@@ -144,6 +144,9 @@ test("el servicio solo acepta órdenes cerradas para una partida terminada", asy
     { action: "seek", time: -1 },
     { action: "seek", time: 901 },
     { action: "seek", time: 1.2 },
+    { action: "preview", time: 901 },
+    { action: "preview", time: 0, handle: 42 },
+    { action: "preview", time: 0, path: "/desktop" },
     { action: "pause", path: "/other" },
     { action: "record" },
   ])

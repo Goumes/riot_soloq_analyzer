@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { connectLeagueStatus } from "./league-client.mjs";
 import { launchEnvironment, replayStatus } from "./replay-connection.mjs";
 import {
+  inspectWindow,
   owner as windowsListener,
   riotRoot,
   sameOwner,
@@ -122,6 +123,7 @@ export function candidateReplay(
     listener = windowsListener,
     owner = windowsOwner,
     transport = playbackTransport,
+    probeWindow = inspectWindow,
   } = {},
 ) {
   let active;
@@ -175,22 +177,27 @@ export function candidateReplay(
     stage("tls");
     const exchange = await transport(check, stage);
     stop.throwIfAborted();
-    session.runtime = replayRuntime(async (request) => {
-      requireReplay(settings.openingFor(target) === opening);
-      stage("process");
-      requireReplay((await check(0, request)) === instance);
-      await verifyClient(session, request);
-      stage("opening");
-      requireReplay(settings.openingFor(target) === opening);
-      return {
-        instance,
-        downloadedReplay: true,
-        liveGame: false,
-        liveSpectator: false,
-        compatible: true,
-        match: null,
-      };
-    }, exchange);
+    session.runtime = replayRuntime(
+      async (request) => {
+        requireReplay(settings.openingFor(target) === opening);
+        stage("process");
+        requireReplay((await check(0, request)) === instance);
+        await verifyClient(session, request);
+        stage("opening");
+        requireReplay(settings.openingFor(target) === opening);
+        return {
+          instance,
+          downloadedReplay: true,
+          liveGame: false,
+          liveSpectator: false,
+          compatible: true,
+          match: null,
+        };
+      },
+      exchange,
+      undefined,
+      probeWindow,
+    );
   }
 
   async function execute(target, command, signal) {

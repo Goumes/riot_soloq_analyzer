@@ -20,6 +20,8 @@ export function OfficialReplay({
 }) {
   const endpoint = "/api/replay/" + encodeURIComponent(match);
   const [state, setState] = useState<ReplayState | null>(null);
+  const [windowStatus, setWindowStatus] =
+    useState<ReplayState["windowStatus"]>();
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false);
   const pending = useRef<AbortController | null>(null);
@@ -68,6 +70,8 @@ export function OfficialReplay({
       }
       return;
     }
+    if (command.action === "window" || command.action === "link")
+      setWindowStatus(undefined);
     const controller = new AbortController();
     pending.current = controller;
     if (command.action !== "read" || pin) setWaiting(true);
@@ -88,6 +92,8 @@ export function OfficialReplay({
       if (controller.signal.aborted || currentProfileId() !== profile) return;
       current.current = next?.link ?? null;
       setState(next);
+      if (command.action === "window")
+        setWindowStatus(next?.windowStatus ?? "unknown");
       setError("");
       if (!next) reviewingReplay(false);
       if (pin && next) void mark(Math.floor(next.playback.time));
@@ -188,6 +194,32 @@ export function OfficialReplay({
               >
                 Marcar desde la repetición
               </Button>
+              <Button
+                variant="ghost"
+                disabled={waiting}
+                onClick={() => run({ action: "window", link: state.link })}
+              >
+                Comprobar ventana
+              </Button>
+              {windowStatus && (
+                <p role="status">
+                  {
+                    {
+                      unique:
+                        "Se detectó una única ventana estable del reproductor.",
+                      missing:
+                        "No se encontró una ventana visible. Restaura la ventana de League y vuelve a comprobar.",
+                      multiple:
+                        "Se detectaron varias ventanas del reproductor.",
+                      unstable:
+                        "La ventana cambió durante la comprobación. Vuelve a intentarlo.",
+                      unknown:
+                        "Windows no pudo comprobar la ventana del reproductor.",
+                    }[windowStatus]
+                  }{" "}
+                  No se tomó ninguna captura.
+                </p>
+              )}
             </>
           )}
           <Button

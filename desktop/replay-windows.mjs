@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { X509Certificate } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { ReplayError } from "./replay.mjs";
@@ -30,6 +31,30 @@ if ($peers[0].OwningProcess -ne $game.Id) {
 }
 [Console]::Write(('{0}-{1}' -f $game.Id,$started.ToFileTimeUtc()))
 `;
+
+export async function inspectWindow(instance, signal) {
+  if (process.platform !== "win32" || process.arch !== "x64") return "unknown";
+  const script = fileURLToPath(new URL("./replay-window.ps1", import.meta.url));
+  const shell = join(
+    process.env.SystemRoot,
+    "System32",
+    "WindowsPowerShell",
+    "v1.0",
+    "powershell.exe",
+  );
+  const { stdout } = await promisify(execFile)(
+    shell,
+    ["-NoProfile", "-NonInteractive", "-File", script],
+    {
+      signal,
+      timeout: 6000,
+      maxBuffer: 1024,
+      windowsHide: true,
+      env: { ...process.env, SOLOQ_WINDOW_INSTANCE: instance },
+    },
+  );
+  return stdout;
+}
 
 export async function owner(port, signal) {
   if (

@@ -4,7 +4,7 @@ export const replayCommand = z.discriminatedUnion("action", [
   z.object({ action: z.literal("link") }).strict(),
   z
     .object({
-      action: z.enum(["confirm", "read", "pause", "resume", "close"]),
+      action: z.enum(["confirm", "read", "pause", "resume", "close", "window"]),
       link: z.string().uuid(),
     })
     .strict(),
@@ -22,6 +22,7 @@ export type ReplayState = {
   link: string;
   source: "manual" | "verified" | "pending";
   playback: Playback;
+  windowStatus?: "unique" | "missing" | "multiple" | "unstable" | "unknown";
 };
 
 export const otherListenerMessage =

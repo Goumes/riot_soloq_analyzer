@@ -47,6 +47,11 @@ function fixture() {
           : undefined,
     },
     {
+      async probeWindow(instance, stop) {
+        events.push("window", instance);
+        stop.throwIfAborted();
+        return state.probe?.();
+      },
       async connect(identity) {
         assert.equal(identity, opening.identity);
         events.push("connect");
@@ -378,3 +383,52 @@ test(
     }
   },
 );
+
+test("solo el vínculo confirmado permite comprobar la ventana, sin modificar playback", async () => {
+  const { run, events, state, sent } = fixture();
+  const pending = await run("link");
+  await assert.rejects(run("window", pending.link));
+  const { link } = await run("link");
+  await run("confirm", link);
+  await assert.rejects(run("window", "other"));
+  assert.ok(!events.includes("window"));
+  for (const status of [
+    "unique",
+    "missing",
+    "unstable",
+    "multiple",
+    "private",
+    null,
+  ]) {
+    state.probe = () => status;
+    const result = await run("window", link);
+    assert.equal(
+      result.windowStatus,
+      status && status !== "private" ? status : "unknown",
+    );
+    assert.equal(events[events.lastIndexOf("window") + 1], "42-123");
+    assert.equal((await run("read", link)).windowStatus, undefined);
+  }
+  state.probe = () => {
+    throw new Error("private");
+  };
+  assert.equal((await run("window", link)).windowStatus, "unknown");
+  assert.ok(sent.every((change) => change === undefined));
+});
+
+test("el cambio de instancia, modo o perfil descarta el resultado de ventana", async () => {
+  for (const change of ["game", "mode", "profile"]) {
+    const { run, state, sent, runtime } = fixture();
+    const { link } = await run("link");
+    await run("confirm", link);
+    state.probe = () => {
+      if (change === "game") state.instance = "42-124";
+      if (change === "mode") state.config.isPlayingGame = true;
+      if (change === "profile") runtime.reset();
+      return "unique";
+    };
+    await assert.rejects(run("window", link));
+    assert.equal(sent.length, 2);
+    await assert.rejects(run("read", link));
+  }
+});

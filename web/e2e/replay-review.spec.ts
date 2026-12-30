@@ -85,6 +85,7 @@ test("una repetición verificada usa el reloj oficial sin aplicar el desfase ni 
         link: "6b2c6975-17f8-44ea-bd70-dd47306e0134",
         source: command.action === "link" ? "pending" : "manual",
         playback: { time, paused, speed: 1 },
+        windowStatus: command.action === "window" ? "unique" : undefined,
       },
     });
   });
@@ -95,7 +96,10 @@ test("una repetición verificada usa el reloj oficial sin aplicar el desfase ni 
   await detail.getByLabel("Desfase vídeo", { exact: false }).fill("12");
   expect(actions).toEqual([]);
   await click("Vincular repetición oficial");
+  await expect(detail.getByText("Comprobar ventana")).toHaveCount(0);
   await click("Sí, corresponde a esta partida");
+  await click("Comprobar ventana");
+  await expect(detail.getByText(/una única ventana estable/)).toBeVisible();
   await click("Pausar");
   await click("Marcar desde la repetición");
   await expect(detail.getByText("Jugada fijada · 12:34")).toBeVisible();
@@ -109,6 +113,8 @@ test("una repetición verificada usa el reloj oficial sin aplicar el desfase ni 
   await expect(
     detail.getByLabel("Pregunta al Coach", { exact: false }),
   ).toBeEnabled();
+  expect(actions.filter((action) => action === "window")).toHaveLength(1);
+  await expect(detail.getByText(/una única ventana estable/)).toHaveCount(0);
   expect(turns).toBe(0);
 });
 

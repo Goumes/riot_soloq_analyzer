@@ -125,8 +125,9 @@ function requireValid(value, stage = undefined) {
  * @param {Function} inspect
  * @param {Function} exchange
  * @param {{select: Function, verified: Function, capture: Function}} [windowAdapter]
+ * @param {Function} [probeWindow]
  */
-export function replayRuntime(inspect, exchange, windowAdapter) {
+export function replayRuntime(inspect, exchange, windowAdapter, probeWindow) {
   let active;
   let generation = 0;
   function reset() {
@@ -332,7 +333,18 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
       }
       requireValid(action === "link" || session.source !== "pending");
       let change;
-      if (action === "seek") {
+      let windowStatus;
+      if (action === "window") {
+        windowStatus = "unknown";
+        try {
+          const status = await probeWindow?.(session.instance, stop);
+          if (["unique", "missing", "multiple", "unstable"].includes(status))
+            windowStatus = status;
+        } catch {
+          // A failed window inspection alone does not invalidate playback.
+        }
+        await verify(session, stop);
+      } else if (action === "seek") {
         requireValid(
           Number.isSafeInteger(command.time) &&
             command.time >= 0 &&
@@ -343,7 +355,8 @@ export function replayRuntime(inspect, exchange, windowAdapter) {
         change = { paused: action === "pause" };
       } else requireValid(["read", "link", "confirm"].includes(action));
       const playback = await readPlayback(session, stop, change);
-      return { link: session.link, source: session.source, playback };
+      const result = { link: session.link, source: session.source, playback };
+      return windowStatus ? { ...result, windowStatus } : result;
     } catch (error) {
       if (active === session) reset();
       throw error;

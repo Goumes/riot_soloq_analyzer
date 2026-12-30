@@ -1,5 +1,13 @@
 # Verificación de la repetición oficial
 
+## Comprobar la ventana de la repetición
+
+En el clon conjunto de Windows x64, cerrar SoloQ y volver a abrir `.\.tools\SoloQ.cmd`. En una repetición oficial abierta desde la ficha y vinculada, dejar el mapa visible y pulsar **Comprobar ventana**. La ficha debe indicar que se detectó una única ventana estable. Minimizar la ventana de League y repetir la comprobación. Se espera que no encuentre una ventana visible. Restaurarla y comprobar de nuevo. Comunicar solo los mensajes de la ficha y el modo de ventana usado. No hacen falta capturas, títulos ni datos de la partida.
+
+Si hay varias ventanas, cambia la selección o Windows no puede comprobarla, conservar el texto y el control mientras el vínculo siga vigente. No elegir por título, ventana activa ni tamaño. En pantalla completa exclusiva volver a SoloQ puede minimizar League. En ese caso repetir en modo ventana sin bordes. El resultado describe únicamente esa comprobación.
+
+El auxiliar `desktop/replay-window.ps1 -SelfTest` comprueba la selección con datos sintéticos. En Windows añade una ventana vacía que se muestra y se oculta. La ficha no ejecuta el autoensayo. El diagnóstico no lee píxeles, no envía imágenes ni pide respuestas al Coach. La lectura del reloj sigue activa.
+
 ## Control y cierre confirmados en Windows
 
 El 29 de diciembre de 2026 el jugador probó el candidato local de Windows x64 del clon conjunto `5b4691ee4e0151c1c0582351f3438cd0b442ffef` (código `925b87f56ff975f48401b818636b7f3e27f6f722`). La ficha confirmó TLS, proceso, versión y modo de repetición de la apertura. La comprobación no identificó la partida. El jugador confirmó que funcionó el recorrido de vínculo y control solicitado, que incluía reloj, pausa, marcado, salto a 12:34 y reanudación. La confirmación fue global. Al cerrar, comunicó explícitamente la pérdida del vínculo y la restauración del ajuste al terminar la revisión oficial.

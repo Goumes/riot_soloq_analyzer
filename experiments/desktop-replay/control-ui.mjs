@@ -93,7 +93,13 @@ try {
       return request({ ...options, port }, cb);
     },
   );
-  const replay = replayRuntime(() => proof, exchange);
+  let inspections = 0;
+  const replay = replayRuntime(
+    () => proof,
+    exchange,
+    undefined,
+    () => (++inspections === 1 ? "unique" : "missing"),
+  );
   // Switch modes after real TLS but before the runtime may send a request.
   switched = true;
   await assert.rejects(
@@ -199,6 +205,13 @@ try {
         await expect(
           detail.getByText("Partida verificada · 12:34"),
         ).toBeVisible();
+        assert.equal(inspections, 0);
+        await click("Comprobar ventana");
+        await expect(detail.getByText(/una única ventana estable/)).toBeVisible();
+        await click("Comprobar ventana");
+        await expect(detail.getByText(/No se encontró una ventana/)).toBeVisible();
+        assert.equal(inspections, 2);
+        assert.deepEqual(posts, []);
         await click("Pausar");
         await expect.poll(() => clock.paused).toBe(true);
         await click("Marcar desde la repetición");

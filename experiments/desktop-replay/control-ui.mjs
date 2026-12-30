@@ -328,19 +328,54 @@ try {
           window.returnPhase = "review";
         });
         await away();
-        proof.downloadedReplay = false;
+        let switchedProfile;
+        if (process.argv.includes("--switch-profile")) {
+          // A second local session changes the active profile while the
+          // original review still has a thumbnail for the same match.
+          await expect(image).toHaveCount(1);
+          const post = (path, body) =>
+            client(new URL("api/" + path, entry), {
+              method: "POST",
+              headers: {
+                ...headers,
+                Origin: entry.origin,
+                "X-SoloQ-Profile": "default",
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(body),
+            });
+          const created = await post("profiles", {
+            label: "Otro",
+            role: "MIDDLE",
+            document: JSON.parse(
+              JSON.stringify(doc)
+                .replaceAll(doc.player.puuid, "synthetic-second-account")
+                .replaceAll(doc.player.riot_id, "Other#TEST"),
+            ),
+          });
+          assert.equal(created.status, 201);
+          const { id } = await created.json();
+          const selected = await post("profiles/selection", { id });
+          assert.equal(selected.status, 200);
+          await selected.body?.cancel();
+          switchedProfile = id;
+        } else {
+          proof.downloadedReplay = false;
+        }
         await expect(detail.getByText(/Se perdió el vínculo/)).toBeVisible();
         await expect(image).toHaveCount(0);
         const closed = requests;
         await page.clock.fastForward(61000);
         await back();
         await page.clock.fastForward(65000);
-        await page.evaluate(async () => {
+        const activeProfile = await page.evaluate(async () => {
           const response = await fetch("/api/bootstrap");
           if (!response.ok)
             throw new Error("No se pudo completar la comprobación local");
-          await response.json();
+          return (await response.json()).active_profile_id;
         });
+        assert.equal(activeProfile, switchedProfile ?? "default");
+        await expect(image).toHaveCount(0);
         assert.deepEqual(refresh, [["open", "startup"]]);
         assert.equal(requests, closed);
         assert.equal(turns, 0);
@@ -357,7 +392,12 @@ try {
             ["open", "startup"],
             ["signal", "normal"],
           ]);
+        await page.unrouteAll({ behavior: "wait" });
         assert.deepEqual(external, []);
+        if (switchedProfile)
+          console.log(
+            "OK · cambio de perfil sin miniaturas de la misma partida",
+          );
         console.log(
           "OK · Chromium, SQLite y reproductor HTTPS simulado",
           JSON.stringify(posts),

@@ -2,7 +2,7 @@
 
 ### Requirement: Revisión sincronizada de una repetición oficial
 
-El jugador SHALL poder asociar explícitamente una repetición oficial abierta en Windows a una partida terminada de su perfil, consultar el tiempo de juego, pausar, reanudar, saltar a un punto sugerido y marcar cualquier instante válido en segundos. Navegar por la repetición SHALL funcionar sin capturas ni turnos de inferencia.
+El jugador SHALL poder abrir desde su perfil una repetición oficial en Windows de una partida terminada, consultar el tiempo de juego, pausar, reanudar, saltar a un punto sugerido y marcar cualquier instante válido en segundos. Navegar por la repetición SHALL funcionar sin capturas ni turnos de inferencia.
 
 #### Scenario: Capturar con SoloQ a pantalla completa
 
@@ -31,7 +31,7 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 
 #### Scenario: Solicitar control tras una apertura confirmada
 
-- **WHEN** la ficha de Windows conserva la apertura confirmada del perfil y el jugador solicita vincular el reproductor
+- **WHEN** durante los ensayos la ficha de Windows conserva la apertura confirmada del perfil y el jugador solicita vincular el reproductor
 - **THEN** el host SHALL verificar en cada operación la misma instancia, versión, modo y propiedad de la conexión utilizada, con comprobación previa al envío y tras la respuesta
 - **AND** si falta el identificador de partida, tras una lectura inicial SHALL esperar confirmación explícita de correspondencia antes de sondear el reloj o aceptar cambios
 - **AND** cerrar, cambiar de perfil, perder la instancia o terminar la preparación SHALL cancelar las operaciones y liberar el vínculo sin activar capturas
@@ -134,11 +134,24 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 
 Una vez terminadas las pruebas de control y antes de dar por completado el cambio, la revisión SHALL ofrecer un recorrido simple, útil y práctico sin botones ni textos de prueba.
 
+#### Scenario: Abrir y controlar en una acción
+
+- **WHEN** el jugador pulsa Abrir repetición con el cliente disponible y la grabación local o descargable
+- **THEN** SoloQ SHALL descargarla solo si hace falta, preparar Replay API en segundo plano y abrirla sin pedir otra acción
+- **AND** al verificar partida, perfil, instancia, modo y conexión SHALL vincular automáticamente y ofrecer reloj, pausa, reanudación, salto y marcado sin confirmación adicional
+- **AND** si la sesión es ambigua SHALL impedir control y captura y conservar la revisión manual
+
+#### Scenario: Cerrar el reproductor sin volver a la ficha
+
+- **WHEN** el jugador cierra la repetición con SoloQ en primer o segundo plano
+- **THEN** SoloQ SHALL detener el reloj, cancelar operaciones, liberar el vínculo y sus recursos y restituir su propio ajuste sin intervención del jugador
+- **AND** SHALL permitir una nueva apertura sin conservar el vínculo anterior ni iniciar sincronizaciones o consultas al Coach
+
 #### Scenario: Revisar una jugada en la interfaz final
 
 - **WHEN** el jugador abre una revisión guiada o libre, controla la repetición, marca una jugada y consulta al Coach
 - **THEN** la ficha SHALL mostrar solo acciones pertinentes y mensajes comprensibles en cada estado, sin diagnósticos de conexión, ventana o captura, instrucciones de ensayo ni resultados técnicos visibles o accesibles por teclado
-- **AND** SHALL conservar las comprobaciones de seguridad, la confirmación de partida cuando proceda y el consentimiento para enviar imágenes
+- **AND** SHALL conservar las comprobaciones de seguridad y el consentimiento para enviar imágenes
 
 #### Scenario: Continuar cuando el reproductor deja de responder
 

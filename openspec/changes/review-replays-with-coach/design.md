@@ -67,7 +67,7 @@ Las sugerencias locales usan la cronología reconciliada. Pedir al Coach que las
 
 ### Control local y condición de activación
 
-El host instalado usa Tauri con WebView2 y un servicio Node local. El servicio mantiene el vínculo en memoria y limita TLS al recurso de reproducción. WebView2 conserva su origen local y no recibe certificados ni acceso de red adicional. El servidor resuelve el perfil y la partida terminada. Cada operación exige el vínculo de esa sesión y una comprobación independiente del modo y de la identidad antes y después de comunicarse con el juego. La confirmación manual solo suple la ausencia de identificador en una repetición ya verificada.
+El host instalado usa Tauri con WebView2 y un servicio Node local. El servicio mantiene el vínculo en memoria y limita TLS al recurso de reproducción. WebView2 conserva su origen local y no recibe certificados ni acceso de red adicional. El servidor resuelve el perfil y la partida terminada. Cada operación exige el vínculo de esa sesión y una comprobación independiente del modo y de la identidad antes y después de comunicarse con el juego. Durante los ensayos, la confirmación manual solo suple la ausencia de identificador en una repetición ya verificada.
 
 La [documentación de Riot](https://developer.riotgames.com/docs/lol#replay-api) describe el reloj y los controles, sin garantizar una prueba de modo ni un identificador estable en playback. El adaptador de verificación y la raíz de confianza deben validarse en Windows antes de instalar el servicio de reproducción. Sin ese adaptador no se publica la capacidad de control ni se sondea el puerto automáticamente. Sin vínculo solicitado, la única conexión al juego es el diagnóstico TLS solicitado por el jugador. El ensayo independiente de OpenAPI queda fuera de la aplicación. La interfaz mantiene el marcado manual. La vuelta desde una revisión vinculada se excluye de la sincronización incluso si se detectó la desconexión antes de recuperar el foco.
 
@@ -121,7 +121,7 @@ Al pulsar el botón de comprobación, el servidor resuelve el perfil y la partid
 
 Comprobar que Windows indica un único proceso del juego iniciado durante esa apertura, hijo del mismo cliente y propietario del extremo servidor antes y después de TLS. Contrastar la ruta del ejecutable mediante consulta limitada de Windows y los cuatro componentes de versión del archivo de la instalación sin seguir enlaces. Separar ausencia de ruta, archivo, formato y discrepancia de versión. El diagnóstico por sí solo no registra playback, sondea en segundo plano, controla ni captura. La prueba no acredita por sí sola el contenido de la partida. La medición real en Windows precede a la instalación del adaptador.
 
-### Vínculo explícito del candidato tras el ensayo linkedTls
+### Vínculo explícito durante los ensayos del candidato tras linkedTls
 
 Tras el resultado positivo de Windows, habilitar en el candidato la solicitud de vínculo exclusivamente para la ficha que conserva la apertura confirmada. El botón de diagnóstico sigue siendo independiente. No registrar el adaptador en web, instalador ni al abrir por cuenta propia. Sin vínculo conservar la revisión manual y la gestión reversible de Replay API.
 
@@ -151,7 +151,11 @@ Usar el mismo canal serializado que el reloj y solo un vínculo confirmado. En W
 
 Los diagnósticos de conexión, escucha y ventana y los ensayos de captura son temporales. Al terminar las pruebas de los controles, retirar de la ficha y de sus estados secundarios todos los botones, paneles, instrucciones y resultados de prueba, incluidos los accesibles por teclado o lector de pantalla. Mantener las comprobaciones internas de seguridad y las pruebas automatizadas fuera del recorrido del jugador.
 
-En la revisión guiada y libre, mostrar la acción que corresponde al estado actual. Poder abrir, vincular, reproducir, marcar y consultar al Coach sin conocer puertos, TLS ni procesos. Si falla el vínculo, explicar en lenguaje cotidiano qué se puede hacer y ofrecer seguir manualmente sin perder la pregunta. Conservar la confirmación de partida cuando falte identidad y los avisos útiles sobre privacidad, imágenes y consumo. La aceptación de los controles por separado no acredita esta revisión final.
+En la revisión guiada y libre, mostrar la acción que corresponde al estado actual. **Abrir repetición** inicia una única operación para el perfil y la partida. Si hace falta, descargar con League. Preparar Replay API en segundo plano, abrir y esperar de forma acotada al reproductor. Verificar la sesión y vincular automáticamente sin pedir al jugador que confirme la partida. Mostrar el reloj y las acciones de pausa o reanudación, salto y marcado según su disponibilidad.
+
+El candidato actual requiere confirmación cuando falta el identificador. Para completar 4.2, acreditar en Windows una señal fiable que asocie la partida con la instancia verificada. La orden de apertura y el modo por sí solos son insuficientes. Si falta evidencia, impedir el control y la captura. Al cerrar la repetición, incluso con SoloQ en segundo plano, detener el reloj, cancelar operaciones, invalidar respuestas tardías y liberar el vínculo y sus auxiliares. Restituir únicamente el cambio propio de configuración sin exigir volver a la ficha ni pulsar Terminar. La limpieza debe tolerar avisos duplicados y permitir una nueva apertura.
+
+Si falla el vínculo, explicar en lenguaje cotidiano qué se puede hacer y ofrecer seguir manualmente sin perder la pregunta. Conservar los avisos útiles sobre privacidad, imágenes y consumo. La aceptación de los controles por separado no acredita esta revisión final.
 
 ### Ensayo local de una miniatura en pausa
 

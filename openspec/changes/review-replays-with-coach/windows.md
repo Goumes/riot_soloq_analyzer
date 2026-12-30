@@ -2,6 +2,8 @@
 
 ## Probar la miniatura local
 
+El 30 de diciembre de 2026 el jugador confirmó el recorrido de selección en Windows x64 con el clon local preparado en `8a3b2e7` (código `4218e11`). Añadió tres capturas de la misma jugada en pausas distintas, comprobó el límite de tres, retiró una y descartó las restantes. Esta prueba no cubre cancelar una captura en curso, minimizar League, cambiar de perfil ni enviar al Coach.
+
 El 30 de diciembre de 2026 el jugador confirmó que se realizó la captura y vio la miniatura con SoloQ Lab a pantalla completa y League en modo ventana detrás. El clon de Windows x64 preparado para esa prueba fue `8553a2d` (código `54b9330`, corrección equivalente en #96 `06475b9`). La captura de la ventana cubierta queda acreditada en el clon local. League no estaba minimizado. No se verificaron aquí la restitución tras minimizar, el instalador ni el envío al Coach.
 
 El jugador comunicó el fallo del paso 4 en Windows con el clon preparado en `1716dc5` (código `e18aaa6`). El auxiliar había obtenido las dimensiones de la ventana. No se pudo distinguir entre la creación de la sesión, la captura y la liberación de recursos. La prueba posterior con League confirmó la recuperación del recorrido.

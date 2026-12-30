@@ -224,6 +224,8 @@ export function candidateReplay(
     requireReplay(session?.opening === opening);
     if (command.action !== "link") {
       requireReplay(session.link && command.link === session.link);
+      if (command.action === "cancelPreview")
+        return session.runtime.execute(target, command, signal);
       if (command.action === "close") {
         reset();
         return null;

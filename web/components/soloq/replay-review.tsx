@@ -223,6 +223,7 @@ export function ReplayReview({
       key={JSON.stringify([profile, match.match_id])}
       profile={profile}
       match={match.match_id}
+      threadId={thread?.id}
       selected={thread?.review?.seconds}
       busy={busy}
       mark={mark}

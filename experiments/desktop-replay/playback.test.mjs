@@ -50,7 +50,7 @@ function fixture() {
       async probeWindow(instance, stop, preview) {
         events.push("window", instance);
         stop.throwIfAborted();
-        return state.probe?.(preview);
+        return state.probe?.(preview, stop);
       },
       async connect(identity) {
         assert.equal(identity, opening.identity);
@@ -528,4 +528,55 @@ test("la prueba local solo muestra etapas conocidas y conserva el vínculo", asy
     assert.equal(bytes[0], 0);
   }
   assert.ok(sent.every((change) => change === undefined));
+});
+
+test("cancelar la solicitud exacta detiene el auxiliar, borra la imagen tardía y conserva el vínculo", async () => {
+  const { state, run, runtime } = fixture();
+  const { link } = await run("link");
+  await run("confirm", link);
+  state.clock.paused = true;
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const bytes = Buffer.from([2, 0, 1, 0, 70, 100, 150, 255, 1, 2, 3, 255]);
+  state.probe = async (_, stop) => {
+    entered.resolve(stop);
+    await release.promise;
+    return bytes;
+  };
+  const command = { action: "preview", link, time: 754, requestId: "active" };
+  const pending = runtime.execute(target, command, signal);
+  const stop = await entered.promise;
+  const cancel = { action: "cancelPreview", link, requestId: "active" };
+  await runtime.execute(target, { ...cancel, requestId: "previous" }, signal);
+  await assert.rejects(
+    runtime.execute({ ...target, profile: "other" }, cancel, signal),
+  );
+  await assert.rejects(
+    runtime.execute(target, { ...cancel, link: "other" }, signal),
+  );
+  assert.equal(stop.aborted, false);
+  await runtime.execute(target, cancel, signal);
+  assert.equal(stop.aborted, true);
+  release.resolve();
+  assert.equal((await pending).preview, undefined);
+  assert.ok(bytes.every((x) => x === 0));
+  assert.equal((await run("read", link)).link, link);
+});
+
+test("una cancelación adelantada impide capturar sin afectar al siguiente instante", async () => {
+  const { state, run, runtime, events } = fixture();
+  const { link } = await run("link");
+  await run("confirm", link);
+  state.clock.paused = true;
+  const command = { action: "preview", link, time: 754, requestId: "early" };
+  await runtime.execute(
+    target,
+    { action: "cancelPreview", link, requestId: "early" },
+    signal,
+  );
+  const result = await runtime.execute(target, command, signal);
+  assert.equal(result.preview, undefined);
+  assert.ok(!events.includes("window"));
+  await runtime.execute(target, { ...command, requestId: "next" }, signal);
+  assert.ok(events.includes("window"));
 });

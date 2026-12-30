@@ -11,6 +11,12 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 - **AND** si estaba minimizada SHALL restaurarla temporalmente sin activarla y volver a minimizar la misma ventana tras el intento, incluso al fallar o cancelar, salvo intervención del usuario o pérdida de identidad
 - **AND** si no puede confirmar ventana, reloj o restitución SHALL descartar la captura y conservar la consulta por texto
 
+#### Scenario: Elegir instantes en la repetición vinculada
+
+- **WHEN** durante los ensayos del candidato el jugador captura manualmente distintos instantes pausados
+- **THEN** la revisión SHALL conservar hasta tres miniaturas con su segundo de juego, impedir duplicados y una cuarta captura antes de solicitarla y permitir retirar una o descartar toda la selección
+- **AND** SHALL indicar su carácter local y el posible consumo de un envío, sin consultar al Coach, y descartar resultados tardíos tras cancelar o cambiar de conversación
+
 #### Scenario: Probar una miniatura local en pausa
 
 - **WHEN** durante los ensayos del candidato el jugador pide una vista previa de la repetición vinculada y pausada

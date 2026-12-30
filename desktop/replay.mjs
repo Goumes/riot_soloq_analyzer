@@ -345,6 +345,7 @@ export function replayRuntime(inspect, exchange, windowAdapter, probeWindow) {
         match,
         duration,
         link: randomUUID(),
+        cancelledPreviews: new Set(),
         controller: new AbortController(),
       };
     }
@@ -360,8 +361,25 @@ export function replayRuntime(inspect, exchange, windowAdapter, probeWindow) {
       reset();
       return null;
     }
+    if (action === "cancelPreview") {
+      // HTTP and finished-match checks can complete in reverse order.
+      const cancelled = session.cancelledPreviews;
+      cancelled.add(command.requestId);
+      if (cancelled.size > 8) cancelled.delete(cancelled.values().next().value);
+      if (session.preview && session.preview.id === command.requestId)
+        session.preview.controller.abort();
+      return null;
+    }
     requireValid(!session.busy);
     session.busy = true;
+    if (action === "preview") {
+      session.preview = {
+        id: command.requestId,
+        controller: new AbortController(),
+      };
+      if (session.cancelledPreviews.has(command.requestId))
+        session.preview.controller.abort();
+    }
     const stop = AbortSignal.any([
       signal,
       session.controller.signal,
@@ -376,6 +394,7 @@ export function replayRuntime(inspect, exchange, windowAdapter, probeWindow) {
       requireValid(action === "link" || session.source !== "pending");
       let change;
       if (action === "preview") {
+        const cancelled = session.preview.controller.signal;
         const before = await readPlayback(session, stop);
         const result = {
           link: session.link,
@@ -391,13 +410,19 @@ export function replayRuntime(inspect, exchange, windowAdapter, probeWindow) {
         let bytes;
         try {
           try {
-            bytes = await probeWindow?.(session.instance, stop, true);
+            if (!cancelled.aborted)
+              bytes = await probeWindow?.(
+                session.instance,
+                AbortSignal.any([stop, cancelled]),
+                true,
+              );
           } catch {
             // A capture failure is independent of the playback connection.
           }
           await verify(session, stop);
           const playback = await readPlayback(session, stop);
           stop.throwIfAborted();
+          if (cancelled.aborted) return { ...result, playback };
           const stable =
             !session.seeking &&
             playback.paused &&
@@ -439,6 +464,7 @@ export function replayRuntime(inspect, exchange, windowAdapter, probeWindow) {
       if (active === session) reset();
       throw error;
     } finally {
+      session.preview = undefined;
       session.busy = false;
     }
   }

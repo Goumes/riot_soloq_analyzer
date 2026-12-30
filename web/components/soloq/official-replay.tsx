@@ -3,24 +3,26 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { api, ApiError, currentProfileId } from "@/lib/client/api";
 import { reviewingReplay } from "@/lib/client/history-return";
 import type { ReplayCommand, ReplayState } from "@/lib/domain/replay-control";
+import { ReplayCaptures, type CaptureRequest } from "./replay-captures";
 import { Button, clock } from "./shared";
 
 export function OfficialReplay({
   profile,
   match,
+  threadId,
   selected,
   busy,
   mark,
 }: {
   profile: string;
   match: string;
+  threadId?: string;
   selected?: number;
   busy: boolean;
   mark: (time: number) => Promise<void>;
 }) {
   const endpoint = "/api/replay/" + encodeURIComponent(match);
   const [state, setState] = useState<ReplayState | null>(null);
-  const [preview, setPreview] = useState<ReplayState["preview"]>();
   const [windowStatus, setWindowStatus] =
     useState<ReplayState["windowStatus"]>();
   const [error, setError] = useState("");
@@ -50,7 +52,6 @@ export function OfficialReplay({
     function hide() {
       close();
       setState(null);
-      setPreview(undefined);
       setWaiting(false);
     }
     window.addEventListener("pagehide", hide);
@@ -60,19 +61,23 @@ export function OfficialReplay({
     };
   }, [endpoint, profile]);
 
-  async function run(command: ReplayCommand, pin = false) {
+  async function run(
+    command: ReplayCommand,
+    pin = false,
+    capture?: CaptureRequest,
+  ) {
     if (currentProfileId() !== profile) return;
     if (pending.current) {
       if (command.action !== "read" || pin) {
         queued.current = () => {
           if ("link" in command && current.current === command.link)
-            void run(command, pin);
+            void run(command, pin, capture);
         };
         setWaiting(true);
       }
       return;
     }
-    if (command.action !== "read") setPreview(undefined);
+    if (capture?.signal.aborted) return;
     if (["preview", "window", "link"].includes(command.action))
       setWindowStatus(undefined);
     const controller = new AbortController();
@@ -82,6 +87,23 @@ export function OfficialReplay({
       setError("");
       reviewingReplay(true);
     }
+    function cancelPreview() {
+      if (command.action !== "preview") return;
+      void api(
+        endpoint,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            action: "cancelPreview",
+            link: command.link,
+            requestId: command.requestId,
+          }),
+          keepalive: true,
+        },
+        profile,
+      ).catch(() => {});
+    }
+    capture?.signal.addEventListener("abort", cancelPreview, { once: true });
     try {
       const next = await api<ReplayState | null>(
         endpoint,
@@ -94,18 +116,11 @@ export function OfficialReplay({
       );
       if (controller.signal.aborted || currentProfileId() !== profile) return;
       current.current = next?.link ?? null;
-      if (next?.preview) {
-        const { preview: image, ...rest } = next;
+      if (next && capture) {
+        const { preview, ...rest } = next;
         setState(rest);
-        setPreview(image);
-      } else {
-        setState(next);
-        if (
-          !next?.playback.paused ||
-          next.playback.time !== state?.playback.time
-        )
-          setPreview(undefined);
-      }
+        if (!capture.signal.aborted) capture.receive(preview);
+      } else setState(next);
       if (command.action === "window")
         setWindowStatus(next?.windowStatus ?? "unknown");
       setError("");
@@ -116,7 +131,6 @@ export function OfficialReplay({
       reviewingReplay(false);
       current.current = null;
       setState(null);
-      setPreview(undefined);
       const reason =
         error instanceof ApiError && error.status === 409
           ? error.message
@@ -127,6 +141,7 @@ export function OfficialReplay({
           : "Se perdió el vínculo. ") + reason,
       );
     } finally {
+      capture?.signal.removeEventListener("abort", cancelPreview);
       if (pending.current === controller) {
         pending.current = null;
         setWaiting(false);
@@ -216,53 +231,29 @@ export function OfficialReplay({
               >
                 Comprobar ventana
               </Button>
-              {state.playback.paused && (
-                <div>
-                  <Button
-                    variant="ghost"
-                    disabled={waiting}
-                    onClick={() =>
-                      run({
-                        action: "preview",
-                        link: state.link,
-                        time: Math.floor(state.playback.time),
-                      })
-                    }
-                  >
-                    Probar captura local
-                  </Button>
-                  <small>
-                    Si League está minimizado, SoloQ lo restaurará un momento
-                    para capturar la jugada y volverá a minimizarlo.
-                  </small>
-                </div>
-              )}
-              {preview && (
-                <div role="status">
-                  {preview === "moved" ? (
-                    "El reloj cambió. Pausa en el instante que quieres revisar."
-                  ) : preview === "unavailable" ? (
-                    "No se obtuvo una imagen fiable. Puedes seguir por texto."
-                  ) : "step" in preview && preview.step === 49 ? (
-                    "No se pudo confirmar que League volviera a minimizarse (paso 49). Se descartó la captura."
-                  ) : "step" in preview ? (
-                    <>
-                      Windows no pudo preparar la vista previa (paso{" "}
-                      {preview.step}). Puedes seguir por texto.
-                    </>
-                  ) : (
-                    <>
-                      <ReplayThumbnail image={preview} />
-                      Solo en este dispositivo ·{" "}
-                      {clock(Math.floor(state.playback.time))}. No se envió al
-                      Coach.
-                    </>
-                  )}{" "}
-                  <Button variant="ghost" onClick={() => setPreview(undefined)}>
-                    Descartar vista previa
-                  </Button>
-                </div>
-              )}
+              <ReplayCaptures
+                key={JSON.stringify([
+                  profile,
+                  match,
+                  state.link,
+                  threadId,
+                  selected,
+                ])}
+                playback={state.playback}
+                waiting={waiting}
+                capture={(time, request) =>
+                  void run(
+                    {
+                      action: "preview",
+                      link: state.link,
+                      time,
+                      requestId: crypto.randomUUID(),
+                    },
+                    false,
+                    request,
+                  )
+                }
+              />
               {windowStatus && (
                 <p role="status">
                   {
@@ -294,37 +285,5 @@ export function OfficialReplay({
         </div>
       )}
     </div>
-  );
-}
-
-function ReplayThumbnail({
-  image,
-}: {
-  image: Extract<ReplayState["preview"], { rgba: string }>;
-}) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const canvas = ref.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    const bytes = Uint8ClampedArray.from(atob(image.rgba), (char) =>
-      char.charCodeAt(0),
-    );
-    try {
-      ctx.putImageData(new ImageData(bytes, image.width, image.height), 0, 0);
-    } finally {
-      bytes.fill(0);
-    }
-    return () => ctx.clearRect(0, 0, canvas.width, canvas.height);
-  }, [image]);
-  return (
-    <canvas
-      aria-label="Vista previa de la repetición"
-      role="img"
-      ref={ref}
-      width={image.width}
-      height={image.height}
-      style={{ display: "block", maxWidth: "100%", height: "auto" }}
-    />
   );
 }

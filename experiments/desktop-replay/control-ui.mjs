@@ -94,16 +94,26 @@ try {
     },
   );
   let inspections = 0;
+  let captures = 0;
+  let hold;
+  let invalid = false;
   const replay = replayRuntime(
     () => proof,
     exchange,
     undefined,
-    (_instance, _signal, preview) =>
-      preview
-        ? Buffer.from([2, 0, 1, 0, 70, 100, 150, 255, 1, 2, 3, 255])
-        : ++inspections === 1
-          ? "unique"
-          : "missing",
+    async (_instance, signal, preview) => {
+      if (!preview) return ++inspections === 1 ? "unique" : "missing";
+      captures++;
+      if (hold) {
+        const gate = hold;
+        signal.addEventListener("abort", () => gate.resolve(), { once: true });
+        await gate.promise;
+        // A late successful native reply must still be discarded.
+      }
+      return invalid
+        ? Buffer.from([49])
+        : Buffer.from([2, 0, 1, 0, 70, 100, 150, 255, 1, 2, 3, 255]);
+    },
   );
   // Switch modes after real TLS but before the runtime may send a request.
   switched = true;
@@ -221,13 +231,16 @@ try {
         ).toBeVisible();
         assert.equal(inspections, 2);
         assert.deepEqual(posts, []);
-        await expect(detail.getByText("Probar captura local")).toHaveCount(0);
+        const add = detail.getByRole("button", { name: "Añadir captura" });
+        await expect(add).toBeVisible();
+        await expect(add).toBeDisabled();
+        assert.equal(captures, 0);
         await click("Pausar");
         await expect.poll(() => clock.paused).toBe(true);
         const image = detail.getByRole("img", {
           name: "Vista previa de la repetición",
         });
-        await click("Probar captura local");
+        await add.click();
         await expect(image).toBeVisible();
         await expect
           .poll(() =>
@@ -236,15 +249,63 @@ try {
             ),
           )
           .toEqual([70, 100, 150, 255]);
-        await click("Descartar vista previa");
+        await expect(add).toBeDisabled();
+        await expect(detail.getByText(/Ya tienes este instante/)).toBeVisible();
+        const at = async (time, label) => {
+          clock.time = time;
+          await expect(
+            detail.getByText("Partida verificada · " + label),
+          ).toBeVisible();
+        };
+        await at(760, "12:40");
+        await add.click();
+        await expect(image).toHaveCount(2);
+        await at(750, "12:30");
+        await add.click();
+        await expect(image).toHaveCount(3);
+        await expect(
+          detail.getByRole("button", { name: /^Quitar \d/ }),
+        ).toHaveText(["Quitar 12:30", "Quitar 12:34", "Quitar 12:40"]);
+        await at(770, "12:50");
+        await expect(add).toBeDisabled();
+        assert.equal(captures, 3);
+        await click("Quitar 12:34");
+        await expect(image).toHaveCount(2);
+        await add.click();
+        await expect(image).toHaveCount(3);
+        await click("Descartar todas");
         await expect(image).toHaveCount(0);
-        await click("Probar captura local");
-        await expect(image).toBeVisible();
+        hold = Promise.withResolvers();
+        await add.click();
+        await expect.poll(() => captures).toBe(5);
+        await click("Cancelar selección");
+        await Promise.race([
+          hold.promise,
+          new Promise((_, reject) =>
+            setTimeout(() => reject(Error("Captura sin cancelar")), 3000),
+          ),
+        ]);
+        hold = undefined;
+        await expect(add).toBeEnabled();
+        await expect(image).toHaveCount(0);
+        await add.click();
+        await expect(image).toHaveCount(1);
+        await at(754.5, "12:34");
+        invalid = true;
+        await add.click();
+        await expect(detail.getByText(/paso 49/)).toBeVisible();
+        await expect(image).toHaveCount(0);
+        invalid = false;
+        await add.click();
+        await expect(image).toHaveCount(1);
         assert.deepEqual(posts, [{ paused: true }]);
         await click("Marcar desde la repetición");
         await expect(detail.getByText("Jugada fijada · 12:34")).toBeVisible();
-        await click("Reanudar");
         await expect(image).toHaveCount(0);
+        await add.click();
+        await expect(image).toHaveCount(1);
+        await click("Reanudar");
+        await expect(image).toHaveCount(1);
         await expect.poll(() => clock.paused).toBe(false);
         clock.time = 810;
         await expect(
@@ -269,6 +330,7 @@ try {
         await away();
         proof.downloadedReplay = false;
         await expect(detail.getByText(/Se perdió el vínculo/)).toBeVisible();
+        await expect(image).toHaveCount(0);
         const closed = requests;
         await page.clock.fastForward(61000);
         await back();

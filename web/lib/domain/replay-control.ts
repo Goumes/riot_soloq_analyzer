@@ -10,7 +10,22 @@ export const replayCommand = z.discriminatedUnion("action", [
     .strict(),
   z
     .object({
-      action: z.enum(["seek", "preview"]),
+      action: z.literal("cancelPreview"),
+      link: z.string().uuid(),
+      requestId: z.string().uuid(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("preview"),
+      link: z.string().uuid(),
+      requestId: z.string().uuid(),
+      time: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("seek"),
       link: z.string().uuid(),
       time: z.number().int().nonnegative(),
     })

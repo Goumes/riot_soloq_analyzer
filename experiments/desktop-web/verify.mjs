@@ -220,7 +220,7 @@ try {
     .click();
   await page.locator(".history-panel .match-row").first().click();
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  await detail.getByRole("tab", { name: "Vídeo", exact: true }).click();
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
   const file = detail.locator('input[type="file"]');
   await file.waitFor({ state: "attached" });
   const bytes = await page.evaluate(async () => {

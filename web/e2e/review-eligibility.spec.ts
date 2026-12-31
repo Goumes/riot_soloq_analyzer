@@ -107,6 +107,12 @@ test("la ficha y el Coach excluyen candidatos de una cronología v3 no reconcili
     const matchDialog = page.getByRole("dialog", {
       name: "Detalle de partida",
     });
+    await matchDialog
+      .getByRole("button", { name: "Cronología", exact: true })
+      .click();
+    await matchDialog
+      .getByText("Muertes y secuencias tras una ventaja")
+      .click();
     await expect(
       matchDialog.getByRole("heading", { name: "Momentos para observar" }),
     ).toBeVisible();
@@ -126,9 +132,6 @@ test("la ficha y el Coach excluyen candidatos de una cronología v3 no reconcili
           { exact: false },
         ),
       ).toBeVisible();
-      await matchDialog
-        .getByRole("tab", { name: "Cronología", exact: true })
-        .click();
       await expect(
         matchDialog.locator(".timeline-event").first(),
       ).toBeVisible();

@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
+import {
+  replayCaptureInventory,
+  resolveEvidenceReferences,
+  verifyCoachCitations,
+  validReplayReferences,
+} from "../lib/server/coach-evidence.ts";
 import { reviewContext, relatedReviews } from "../lib/server/replay-review.ts";
 import { parseDocument } from "../lib/domain/importer.ts";
 import { exportProfileBackup } from "../lib/server/backup.ts";
@@ -419,6 +425,78 @@ test("las copias completa y segmentada conservan la jugada confirmada sin vídeo
       true,
     );
   }
+  const snapshotId = crypto.randomUUID();
+  const confirmed = [0, 754];
+  const inventory = await replayCaptureInventory(
+    snapshotId,
+    match_id,
+    matches[1].game_duration_seconds,
+    confirmed,
+  );
+  const visual = {
+    decision: { phase: "contrast" },
+    replay_seconds: confirmed,
+    source_inventory: inventory,
+  };
+  assert.ok(await validReplayReferences(visual, snapshotId, thread.review));
+  assert.equal(
+    await validReplayReferences(visual, crypto.randomUUID(), thread.review),
+    false,
+  );
+  assert.equal(
+    await validReplayReferences(visual, snapshotId, {
+      match_id: "EUW1_42",
+      seconds: 754,
+    }),
+    false,
+  );
+  for (const forged of [
+    { ...visual, frames: [] },
+    { packet: { replay_images: [{ rgb: "BQYH" }] } },
+    { ...visual, decision: { phase: "initial" } },
+    { ...visual, source_inventory: { ...inventory, version: 2 } },
+    {
+      ...visual,
+      source_inventory: {
+        ...inventory,
+        sources: [
+          ...inventory.sources,
+          { ...inventory.sources[0], type: "player" },
+        ],
+      },
+    },
+    { ...visual, replay_seconds: [754, 0] },
+    {
+      ...visual,
+      source_inventory: {
+        ...inventory,
+        sources: inventory.sources.map((source) => ({
+          ...source,
+          context: { ...source.context, pixels: [0, 1, 2] },
+        })),
+      },
+    },
+  ])
+    assert.equal(
+      await validReplayReferences(forged, snapshotId, thread.review),
+      false,
+    );
+  const ids = inventory.sources.map((source) => source.id);
+  const discarded = await replayCaptureInventory(
+    snapshotId,
+    match_id,
+    matches[1].game_duration_seconds,
+    [753],
+  );
+  assert.match(
+    verifyCoachCitations(discarded.sources[0].id, inventory.sources),
+    /sin verificar/,
+  );
+  assert.match(verifyCoachCitations(ids[1], inventory.sources), /Referencia/);
+  for (const invalid of [[-1], [0, 0], [0, 1, 2, 3], [99999]])
+    await assert.rejects(
+      replayCaptureInventory(snapshotId, match_id, 900, invalid),
+    );
   const turn = await chats.beginTurn(
     thread,
     {
@@ -427,7 +505,14 @@ test("las copias completa y segmentada conservan la jugada confirmada sin vídeo
       match_ids: [match_id],
       goal_ids: ["plan"],
     },
-    {},
+    {
+      schema_version: 3,
+      decision: { phase: "contrast" },
+      replay_seconds: confirmed,
+      source_inventory: inventory,
+    },
+    undefined,
+    snapshotId,
   );
   await chats.finish(
     { ...turn.message, content: "Avisar antes." },
@@ -444,6 +529,31 @@ test("las copias completa y segmentada conservan la jugada confirmada sin vídeo
     "plan",
   );
   assert.equal(related[0].relation, "same_exercise");
+  const key = JSON.stringify([match_id, "plan"]);
+  const guide = {
+    version: 1,
+    focus: "rotations",
+    steps: [{ seconds: 754, thread: thread.id }],
+    pending: thread.id,
+  };
+  const hidden = {
+    ...guide,
+    prepared: true,
+    steps: [{ ...guide.steps[0], hidden: true }],
+  };
+  const context = { label: "Consulta", match_ids: [], goal_ids: [] };
+  await repo.saveWorkspace("coach.contexts", {
+    home: { draft: "¿Qué practico?", context },
+  });
+  await full.repo.saveWorkspace("coach.contexts", {
+    other: { draft: "Anterior", context },
+  });
+  await repo.saveWorkspace("coach.guides", { [key]: guide, hidden });
+  await repo.saveWorkspace("coach.replayDrafts", { point: "¿Cuánto perdía?" });
+  await repo.saveWorkspace("coach.replayModes", {
+    point: { phase: "initial", method: "hint" },
+  });
+  await full.repo.saveWorkspace("coach.guides", { other: guide });
   const doc = await (await exportProfileBackup(repo, chats)).json();
   await full.repo.importDocument(parseDocument(doc));
   const response = await exportSegmentedProfile(runtime, profile, "local");
@@ -458,6 +568,34 @@ test("las copias completa y segmentada conservan la jugada confirmada sin vídeo
     null,
   );
   for (const target of [full, segmented]) {
+    const sources = await resolveEvidenceReferences(
+      target.repo,
+      target.chats,
+      ids,
+    );
+    assert.deepEqual(
+      sources.map(
+        (s) =>
+          s.kind === "source" &&
+          s.source.type === "replay" &&
+          s.source.context?.timestamp_seconds,
+      ),
+      confirmed,
+    );
+    assert.doesNotMatch(
+      JSON.stringify(await target.chats.snapshot(snapshotId)),
+      /thumbnail|pixels|rgb|data:image/,
+    );
+    const workspace = await target.repo.workspace();
+    assert.deepEqual(workspace["coach.guides"]?.[key], guide);
+    assert.deepEqual(workspace["coach.guides"]?.hidden, hidden);
+    assert.equal(workspace["coach.contexts"]?.home.draft, "¿Qué practico?");
+    if (target === full)
+      assert.equal(workspace["coach.contexts"]?.other.draft, "Anterior");
+    if (target === full)
+      assert.deepEqual(workspace["coach.guides"]?.other, guide);
+    assert.equal(workspace["coach.replayDrafts"]?.point, "¿Cuánto perdía?");
+    assert.equal(workspace["coach.replayModes"]?.point?.method, "hint");
     assert.deepEqual((await target.chats.thread(thread.id))?.review, {
       ...thread.review,
       confirmed_message_id: turn.message.id,

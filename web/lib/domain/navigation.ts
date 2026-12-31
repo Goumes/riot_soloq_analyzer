@@ -7,13 +7,7 @@ export const SECTIONS = [
   "data",
 ] as const;
 export type Section = (typeof SECTIONS)[number];
-export const MATCH_TABS = [
-  "summary",
-  "timeline",
-  "review",
-  "replay",
-  "raw",
-] as const;
+export const MATCH_TABS = ["summary", "timeline", "review", "replay"] as const;
 export type MatchTab = (typeof MATCH_TABS)[number];
 export interface MatchOpenOptions {
   tab?: MatchTab;

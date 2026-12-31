@@ -346,6 +346,7 @@ function EvidenceDetail({
 }) {
   const types = {
     riot: "Dato de Riot",
+    replay: "Captura de la repetición",
     metric: "Indicador calculado",
     player: "Declaración del jugador",
     public: "Material público",
@@ -370,7 +371,14 @@ function EvidenceDetail({
       <Badge>{types[source.type]}</Badge>
       <h3>{source.label}</h3>
       {source.definition && <p>{source.definition}</p>}
-      <p>{status[freshness]}</p>
+      {source.type === "replay" ? (
+        <p>
+          La imagen se descartó después de la consulta. Solo se conserva el
+          instante que recibió el Coach.
+        </p>
+      ) : (
+        <p>{status[freshness]}</p>
+      )}
       <dl>
         <dt>Versión usada</dt>
         <dd title={source.version}>{source.version.slice(0, 12)}</dd>

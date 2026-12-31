@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { coachChoiceSchema } from "./chat.ts";
+import { coachChoiceSchema, chatMessageInputSchema } from "./chat.ts";
 import {
   evolutionDraftSchema,
   evolutionFiltersSchema,
@@ -41,6 +41,55 @@ export const workspaceSchema = z
     "training.omitted": z.record(
       z.string().max(320),
       z.array(z.string().min(1).max(150)).max(1500),
+    ),
+    "coach.replayModes": z.record(
+      z.string().min(1).max(150),
+      chatMessageInputSchema.shape.decision.unwrap().nullable(),
+    ),
+    "coach.pending": z.record(
+      z.string().max(150),
+      z.strictObject({
+        id: z.string().max(150),
+        content: z.string().max(20000),
+      }),
+    ),
+    "coach.contexts": z.record(
+      z.string().max(16000),
+      z.strictObject({
+        thread: z.string().max(150).optional(),
+        context: z.strictObject({
+          label: z.string().max(1000),
+          match_ids: ids,
+          goal_ids: ids,
+          training_turn: chatMessageInputSchema.shape.training_turn,
+          evolution_scope: chatMessageInputSchema.shape.evolution_scope,
+        }),
+        draft: z.string().max(20000),
+      }),
+    ),
+    "coach.replayDrafts": z.record(
+      z.string().min(1).max(150),
+      z.string().max(20000),
+    ),
+    "coach.guides": z.record(
+      z.string().min(1).max(320),
+      z.strictObject({
+        version: z.literal(1),
+        prepared: z.boolean().optional(),
+        focus: z.enum(["all", "survival", "objectives", "rotations"]),
+        steps: z
+          .array(
+            z.strictObject({
+              hidden: z.boolean().optional(),
+              seconds: z.number().int().nonnegative(),
+              event: z.string().min(1).max(150).optional(),
+              thread: z.string().min(1).max(150).optional(),
+            }),
+          )
+          .max(1500),
+        pending: z.string().min(1).max(150).optional(),
+        free: z.string().min(1).max(150).optional(),
+      }),
     ),
     "coach.mode": z.enum(["chat", "manual"]),
     "coach.inference": coachChoiceSchema,

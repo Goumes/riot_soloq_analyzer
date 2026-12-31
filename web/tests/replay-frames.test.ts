@@ -2,7 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { replayRuntime } from "../../desktop/replay.mjs";
 
-const target = { profile: "a", match: "EUW1_1", duration: 1000 };
+const target = {
+  thread: "thread-a",
+  seconds: 754,
+  phase: "contrast",
+  profile: "a",
+  match: "EUW1_1",
+  duration: 1000,
+};
 const original = { time: 80.5, paused: false, speed: 1.5 };
 async function setup(verification?: Promise<boolean>) {
   const controller = new AbortController();
@@ -239,4 +246,37 @@ test("pasar a espectador al comprobar la ventana impide capturar y restaurar", a
   assert.deepEqual(commands, [{ time: 754, paused: true }]);
   state.liveSpectator = false;
   await assert.rejects(prepare([754]));
+});
+
+test("la selección distingue dos hilos del mismo segundo y una valoración a ciegas", async () => {
+  const { host, prepare, link, controller, frames } = await setup();
+  const selected = await prepare([753, 754, 755]);
+  const confirm = (scope: typeof target, times: number[]) =>
+    host.confirm(
+      scope,
+      link,
+      selected.selectionId,
+      times,
+      { image_input: true, replay_image_transport: true },
+      controller.signal,
+    );
+  await assert.rejects(
+    confirm({ ...target, thread: "thread-b" }, [753, 754, 755]),
+  );
+  await assert.rejects(confirm({ ...target, seconds: 755 }, [753, 754, 755]));
+  assert.equal(selected.previews().length, 3);
+  selected.discard(755);
+  await assert.rejects(confirm({ ...target, phase: "initial" }, [753, 754]));
+  assert.equal(selected.previews().length, 0);
+  assert.ok(frames.every((frame) => frame.every((n) => n === 0)));
+  const prior = await prepare([753]);
+  const result = await host.confirm(
+    { ...target, phase: "initial" },
+    link,
+    prior.selectionId,
+    [753],
+    { image_input: true, replay_image_transport: true },
+    controller.signal,
+  );
+  assert.equal(result[0].time, 753);
 });

@@ -120,7 +120,7 @@ const historicalRecord = z.discriminatedUnion("kind", [
 const sourceSchema = z.object({
   id: z.string().regex(sourceIdPattern),
   version: z.string().min(1).max(128),
-  type: z.enum(["riot", "metric", "player", "public"]),
+  type: z.enum(["riot", "metric", "player", "public", "replay"]),
   label: z.string().min(1).max(300),
   path: z
     .array(z.union([z.string().max(200), z.number().int().nonnegative()]))
@@ -209,6 +209,139 @@ export async function buildCoachSourceInventory(
     bytes += length;
   }
   return { version: 1, sources };
+}
+
+// Server only. Use seconds returned by the host after discards and confirmation.
+// No transport object or pixel data goes into a snapshot.
+export async function replayCaptureInventory(
+  snapshotId: string,
+  matchId: string,
+  duration: number,
+  confirmed: readonly number[],
+) {
+  if (
+    !/^[A-Z0-9]+_[0-9]+$/.test(matchId) ||
+    !Number.isFinite(duration) ||
+    duration <= 0 ||
+    confirmed.length > 3 ||
+    new Set(confirmed).size !== confirmed.length ||
+    confirmed.some(
+      (second) =>
+        !Number.isSafeInteger(second) || second < 0 || second > duration,
+    )
+  )
+    throw new Error("Instantes de captura inválidos.");
+  return buildCoachSourceInventory(
+    snapshotId,
+    confirmed.map((second, index) => ({
+      type: "replay" as const,
+      path: ["replay_seconds", index],
+      label: "Captura de la repetición · " + momentTime(second),
+      context: { timestamp_seconds: second },
+      match_ids: [matchId],
+    })),
+  );
+}
+
+const captureReference = z.strictObject({
+  id: z.string().regex(sourceIdPattern),
+  version: z.string().regex(/^[a-f0-9]{64}$/),
+  type: z.literal("replay"),
+  path: z.tuple([z.literal("replay_seconds"), z.number().int().min(0).max(2)]),
+  label: z.string(),
+  context: z.strictObject({
+    timestamp_seconds: z.number().int().min(0).max(86400),
+  }),
+  match_ids: z.tuple([identifier]),
+});
+
+// Check the raw imported record before any schema can strip unrecognized fields.
+function hasImagePayload(data: unknown) {
+  const todo = [data];
+  while (todo.length) {
+    const item = todo.pop();
+    if (!item || typeof item !== "object") continue;
+    for (const [key, value] of Object.entries(item)) {
+      if (
+        ["replay_images", "attachments", "pixels", "rgb", "thumbnail"].includes(
+          key,
+        ) ||
+        (key === "url" &&
+          typeof value === "string" &&
+          /^data:image\//i.test(value))
+      )
+        return true;
+      if (value && typeof value === "object") todo.push(value);
+    }
+  }
+  return false;
+}
+export async function validReplayReferences(
+  data: unknown,
+  snapshotId: string,
+  point?: { match_id: string; seconds: number },
+) {
+  if (hasImagePayload(data)) return false;
+  const snapshot = object(data);
+  const primary = rows(object(snapshot.source_inventory).sources);
+  const isReplay = (source: unknown) => object(source).type === "replay";
+  if (
+    rows(snapshot.tool_source_inventories).some((batch) =>
+      rows(object(batch).sources).some(isReplay),
+    )
+  )
+    return false;
+  const captures = primary.filter(isReplay);
+  const seconds = snapshot.replay_seconds;
+  if (!captures.length && seconds === undefined) return true;
+  const phase = object(snapshot.decision).phase;
+  if (
+    !point ||
+    (phase !== "initial" && phase !== "contrast") ||
+    !Array.isArray(seconds) ||
+    seconds.length !== captures.length ||
+    seconds.length > 3 ||
+    new Set(seconds).size !== seconds.length ||
+    seconds.some(
+      (time) =>
+        !Number.isSafeInteger(time) ||
+        time < 0 ||
+        time > 86400 ||
+        (phase === "initial" && time >= point.seconds),
+    ) ||
+    "frames" in snapshot ||
+    object(snapshot.source_inventory).version !== 1 ||
+    !/^[A-Z0-9]+_[0-9]+$/.test(point.match_id)
+  )
+    return false;
+  const restored = inventorySources(snapshot, snapshotId);
+  if (
+    restored.filter((source) => source.type === "replay").length !==
+    captures.length
+  )
+    return false;
+  const expected = await replayCaptureInventory(
+    snapshotId,
+    point.match_id,
+    86400,
+    seconds,
+  );
+  return captures.every((raw, index) => {
+    const parsed = captureReference.safeParse(raw);
+    if (!parsed.success) return false;
+    const source = parsed.data;
+    const canonical = expected.sources[index];
+    return (
+      !!canonical &&
+      canonical.id === source.id &&
+      canonical.version === source.version &&
+      restored.filter((item) => item.id === source.id).length === 1 &&
+      source.match_ids[0] === point.match_id &&
+      source.path[1] === index &&
+      source.context.timestamp_seconds === seconds[index] &&
+      source.label === canonical.label
+    );
+  });
 }
 
 export function readCoachSourceInventory(value: unknown, snapshotId: string) {

@@ -366,3 +366,360 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+.review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 16px;
+  align-items: start;
+}
+.review-grid.with-video {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.review-left,
+.review-chat,
+.embedded-coach {
+  min-width: 0;
+}
+.review-chat {
+  position: sticky;
+  top: 74px;
+}
+.review-left .vod-form {
+  display: flex;
+  flex-wrap: wrap;
+}
+.review-left .vod-actions {
+  flex-wrap: wrap;
+}
+.review-left .vod-player {
+  max-height: 34vh;
+}
+.review-left .panel {
+  padding: 16px;
+  margin-bottom: 12px;
+}
+.review-left summary,
+.embedded-coach summary,
+.play-list p,
+.coach-intro {
+  font-size: 13px;
+  color: #acc3d1;
+  line-height: 1.55;
+}
+.review-left summary,
+.embedded-coach summary {
+  cursor: pointer;
+  padding: 7px 0;
+}
+.play-list ol {
+  margin: 10px 0;
+  padding: 0;
+}
+.play-list li {
+  display: flex;
+  align-items: start;
+  gap: 8px;
+  border-top: 1px solid #304658;
+  padding: 6px 0;
+}
+.play-list li > button {
+  flex: 1;
+  text-align: left;
+  padding: 10px;
+  border-radius: 8px;
+  color: #c3d6e1;
+  line-height: 1.5;
+  font-size: 13px;
+}
+.play-list li > button:hover,
+.play-list li > button[aria-current] {
+  background: #223843;
+}
+.play-list li > button strong {
+  display: block;
+  color: #dbcb9c;
+}
+.play-list li > button:disabled {
+  opacity: 0.65;
+}
+.embedded-coach {
+  background: #111c28;
+  border: 1px solid #334759;
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: min(810px, 86dvh);
+  overflow: auto;
+}
+.embedded-coach > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  gap: 8px;
+}
+.embedded-coach.expanded {
+  position: fixed;
+  inset: 2dvh 3vw;
+  height: 96dvh;
+  z-index: 500;
+  padding-inline: clamp(10px, 6vw, 120px);
+  box-shadow: 0 0 0 100vmax #060e18ee;
+}
+.embedded-coach .coach-chat-layout {
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-height: 300px;
+}
+.embedded-coach .coach-chat-main {
+  min-height: 0;
+}
+.embedded-coach .coach-chat-scroll {
+  height: auto;
+  min-height: 80px;
+  max-height: none;
+}
+.embedded-coach .coach-chat-loading {
+  min-height: 80px;
+}
+.embedded-coach .coach-chat-connection {
+  padding: 8px;
+  margin: 6px 0;
+  flex-wrap: wrap;
+}
+.embedded-coach .coach-chat-connection-copy p,
+.embedded-coach .coach-chat-footnote,
+.embedded-coach .coach-chat-connection-icon {
+  display: none;
+}
+.embedded-coach .coach-chat-connection-actions {
+  padding: 0;
+  flex-wrap: wrap;
+}
+.embedded-coach .coach-chat-composer {
+  margin: 8px;
+}
+.embedded-coach .coach-chat-message-list,
+.coach-intro {
+  padding: 14px;
+}
+.embedded-coach .coach-chat-message-meta,
+.embedded-coach .coach-composer-settings {
+  flex-wrap: wrap;
+}
+.review-grid .review-switch {
+  display: none;
+}
+@media (max-width: 850px) {
+  .review-grid,
+  .review-grid.with-video {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .review-grid .review-switch {
+    display: block;
+  }
+  .review-grid.reading .review-left,
+  .review-grid.browsing .review-chat {
+    display: none;
+  }
+  .review-grid.idle .review-chat {
+    order: -1;
+  }
+  .review-chat {
+    position: static;
+  }
+}
+.review-chat:has(.embedded-coach.expanded) {
+  z-index: 6;
+}
+
+/* The clock previews a position. Only an explicit selection changes the chat. */
+.review-left {
+  display: flex;
+  flex-direction: column;
+}
+.review-left > .review-video {
+  order: 1;
+}
+.with-video .review-left > .review-video {
+  order: 0;
+}
+.review-tools,
+.review-progress,
+.review-options {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.review-progress {
+  justify-content: space-between;
+  color: #b7cbd7;
+  font-size: 13px;
+}
+.review-tools button {
+  flex: 1;
+}
+.review-tools [aria-expanded="true"] {
+  background: #193938;
+  border-color: #83b5aa;
+  color: #bbecdc;
+}
+.review-mark {
+  border-block: 1px solid #293e50;
+  padding: 14px 0;
+  margin-bottom: 10px;
+}
+.review-mark input[type="range"] {
+  width: 100%;
+  accent-color: #91caba;
+  cursor: pointer;
+}
+.review-mark .vod-actions {
+  margin: 8px 0 0;
+  align-items: end;
+}
+.review-mark .field {
+  flex: 1 1 135px;
+}
+.review-left .timeline-filters,
+.review-left .timeline-filters .segmented,
+.review-left .form-columns,
+.review-left .note-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review-left .timeline-filters .search-input {
+  max-width: none;
+  flex: 1 1 100%;
+}
+.review-left .timeline-events {
+  max-height: 36vh;
+}
+.review-left .timeline-event {
+  gap: 10px;
+  padding: 12px 0;
+}
+.review-left .timeline-event.selected {
+  background: #223843;
+}
+.review-left .form-columns .field {
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.replay-review .panel {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+.review-left .local-file {
+  position: relative;
+  overflow: hidden;
+}
+.local-file-input {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  cursor: pointer;
+}
+.local-file:focus-within {
+  outline: 2px solid #91caba;
+}
+.review-grid :is(button, input, summary, textarea, select, .review-chat) {
+  scroll-margin-block: 80px 12px;
+}
+.review-chat .coach-intro {
+  margin-top: 16px;
+}
+.play-list li > button[aria-current] {
+  box-shadow: inset 3px 0 #91caba;
+}
+.play-list li > details > summary {
+  padding: 10px;
+  list-style: none;
+}
+.review-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #acc3d1;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.review-track input {
+  min-width: 0;
+  padding: 0;
+}
+.review-options h3 {
+  margin-right: auto;
+  font-size: 15px;
+}
+.review-preview {
+  padding: 14px 16px;
+  background: #193139;
+  border-left: 3px solid #91caba;
+  color: #d3e6ee;
+  line-height: 1.6;
+  font-size: 15px;
+  margin-bottom: 20px;
+}
+.review-chat > .panel .coach-intro {
+  padding: 0;
+}
+.review-chat .embedded-coach:not(.expanded) {
+  height: clamp(380px, calc(100dvh - 154px), 810px);
+}
+.detail-content:has(.review-grid) .match-detail-hero {
+  padding-block: 10px;
+  margin-bottom: 12px;
+}
+.detail-content:has(.review-grid) .detail-tabs,
+.replay-review > .panel-title {
+  margin-bottom: 14px;
+}
+.note-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.note-actions > span {
+  flex: 1 1 100px;
+  color: #acc3d1;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.review-options > details[open] {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.review-options .vod-form .field {
+  min-width: 0;
+  flex: 1 1 100%;
+}
+.note-fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.manual-replay {
+  margin-bottom: 10px;
+}
+.manual-replay [role="status"] {
+  padding: 10px 12px;
+  border-left: 2px solid #c5a66d;
+  color: #b7cbd7;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.manual-replay p + p {
+  color: #f0dfbf;
+  margin-top: 4px;
+}

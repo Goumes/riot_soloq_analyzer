@@ -26,7 +26,7 @@ export async function controlReplay(
   const input = replayCommand.safeParse(await body(request, 1024));
   if (!input.success)
     throw new HttpError(400, "Control de reproducción inválido.");
-  const match = await repo.match(id);
+  const match = await repo.replayMatch(id);
   if (
     !match ||
     match.match_id !== id ||

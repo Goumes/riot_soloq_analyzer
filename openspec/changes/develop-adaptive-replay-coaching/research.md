@@ -40,3 +40,36 @@ Clasificar primero las dudas residuales por precisión espacial, visibilidad, es
 ### D. ¿Hay progreso fuera de la revisión?
 
 Separar oportunidades nuevas de puntos repetidos. Definir antes del ensayo la competencia, la señal observable, el contexto comparable y qué cuenta como ayuda. Comparar reconocimiento y ejecución por separado, con ejemplos contrarios y exclusiones. Una preferencia por un método y una mejora observada son resultados distintos. Quedan por validar la cantidad mínima de evidencia por competencia y el criterio de vigencia entre parches. Hasta entonces mostrar casos y límites sin clasificar dominio automáticamente.
+
+## Activación sobre 202d4fc
+
+La solicitud del jugador activa el recorrido textual. La PR #73 integró 1.1–1.3 de replays. Se conserva ReviewPoint v1 en conversación v2, con partida e instante relativos al perfil, y Agreement v2 con versiones previas. Un plan anterior sin acuerdo sigue admitiendo revisión manual. El turno opcional decision separa initial y contrast. El servidor selecciona los campos antes de construir el prompt y bloquea consultas y escrituras de herramientas para ambas fases. La versión completa de la fuente queda en la instantánea privada del turno. El título, notas, vínculos e historial libre no forman parte de la valoración inicial. El jugador puede revelar el desenlace en su propia pregunta.
+
+Se guarda la guía v1 en web_workspace por partida y versión del acuerdo dentro del perfil. Los borradores y preferencias se indexan por hilo. En restauración se incorporan las entradas ausentes y prevalece la local en colisiones. Las copias anteriores sin estos campos no generan observaciones. Para revertir, conservar una copia actual y recuperar la copia previa en el lector anterior. El esquema estricto anterior puede rechazar preferencias nuevas y la copia previa no incluye cambios posteriores.
+
+### Criterio propuesto para el experimento D
+
+Antes de clasificar progreso hay que acordar la señal observable con el jugador. Para una salida de línea se requiere una alternativa real y evidencia de la oleada y del coste. Para una congelación, una descripción verificable de la oleada. Una baja o un objetivo por sí solos no son oportunidades. La pregunta neutra no da la respuesta. Una pista, ejemplo resuelto o solución anterior a la identificación impide acreditar reconocimiento espontáneo en ese caso. Reabrir o corregir una jugada conserva la oportunidad original. El conocimiento expresado no implica ejecución.
+
+Comparar únicamente la misma competencia, rol, campeón, parche, contexto y versión de ejercicio. Separar reconocimiento y ejecución, asistidos y autónomos. Una ejecución no observada queda excluida aunque el resultado sea favorable. Mostrar 0 de 2 cuando hubo dos ocasiones evaluables sin aciertos y «sin oportunidades» ante denominador cero. Una fuente corregida requiere nueva revisión. No asignar niveles ni atribuir causalidad. Quedan por acordar el mínimo de casos y la vigencia entre parches.
+
+### Cobertura pendiente
+
+No se amplía la ingestión. Daño acumulado no identifica una habilidad esquivada, un guardián no demuestra visibilidad efectiva y una posición a 720 no sitúa al jugador en 754. La integración con el reproductor y el experimento C siguen condicionados por las tareas de replays. El contraste con un proveedor simulado verifica la selección y las instrucciones. La calidad pedagógica requiere respuestas reales y el dictamen del jugador.
+
+## Experimentos reproducibles del segundo tramo
+
+Linux x64, Node 22.23.4. Desde web, ejecutar `npm test`. La prueba «decisión a 12:34» de `tests/coach-context.test.ts` usa SQLite con un proveedor simulado. Las pruebas de `tests/learning-evidence.test.ts` comparan fuentes y casos sintéticos en memoria.
+
+| Caso A | Evidencia y límite | Bytes UTF-8 |
+| --- | --- | --- |
+| Salida al río | Dos desenlaces, misma entrada inicial y consecuencias distintas. Muestras 720 y 780, objetivo 770 e instante 754. | Prompt inicial 696, contraste 1325, aclaración de retirada 700 |
+| Muerte densa | El selector anterior pierde la muerte 13. El nuevo la conserva en el puesto 12 y desplaza una entrada recuperable. En el puesto 12 original no hay omisiones. | JSON de evidencia anterior 6861 y ventana de contraste 1684 |
+| Congelación | Petición de pista, reconocimiento autónomo y rectificación en el experimento D. | Prompt con pista 683 |
+| Habilidad esquivada | Sin imagen ni evidencia del lanzamiento. Sigue abierta. | Prompt 686 |
+
+Diez solicitudes simuladas, una por pregunta. Ninguna consulta externa. Los bytes del prompt excluyen instrucciones, herramientas y transporte. Los paquetes de evidencia comparan proyecciones diferentes. Modelo real, coste y consumo desconocidos. Falta comparar a ciegas las tres variantes de respuesta del experimento A con el mismo presupuesto.
+
+B. En seis pares sintéticos se varió un hecho por pareja. El guardián común no distinguió ninguna. Añadir daño identificado distinguió el origen del impacto en una pareja. La posición de otro participante a 720 resolvió otra pregunta sobre ese mismo segundo. Siguieron abiertas la posición a 754, la atención al mapa, la diferencia entre esquiva y falta de lanzamiento y la oleada. Son contraejemplos construidos, sin estimación de frecuencia ni justificación para ampliar la ingestión.
+
+D. Dos perfiles con identificadores coincidentes, segundo cero, reintento, reapertura, corrección y fuente sustituida. El primer reconocimiento se rectifica a asistido. Una repetición sin pista no cuenta como caso autónomo. Otra serie ofrece un acierto de ejecución entre tres casos y dos reconocimientos con ejecución fallida en partidas distintas. Se propone ensayar la acción, sin atribuir causalidad. Dos partidas distintas solo activan la sugerencia experimental. El ensayo no fija un umbral de dominio ni escribe en el perfil. Antes de persistir, validar la identificación de oportunidades que compartan segundo y la continuidad de las rectificaciones.

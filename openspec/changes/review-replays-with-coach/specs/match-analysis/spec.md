@@ -24,3 +24,14 @@ El jugador SHALL poder asociar explícitamente una repetición oficial abierta e
 
 - **WHEN** se cierra una repetición vinculada y se vuelve a SoloQ Lab tras un minuto con la actualización al volver activada
 - **THEN** se desvincula la sesión y ese cierre no inicia consultas a Riot ni turnos del Coach
+
+#### Scenario: Acompañar la repetición sin acceso al reproductor
+
+- **WHEN** el jugador indica que está viendo una repetición sin control disponible y abre una jugada
+- **THEN** la revisión muestra el instante de decisión y desde dónde empezar a mirar hasta diez segundos antes, sin avanzar el reloj ni contactar con el juego
+- **AND** se suspende la actualización al volver mientras dure esa revisión y se conserva la pregunta de la jugada
+
+#### Scenario: Volver a ver la preparación
+
+- **WHEN** el jugador pide ver la preparación de una jugada con una repetición vinculada
+- **THEN** se salta diez segundos antes del punto, con mínimo de 0:00, sin mover el punto de conversación

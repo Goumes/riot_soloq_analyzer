@@ -217,19 +217,20 @@ test("revisar una decisión abre el objetivo correcto y prepara el coach sin bor
     .click();
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
   await expect(
-    detail.getByRole("tab", { name: "Revisión y notas" }),
+    detail.getByRole("tab", { name: "Revisión", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await expect(detail.getByLabel("Vincular a un objetivo")).toHaveValue(
     profile.goalId,
   );
   await detail
-    .getByLabel("¿Qué ocurrió y qué información tenías?", { exact: true })
+    .getByLabel("Nota rápida", { exact: true })
     .fill("Revisé las amenazas antes de avanzar y elegí retirarme.");
+  await detail.getByText("Ajustar detalles", { exact: true }).click();
   await detail
     .getByLabel("¿Aplicaste el ejercicio?", { exact: true })
     .selectOption("yes");
   await detail
-    .getByRole("button", { name: "Guardar reflexión", exact: true })
+    .getByRole("button", { name: "Guardar nota", exact: true })
     .click();
   await expect(
     detail.getByText(
@@ -646,10 +647,10 @@ test("el teclado queda en los diálogos y Atrás recupera la pantalla y el foco"
   await detail.getByRole("tab", { name: "Resumen", exact: true }).focus();
   await page.keyboard.press("ArrowRight");
   await expect(
-    detail.getByRole("tab", { name: "Cronología", exact: true }),
+    detail.getByRole("tab", { name: "Revisión", exact: true }),
   ).toBeFocused();
   await expect(
-    detail.getByRole("tab", { name: "Cronología", exact: true }),
+    detail.getByRole("tab", { name: "Revisión", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   for (let i = 0; i < 18; i++) {
     await page.keyboard.press("Tab");
@@ -979,7 +980,7 @@ test("un ejercicio de decisiones muestra su revisión, sus eventos y una lectura
   await moment.click();
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
   await expect(
-    detail.getByRole("tab", { name: "Cronología", exact: true }),
+    detail.getByRole("tab", { name: "Revisión", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
   await detail.getByRole("button", { name: "Cerrar detalle" }).click();
   expect(
@@ -1090,7 +1091,9 @@ test("el indicador filtrado recupera el foco desde el Plan y tras recargar", asy
   await evidence.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Detalle de partida" });
   const video = await makeSyntheticVideo(page);
-  await dialog.getByRole("tab", { name: "Vídeo", exact: true }).press("Enter");
+  await dialog
+    .getByRole("tab", { name: "Revisión", exact: true })
+    .press("Enter");
   await checkOfflineVideo(page, dialog, video);
   await dialog
     .getByRole("button", { name: /Ver objetivo en el Plan/ })

@@ -1,4 +1,5 @@
 "use client";
+import { ContextChat } from "./coach-chat";
 import { useWorkspaceState } from "@/lib/client/workspace";
 import { trainingPopulation } from "@/lib/domain/training-reading";
 import { useRef, useState } from "react";
@@ -346,6 +347,9 @@ export function PersonalPlan(
   props: Props & Pick<ViewProps, "navigate"> & { goal: Goal },
 ) {
   const { goal, openMatch } = props;
+  const practice = trainingPopulation(goal.agreement!, props.data.matches)
+    .practice.slice(-5)
+    .map((m) => m.match_id);
   const [reviews, setReviews] = useState<ChatThread[]>();
   async function showReviews() {
     const profile = props.data.active_profile_id;
@@ -374,6 +378,20 @@ export function PersonalPlan(
         {goal.focus}
       </h2>
       <AgreementSummary terms={goal.agreement!.terms} view={props} />
+      {goal.status === "active" && (
+        <ContextChat
+          {...props}
+          context={{
+            label: "Entrenamiento · " + goal.focus,
+            match_ids: practice,
+            goal_ids: [goal.id],
+            training_turn: {
+              mode: practice.length ? "session" : "prepare",
+              agreementId: goal.agreement!.id,
+            },
+          }}
+        />
+      )}
       <TrainingOutcome {...props} agreementShown />
       <Button variant="ghost" onClick={showReviews}>
         Consultar jugadas del ejercicio

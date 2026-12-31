@@ -124,7 +124,7 @@ test("el servicio solo acepta órdenes cerradas para una partida terminada", asy
   };
   const repo = {
     profileId: "a",
-    match: async () => match,
+    replayMatch: async () => match,
   } as unknown as Repository;
   const send = (data: unknown) =>
     controlReplay(
@@ -188,7 +188,7 @@ test("una petición retrasada del perfil anterior no reemplaza el vínculo nuevo
   const match = Promise.withResolvers<object>();
   const repo = {
     profileId: "a",
-    match: () => match.promise,
+    replayMatch: () => match.promise,
   } as unknown as Repository;
   const old = controlReplay(
     new Request("http://localhost", {

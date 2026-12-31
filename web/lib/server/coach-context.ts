@@ -740,7 +740,7 @@ export async function buildPlayerContext(
         : !a ||
           thread.goal_ids.length !== 1 ||
           turn.agreementId !== a.id ||
-          !focus.length ||
+          (turn.mode === "prepare" ? focus.length > 0 : !focus.length) ||
           eligible.size !== focus.length ||
           (turn.mode === "brief" && focus.length !== 1))
     )

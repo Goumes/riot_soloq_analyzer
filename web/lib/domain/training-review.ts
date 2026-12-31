@@ -255,6 +255,7 @@ export interface TrainingMomentsResult {
 export function trainingMoments(
   detail: MatchDetail,
   sources: string[],
+  limit = 3,
 ): TrainingMoment[] {
   const { timeline } = reviewEventEvidence(detail);
   if (!timeline) return [];
@@ -297,5 +298,5 @@ export function trainingMoments(
         });
   return [...new Map(items.map((m) => [m.reference_id, m])).values()]
     .sort((a, b) => b.seconds - a.seconds)
-    .slice(0, 3);
+    .slice(0, limit);
 }

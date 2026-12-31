@@ -1,5 +1,7 @@
 "use client";
 import { MessageSquareText } from "lucide-react";
+import { api, currentProfileId } from "@/lib/client/api";
+import type { ChatThread } from "@/lib/domain/chat";
 import { useState } from "react";
 import { useWorkspaceState } from "@/lib/client/workspace";
 import type { EvolutionScope } from "@/lib/domain/evolution-scope";
@@ -22,6 +24,11 @@ export function CoachReviewAction({
   question?: string;
   evolutionScope?: EvolutionScope;
 }) {
+  const [contexts] = useWorkspaceState("coach.contexts", {});
+  const [selected, newConversation] = useWorkspaceState(
+    "coach.selectedThread",
+    "",
+  );
   const [, setMode] = useWorkspaceState("coach.mode", "chat");
   const [, setMatches] = useWorkspaceState("coach.matchIds", []);
   const [, setGoals] = useWorkspaceState("coach.goalIds", []);
@@ -40,7 +47,7 @@ export function CoachReviewAction({
     <>
       <Button
         variant="secondary"
-        onClick={() => {
+        onClick={async () => {
           const existing = attachedEvolution
             ? draft.replace(attachedEvolution.prompt, "").trim()
             : draft;
@@ -52,6 +59,22 @@ export function CoachReviewAction({
             return;
           }
           setDraftLimit(false);
+          if (selected) {
+            const profile = currentProfileId();
+            const list = await api<ChatThread[]>(
+              "/api/coach/threads",
+              {},
+              profile,
+            ).catch(() => []);
+            if (profile !== currentProfileId()) return;
+            const target = list.find((t) => t.id === selected);
+            if (
+              !target ||
+              target.review ||
+              Object.values(contexts).some((c) => c.thread === selected)
+            )
+              newConversation("");
+          }
           setMode("chat");
           setMatches(matchIds.slice(0, 30));
           setGoals(goal ? [goal.id] : []);

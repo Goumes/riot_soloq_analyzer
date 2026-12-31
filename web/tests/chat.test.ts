@@ -2212,10 +2212,10 @@ test("una jugada fija el tiempo, distingue hipótesis de confirmaciones y no com
     );
   };
   const first = await ask(thread.id, "¿Tenía visión del arbusto del dragón?");
-  assert.equal(first.packet.review.seconds, 754);
+  assert.equal(first.packet.window.seconds, 754);
   assert.equal(first.packet.images_received, 0);
-  assert.equal(first.packet.coverage, "missing");
-  assert.deepEqual(first.previous_reviews, []);
+  assert.equal(first.packet.window.coverage, "missing");
+  assert.deepEqual(first.packet.dialogue, []);
   assert.match(String(bridge.calls[0].instructions), /no has visto imágenes/);
   const messages = (await chatDetail(deps, thread.id)).messages;
   assert.equal(bridge.calls.length, 1);
@@ -2370,4 +2370,27 @@ test("el catálogo visual y el transporte se verifican por separado sin perder l
     }).success,
     false,
   );
+});
+
+test("el puente mide el cuerpo completo en bytes y no envía ni reintenta un exceso", async () => {
+  let calls = 0;
+  const bridge = new HttpCoachBridge(
+    "http://127.0.0.1:8767",
+    "a".repeat(64),
+    async (_input, init) => {
+      calls++;
+      assert.equal(Buffer.byteLength(String(init?.body)), 2_000_000);
+      return new Response("ok");
+    },
+  );
+  const turn = { prompt: "¿Qué pasó?", run_id: "example", instructions: "" };
+  turn.instructions = "a".repeat(
+    2_000_000 - Buffer.byteLength(JSON.stringify(turn)),
+  );
+  await bridge.turn(turn);
+  await assert.rejects(
+    bridge.turn({ ...turn, prompt: "¿Qué pasó?ñ" }),
+    /supera el límite/,
+  );
+  assert.equal(calls, 1);
 });

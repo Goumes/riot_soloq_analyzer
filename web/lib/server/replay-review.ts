@@ -108,15 +108,16 @@ export async function relatedReviews(
       const snapshot = snapshotId ? await chats.snapshot(snapshotId) : null;
       const packet = snapshot?.packet as
         { review_version?: unknown } | undefined;
+      const version = packet?.review_version ?? snapshot?.review_version;
       const currentVersion = (
         await repo.match(entry.link.match_id, { includeEvidenceVersion: true })
       )?.evidence_version;
       return {
         ...entry,
         evidence_status:
-          !currentVersion || !packet?.review_version
+          !currentVersion || !version
             ? "unknown"
-            : packet.review_version === currentVersion
+            : version === currentVersion
               ? "current"
               : "corrected",
       };

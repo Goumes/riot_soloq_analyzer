@@ -44,11 +44,26 @@ export async function verifyReview(page, entry, matchIds) {
   await page.locator(".history-panel .match-row").first().click();
 
   const detail = page.getByRole("dialog", { name: "Detalle de partida" });
-  await detail.getByRole("tab", { name: "Cronología", exact: true }).click();
+  await detail.getByRole("tab", { name: "Revisión", exact: true }).click();
+  await detail.getByRole("button", { name: "Cronología", exact: true }).click();
   await expect(
     detail.getByRole("heading", { name: "Eventos de la partida", exact: true }),
   ).toBeVisible();
-  await detail.getByRole("tab", { name: "Vídeo", exact: true }).click();
+  const button = (name) => detail.getByRole("button", { name, exact: true });
+  await button("Estoy viendo la repetición").click();
+  await expect(detail.getByText(/Control manual/)).toBeVisible();
+  await button(/^Notas/).click();
+  const text = "Nota temporal de revisión en WebView2";
+  await detail.getByLabel("Nota rápida").fill(text);
+  await button("Guardar nota").click();
+  const note = detail.locator(".saved-note").filter({ hasText: text });
+  await note.getByRole("button", { name: "Eliminar nota" }).click();
+  await note.getByRole("button", { name: "Sí, eliminar" }).click();
+  await expect(note).toHaveCount(0);
+  await expect(detail.getByLabel("Nota rápida")).toBeVisible();
+  await button("Terminar revisión manual").click();
+  await detail.getByText("Opciones de revisión", { exact: true }).click();
+  await detail.getByText("Grabación propia", { exact: true }).click();
   const playback = await checkOfflineVideo(page, detail, video);
   await detail.getByRole("button", { name: "Cerrar detalle" }).click();
 
@@ -64,6 +79,7 @@ export async function verifyReview(page, entry, matchIds) {
   assert.equal(backup.suggestedFilename(), "soloq-lab-respaldo-completo.json");
   const document = JSON.parse(await readFile(await backup.path(), "utf8"));
   assert.equal(document.schema_version, 3);
+  assert.equal(JSON.stringify(document).includes(text), false);
   assert.equal(document.player.riot_id, "Synthetic#TEST");
   assert.deepEqual(
     document.matches.map(({ match_id }) => match_id).sort(),

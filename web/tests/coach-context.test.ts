@@ -74,7 +74,9 @@ async function setup(t: { after(fn: () => void): void }, games = 40) {
       return new Response(
         JSON.stringify({
           type: "done",
-          text: "Respuesta sintética, sin hechos inventados.",
+          text: String(value.prompt).endsWith("¿Salgo al dragón?")
+            ? "¿Hacia dónde iba la oleada?"
+            : "Respuesta sintética, sin hechos inventados.",
         }) + "\n",
       );
     },
@@ -1126,4 +1128,334 @@ test("ventanas de bajas propias separan cobertura, empates, ceros y extremos inc
   );
   assert.equal(result.post_kill_coverage, 1);
   assert.equal(result.examples[0].post_kill?.length, 3);
+});
+
+test("decisión a 12:34 · el proveedor solo distingue los desenlaces al contrastar", async (t) => {
+  const { decisionWindow } = await import("../lib/domain/decision-review.ts");
+  const { repo, seed, deps, calls } = await setup(t, 1);
+  const match = (await repo.match(seed.matches[0].match_id))!;
+  const timeline = match.timeline!;
+  const review = {
+    version: 1 as const,
+    match_id: match.match_id,
+    seconds: 754,
+  };
+  const detail = {
+    ...match,
+    kills: 0,
+    deaths: 0,
+    assists: 0,
+    game_duration_seconds: 1800,
+    evidence_version: "v1",
+    timeline: {
+      ...timeline,
+      data_quality: { valid_for_event_metrics: true },
+      snapshots: [0, 720, 780, 1800].map((timestamp_seconds) => ({
+        ...timeline.snapshots[0],
+        timestamp_seconds,
+        snapshot_id: "sample" + timestamp_seconds,
+      })),
+      events: [
+        {
+          event_id: "before",
+          type: "WARD_PLACED",
+          timestamp_seconds: 710,
+          state_after: "FUTURO",
+        },
+        { event_id: "same", type: "ITEM_PURCHASED", timestamp_seconds: 754.5 },
+        {
+          event_id: "dragon",
+          type: "ELITE_MONSTER_KILL",
+          timestamp_seconds: 770,
+          killer_team_id: 100,
+        },
+      ],
+    },
+  };
+  const event = detail.timeline.events[2];
+  t.mock.method(repo, "match", async () => detail);
+  const thread = await createChatThread(deps, { review, title: "FUTURO" });
+  const before = decisionWindow(detail, review, false);
+  assert.equal(before.before?.offset_seconds, -34);
+  assert.equal(before.events.length, 1);
+  assert.equal(decisionWindow(detail, { seconds: 0 }, false).before, null);
+  assert.equal(
+    decisionWindow({ ...detail, timeline: null }, review, false).omitted,
+    null,
+  );
+  assert.equal(
+    decisionWindow({ ...detail, deaths: 1 }, review, false).coverage,
+    "scoreboard",
+  );
+  const malformed = structuredClone(detail);
+  Object.assign(malformed.timeline.events[0], {
+    type: { result: "FUTURO" },
+    assisting_participant_ids: [{ result: "FUTURO" }],
+  });
+  Object.assign(malformed.timeline.snapshots[1], {
+    player: { x: { result: "FUTURO" } },
+    team_state: { gold_diff: { result: "FUTURO" } },
+  });
+  assert.doesNotMatch(
+    JSON.stringify(decisionWindow(malformed, review, false)),
+    /FUTURO/,
+  );
+  const after = decisionWindow(detail, review, true);
+  assert.equal(after.after?.timestamp_seconds, 780);
+  assert.equal(after.events[1].phase, "uncertain");
+  const original = deps.bridge.turn.bind(deps.bridge);
+  deps.bridge.turn = async (input) => {
+    await assert.rejects(
+      runCoachTool(deps, thread.id, "get_match", { match_id: match.match_id }),
+      /solo admite/,
+    );
+    return original(input);
+  };
+  async function ask(
+    phase: "initial" | "contrast",
+    method: "direct" | "explain" | "question" | "hint" = "direct",
+    content = "Quería ir al río. ¿Qué coste tenía salir?",
+  ) {
+    const n = calls.length;
+    const response = await sendChatMessage(deps, thread.id, {
+      content,
+      client_request_id: crypto.randomUUID(),
+      decision: { phase, method },
+    });
+    await response.text();
+    assert.equal(calls.length, n + 1);
+    return String(calls.at(-1)!.prompt);
+  }
+  const plan = await repo.context();
+  const first = await ask("initial");
+  assert.doesNotMatch(
+    first,
+    /FUTURO|770|780|ITEM_PURCHASED|"win"|Respuesta sintética/,
+  );
+  const contrast = await ask("contrast");
+  assert.match(contrast, /Respuesta sintética/);
+  assert.match(String(calls.at(-1)!.instructions), /criterio medible/);
+  assert.deepEqual(await repo.context(), plan);
+  event.killer_team_id = 200;
+  detail.win = !detail.win;
+  detail.evidence_version = "v2";
+  assert.equal(await ask("initial"), first);
+  assert.notEqual(await ask("contrast"), contrast);
+  for (const method of ["explain", "question", "hint"] as const) {
+    await ask("initial", method);
+    assert.notEqual(calls.at(-1)!.instructions, calls[0].instructions);
+  }
+  const fight = await ask(
+    "initial",
+    "direct",
+    "¿Esquivé la habilidad en la pelea?",
+  );
+  assert.doesNotMatch(fight, /damage_details|state_after|770|780/);
+  const freeze = await ask(
+    "initial",
+    "hint",
+    "¿Cómo reconozco una congelación?",
+  );
+  assert.match(freeze, /congelación/);
+  const clarification = await ask(
+    "initial",
+    "direct",
+    "Quería cubrir la retirada. No recuerdo la oleada.",
+  );
+  assert.doesNotMatch(clarification, /770|780/);
+  assert.match(clarification, /congelación/);
+  const natural = async (content: string, id = thread.id) => {
+    await (
+      await sendChatMessage(deps, id, {
+        client_request_id: crypto.randomUUID(),
+        content,
+      })
+    ).text();
+    return JSON.parse(
+      String(calls.at(-1)!.prompt)
+        .split("<coaching_data_json>")[1]
+        .split("</coaching_data_json>")[0],
+    ).packet;
+  };
+  const other = await createChatThread(deps, { review });
+  await natural("¿Salgo al dragón?");
+  await natural("Otra jugada", other.id);
+  const memory = await natural("No lo recuerdo");
+  assert.equal(memory.decision.method, "direct");
+  assert.equal(memory.dialogue.at(-1).coach, "¿Hacia dónde iba la oleada?");
+  assert.doesNotMatch(JSON.stringify(memory), /Otra jugada/);
+  assert.equal((await natural("Dame una pista")).decision.method, "hint");
+  assert.equal((await natural("Explícamelo tú")).decision.method, "direct");
+  const later = await natural(
+    "Ahora veamos qué pasó y qué podría haber hecho mejor",
+  );
+  assert.equal(later.decision.phase, "contrast");
+  assert.equal(later.window.after.timestamp_seconds, 780);
+  const resumed = await natural("No me acuerdo");
+  assert.doesNotMatch(
+    JSON.stringify(resumed),
+    /Otra jugada|770|780|veamos qué pasó|FUTURO/,
+  );
+  assert.match(JSON.stringify(resumed), /cubrir la retirada/);
+  assert.equal(
+    (await natural("No me digas qué pasó después")).decision.phase,
+    "initial",
+  );
+  await assert.rejects(
+    sendChatMessage(deps, thread.id, {
+      content: "lista",
+      client_request_id: crypto.randomUUID(),
+      suggest_moments: "all",
+    }),
+    /retrospectiva/,
+  );
+  const dense = {
+    ...detail,
+    deaths: 1,
+    timeline: {
+      ...detail.timeline,
+      events: [
+        ...Array.from({ length: 12 }, (_, i) => ({
+          event_id: String(i),
+          type: "WARD_PLACED",
+          timestamp_seconds: 700 + i,
+        })),
+        {
+          event_id: "death",
+          type: "CHAMPION_KILL",
+          timestamp_seconds: 754,
+          victim_participant_id: detail.participant_id,
+        },
+      ],
+    },
+  };
+  const point = { ...review, event_id: "death" };
+  const old = await coachingEvidence(
+    repo,
+    match.match_id,
+    { at_seconds: 754 },
+    dense,
+  );
+  const selected = decisionWindow(dense, point, true);
+  assert.ok(
+    old && old.events && !old.events.some((e) => e.event_id === "death"),
+  );
+  assert.equal(selected.events[11].selected, true);
+  assert.equal(selected.omitted, 1);
+  const twelfth = structuredClone(dense);
+  twelfth.timeline.events.shift();
+  assert.equal(decisionWindow(twelfth, point, true).events[11].selected, true);
+  assert.equal(decisionWindow(twelfth, point, true).omitted, 0);
+  assert.equal(
+    decisionWindow(dense, point, true, 1).events[0].timestamp_seconds,
+    700,
+  );
+  const burst = structuredClone(dense);
+  burst.timeline.events.push(
+    ...Array.from({ length: 47 }, (_, i) => ({
+      event_id: "buy" + i,
+      type: "ITEM_PURCHASED",
+      timestamp_seconds: 751 + i / 20,
+    })),
+  );
+  burst.timeline.events.push({
+    event_id: "later-buy",
+    type: "ITEM_PURCHASED",
+    timestamp_seconds: 783,
+  });
+  const contrastBurst = decisionWindow(burst, point, true);
+  assert.ok(contrastBurst.events.some((e) => e.selected));
+  assert.ok(
+    contrastBurst.events.some(
+      (e) => e.phase === "after" && e.timestamp_seconds === 783,
+    ),
+  );
+  const prior = decisionWindow(burst, point, false);
+  assert.ok(prior.events.every((e) => e.phase === "before"));
+  assert.equal(prior.events.length, 12);
+  assert.ok(prior.events.some((e) => e.timestamp_seconds === 711));
+  t.diagnostic(
+    JSON.stringify({
+      initialBytes: Buffer.byteLength(first),
+      contrastBytes: Buffer.byteLength(contrast),
+      oldDenseBytes: Buffer.byteLength(JSON.stringify(old)),
+      denseBytes: Buffer.byteLength(JSON.stringify(selected)),
+      requests: calls.length,
+      fightBytes: Buffer.byteLength(fight),
+      freezeBytes: Buffer.byteLength(freeze),
+      clarificationBytes: Buffer.byteLength(clarification),
+    }),
+  );
+});
+
+test("una nota solo entra en el contraste de su instante y se revisa tras una corrección", async (t) => {
+  const { repo, seed, deps, calls } = await setup(t, 1);
+  const match_id = seed.matches[0].match_id;
+  const stamp = new Date().toISOString();
+  const note = {
+    id: "note-zero",
+    match_id,
+    event_id: null,
+    goal_id: null,
+    timestamp_seconds: 0,
+    kind: "reflection" as const,
+    body: "PERDIMOS_RÍO",
+    decision: "INTENCIÓN_PROPIA",
+    exercise_applied: null,
+    vod_url: "https://example.org/privado",
+    vod_offset_seconds: 0,
+    created_at: stamp,
+    updated_at: stamp,
+  };
+  await repo.saveAnnotation(note);
+  const thread = await createChatThread(deps, {
+    review: { version: 1, match_id, seconds: 0, annotation_id: note.id },
+  });
+  async function ask(phase: "initial" | "contrast", content: string) {
+    const response = await sendChatMessage(deps, thread.id, {
+      content,
+      client_request_id: crypto.randomUUID(),
+      decision: { phase, method: "direct" },
+    });
+    await response.text();
+    return String(calls.at(-1)!.prompt);
+  }
+  assert.doesNotMatch(
+    await ask("initial", "¿Qué opciones tenía?"),
+    /PERDIMOS|INTENCIÓN_PROPIA|privado/,
+  );
+  const contrast = await ask("contrast", "CONTRASTE_ANTIGUO");
+  assert.match(contrast, /PERDIMOS_RÍO/);
+  assert.match(contrast, /INTENCIÓN_PROPIA/);
+  assert.doesNotMatch(contrast, /privado/);
+  await repo.saveAnnotation({ ...note, body: "CORRECCIÓN" });
+  const updated = await ask("contrast", "¿Qué pasó después?");
+  assert.match(updated, /CORRECCIÓN/);
+  assert.doesNotMatch(updated, /PERDIMOS|CONTRASTE_ANTIGUO/);
+  await repo.saveAnnotation({ ...note, timestamp_seconds: 1 });
+  assert.doesNotMatch(
+    await ask("contrast", "Revisa de nuevo"),
+    /PERDIMOS|CORRECCIÓN|INTENCIÓN_PROPIA/,
+  );
+});
+
+test("el contraste solo se abre ante una petición explícita, incluso si se pide una mejora", async () => {
+  const { reviewIntent } = await import("../lib/domain/decision-review.ts");
+  for (const text of [
+    "Veamos qué pasó",
+    "Ahora veamos qué pasó y qué podría haber hecho mejor",
+    "Ahora, veamos qué pasó después y qué puedo mejorar.",
+    "Por favor, dime el desenlace y qué debería haber hecho diferente",
+    "¿Qué ocurrió después y qué practicarías?",
+  ])
+    assert.equal(reviewIntent(text).phase, "contrast", text);
+  for (const text of [
+    "No veamos qué pasó",
+    "¿Qué podría haber hecho mejor?",
+    "Ahora no me digas qué pasó después",
+    "Veamos qué pasó sin contar el desenlace",
+    "Si te pregunto qué ocurrió después, dame una pista",
+    "No lo recuerdo",
+  ])
+    assert.equal(reviewIntent(text).phase, "initial", text);
 });

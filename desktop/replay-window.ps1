@@ -164,9 +164,9 @@ public static class ReplayWindow {
     }
 
     // EOF also ends the lease if Node cancels the capture or the parent exits.
-    public static bool WaitForParent(string key) {
+    public static bool WaitForParent(string key, System.IO.TextReader channel) {
         IntPtr window = new IntPtr(long.Parse(key.Split(':')[0]));
-        var closed = System.Threading.Tasks.Task.Run(() => Console.ReadLine());
+        var closed = System.Threading.Tasks.Task.Run(() => channel.ReadLine());
         var elapsed = System.Diagnostics.Stopwatch.StartNew();
         do {
             if (GetForegroundWindow() == window) return false;
@@ -324,7 +324,13 @@ function Wait-WindowState($Identity, $Minimized) {
 function Invoke-WindowGuard {
     if (![Console]::IsInputRedirected -or ![Console]::IsOutputRedirected) { throw 'pipe' }
     $key = Get-StableWindow
-    if (!$key.EndsWith(':min') -or [Console]::ReadLine() -cne $key) { throw 'window' }
+    if (!$key.EndsWith(':min')) { throw 'not minimized' }
+    # StandardInput can emit a UTF-8 preamble on Windows PowerShell. Read
+    # the ASCII key independently of the detached process's console code page.
+    $channel = [IO.StreamReader]::new([Console]::OpenStandardInput(), [Text.Encoding]::UTF8, $true)
+    $received = $channel.ReadLine()
+    if ($null -eq $received) { throw 'closed channel' }
+    if ($received -cne $key) { throw 'window mismatch' }
     $identity = $key.Substring(0,$key.Length-3)
     $gameId = [uint32]$env:SOLOQ_WINDOW_INSTANCE.Split('-')[0]
     Assert-ReplayWindow $key
@@ -333,7 +339,7 @@ function Invoke-WindowGuard {
     try {
         Wait-WindowState $identity $false
         [Console]::WriteLine('ready')
-        $owned = [ReplayWindow]::WaitForParent($key)
+        $owned = [ReplayWindow]::WaitForParent($key,$channel)
     } finally {
         if (!$owned) { throw 'foreground' }
         $current = @(Get-ReplaySample)

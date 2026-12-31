@@ -1,5 +1,11 @@
 # Verificación de la repetición oficial
 
+## Cancelación y cambio de perfil
+
+El 31 de diciembre de 2026 el jugador confirmó ambos recorridos en Windows x64 con el clon local `1b51135` (web compilada desde `c059486`, auxiliar de `cbb66cd`). Al pulsar **Cancelar selección** durante la captura, la repetición siguió en pausa y no apareció una imagen tardía. Tras añadir una captura, cambiar de perfil y volver al original, la selección estaba vacía.
+
+League se probó detrás de SoloQ. El jugador no podía minimizar el juego. En [Windows 2025 x64 de la PR #96](https://github.com/Goumes/riot_soloq_analyzer/actions/runs/52957004443/job/163960418019), `ea8cffd` pasó la captura sintética y la restitución del mismo formulario minimizado al cerrar el canal antes y después de la señal de disponibilidad. El ensayo automatizado de Chromium con reproductor simulado verificó la cancelación, el descarte ante fallo y la ausencia de inferencias. El envío al Coach queda pendiente en 3.2.
+
 ## Probar la miniatura local
 
 El 31 de diciembre de 2026 el jugador confirmó en el clon local de Windows x64 preparado en `4d04faa` que el visor ocupa la ventana completa y que la imagen de 480 × 270 es ilegible. En Linux x64, Node 22.23.4 y Chromium, el ensayo con SQLite y reproductor simulado pasó en el clon y en #96 `d562f0d` con teclado, pérdida del vínculo y cambio de perfil. Con una fuente sintética 16:9 en el clon, las cuatro esquinas quedaron visibles a 1238 × 696, 1782 × 1002 y 882 × 496 en ventanas de 1366 × 768, 1920 × 1080 y 900 × 1000 respectivamente. La ampliación conserva el encuadre pero no recupera los detalles perdidos al reducir. La prueba de mayor resolución se recoge a continuación.

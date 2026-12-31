@@ -268,6 +268,46 @@ try {
         ).toHaveText(["Quitar 12:30", "Quitar 12:34", "Quitar 12:40"]);
         await at(770, "12:50");
         await expect(add).toBeDisabled();
+        const zoom = detail.getByRole("button", {
+          name: "Ampliar captura 12:34",
+        });
+        await zoom.focus();
+        await page.keyboard.press("Enter");
+        const viewer = page.getByRole("dialog", { name: "Captura 12:34" });
+        const close = viewer.getByRole("button", { name: "Cerrar" });
+        await expect(close).toBeFocused();
+        const originalSize = page.viewportSize();
+        for (const [width, height] of [
+          [1366, 768],
+          [1920, 1080],
+          [900, 1000],
+        ]) {
+          await page.setViewportSize({ width, height });
+          const canvas = viewer.getByRole("img");
+          await expect(canvas).toHaveCSS("object-fit", "contain");
+          const bounds = await canvas.boundingBox();
+          assert.ok(bounds.width >= width - 33 && bounds.height >= height - 89);
+          assert.ok(
+            bounds.x >= 0 &&
+              bounds.y >= 56 &&
+              bounds.x + bounds.width <= width &&
+              bounds.y + bounds.height <= height,
+          );
+          assert.deepEqual(
+            await canvas.evaluate((el) =>
+              Array.from(el.getContext("2d").getImageData(0, 0, 1, 1).data),
+            ),
+            [70, 100, 150, 255],
+          );
+        }
+        await page.setViewportSize(originalSize);
+        await page.keyboard.press("Escape");
+        await expect(viewer).toHaveCount(0);
+        await expect(zoom).toBeFocused();
+        await zoom.click();
+        await close.click();
+        await expect(zoom).toBeFocused();
+        await expect(image).toHaveCount(3);
         assert.equal(captures, 3);
         await click("Quitar 12:34");
         await expect(image).toHaveCount(2);
@@ -327,12 +367,14 @@ try {
         await page.evaluate(() => {
           window.returnPhase = "review";
         });
+        await zoom.click();
+        await expect(viewer).toBeVisible();
         await away();
         let switchedProfile;
         if (process.argv.includes("--switch-profile")) {
           // A second local session changes the active profile while the
           // original review still has a thumbnail for the same match.
-          await expect(image).toHaveCount(1);
+          await expect(viewer).toBeVisible();
           const post = (path, body) =>
             client(new URL("api/" + path, entry), {
               method: "POST",
@@ -364,6 +406,7 @@ try {
         }
         await expect(detail.getByText(/Se perdió el vínculo/)).toBeVisible();
         await expect(image).toHaveCount(0);
+        await expect(viewer).toHaveCount(0);
         const closed = requests;
         await page.clock.fastForward(61000);
         await back();

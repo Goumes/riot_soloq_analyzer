@@ -136,8 +136,8 @@ function previewPixels(bytes) {
     if (
       !width ||
       !height ||
-      width > 320 ||
-      height > 180 ||
+      width > 480 ||
+      height > 270 ||
       bytes.length !== 4 + 4 * width * height
     )
       return;

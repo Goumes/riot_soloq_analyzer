@@ -22,6 +22,7 @@ El jugador SHALL poder abrir desde su perfil una repetición oficial en Windows 
 - **WHEN** durante los ensayos del candidato el jugador pide una vista previa de la repetición vinculada y pausada
 - **THEN** el host SHALL limitarla a la única ventana verificada y al mismo reloj antes y después, sin cambiar la reproducción ni consultar al Coach
 - **AND** SHALL descartar resultados dudosos y permitir borrar la miniatura sin conservarla en el historial
+- **AND** el jugador SHALL poder ver cada captura completa en un visor que ocupe la ventana, conserve las proporciones al redimensionar y devuelva el foco a la miniatura con Escape o Cerrar, sin solicitar otra captura ni iniciar una consulta
 
 #### Scenario: Comprobar la ventana sin obtener imágenes
 

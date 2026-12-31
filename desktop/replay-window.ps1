@@ -95,10 +95,10 @@ public static class ReplayWindow {
     public static byte[] Thumbnail(byte[] bgra, int width, int height) {
         if (width < 1 || height < 1 || width > 3840 || height > 2160 ||
             bgra.Length != width * height * 4) throw new ArgumentException();
-        double scale = Math.Min(1, Math.Min(320.0 / width, 180.0 / height));
+        double scale = Math.Min(1, Math.Min(480.0 / width, 270.0 / height));
         int w = Math.Max(1, (int)(width * scale)), h = Math.Max(1, (int)(height * scale));
         byte[] result = new byte[4 + w * h * 4];
-        result[0] = (byte)w; result[1] = (byte)(w >> 8); result[2] = (byte)h;
+        result[0] = (byte)w; result[1] = (byte)(w >> 8); result[2] = (byte)h; result[3] = (byte)(h >> 8);
         for (int y = 0; y < h; y++) {
             int row = ((2*y+1) * height / (2*h)) * width;
             for (int x = 0; x < w; x++) {
@@ -342,7 +342,7 @@ if ($SelfTest) {
     $rgb = [ReplayWindow]::Thumbnail([byte[]]@(1,2,3,255),1,1)
     if (($rgb -join ',') -ne '1,0,1,0,3,2,1,255') { throw 'rgba' }
     $large = [ReplayWindow]::Thumbnail([byte[]]::new(4*2560*1440),2560,1440)
-    if ($large.Length -ne (4+320*180*4)) { throw 'bounds' }
+    if ($large.Length -ne (4+480*270*4) -or ($large[0..3] -join ',') -ne '224,1,14,1') { throw 'bounds' }
     if ([ReplayWindow]::StyleKnown(0,5) -or ![ReplayWindow]::StyleKnown(0,0)) { throw 'style' }
     $base = @(42,42,1,7,$true,$false,$false,0,0,1600,900)
     function Get-TestKey($a) {

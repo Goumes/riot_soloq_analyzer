@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReplayState } from "@/lib/domain/replay-control";
 import { Button, clock } from "./shared";
 
@@ -101,7 +102,7 @@ export function ReplayCaptures({
         <ul>
           {frames.map((frame) => (
             <li key={frame.time}>
-              <ReplayThumbnail image={frame.image} />
+              <ReplayThumbnail image={frame.image} time={frame.time} />
               <Button
                 variant="ghost"
                 disabled={preparing}
@@ -138,9 +139,12 @@ export function ReplayCaptures({
 
 function ReplayThumbnail({
   image,
+  time,
 }: {
+  time: number;
   image: Extract<ReplayState["preview"], { rgba: string }>;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -157,13 +161,82 @@ function ReplayThumbnail({
     return () => ctx.clearRect(0, 0, canvas.width, canvas.height);
   }, [image]);
   return (
-    <canvas
-      aria-label="Vista previa de la repetición"
-      role="img"
-      ref={ref}
-      width={image.width}
-      height={image.height}
-      style={{ display: "block", maxWidth: "100%", height: "auto" }}
-    />
+    <>
+      <button
+        type="button"
+        className="replay-zoom"
+        aria-haspopup="dialog"
+        aria-label={`Ampliar captura ${clock(time)}`}
+        onClick={() => setExpanded(true)}
+      >
+        <canvas
+          aria-label="Vista previa de la repetición"
+          role="img"
+          ref={ref}
+          width={image.width}
+          height={image.height}
+        />
+        <span>Ampliar · {clock(time)}</span>
+      </button>
+      {expanded && (
+        <ReplayViewer
+          source={ref}
+          time={time}
+          onClose={() => setExpanded(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function ReplayViewer({
+  source,
+  time,
+  onClose,
+}: {
+  source: React.RefObject<HTMLCanvasElement | null>;
+  time: number;
+  onClose: () => void;
+}) {
+  const panel = useRef<HTMLDialogElement>(null);
+  const surface = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const dialog = panel.current;
+    const canvas = surface.current;
+    const thumbnail = source.current;
+    const ctx = canvas?.getContext("2d");
+    if (!dialog || !canvas || !thumbnail || !ctx) return;
+    canvas.width = thumbnail.width;
+    canvas.height = thumbnail.height;
+    ctx.drawImage(thumbnail, 0, 0);
+    dialog.showModal();
+    return () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      dialog.close();
+    };
+  }, [source]);
+  return (
+    <dialog
+      ref={panel}
+      role="dialog"
+      aria-modal="true"
+      className="replay-viewer"
+      aria-label={`Captura ${clock(time)}`}
+      onCancel={onClose}
+    >
+      <div className="replay-viewer-bar">
+        <strong>Captura · {clock(time)}</strong>
+        <button type="button" onClick={onClose}>
+          <X size={18} aria-hidden="true" /> Cerrar
+        </button>
+      </div>
+      <div className="replay-viewer-stage">
+        <canvas
+          ref={surface}
+          role="img"
+          aria-label={`Repetición en ${clock(time)}`}
+        />
+      </div>
+    </dialog>
   );
 }

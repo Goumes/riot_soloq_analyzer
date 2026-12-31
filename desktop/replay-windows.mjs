@@ -54,7 +54,7 @@ export async function inspectWindow(instance, signal, preview = false) {
     {
       signal,
       timeout: preview ? 11000 : 6000,
-      maxBuffer: preview ? 4 + 320 * 180 * 4 : 1024,
+      maxBuffer: preview ? 4 + 480 * 270 * 4 : 1024,
       encoding: preview ? "buffer" : "utf8",
       windowsHide: true,
       env: { ...process.env, SOLOQ_WINDOW_INSTANCE: instance },

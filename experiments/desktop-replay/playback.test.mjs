@@ -462,6 +462,36 @@ test("la miniatura exige pausa y el mismo instante, sin órdenes ni imágenes en
   assert.equal(count, 1);
 });
 
+test("la vista previa conserva la altura de 270 y limita ambos ejes", async () => {
+  const { run, state } = fixture();
+  const { link } = await run("link");
+  await run("confirm", link);
+  state.clock.paused = true;
+  for (const [width, height] of [
+    [480, 270],
+    [481, 270],
+    [480, 271],
+  ]) {
+    const bytes = Buffer.alloc(
+      4 + width * height * 4,
+      Buffer.from([70, 100, 150, 255, 1, 2, 3, 255]),
+    );
+    bytes.writeUInt16LE(width);
+    bytes.writeUInt16LE(height, 2);
+    state.probe = () => bytes;
+    const { preview } = await run("preview", link, 754);
+    if (width === 480 && height === 270) {
+      assert.equal(preview.width, width);
+      assert.equal(preview.height, height);
+      assert.equal(
+        Buffer.byteLength(preview.rgba, "base64"),
+        width * height * 4,
+      );
+    } else assert.equal(preview, "unavailable");
+    assert.ok(bytes.every((value) => value === 0));
+  }
+});
+
 test("se borran miniaturas inválidas, negras, transparentes y tardías", async () => {
   for (const issue of [
     "black",

@@ -350,6 +350,7 @@ function Start-WindowGuard {
     $info = [Diagnostics.ProcessStartInfo]::new()
     $info.FileName = Join-Path $PSHOME 'powershell.exe'
     $info.Arguments = '-NoProfile -NonInteractive -File "' + $PSCommandPath + '" -Guard'
+    if ($SelfTest) { $info.Arguments += ' -SelfTest' }
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     $info.RedirectStandardInput = $true
@@ -357,7 +358,53 @@ function Start-WindowGuard {
     return [Diagnostics.Process]::Start($info)
 }
 
+# Use only the child process's own form. Never resolve a game in a test.
+function Invoke-SyntheticGuard {
+    Add-Type -AssemblyName System.Windows.Forms
+    $form = [Windows.Forms.Form]::new()
+    $cover = [Windows.Forms.Form]::new()
+    try {
+        $form.Show()
+        $cover.Show()
+        $cover.Activate()
+        $form.WindowState = 'Minimized'
+        [Windows.Forms.Application]::DoEvents()
+        $prefix = $form.Handle.ToInt64().ToString() + ':'
+        function Get-ReplaySample {
+            [ReplayWindow]::Sample($PID) | Where-Object { $_.StartsWith($prefix) }
+        }
+        $env:SOLOQ_WINDOW_INSTANCE = "$PID-fixture"
+        $initial = Get-StableWindow
+        if (!$initial.EndsWith(':min')) { throw 'initial state' }
+        [Console]::WriteLine($initial)
+        Invoke-WindowGuard
+        [Windows.Forms.Application]::DoEvents()
+        if ((Get-StableWindow) -cne $initial -or $form.ContainsFocus) { throw 'final state' }
+    } finally { $cover.Dispose(); $form.Dispose() }
+}
+
+function Test-GuardDisconnect([bool]$Early) {
+    $child = Start-WindowGuard
+    try {
+        $key = $child.StandardOutput.ReadLineAsync()
+        if (!$key.Wait(15000) -or $key.Result -notmatch '^-?\d+:\d+:min$') { throw 'fixture key' }
+        $child.StandardInput.WriteLine($key.Result)
+        if ($Early) { $child.StandardInput.Close() }
+        $ready = $child.StandardOutput.ReadLineAsync()
+        if (!$ready.Wait(5000) -or $ready.Result -cne 'ready') { throw 'fixture restore' }
+        if (!$Early) { $child.StandardInput.Close() }
+        # The lease expires after eight seconds. Require recovery from EOF first.
+        if (!$child.WaitForExit(5000) -or $child.ExitCode -ne 0 -or
+            $child.StandardOutput.ReadLine() -cne 'done') { throw 'fixture recovery' }
+    } finally {
+        $child.StandardInput.Close()
+        if (!$child.HasExited) { $child.Kill() }
+        $child.Dispose()
+    }
+}
+
 if ($SelfTest) {
+    if ($Guard) { Invoke-SyntheticGuard; return }
     foreach ($restore in @($true,$false)) {
         if (![ReplayWindow]::CanChange(42,1,42,1,$false,$restore,$restore) -or
             [ReplayWindow]::CanChange(42,1,43,1,$false,$restore,$restore) -or
@@ -400,6 +447,9 @@ if ($SelfTest) {
         [ReplayWindow]::Compare(@($key),@()) -ne 'unstable' -or
         [ReplayWindow]::Compare(@($key,$key),@($key)) -ne 'multiple') { throw 'count' }
     if ($env:OS -eq 'Windows_NT') {
+        Test-GuardDisconnect $true
+        Test-GuardDisconnect $false
+        'Synthetic guard recovery OK'
         # Exercise the native declarations with an empty synthetic window.
         Add-Type -AssemblyName System.Windows.Forms
         $form = [Windows.Forms.Form]::new()

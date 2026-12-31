@@ -150,9 +150,10 @@ function ReplayThumbnail({
     const canvas = ref.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    const bytes = Uint8ClampedArray.from(atob(image.rgba), (char) =>
-      char.charCodeAt(0),
-    );
+    // Avoid materializing an array of millions of one-character strings.
+    const decoded = atob(image.rgba);
+    const bytes = new Uint8ClampedArray(decoded.length);
+    for (let i = 0; i < decoded.length; i++) bytes[i] = decoded.charCodeAt(i);
     try {
       ctx.putImageData(new ImageData(bytes, image.width, image.height), 0, 0);
     } finally {

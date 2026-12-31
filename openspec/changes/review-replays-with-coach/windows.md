@@ -2,6 +2,8 @@
 
 ## Probar la miniatura local
 
+El 31 de diciembre de 2026 el jugador confirmó en el clon local de Windows x64 preparado en `4d04faa` que el visor ocupa la ventana completa y que la imagen de 480 × 270 es ilegible. En Linux x64, Node 22.23.4 y Chromium, el ensayo con SQLite y reproductor simulado pasó en el clon y en #96 `d562f0d` con teclado, pérdida del vínculo y cambio de perfil. Con una fuente sintética 16:9 en el clon, las cuatro esquinas quedaron visibles a 1238 × 696, 1782 × 1002 y 882 × 496 en ventanas de 1366 × 768, 1920 × 1080 y 900 × 1000 respectivamente. La ampliación conserva el encuadre pero no recupera los detalles perdidos al reducir. Queda probar el detalle de la vista local de mayor resolución.
+
 El 30 de diciembre de 2026 el jugador confirmó el recorrido de selección en Windows x64 con el clon local preparado en `8a3b2e7` (código `4218e11`). Añadió tres capturas de la misma jugada en pausas distintas, comprobó el límite de tres, retiró una y descartó las restantes. Esta prueba no cubre cancelar una captura en curso, minimizar League, cambiar de perfil ni enviar al Coach.
 
 El 30 de diciembre de 2026 el jugador confirmó que se realizó la captura y vio la miniatura con SoloQ Lab a pantalla completa y League en modo ventana detrás. El clon de Windows x64 preparado para esa prueba fue `8553a2d` (código `54b9330`, corrección equivalente en #96 `06475b9`). La captura de la ventana cubierta queda acreditada en el clon local. League no estaba minimizado. No se verificaron aquí la restitución tras minimizar, el instalador ni el envío al Coach.

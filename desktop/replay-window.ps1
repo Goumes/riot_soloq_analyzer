@@ -95,17 +95,43 @@ public static class ReplayWindow {
     public static byte[] Thumbnail(byte[] bgra, int width, int height) {
         if (width < 1 || height < 1 || width > 3840 || height > 2160 ||
             bgra.Length != width * height * 4) throw new ArgumentException();
-        double scale = Math.Min(1, Math.Min(480.0 / width, 270.0 / height));
+        double scale = Math.Min(1, Math.Min(1920.0 / width, 1080.0 / height));
         int w = Math.Max(1, (int)(width * scale)), h = Math.Max(1, (int)(height * scale));
         byte[] result = new byte[4 + w * h * 4];
         result[0] = (byte)w; result[1] = (byte)(w >> 8); result[2] = (byte)h; result[3] = (byte)(h >> 8);
+        if (w == width && h == height) {
+            for (int i = 0; i < bgra.Length; i += 4) {
+                result[i+4] = bgra[i+2];
+                result[i+5] = bgra[i+1];
+                result[i+6] = bgra[i];
+                result[i+7] = bgra[i+3];
+            }
+            return result;
+        }
+        // Integrate the source rectangle for each output pixel. Measure
+        // overlap in units of 1/w and 1/h to avoid rounding fractional edges.
+        int area = width * height;
         for (int y = 0; y < h; y++) {
-            int row = ((2*y+1) * height / (2*h)) * width;
+            int top = y * height, bottom = top + height;
             for (int x = 0; x < w; x++) {
-                int source = (row + (2*x+1) * width / (2*w)) * 4;
+                int left = x * width, right = left + width;
+                long red = 0, green = 0, blue = 0;
+                for (int sy = top / h; sy * h < bottom; sy++) {
+                    int dy = Math.Min(bottom, (sy+1)*h) - Math.Max(top, sy*h);
+                    for (int sx = left / w; sx * w < right; sx++) {
+                        int dx = Math.Min(right, (sx+1)*w) - Math.Max(left, sx*w);
+                        int weight = dx * dy, i = (sy * width + sx) * 4;
+                        if (bgra[i+3] != 255) throw new ArgumentException();
+                        red += bgra[i+2] * weight;
+                        green += bgra[i+1] * weight;
+                        blue += bgra[i] * weight;
+                    }
+                }
                 int dest = 4 + (y*w+x)*4;
-                for (int c = 0; c < 3; c++) result[dest+c] = bgra[source+2-c];
-                result[dest+3] = bgra[source+3];
+                result[dest] = (byte)((red + area/2) / area);
+                result[dest+1] = (byte)((green + area/2) / area);
+                result[dest+2] = (byte)((blue + area/2) / area);
+                result[dest+3] = 255;
             }
         }
         return result;
@@ -341,8 +367,15 @@ if ($SelfTest) {
     }
     $rgb = [ReplayWindow]::Thumbnail([byte[]]@(1,2,3,255),1,1)
     if (($rgb -join ',') -ne '1,0,1,0,3,2,1,255') { throw 'rgba' }
-    $large = [ReplayWindow]::Thumbnail([byte[]]::new(4*2560*1440),2560,1440)
-    if ($large.Length -ne (4+480*270*4) -or ($large[0..3] -join ',') -ne '224,1,14,1') { throw 'bounds' }
+    $source = [byte[]]::new(4*2560*1440)
+    for ($i=3; $i -lt 4*2560; $i+=4) { $source[$i]=255 }
+    for ($row=1; $row -lt 1440; $row++) {
+        [Buffer]::BlockCopy($source,0,$source,$row*2560*4,2560*4)
+    }
+    $source[2] = 255
+    $large = [ReplayWindow]::Thumbnail($source,2560,1440)
+    # First red pixel covers 9/16 of the first output pixel.
+    if ($large.Length -ne (4+1920*1080*4) -or ($large[0..7] -join ',') -ne '128,7,56,4,143,0,0,255') { throw 'bounds' }
     if ([ReplayWindow]::StyleKnown(0,5) -or ![ReplayWindow]::StyleKnown(0,0)) { throw 'style' }
     $base = @(42,42,1,7,$true,$false,$false,0,0,1600,900)
     function Get-TestKey($a) {

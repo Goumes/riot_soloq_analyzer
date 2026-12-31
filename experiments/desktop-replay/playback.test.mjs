@@ -462,15 +462,15 @@ test("la miniatura exige pausa y el mismo instante, sin órdenes ni imágenes en
   assert.equal(count, 1);
 });
 
-test("la vista previa conserva la altura de 270 y limita ambos ejes", async () => {
+test("la vista previa conserva la resolución Full HD y limita ambos ejes", async () => {
   const { run, state } = fixture();
   const { link } = await run("link");
   await run("confirm", link);
   state.clock.paused = true;
   for (const [width, height] of [
-    [480, 270],
-    [481, 270],
-    [480, 271],
+    [1920, 1080],
+    [1921, 1080],
+    [1920, 1081],
   ]) {
     const bytes = Buffer.alloc(
       4 + width * height * 4,
@@ -480,7 +480,7 @@ test("la vista previa conserva la altura de 270 y limita ambos ejes", async () =
     bytes.writeUInt16LE(height, 2);
     state.probe = () => bytes;
     const { preview } = await run("preview", link, 754);
-    if (width === 480 && height === 270) {
+    if (width === 1920 && height === 1080) {
       assert.equal(preview.width, width);
       assert.equal(preview.height, height);
       assert.equal(

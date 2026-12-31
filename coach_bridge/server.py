@@ -15,6 +15,13 @@ from .protocol import RpcError
 from .service import BridgeError, CoachService
 
 
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError()
+    return fields
+
+
 def make_handler(config: Config, service: CoachService):
 
     class Handler(BaseHTTPRequestHandler):
@@ -88,8 +95,11 @@ def make_handler(config: Config, service: CoachService):
                 raw = self.rfile.read(length)
                 if len(raw) != length:
                     raise ValueError()
+                self.body_bytes = len(raw)
                 value = json.loads(
-                    raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError())
+                    raw.decode("utf-8"),
+                    parse_constant=lambda _: (_ for _ in ()).throw(ValueError()),
+                    object_pairs_hook=_unique_fields,
                 )
                 if not isinstance(value, dict):
                     raise ValueError()
@@ -153,7 +163,8 @@ def make_handler(config: Config, service: CoachService):
                     raise BridgeError("La solicitud debe estar vacía")
                 self._write(200, service.cancel(self.path.split("/")[2]))
             elif self.path == "/turn":
-                run = service.start_turn(data)
+                run = service.start_turn(data, body_bytes=self.body_bytes)
+                del data
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
                 self.send_header("Cache-Control", "no-store")

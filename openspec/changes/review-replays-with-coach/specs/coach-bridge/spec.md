@@ -24,3 +24,13 @@ Cada pregunta SHALL comenzar sin adjuntos. Solo a petición del usuario la aplic
 
 - **WHEN** se recupera una respuesta tras perder la conexión
 - **THEN** se consulta el estado de la solicitud original sin iniciar otra inferencia ni reenviar sus imágenes
+
+#### Scenario: Selección visual inválida o demasiado grande
+
+- **WHEN** la selección no coincide con los segundos confirmados, incluye el desenlace en la fase inicial, contiene datos inválidos o el turno supera 2 000 000 bytes UTF-8
+- **THEN** el puente SHALL rechazarla antes de iniciar una inferencia, sin registrar imágenes y sin reintentar por texto
+
+#### Scenario: Aislamiento del turno visual
+
+- **WHEN** el jugador confirma una selección compatible
+- **THEN** el puente de escritorio SHALL comprobar la capacidad del modelo y usar un hilo efímero nuevo que ninguna pregunta posterior pueda reutilizar

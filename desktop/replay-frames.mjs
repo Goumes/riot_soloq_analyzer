@@ -1,3 +1,5 @@
+import { deflateSync } from "node:zlib";
+
 // Buffers are transferred exclusively to this selection by the window adapter.
 function validate(value) {
   if (!value)
@@ -26,24 +28,30 @@ function validPixels(pixels, width, height, maxWidth, maxHeight) {
   );
 }
 
-// Only opaque RGB leaves the adapter. Bound the raw size before base64 encoding.
+// PNG Sub rows retain every pixel. Only the host can supply these buffers.
 function encode(time, { width, height, pixels }) {
-  const scale = Math.min(1, 480 / width, 270 / height);
-  const w = Math.max(1, Math.floor(width * scale));
-  const h = Math.max(1, Math.floor(height * scale));
-  const rgb = Buffer.alloc(3 * w * h);
+  const rows = Buffer.alloc(height * (1 + width * 3));
+  let packed;
   try {
-    for (let y = 0; y < h; y++) {
-      const row = Math.floor(((y + 0.5) * height) / h) * width;
-      for (let x = 0; x < w; x++) {
-        const offset = (row + Math.floor(((x + 0.5) * width) / w)) * 4;
-        validate(pixels[offset + 3] === 255);
-        rgb.set(pixels.subarray(offset, offset + 3), (y * w + x) * 3);
+    let source = 0,
+      out = 0;
+    for (let y = 0; y < height; y++) {
+      rows[out++] = 1;
+      for (let x = 0; x < width; x++, source += 4) {
+        validate(pixels[source + 3] === 255);
+        for (let c = 0; c < 3; c++)
+          rows[out++] = pixels[source + c] - (x ? pixels[source + c - 4] : 0);
       }
     }
-    return { time, width: w, height: h, rgb: rgb.toString("base64") };
+    packed = deflateSync(rows);
+    if (packed.length > 1_500_000)
+      throw new Error(
+        "La captura supera el límite del Coach. Puedes seguir por texto.",
+      );
+    return { time, width, height, rgb: packed.toString("base64") };
   } finally {
-    rgb.fill(0);
+    rows.fill(0);
+    packed?.fill(0);
   }
 }
 

@@ -14,7 +14,7 @@ inputs = replay_inputs(json.loads(body), confirmed=times, duration=900, body_byt
 for time, item in zip(times, inputs[1::2], strict=True):
     png = base64.b64decode(item["url"].split(",")[1])
     rows = zlib.decompress(png[41:-16])
-    assert len(rows) == 270 * (1 + 480 * 3)
-    assert rows[:4] == bytes([0, time % 256, 2, 2])
-    assert rows[-3:] == bytes([time % 256, 1918 % 256, 1078 % 256])
+    assert len(rows) == 1080 * (1 + 1920 * 3)
+    assert rows[:4] == bytes([1, time % 256, 0, 0])
+    assert rows[-3:] == bytes([0, 1, 0])
 print(f"{len(times)} capturas sintéticas, {len(body)} bytes de JSON, sin proveedor")

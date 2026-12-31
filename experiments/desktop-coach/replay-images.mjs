@@ -7,6 +7,7 @@ const selection = await prepareFrames({
   duration: 900,
   signal: new AbortController().signal,
   instance: "fixture",
+  verifyCapture: () => true,
   playback: (next) => (clock = next ?? clock),
   window: {
     select: () => 1,

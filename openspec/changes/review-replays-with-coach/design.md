@@ -79,7 +79,13 @@ El host coordina una secuencia exclusiva por vínculo. Usa solo la ventana que e
 
 La indicación del catálogo de modelos y la capacidad del puente son independientes. El catálogo puede anunciar imágenes sin que el transporte pueda enviarlas. Si falta cualquiera de las dos verificaciones se conserva el texto sin enviar automáticamente. El adaptador nativo y la transferencia visual quedan desconectados durante el ensayo sintético.
 
-### Ensayo del formato visual de 3.2
+### Contrato del turno visual de 3.2
+
+El ensayo de 480 × 270 perdió detalle. El formato del puente conserva la resolución de la vista local hasta 1920 × 1080 sin reducir, con RGB opaco, filtro horizontal Sub por fila y zlib en base64 canónico. El puente limita el resultado de la descompresión a la longitud exacta, rechaza bloques adicionales y reconstruye un PNG sin metadatos. Cada turno completo se limita a 2 000 000 bytes UTF-8. Si no cabe, pedir retirar capturas o continuar por texto. El detalle de la escena puede hacer que incluso una imagen supere el límite. Nunca recortar, degradar, dividir ni reenviar la selección automáticamente.
+
+El servidor de escritorio es el único emisor autorizado. Solo tras confirmación, añade a /turn un objeto replay con duration, point, phase, confirmed y frames. Los segundos se cotejan en orden con los de las fuentes autorizadas del turno. En fase initial todos deben ser anteriores a point. El cliente web no puede proponer píxeles. La lectura HTTP determina el tamaño real. Solo un modelo con capacidad visual explícita y un puente de escritorio autenticado admiten imágenes. Un turno visual usa un hilo efímero nuevo, sin reanudación ni reutilización por el siguiente turno. Recuperar por identificador de ejecución sin adjuntos. Conservar en SoloQ solo referencias temporales, texto y contadores. El alcance del borrado local no incluye al proveedor.
+
+### Ensayo anterior del formato visual de 3.2
 
 La selección queda en el host, ligada a perfil, partida, duración, vínculo e identificador aleatorio de preparación. El host debe obtener las capacidades del modelo y del transporte de fuentes internas. Solo acepta ambas afirmativas. La confirmación enumera exactamente los segundos que quedan tras las retiradas, en el mismo orden. Se comprueba de nuevo la instancia. Consumir la selección elimina los originales y miniaturas incluso si falla la codificación. Cancelar durante la comprobación borra los búferes sin esperar su resultado. Si se transfiere una miniatura, el receptor se responsabiliza de borrar su copia.
 

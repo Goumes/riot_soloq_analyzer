@@ -16,6 +16,12 @@ El responsable autoriza de forma permanente a Codex a crear ramas y commits, pub
 
 Mantén las validaciones, la revisión independiente cuando corresponda, los checks y las dependencias del roadmap. Si se autoriza adelantar trabajo sin integrarlo, publica la rama y abre la PR en borrador sin activar auto-merge. Quedan fuera de esta autorización otros destinos, los envíos forzados, la integración en `master`, los cambios de protección y la publicación de secretos o datos personales. Si el entorno bloquea una acción, comunica el motivo y conserva el progreso local.
 
+## Continuidad entre chats
+
+Antes de dar por terminado un bloque de trabajo, entregar un avance parcial, pausar, quedar bloqueado, pedir una prueba al usuario o cerrar la sesión, actualiza el [punto de reanudación](docs/spec-driven-development.md#relevo-entre-chats). Hazlo aunque el usuario no lo pida y aunque no quede ninguna operación en curso. Al retomar, léelo y contrástalo con Git, OpenSpec y GitHub antes de repetir trabajo.
+
+Comprueba que otro chat pueda continuar solo con el repositorio. Debe poder localizar el código, entender las decisiones y preferencias vigentes, distinguir lo verificado de lo pendiente y ejecutar el siguiente paso. Si falta información, completa el registro antes de responder. No guardes secretos ni datos personales.
+
 ## Trabajo
 
 1. Antes de empezar o retomar cualquier tarea, revisa `git status --short --branch` y actualiza siempre la rama local `develop` desde GitHub por avance rápido. Repite la actualización tras cada PR integrada en `develop`. Conserva las ediciones locales y sigue el [procedimiento de reanudación](docs/spec-driven-development.md#reanudación-y-medición). Con la base actualizada, ejecuta `npm run spec -- list`. Si el usuario pide continuar con la siguiente tarea planeada o en curso, aplica el [orden de trabajo vigente](docs/rewrite-roadmap.md#orden-de-trabajo-vigente). Abre el cambio elegido con `npm run spec -- status --change <id>` y lee su alcance, la siguiente tarea viable y las decisiones aplicables.

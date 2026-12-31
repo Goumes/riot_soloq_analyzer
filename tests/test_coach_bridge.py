@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import http.client
 import json
 import os
@@ -8,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+import zlib
 from pathlib import Path
 from unittest.mock import patch
 
@@ -159,6 +161,183 @@ class ServiceTests(unittest.TestCase):
             self.service.start_turn(self.payload(images=[{"url": "file:///test.png"}]))
         self.assertNotIn("turn/start", dict(rpc.calls))
         self.assertIsNone(self.service.store.get("run_1"))
+
+    def visual_turn(self, modalities):
+        self.service.close()
+        self.config = Config(TOKEN, runtime=Path(self.tmp.name), managed_auth=True, desktop=True)
+        self.service = CoachService(
+            self.config,
+            FakeRpc,
+            completion_callback=lambda *args, **kw: self.completions.append(args),
+        )
+        rpc = self.service.connect()
+        original = rpc.request
+
+        def request(method, params, timeout=40):
+            result = original(method, params, timeout)
+            if method == "model/list":
+                result["data"][0]["inputModalities"] = modalities
+            return result
+
+        rpc.request = request
+        self.assertTrue(self.service.status()["replay_image_transport"])
+        return self.payload(
+            replay={
+                "duration": 900,
+                "point": 754,
+                "phase": "contrast",
+                "confirmed": [0, 754],
+                "frames": [
+                    {
+                        "time": t,
+                        "width": 1,
+                        "height": 1,
+                        "rgb": base64.b64encode(zlib.compress(bytes([1, 5, 6, t % 256]))).decode(),
+                    }
+                    for t in (0, 754)
+                ],
+            }
+        )
+
+    def test_visual_turn_requires_explicit_capability_and_never_falls_back(self):
+        for i, modalities in enumerate((None, ["text"], ["image", "text", 2])):
+            data = self.visual_turn(modalities)
+            data["run_id"] = f"missing_{i}"
+            run = self.service.start_turn(data, body_bytes=len(json.dumps(data).encode()))
+            self.assertTrue(run.completed.wait(3))
+            self.assertEqual(self.service.get_run(run.run_id)["code"], "image_unavailable")
+            self.assertNotIn("thread/start", dict(self.service.rpc.calls))
+            self.assertNotIn("turn/start", dict(self.service.rpc.calls))
+
+    def test_invalid_visual_input_rejected_before_registration(self):
+        data = self.visual_turn(["text", "image"])
+        for changes in (
+            {"confirmed": [754, 0]},
+            {"confirmed": [0]},
+            {"phase": "initial"},
+            {"point": True},
+            {"duration": 753},
+            {"extra": "private"},
+            {"frames": None},
+        ):
+            with self.assertRaisesRegex(BridgeError, "^Selección visual inválida$"):
+                self.service.start_turn(
+                    dict(data, replay=data["replay"] | changes), body_bytes=1024
+                )
+        with self.assertRaises(BridgeError):
+            self.service.start_turn(data)
+        with self.assertRaises(BridgeError):
+            self.service.start_turn(dict(data, thread_id="old"), body_bytes=1024)
+        self.assertIsNone(self.service.store.get("run_1"))
+        self.assertNotIn("turn/start", dict(self.service.rpc.calls))
+
+    def test_cancel_during_image_decode_never_starts_inference(self):
+        data = self.visual_turn(["text", "image"])
+
+        def cancel_during_decode(*_):
+            self.assertTrue(self.service.cancel("run_1")["cancelled"])
+            return []
+
+        with patch("coach_bridge.service.confirmed_inputs", side_effect=cancel_during_decode):
+            run = self.service.start_turn(data, body_bytes=1024)
+        self.assertTrue(run.finished)
+        self.assertEqual(self.service.get_run("run_1")["status"], "interrupted")
+        self.assertNotIn("thread/start", dict(self.service.rpc.calls))
+
+    def test_visual_echo_cannot_escape_through_stream_recovery_or_callback(self):
+        data = self.visual_turn(["text", "image"])
+        run = self.service.start_turn(data, body_bytes=len(json.dumps(data).encode()))
+        self.assertEqual(run.events.get(timeout=3)["type"], "thread")
+        deadline = time.monotonic() + 3
+        while not run.turn_id and time.monotonic() < deadline:
+            time.sleep(0.001)
+        image = dict(self.service.rpc.calls)["turn/start"]["input"][2]["url"]
+        for chunk in (image[:3], image[3:]):
+            self.notification("item/agentMessage/delta", delta=chunk)
+            self.assertEqual(self.service.get_run("run_1")["text"], "")
+        self.notification("turn/completed", turn={"id": "provider_turn", "status": "completed"})
+        event = run.events.get(timeout=3)
+        self.assertEqual(event["code"], "invalid_visual_response")
+        self.assertEqual(self.service.get_run("run_1")["text"], "")
+        self.assertNotIn(image, repr(self.completions))
+        self.assertNotIn(image.encode(), self.service.store.path.read_bytes())
+
+    def test_http_visual_turn_can_be_recovered_without_resending_images(self):
+        data = self.visual_turn(["text", "image"])
+        server = BridgeServer(("127.0.0.1", 0), make_handler(self.config, self.service))
+        worker = threading.Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
+        wire = json.dumps(data, ensure_ascii=False).encode()
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        conn.request("POST", "/turn", wire, headers)
+        response = conn.getresponse()
+        self.assertEqual(response.status, 200)
+        self.assertEqual(response.getheader("Cache-Control"), "no-store")
+        self.assertEqual(json.loads(response.readline())["type"], "thread")
+        response.close()
+        conn.close()
+        run = self.service.active
+        deadline = time.monotonic() + 3
+        while not run.turn_id and time.monotonic() < deadline:
+            time.sleep(0.001)
+        self.assertEqual(run.turn_id, "provider_turn")
+        self.notification("item/agentMessage/delta", delta="Revisa el río.")
+        self.notification("turn/completed", turn={"id": "provider_turn", "status": "completed"})
+        self.notification("item/agentMessage/delta", delta="Tarde")
+        conn = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+        conn.request("GET", "/runs/run_1", headers=headers)
+        result = json.loads(conn.getresponse().read())
+        conn.close()
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["text"], "Revisa el río.")
+        self.assertNotIn("image", json.dumps(result))
+        self.assertEqual(sum(m == "turn/start" for m, _ in self.service.rpc.calls), 1)
+
+    def test_visual_disconnect_recovery_and_next_text_turn_are_isolated(self):
+        data = self.visual_turn(["text", "image"])
+        size = len(json.dumps(data).encode())
+        run = self.service.start_turn(data, body_bytes=size)
+        self.assertEqual(run.events.get(timeout=3)["type"], "thread")
+        deadline = time.monotonic() + 3
+        while not run.turn_id and time.monotonic() < deadline:
+            time.sleep(0.001)
+        self.assertEqual(run.turn_id, "provider_turn")
+        rpc = self.service.rpc
+        calls = dict(rpc.calls)
+        self.assertTrue(calls["thread/start"]["ephemeral"])
+        sent = calls["turn/start"]["input"]
+        self.assertEqual([x["type"] for x in sent], ["text", "text", "image", "text", "image"])
+        self.assertIn("754", sent[3]["text"])
+        self.assertNotIn(run.thread_id, self.service.threads)
+        self.notification("bridge/disconnected")
+        self.assertTrue(run.completed.wait(3))
+        self.notification("item/agentMessage/delta", delta="late")
+        result = self.service.get_run(run.run_id)
+        self.assertEqual(result["code"], "provider_disconnected")
+        self.assertEqual(result["text"], "")
+        self.assertEqual(self.service.get_run(run.run_id), result)
+        with self.assertRaises(BridgeError) as duplicate:
+            self.service.start_turn(data, body_bytes=size)
+        self.assertEqual(duplicate.exception.code, "duplicate_run")
+        self.assertEqual(sum(m == "turn/start" for m, _ in rpc.calls), 1)
+        for secret in ("data:image", data["replay"]["frames"][0]["rgb"]):
+            self.assertNotIn(secret, json.dumps(result))
+            self.assertNotIn(secret, repr(self.completions))
+            self.assertNotIn(secret.encode(), self.service.store.path.read_bytes())
+        follow = self.service.start_turn(self.payload(run_id="follow", thread_id=run.thread_id))
+        self.assertEqual(follow.events.get(timeout=3)["type"], "thread")
+        deadline = time.monotonic() + 3
+        while not follow.turn_id and time.monotonic() < deadline:
+            time.sleep(0.001)
+        self.assertEqual(sum(m == "thread/start" for m, _ in rpc.calls), 2)
+        self.assertEqual(
+            dict(rpc.calls)["turn/start"]["input"], [{"type": "text", "text": data["prompt"]}]
+        )
+        self.notification("turn/completed", turn={"id": "provider_turn", "status": "completed"})
+        self.assertTrue(follow.completed.wait(3))
 
     def test_thread_and_turn_request_exact_model_and_effort(self):
         self.run_started()
@@ -806,6 +985,16 @@ class HttpTests(unittest.TestCase):
         result = response.status, json.loads(response.read())
         conn.close()
         return result
+
+    def test_authenticated_visual_body_uses_wire_size_and_rejects_repeated_fields(self):
+        headers = {"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"}
+        wire = '{"prompt":"¿Qué pasó?","replay":{}}'.encode()
+        with patch.object(self.service, "start_turn", side_effect=BridgeError("fixture")) as start:
+            self.assertEqual(self.request("/turn", "POST", wire, headers)[0], 400)
+            start.assert_called_once_with(json.loads(wire), body_bytes=len(wire))
+            duplicate = b'{"replay":{"frames":[],"frames":null}}'
+            self.assertEqual(self.request("/turn", "POST", duplicate, headers)[0], 400)
+            self.assertEqual(start.call_count, 1)
 
     def test_health_public_and_status_requires_bearer(self):
         self.assertEqual(self.request("/health")[0], 200)

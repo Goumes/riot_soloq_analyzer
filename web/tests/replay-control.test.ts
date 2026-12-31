@@ -144,6 +144,11 @@ test("el servicio solo acepta órdenes cerradas para una partida terminada", asy
     { action: "seek", time: -1 },
     { action: "seek", time: 901 },
     { action: "seek", time: 1.2 },
+    { action: "cancelPreview" },
+    { action: "preview", time: 0 },
+    { action: "preview", time: 901, requestId: link },
+    { action: "preview", time: 0, handle: 42, requestId: link },
+    { action: "preview", time: 0, path: "/desktop", requestId: link },
     { action: "pause", path: "/other" },
     { action: "record" },
   ])
@@ -176,7 +181,7 @@ test("TLS exige la raíz fijada y rechaza el certificado inválido sin reintenta
     rejectUnauthorized: true,
     agent: false,
     signal: (attempts[0] as { signal: AbortSignal }).signal,
-    headers: {},
+    headers: { Accept: "application/json", "Accept-Encoding": "identity" },
   });
 });
 
@@ -257,10 +262,14 @@ test("no transmite una orden si el socket ya pertenece a otro proceso", async ()
     });
   }) as unknown as typeof request;
   const transport = replayTransport("root", () => false, send);
-  await assert.rejects(
-    transport({ paused: true }, signal, "one", () => {}),
-    /verificar/,
-  );
+  for (const payload of [undefined, { paused: true }]) {
+    await assert.rejects(
+      transport(payload, signal, "one", () => {}),
+      {
+        replayStage: "socket",
+      },
+    );
+  }
   assert.equal(sent, 0);
 });
 
@@ -283,6 +292,7 @@ function simulatePlayback(status: number, onOwnership = () => {}) {
         requests.push({ method: options.method, path: options.path, body });
         const response = Object.assign(new PassThrough(), {
           statusCode: status,
+          complete: true,
         });
         receive(response);
         if (!response.destroyed) {

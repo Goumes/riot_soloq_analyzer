@@ -1,3 +1,4 @@
+import { inflateSync } from "node:zlib";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { replayRuntime } from "../../desktop/replay.mjs";
@@ -15,6 +16,7 @@ async function setup(verification?: Promise<boolean>) {
     instance: "one",
     cancel: false,
     invalid: false,
+    detailed: false,
     delay: undefined as Promise<void> | undefined,
   };
   const frames: Uint8Array[] = [];
@@ -37,7 +39,8 @@ async function setup(verification?: Promise<boolean>) {
         Object.assign(state, change);
       }
       return {
-        ...state,
+        paused: state.paused,
+        speed: state.speed,
         time: state.wrongTime && state.paused ? state.time + 10 : state.time,
       };
     },
@@ -51,15 +54,28 @@ async function setup(verification?: Promise<boolean>) {
           : state.valid && instance === "one" && handle === 1;
       },
       capture: () => {
-        const pixels = new Uint8Array([5, 6, 7, 255]);
-        const thumbnail = pixels.slice();
+        const pixels = state.detailed
+          ? new Uint8Array(1920 * 1080 * 4)
+          : new Uint8Array([5, 6, 7, 255]);
+        if (state.detailed) {
+          let seed = 34167;
+          for (let i = 0; i < pixels.length; i += 4) {
+            seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+            const noise = seed >>> 27;
+            pixels[i] = 95 + noise;
+            pixels[i + 1] = 130 + noise;
+            pixels[i + 2] = 104 + noise;
+            pixels[i + 3] = 255;
+          }
+        }
+        const thumbnail = pixels.slice(0, 4);
         frames.push(pixels, thumbnail);
         if (state.cancel) controller.abort();
         return {
           pixels,
           thumbnail,
-          width: state.invalid ? 1921 : 1,
-          height: 1,
+          width: state.invalid ? 1921 : state.detailed ? 1920 : 1,
+          height: state.detailed ? 1080 : 1,
           thumbWidth: 1,
           thumbHeight: 1,
         };
@@ -166,10 +182,19 @@ test("confirmar consume solo la selección vigente del perfil una vez", async ()
     );
   await assert.rejects(confirm(old.selectionId));
   await assert.rejects(confirm(selected.selectionId, "b"));
-  assert.deepEqual(await confirm(selected.selectionId), [
-    { time: 0, width: 1, height: 1, rgb: "BQYH" },
-    { time: 754, width: 1, height: 1, rgb: "BQYH" },
-  ]);
+  const sent = await confirm(selected.selectionId);
+  assert.deepEqual(
+    sent.map(({ time }: { time: number }) => time),
+    [0, 754],
+  );
+  for (const frame of sent) {
+    assert.equal(frame.width, 1);
+    assert.equal(frame.height, 1);
+    assert.deepEqual(
+      [...inflateSync(Buffer.from(frame.rgb, "base64"))],
+      [1, 5, 6, 7],
+    );
+  }
   assert.deepEqual(selected.previews(), []);
   assert.ok(frames.every((frame) => frame.every((n) => n === 0)));
   await assert.rejects(confirm(selected.selectionId));
@@ -239,4 +264,26 @@ test("pasar a espectador al comprobar la ventana impide capturar y restaurar", a
   assert.deepEqual(commands, [{ time: 754, paused: true }]);
   state.liveSpectator = false;
   await assert.rejects(prepare([754]));
+});
+
+test("una captura Full HD demasiado grande se descarta sin degradar ni reutilizar", async () => {
+  const { state, host, prepare, link, frames, controller } = await setup();
+  state.detailed = true;
+  const selection = await prepare([0]);
+  const send = () =>
+    host.confirm(
+      target,
+      link,
+      selection.selectionId,
+      [0],
+      {
+        image_input: true,
+        replay_image_transport: true,
+      },
+      controller.signal,
+    );
+  await assert.rejects(send(), /supera el límite/);
+  assert.deepEqual(selection.previews(), []);
+  assert.ok(frames.every((frame) => frame.every((n) => n === 0)));
+  await assert.rejects(send());
 });

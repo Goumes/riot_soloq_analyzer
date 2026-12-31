@@ -19,6 +19,14 @@ Este candidato funciona con la interfaz y el almacén locales. Sin credencial co
 
 Los catálogos y los iconos públicos se sirven por el origen local. El servicio los guarda bajo el directorio del candidato en `riot-assets.sqlite`. Al reabrir sin red puedes seguir viendo los recursos descargados que se conservan en esa caché. Los recursos que falten usan las alternativas de texto de la interfaz.
 
+### Repeticiones en el clon de pruebas
+
+**Estado del 29 de diciembre de 2026.** En el candidato privado, el jugador ya verificó la apertura de una SoloQ descargada, la descarga y apertura en otro perfil, el aviso de versión incompatible y la restauración de Replay API. El jugador también confirmó el [vínculo y el control de una repetición real](../openspec/changes/review-replays-with-coach/windows.md#control-y-cierre-confirmados-en-windows), la pérdida del vínculo al cerrar y la restauración al terminar la revisión. El instalador no incorpora este adaptador.
+
+Si reaparece un conflicto en el puerto 2999, [comprobar la escucha con el juego cerrado](../openspec/changes/review-replays-with-coach/windows.md#si-reaparece-la-discrepancia-de-propietario). El contenedor ignora el reenvío automático de 2999 y mantiene 5173 para la web. Si VS Code ya tiene un reenvío de desarrollo en la dirección local de Replay API, detener solo esa fila en **Puertos** antes de iniciar la repetición. En un espacio de trabajo ya abierto se puede establecer `"remote.portsAttributes": { "2999": { "onAutoForward": "ignore" } }` en los ajustes del proyecto, conservando las demás entradas. No es necesario modificar los ajustes globales.
+
+En el clon conjunto, conservar el host Tauri y el perfil persistente. Si cambia la web, ejecutar `npm run build` en ese clon y verificar `web/dist/client/index.html` y `web/dist/server/index.js`. Los módulos de escritorio se leen al iniciar. Cerrar la repetición y pulsar **Terminar revisión oficial** para restaurar el ajuste. Al probar una nueva revisión, cerrar SoloQ y volver a abrir `.\.tools\SoloQ.cmd` sin elevar permisos, con el cliente de League iniciado en la cuenta del perfil. SoloQ gestiona el ajuste de Replay API automáticamente.
+
 ### Abrir la build comprobada por CI
 
 Descarga el artefacto `soloq-lab-windows-candidate-<sha>` del run de **Aplicación integrada en Windows x64**. Usa un clon en el commit que indica `manifest.json` y extrae el ZIP en la raíz del clon. El manifiesto contiene la huella SHA-256 de cada archivo de la build. En Windows x64 con Node.js 22, Python 3.12 y WebView2, prepara las dependencias y abre el candidato desde PowerShell.

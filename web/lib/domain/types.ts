@@ -293,6 +293,7 @@ export interface AppBootstrap {
     riot_key_configured: boolean;
     riot_group_sync?: boolean;
     hosted?: boolean;
+    replay_check?: boolean;
     replay_control?: boolean;
     segmented_backup?: boolean;
   };

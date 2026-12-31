@@ -1,9 +1,18 @@
-const reviewing = new WeakSet<EventTarget>();
-export function reviewingReplay(value: boolean, host: EventTarget = window) {
-  if (reviewing.has(host) === value) return;
-  if (value) reviewing.add(host);
+const reviewing = new WeakMap<EventTarget, Set<string>>();
+export function reviewingReplay(
+  value: boolean,
+  host: EventTarget = window,
+  source = "player",
+) {
+  const sources = reviewing.get(host) ?? new Set<string>();
+  if (sources.has(source) === value) return;
+  const previous = sources.size > 0;
+  if (value) sources.add(source);
+  else sources.delete(source);
+  if (sources.size) reviewing.set(host, sources);
   else reviewing.delete(host);
-  host.dispatchEvent(new Event("soloq-replay"));
+  if (previous !== sources.size > 0)
+    host.dispatchEvent(new Event("soloq-replay"));
 }
 
 export type CheckResult =
